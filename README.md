@@ -226,6 +226,8 @@ Switch feeds and the player follows you. Click the title to return to the post. 
 
 Automatic previews are on by default. Sites you scroll past can see your IP address. YouTube supplies video details. For podcasts, Feather can send public identifiers to Fountain and lookup.wherever.audio and read the show’s RSS feed. Turn off **Load link and podcast previews** in Settings to skip those requests. This setting stays on your device.
 
+A link can point to a photo, video or recording even when its URL has no file extension. When a preview identifies the file, Feather can show it in other posts and replies too. Poll options can use the same picture. Feather won’t contact a site just to identify a poll option. Turning previews off clears these matches.
+
 ## Apps
 
 Press `Ctrl+5` to browse apps, then `Enter` to open a [listing and its discussion](docs/app-listing.png). With the listing selected, press `Alt+Z` to open Zapstore, `Alt+W` for the app’s website or `Alt+G` for its source repository. The website and repository shortcuts work when the publisher includes those links.

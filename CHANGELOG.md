@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-13
+
+### Added
+
+- When a link preview finds a photo or video, Feather can show it in Photos or Videos even if the URL has no file extension. Replies, quotes and poll options can reuse the same discovery.
+- Feather now recognizes HLS video links from the server’s response even when the URL doesn’t end in `.m3u8`.
+
 ## [0.54.0] - 2026-12-13
 
 ### Changed
@@ -620,7 +627,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...v0.52.0
