@@ -12,6 +12,10 @@ Item {
     required property bool selected
     required property string poster
     property string noteId: ""
+    property string avatar: ""
+    property string leasedUrl: ""
+    property bool promoted: false
+    property bool restoreSound: false
     property string title: ""
     property string artist: ""
     property bool persistent: false
@@ -47,9 +51,21 @@ Item {
         watched = false
         error = ""
         fraction = 0
-        if (history?.audible && !controller.audible) controller.listen(self)
-        token = streamCache.acquire(controller.identity, sourceUrl)
+        restoreSound = !!history?.audible
+        leasedUrl = sourceUrl
+        token = streamCache.acquire(controller.identity, leasedUrl)
         reveal()
+    }
+    // Loading a paused neighbor must not claim sound or overwrite a resume point.
+    function promote() {
+        if (!token || promoted) return
+        promoted = true
+        if (!paused) resume()
+    }
+    function resume() {
+        if (audioOnly || (restoreSound && !controller.audible)) controller.listen(self)
+        restoreSound = false
+        if (player?.started) player.play()
     }
     function stop() {
         if (!token) return
@@ -57,6 +73,8 @@ Item {
         if (audible) controller.audible = null
         const lease = token
         token = 0
+        promoted = false
+        leasedUrl = ""
         player?.pause()
         movie.active = false
         file = ""
@@ -74,12 +92,11 @@ Item {
         if (!token) {
             controller.start(self)
             if (!token) return
+            if (paused) { paused = false; resume() }
+        } else if (!promoted || paused) {
             paused = false
-            if (audioOnly) controller.listen(self)
-        } else if (paused) {
-            paused = false
-            if (audioOnly) controller.listen(self)
-            if (player?.started) player.play()
+            promoted = true
+            resume()
         } else pause()
         watched = true
         reveal()
@@ -90,8 +107,10 @@ Item {
     }
     function sound() {
         if (transport !== self) { transport.sound(); return }
+        const mute = audible
         if (!token) { toggle(); if (audioOnly || !token) return }
-        if (audible) controller.audible = null
+        if (!promoted) toggle()
+        if (mute) controller.audible = null
         else {
             if (level <= 0) level = 1
             controller.listen(self)
@@ -128,6 +147,9 @@ Item {
     function save() {
         if (file.toString()) streamCache.save(token, audioOnly)
     }
+    function share() {
+        if (expanded && ready) streamCache.share(token)
+    }
     function copy() {
         streamCache.copy(sourceUrl)
         feedback(qsTr("Copied"))
@@ -144,7 +166,6 @@ Item {
     Component.onDestruction: if (!persistent && controller && sourceUrl) controller.forget(self)
     onSourceUrlChanged: {
         if (!initialized || persistent) return
-        watched = false
         controller.forget(self)
         ratio = 16 / 9
         if (sourceUrl) controller.registerClip(self)
@@ -167,6 +188,9 @@ Item {
     Connections {
         target: streamCache
         enabled: !!self.transport.token
+        function onShared(id, success) {
+            if (id === self.token) self.feedback(success ? qsTr("Video file copied") : qsTr("Could not copy video file"))
+        }
         function onExported(id, path) {
             if (id === self.transport.token) self.feedback(path || qsTr("Could not save clip"))
         }
