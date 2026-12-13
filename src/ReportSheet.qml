@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "NoticeContext.js" as NoticeContext
@@ -30,14 +31,14 @@ Popup {
     readonly property color red: theme.light ? "#a83838" : "#f1a4a4"
     readonly property color container: theme.light ? "#ffdad6" : "#653438"
     readonly property var reasons: [
-        {label: qsTr("Spam / scam"), tag: "spam"},
-        {label: qsTr("AI slop"), tag: "other", prefix: "AI slop"},
-        {label: qsTr("Impersonation"), tag: "impersonation"},
-        {label: qsTr("Nudity / sexual content"), tag: "nudity"},
-        {label: qsTr("Abuse / hateful speech"), tag: "profanity"},
-        {label: qsTr("Malware"), tag: "malware"},
-        {label: qsTr("Illegal content"), tag: "illegal"},
-        {label: qsTr("Other"), tag: "other"}
+        {glyph: "spam", label: qsTr("Spam / scam"), tag: "spam"},
+        {glyph: "report-robot", label: qsTr("AI slop"), tag: "other", prefix: "AI slop"},
+        {glyph: "report-mask", label: qsTr("Impersonation"), tag: "impersonation"},
+        {glyph: "sensitive-content", label: qsTr("Nudity / sexual content"), tag: "nudity"},
+        {glyph: "muted-word", label: qsTr("Abuse / hateful speech"), tag: "profanity"},
+        {glyph: "bug-report", label: qsTr("Malware"), tag: "malware"},
+        {glyph: "report-gavel", label: qsTr("Illegal content"), tag: "illegal"},
+        {glyph: "report-flag", label: qsTr("Other"), tag: "other"}
     ]
     property var person: ({})
     property bool details: false
@@ -60,7 +61,7 @@ Popup {
         reason.currentIndex = 0
         explanation.clear()
         details = false
-        mute.checked = false
+        mute.checked = true
     }
     function show(target) {
         if (busy || !owner || !target?.author || owner === target.author || !/^[a-f0-9]{64}$/.test(target.author)) return
@@ -187,6 +188,8 @@ Popup {
                 }
                 ComboBox {
                     id: reason
+                    leftPadding: 12
+                    popup.background: Rectangle { radius: 12; color: theme.light ? "#edf4f9" : "#23313c" }
                     Layout.fillWidth: true
                     Layout.preferredWidth: 216
                     Layout.minimumWidth: Math.min(body.width, 196)
@@ -196,6 +199,37 @@ Popup {
                     currentIndex: 0
                     Accessible.name: qsTr("Reason")
                     Material.foreground: sheet.red
+                    delegate: ItemDelegate {
+                        required property int index
+                        required property var modelData
+                        width: reason.width
+                        highlighted: reason.highlightedIndex === index
+                        text: modelData.label
+                        icon.source: "qrc:/icons/" + modelData.glyph + ".svg"
+                        icon.width: 20
+                        icon.height: 20
+                        icon.color: sheet.red
+                        font.capitalization: Font.MixedCase
+                    }
+                    contentItem: RowLayout {
+                        spacing: 6
+                        ControlsImpl.IconImage {
+                            Layout.preferredWidth: 20
+                            Layout.preferredHeight: 20
+                            source: sheet.choice ? "qrc:/icons/" + sheet.choice.glyph + ".svg" : ""
+                            color: sheet.red
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            color: sheet.red
+                            text: reason.displayText
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            font.weight: Font.Medium
+                            font.pixelSize: 14
+                        }
+                    }
                     background: Rectangle {
                         radius: height / 2
                         color: sheet.container

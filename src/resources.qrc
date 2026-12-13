@@ -145,6 +145,9 @@
         <file>icons/qr-scan.svg</file>
         <file>icons/recipe.svg</file>
         <file>icons/report-flag.svg</file>
+        <file>icons/report-gavel.svg</file>
+        <file>icons/report-mask.svg</file>
+        <file>icons/report-robot.svg</file>
         <file>icons/repost.svg</file>
         <file>icons/save.svg</file>
         <file>icons/search.svg</file>
