@@ -192,7 +192,7 @@ QString Backend::login(QString key, bool resume) {
         search.session(key);
         if (media) media->session(key);
         QSettings settings("dergigi", "feather-desktop");
-        autoUpload = settings.value("uploadOnPick/" + key, false).toBool();
+        autoUpload = settings.value("uploadOnPick/" + key, true).toBool();
         const int previous = settings.value("finishDelivery/" + key, false).toBool() ? 1 : 0;
         afterQuit = settings.value("deliveryMode/" + key, previous).toInt();
         if (afterQuit < 0 || afterQuit > 3) afterQuit = 0;

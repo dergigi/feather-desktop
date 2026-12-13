@@ -189,13 +189,18 @@ Item {
             const hidden = localFiles.filter(old => !fresh.some(item => item.source === old.source))
             localFiles = fresh.concat(hidden.slice(0, 32 - gifs.length - fresh.length))
             save()
-            if (fromPicker && backend.uploadOnPick && canSave && !cancelling) {
-                picked = picked.concat(fresh.slice(previousCount).map(file => file.source))
-                if (!uploadingDraft) uploadPicked()
-            }
         }
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
+        if (fromPicker && backend.uploadOnPick && canSave && !cancelling) {
+            // Choosing a pending file again also approves it. Never sweep
+            // unrelated files from a restored draft into this upload.
+            for (const file of files) {
+                if (!picked.includes(file.source) && fresh.some(item => item.source === file.source && !item.upload))
+                    picked = picked.concat(file.source)
+            }
+            if (!uploadingDraft && picked.length) uploadPicked()
+        }
         if (!preview.visible) field.forceActiveFocus()
         strip.positionViewAtEnd()
     }
@@ -538,9 +543,9 @@ Item {
                         width: strip.count ? 96 : tray.width
                         height: tray.height
                         enabled: self.editable || (self.uploading && !self.cancelling)
-                        Accessible.name: self.uploading ? qsTr("Cancel") : qsTr("Add pictures")
+                        Accessible.name: self.uploading ? qsTr("Cancel") : backend.uploadOnPick ? qsTr("Upload publicly") : qsTr("Add pictures")
                         Accessible.description: self.busy ? self.status() : ""
-                        ToolTip.text: self.uploading ? qsTr("Cancel") + " (Esc)" : qsTr("Add pictures") + " (Ctrl+O)"
+                        ToolTip.text: Accessible.name + (self.uploading ? " (Esc)" : " (Ctrl+O)")
                         ToolTip.visible: hovered
                         onClicked: self.uploading ? self.cancelUpload() : attachmentPicker.open(true, backend.uploadOnPick)
                         background: Rectangle {
@@ -716,7 +721,7 @@ Item {
             ToolButton {
                 visible: !self.picture && (!self.busy || self.uploadingDraft)
                 enabled: self.canWrite
-                Accessible.name: qsTr("Attach pictures or videos")
+                Accessible.name: backend.uploadOnPick ? qsTr("Upload publicly") : qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
                 ToolTip.visible: hovered
                 implicitWidth: self.target === "compose" ? 56 : 48
