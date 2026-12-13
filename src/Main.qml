@@ -190,6 +190,9 @@ ApplicationWindow {
                 if (i < 0 || backend.get(i).gap) postMenu.close()
             }
         }
+        function onReportResult(target, status, id, diagnostic) {
+            if (status === "sent") win.notify(qsTr("Report published"))
+        }
         function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable")) }
         function onBeforeUpdate() {
             if (!win.restore) {

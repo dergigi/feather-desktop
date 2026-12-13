@@ -25,7 +25,7 @@ Popup {
     Material.accent: red
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
-    readonly property color red: theme.light ? "#9d3e42" : "#ffb4ab"
+    readonly property color red: theme.light ? "#a83838" : "#f1a4a4"
     readonly property color container: theme.light ? "#ffdad6" : "#653438"
     readonly property var reasons: [
         {label: qsTr("Spam / scam"), tag: "spam"},

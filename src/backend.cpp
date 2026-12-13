@@ -390,5 +390,5 @@ QString Backend::npub(QString key) const {
 
 void Backend::copyNpub(QString key, bool webLink) {
     const auto value = npub(key);
-    if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.me/" + value : value);
+    if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.to/" + value : value);
 }
