@@ -8,7 +8,6 @@ import QtQuick.Layouts
 Popup {
     id: sheet
     required property string page
-    required property int rows
     required property color ink
     required property color muted
     required property color accent
@@ -21,22 +20,6 @@ Popup {
     property bool copied: false
     property bool retry: false
 
-    readonly property bool local: backend.mode === "saved" || backend.mode === "search"
-    readonly property int connected: backend.profile.connectedRelays || 0
-    readonly property bool filtered: !!backend.profile.filteredPage
-    readonly property bool loading: !!backend.profile.loadingFeed || !!backend.profile.restoring || !!backend.profile.statusPending
-    readonly property string problem: backend.profile.cacheProblem || ""
-    readonly property string gap: backend.profile.statusGap || ""
-    readonly property bool missing: !loading && (gap === "missing" || (backend.mode === "thread" && !rows))
-    readonly property bool hidden: filtered || gap === "hidden"
-    readonly property bool offline: connected === 0 && !local
-    readonly property string heading: problem ? qsTr("Timeline cache error")
-        : hidden ? qsTr("Notes hidden")
-        : missing ? qsTr("Post unavailable")
-        : loading ? qsTr("Loading notes")
-        : offline ? qsTr("Offline")
-        : !rows ? qsTr("No notes yet") : qsTr("Reader status")
-    readonly property string glyph: problem ? "warning" : hidden ? "muted-person" : "info"
     // Only an explicit dismissal should discard the crash record.
     function defer() {
         crash = false
@@ -50,8 +33,9 @@ Popup {
         retry = false
         open()
     }
-    function show() {
+    function show(details) {
         if (!backend.loggedIn || visible) return
+        const { heading, local, hidden, problem, missing, loading, offline, rows, mode, profile, connected } = details
         title = heading
         copied = false
         retry = !local && !hidden && !problem
@@ -62,13 +46,13 @@ Popup {
         else if (loading) reason = qsTr("Feather is still loading this view.")
         else if (offline) reason = rows ? qsTr("No reader relays are connected. You can still read cached notes.")
             : qsTr("No reader relays are connected and there are no cached notes in this view.")
-        else if (!rows && backend.mode === "saved") reason = qsTr("You haven’t saved any notes on this device.")
-        else if (!rows && backend.mode === "search") reason = qsTr("No cached notes match this search.")
-        else if (!rows && backend.profile.isProfile) reason = qsTr("No visible notes have arrived for this profile tab.")
+        else if (!rows && mode === "saved") reason = qsTr("You haven’t saved any notes on this device.")
+        else if (!rows && mode === "search") reason = qsTr("No cached notes match this search.")
+        else if (!rows && profile.isProfile) reason = qsTr("No visible notes have arrived for this profile tab.")
         else if (!rows) reason = qsTr("No visible notes have arrived for this view.")
         else reason = qsTr("No reader error was reported.")
         const lines = [reason, "", "Feather Desktop " + Qt.application.version, qsTr("View: %1").arg(page)]
-        const target = backend.profile.statusTarget
+        const target = profile.statusTarget
         if (target) lines.push(qsTr("Target: %1").arg(target.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, "")))
         lines.push(qsTr("Connected reader relays: %1").arg(connected), qsTr("Account: signed in"))
         if (retry) lines.push("", qsTr("Press Ctrl+R to refresh."))

@@ -812,7 +812,7 @@ ApplicationWindow {
         list.requesting = true
         backend.visit(backend.mode, backend.target)
     }
-    Key { sequence: "Alt+D"; autoRepeat: false; onActivated: readerStatus.show() }
+    Key { sequence: "Alt+D"; autoRepeat: false; onActivated: readerStatus.show(win.pane.details) }
     Key { sequence: "Ctrl+R"; autoRepeat: false; onActivated: win.refreshFeed() }
     Key { sequence: "Ctrl+I"; onActivated: win.openTracker(featherRepository) }
     Key { sequence: "Ctrl+Shift+I"; onActivated: win.newIssue(false) }
@@ -1857,6 +1857,10 @@ ApplicationWindow {
             readonly property bool lookup: view.mode === "lookup"
             readonly property string publicPointer: profilePage ? backend.npub(view.target) : view.threadNote.pointer || ""
             readonly property string expandedId: selected ? win.expandedId : ""
+            readonly property ReaderState details: ReaderState {
+                view: lane.view
+                rows: list.count
+            }
             property alias feed: list
             property alias toolbar: bar
             property alias footer: categories
@@ -2943,7 +2947,7 @@ ApplicationWindow {
                         id: unavailableDelegate
                         Item {
                             implicitHeight: 112
-                            function activate() { readerStatus.show() }
+                            function activate() { readerStatus.show(lane.details) }
                             BusyIndicator {
                                 anchors.centerIn: parent
                                 width: 28
@@ -2952,6 +2956,7 @@ ApplicationWindow {
                                 visible: running
                             }
                             ReaderIndicator {
+                                details: lane.details
                                 visible: !threadDelegate.note.loading
                                 anchors.centerIn: parent
                             }
@@ -4019,9 +4024,10 @@ ApplicationWindow {
                     width: list.width
                     height: lane.view.mode === "thread" ? 0 : 72
                     ReaderIndicator {
+                        details: lane.details
                         anchors.centerIn: parent
                         visible: !list.count && (lane.profilePage || lane.view.mode === "search")
-                            && !loading.running && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline)
+                            && !loading.pending && (lane.details.hidden || !!lane.details.problem || lane.details.offline)
                     }
                     IconButton {
                         anchors.centerIn: parent
@@ -4034,9 +4040,9 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         width: 28
                         height: 28
-                        running: !!lane.view.profile.loadingHistory
+                        running: !!lane.view.profile.loadingHistory || (loading.pending && loading.belowHeader)
                         visible: running
-                        Accessible.name: qsTr("Loading older notes")
+                        Accessible.name: loading.pending ? qsTr("Loading notes") : qsTr("Loading older notes")
                     }
                 }
             }
@@ -4100,7 +4106,7 @@ ApplicationWindow {
             }
             ControlsImpl.IconImage {
                 anchors.centerIn: list
-                visible: lane.tracker && !list.count && !loading.running && !readerStatus.offline && !backend.cacheError
+                visible: lane.tracker && !list.count && !loading.running && !lane.details.hidden && !lane.details.offline && !backend.cacheError
                 source: "qrc:/icons/bug-report.svg"
                 sourceSize: Qt.size(24, 24)
                 color: win.muted
@@ -4119,7 +4125,10 @@ ApplicationWindow {
                 width: 32
                 height: 32
                 visible: running
-                running: !lane.lookup && !list.count && !backend.cacheError && !(alerts.visible && emptyAlerts.searching)
+                readonly property bool belowHeader: lane.profilePage || lane.view.mode === "search"
+                running: pending && !belowHeader
+                readonly property bool pending: !lane.lookup && !list.count && !backend.cacheError && !lane.details.hidden
+                    && !(alerts.visible && emptyAlerts.searching)
                     && (!!lane.view.profile.loadingFeed || (alerts.visible && !emptyAlerts.settled))
                 Accessible.name: qsTr("Loading notes")
             }
@@ -4132,7 +4141,7 @@ ApplicationWindow {
                     && !backend.cacheError && !searching
                 onWaitingChanged: settled = false
                 visible: alerts.visible && !list.count && !loading.running
-                    && (searching || (!readerStatus.problem && !readerStatus.offline && !readerStatus.hidden))
+                    && (searching || (!lane.details.problem && !lane.details.offline && !lane.details.hidden))
                 glyph: searching ? "search" : "bell"
                 hint: searching ? qsTr("No matching notifications") : qsTr("No notifications")
                 icon.width: 24
@@ -4140,15 +4149,17 @@ ApplicationWindow {
                 onClicked: searching ? alerts.focusSearch() : win.refreshFeed()
             }
             ReaderIndicator {
+                details: lane.details
                 anchors.centerIn: list
-                visible: lane.selected && !emptyAlerts.visible && !lane.lookup && !list.count && !loading.running && !lane.profilePage && lane.view.mode !== "search"
-                    && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline || readerStatus.missing)
+                visible: !emptyAlerts.visible && !lane.lookup && !list.count && !loading.running && !lane.profilePage && lane.view.mode !== "search"
+                    && (lane.details.hidden || !!lane.details.problem || lane.details.offline || lane.details.missing)
             }
             ReaderIndicator {
+                details: lane.details
                 anchors.right: parent.right
                 anchors.bottom: composeFab.top
                 anchors.rightMargin: composeFab.anchors.rightMargin
-                visible: lane.selected && !lane.lookup && !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
+                visible: lane.selected && !lane.lookup && !!list.count && !!lane.details.problem && !lane.details.missing && !lane.details.hidden
             }
             ComposeButton {
                 id: composeFab
@@ -4244,18 +4255,18 @@ ApplicationWindow {
         }
     }
     component ReaderIndicator: IconButton {
-        glyph: readerStatus.glyph
-        hint: readerStatus.heading + " (Alt+D)"
+        required property ReaderState details
+        glyph: details.glyph
+        hint: details.heading + " (Alt+D)"
         icon.width: 32
         icon.height: 32
         implicitWidth: 48
         implicitHeight: 48
-        tint: readerStatus.problem ? win.moderation : hovered ? win.blue : win.muted
-        onClicked: readerStatus.show()
+        tint: details.problem ? win.moderation : hovered ? win.blue : win.muted
+        onClicked: readerStatus.show(details)
     }
     ReaderStatus {
         id: readerStatus
-        rows: list.count
         page: {
             if (win.tracker) return qsTr("Issues")
             if (backend.mode === "thread") return qsTr("Thread")

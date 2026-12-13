@@ -65,6 +65,7 @@
         <file>ProjectCard.qml</file>
         <file>QuoteCard.qml</file>
         <file>QuotePicker.qml</file>
+        <file>ReaderState.qml</file>
         <file>ReaderStatus.qml</file>
         <file>ReadingTime.qml</file>
         <file>RecipeDetails.qml</file>
