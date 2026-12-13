@@ -19,7 +19,7 @@ Rectangle {
     signal returnToPosts()
     readonly property var all: [
         ["search", "search", qsTr("Search")], ["notifications", "bell", qsTr("Notifications")],
-        ["home", "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
+        ["home", profile ? "posts" : "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
         ["videos", "video", qsTr("Videos")], ["zaps", "bolt", qsTr("Zap activity")],
         ["highlights", "highlight", qsTr("Highlights")],
         ["articles", "article", qsTr("Articles")], ["replies", "chat", qsTr("Replies")],

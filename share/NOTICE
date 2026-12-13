@@ -2,6 +2,8 @@ Feather Desktop uses Material Icons from Google, licensed under the Apache
 License 2.0. Utility icons are adapted from Feather for Android. The bolt
 in ZapBolt.qml adapts the Android vector path to Qt Quick.
 https://github.com/google/material-design-icons
+The Highlights icon adapts Google’s Material Symbols ink_highlighter path
+from Feather for Android. Copyright Google LLC, Apache License 2.0.
 
 Client marks identify the app named in a post. The catalog and artwork come
 from Feather for Android at commit 738b508. Desktop converts vector paths
