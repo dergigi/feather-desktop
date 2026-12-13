@@ -68,7 +68,7 @@ ApplicationWindow {
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
     readonly property bool quiet: !introducing && unobstructed
-    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -354,6 +354,7 @@ ApplicationWindow {
         onPubkeyChanged: {
             gifSearch.forget()
             notices.clear()
+            readerStatus.close()
             playback.videoRatios = ({})
             issuePublisher.session(pubkey)
             win.actionsFor = ""
@@ -519,7 +520,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -528,7 +529,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -625,6 +626,7 @@ ApplicationWindow {
         if (backend.mode !== "thread") restore = {top: true}
         backend.visit(backend.mode, backend.target)
     }
+    Key { sequence: "Alt+D"; autoRepeat: false; onActivated: readerStatus.show() }
     Key { sequence: "Ctrl+R"; onActivated: win.refreshFeed() }
     Key { sequence: "Ctrl+I"; onActivated: win.openTracker(featherRepository) }
     Key { sequence: "Ctrl+Shift+I"; onActivated: win.newIssue(false) }
@@ -1816,7 +1818,8 @@ ApplicationWindow {
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
                     sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
-                        : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
+                        : note.gap && list.count === 1 && backend.mode === "thread" && ["missing", "hidden"].includes(note.gap)
+                            ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
                             && win.actionsFor !== note.id ? projectDelegate : postDelegate
                     Component {
                         id: projectDelegate
@@ -1898,6 +1901,24 @@ ApplicationWindow {
                                 focusPolicy: Qt.NoFocus
                                 text: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
                                 onClicked: parent.activate()
+                            }
+                        }
+                    }
+                    Component {
+                        id: unavailableDelegate
+                        Item {
+                            implicitHeight: 112
+                            function activate() { readerStatus.show() }
+                            BusyIndicator {
+                                anchors.centerIn: parent
+                                width: 28
+                                height: width
+                                running: !!threadDelegate.note.loading
+                                visible: running
+                            }
+                            ReaderIndicator {
+                                visible: !threadDelegate.note.loading
+                                anchors.centerIn: parent
                             }
                         }
                     }
@@ -2872,6 +2893,11 @@ ApplicationWindow {
                 footer: Item {
                     width: list.width
                     height: backend.mode === "thread" ? 0 : 72
+                    ReaderIndicator {
+                        anchors.centerIn: parent
+                        visible: !list.count && (win.profilePage || backend.mode === "search")
+                            && !loading.running && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline)
+                    }
                     IconButton {
                         anchors.centerIn: parent
                         visible: win.tracker && !!backend.profile.moreIssues
@@ -2903,7 +2929,7 @@ ApplicationWindow {
             }
             Label {
                 anchors.centerIn: list
-                visible: win.tracker && !list.count && !loading.running && backend.online && !backend.cacheError
+                visible: win.tracker && !list.count && !loading.running && !readerStatus.offline && !backend.cacheError
                 text: qsTr("No matching issues")
                 color: win.muted
             }
@@ -2916,17 +2942,16 @@ ApplicationWindow {
                 running: !list.count && !!backend.profile.loadingFeed && !backend.cacheError
                 Accessible.name: qsTr("Loading notes")
             }
-            IconButton {
-                anchors.centerIn: parent
-                visible: !list.count && !loading.running && (backend.cacheError || backend.mode === "thread"
-                    || (!backend.online && backend.mode !== "saved" && backend.mode !== "search"))
-                glyph: backend.cacheError ? "storage" : "sync"
-                hint: backend.cacheError ? qsTr("Couldn’t open the local cache")
-                    : backend.mode === "thread" ? qsTr("Post unavailable") : qsTr("Offline")
-                onClicked: {
-                    win.notify(hint, true)
-                    if (!backend.cacheError) win.refreshFeed()
-                }
+            ReaderIndicator {
+                anchors.centerIn: list
+                visible: !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
+                    && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline || readerStatus.missing)
+            }
+            ReaderIndicator {
+                anchors.right: parent.right
+                anchors.bottom: composeFab.top
+                anchors.rightMargin: composeFab.anchors.rightMargin
+                visible: !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
             }
             IconButton {
                 anchors.right: parent.right
@@ -3034,6 +3059,31 @@ ApplicationWindow {
             }
         }
     }
+    component ReaderIndicator: IconButton {
+        glyph: readerStatus.glyph
+        hint: readerStatus.heading + " (Alt+D)"
+        icon.width: 32
+        icon.height: 32
+        implicitWidth: 48
+        implicitHeight: 48
+        tint: readerStatus.problem ? win.moderation : hovered ? win.blue : win.muted
+        onClicked: readerStatus.show()
+    }
+    ReaderStatus {
+        id: readerStatus
+        rows: list.count
+        page: {
+            if (win.tracker) return qsTr("Issues")
+            if (backend.mode === "thread") return qsTr("Thread")
+            const tab = selector.all.find(item => item[0] === selector.selectedPage)?.[2] || backend.mode
+            return win.profilePage ? qsTr("Profile / %1").arg(tab) : tab
+        }
+        surface: win.panel
+        ink: win.ink
+        muted: win.muted
+        accent: win.blue
+        onRefresh: win.refreshFeed()
+    }
     Sheet {
         id: previousCrash
         property bool offered: false
@@ -3139,6 +3189,7 @@ ApplicationWindow {
                         ["B", qsTr("Toggle local bookmark")],
                         ["Y / ⇧ Y", qsTr("Copy note / author link")],
                         ["Ctrl+R", qsTr("Refresh")],
+                        ["Alt+D", qsTr("Reader status and connection details")],
                         ["N / R", qsTr("New note / reply")],
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],

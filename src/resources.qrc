@@ -54,6 +54,7 @@
         <file>ProjectCard.qml</file>
         <file>QuoteCard.qml</file>
         <file>QuotePicker.qml</file>
+        <file>ReaderStatus.qml</file>
         <file>RecipeDetails.qml</file>
         <file>ReportSheet.qml</file>
         <file>Search.qml</file>
