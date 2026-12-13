@@ -96,14 +96,7 @@ QString address(const QString &value) {
     return Nostr::encodeAddress(canonical).isEmpty() ? QString() : canonical;
 }
 
-QVariantMap preview(const Nostr::Event &source, const QJsonArray &tags, const QString &sender,
-                    const QString &recipient, const QString &amount, const QString &unit) {
-    // Reuse ordinary note media rules on a separate display copy.
-    Nostr::Event media;
-    media.kind = 1;
-    media.text = QString(source.text).remove(QChar::ObjectReplacementCharacter).left(2000);
-    media.raw = source.raw;
-    Content::parse(media);
+void imageFields(QVariantMap &zap, const Nostr::Event &media) {
     auto caption = media.text;
     if (!media.photos.isEmpty()) {
         static const QRegularExpression breaks("\n{3,}");
@@ -111,23 +104,53 @@ QVariantMap preview(const Nostr::Event &source, const QJsonArray &tags, const QS
         for (auto it = LinkLayout::tokens().globalMatch(media.text); it.hasNext();) {
             const auto match = it.next();
             const auto url = LinkLayout::tokenText(match.captured());
-            if (!media.photos.contains(url)) continue;
+            if (!media.photos.contains(media.resolvedLinks.value(url, url))) continue;
             caption.remove(match.capturedStart() - removed, url.size());
             removed += url.size();
         }
         caption = caption.trimmed().replace(breaks, "\n\n");
     }
+    zap["caption"] = caption;
+    zap["photos"] = media.photos;
+    zap["mediaInfo"] = Content::mediaInfo(media);
+}
+
+QVariantMap preview(Nostr::Event &receipt, const Nostr::Event &source, const QJsonArray &tags,
+                    const QString &sender, const QString &recipient, const QString &amount, const QString &unit) {
+    // Parse only the signed comment and its own imeta, never the invoice
+    // provider's content or metadata. Retain the order for late image discovery.
+    Nostr::Event media;
+    media.kind = 1;
+    media.text = QString(source.text).remove(QChar::ObjectReplacementCharacter).left(2000);
+    media.raw = source.raw;
+    Content::parse(media);
+    if (std::any_of(media.attachments.cbegin(), media.attachments.cend(),
+                    [](const auto &item) { return item.kind == Nostr::Event::Attachment::Unknown; }))
+        receipt.attachments = media.attachments;
     auto id = field(tags, "e").toLower();
     if (!Nostr::isId(id)) id.clear();
-    return {{"sender", sender}, {"recipient", recipient}, {"amount", amount}, {"unit", unit},
-            {"comment", media.text}, {"caption", caption}, {"photos", media.photos},
-            {"mediaInfo", Content::mediaInfo(media)},
+    QVariantMap zap{{"sender", sender}, {"recipient", recipient}, {"amount", amount}, {"unit", unit},
+            {"comment", media.text},
             {"nutzap", source.kind == 9321}, {"sensitive", source.sensitive},
             {"id", id}, {"address", id.isEmpty() ? address(field(tags, "a")) : QString()}};
+    imageFields(zap, media);
+    return zap;
 }
 }
 
-QVariantMap ZapActivity::parse(const Nostr::Event &event) {
+// Resolve on a snapshot. Keeping the media index separate prevents an audio
+// or video URL in a comment from turning a receipt into a playable post.
+void ZapActivity::refreshImages(Nostr::Event &event) {
+    Nostr::Event media;
+    media.kind = 1;
+    media.text = event.zap.value("comment").toString();
+    media.attachments = event.attachments;
+    media.resolvedLinks = event.resolvedLinks;
+    Content::indexMedia(media);
+    imageFields(event.zap, media);
+}
+
+QVariantMap ZapActivity::parse(Nostr::Event &event) {
     if (event.kind != 9735 && event.kind != 9321) return {};
     const auto tags = event.raw["tags"].toArray();
     const auto recipient = field(tags, "p").toLower();
@@ -138,7 +161,7 @@ QVariantMap ZapActivity::parse(const Nostr::Event &event) {
         if (unit.isEmpty() || unit == "sat") unit = "sats";
         if (amount.isEmpty() || unit.size() > 12) return {};
         for (const auto c : unit) if (!c.isLetterOrNumber()) return {};
-        return preview(event, tags, event.author, recipient, amount, unit);
+        return preview(event, event, tags, event.author, recipient, amount, unit);
     }
 
     const auto description = field(tags, "description");
@@ -157,7 +180,7 @@ QVariantMap ZapActivity::parse(const Nostr::Event &event) {
     const bool anonymous = std::any_of(inner.cbegin(), inner.cend(), [](const QJsonValue &entry) {
         return entry.toArray().at(0) == "anon";
     });
-    auto result = preview(request, tags, anonymous ? QString() : request.author, recipient,
+    auto result = preview(event, request, tags, anonymous ? QString() : request.author, recipient,
                           invoiceAmount(field(tags, "bolt11")), "sats");
     if (event.sensitive) result["sensitive"] = true;
     return result;

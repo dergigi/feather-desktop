@@ -5,5 +5,6 @@
 
 namespace ZapActivity {
 // The caller has verified the outer event. Amounts are display previews only.
-QVariantMap parse(const Nostr::Event &event);
+QVariantMap parse(Nostr::Event &event);
+void refreshImages(Nostr::Event &event);
 }

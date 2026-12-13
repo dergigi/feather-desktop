@@ -1,5 +1,6 @@
 #include "detectedmedia.h"
 #include "content.h"
+#include "zapactivity.h"
 #include <QUrl>
 
 namespace {
@@ -47,7 +48,7 @@ void DetectedMedia::project(QHash<QString, Nostr::Event> &view) const {
             const auto &item = original.attachments.at(i);
             if (item.kind != Media::Unknown) continue;
             const auto *entry = entries.object(item.lookup);
-            if (!entry) continue;
+            if (!entry || (!original.zap.isEmpty() && !entry->mime.startsWith("image/"))) continue;
             if (event.id.isEmpty()) event = original;
             auto &resolved = event.attachments[i];
             resolved.url = entry->source;
@@ -57,7 +58,8 @@ void DetectedMedia::project(QHash<QString, Nostr::Event> &view) const {
             event.resolvedLinks.insert(item.url, entry->source);
         }
         if (!event.resolvedLinks.isEmpty()) {
-            Content::indexMedia(event);
+            if (event.zap.isEmpty()) Content::indexMedia(event);
+            else ZapActivity::refreshImages(event);
             changed.append(std::move(event));
         }
     }
