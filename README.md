@@ -202,7 +202,7 @@ Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you 
 
 Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
 
-In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. Opening a pasted HTTPS image or video link in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy. You can remove a queued file before its upload starts. For files in the current batch, wait for the upload to finish or cancel it first.
+In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. When you paste an image link, Feather shows a thumbnail if the image is already cached. Opening a linked image or video in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy. You can remove a queued file before its upload starts. For files in the current batch, wait for the upload to finish or cancel it first.
 
 On Linux, linked videos can start playing while they download. The same [streaming limits](#video) apply as in the feed. Draft previews stay out of desktop media controls and don’t change where you left off in the feed.
 
@@ -228,7 +228,7 @@ In notes and replies, Feather puts each uploaded link on its own line. Move the 
 
 If one Blossom server accepts the file and others fail, Feather keeps the working link and names the servers that didn’t confirm a copy.
 
-After an upload, open the attachment with `Ctrl+M` and press `B` to [check the Blossom copy](docs/upload-preview.png). Feather asks the server that confirmed the upload for the file unless it’s already cached. It checks the size and SHA-256 hash before showing it. Press `B` again to see the local file.
+After an upload, press `B` in the preview to switch between the original and the [Blossom copy](docs/upload-preview.png). If you reopen a draft after moving or deleting the original, the preview starts on the Blossom copy. Opening it contacts the server that confirmed the upload unless Feather already has the file cached. Feather checks the size and SHA-256 hash before showing it.
 
 If you move or replace a local file, Feather still sends the confirmed link. To use a replacement, remove the old attachment and add the new file. If you cancel while Feather is copying a file to other servers, the draft remembers which servers haven’t confirmed their copies.
 

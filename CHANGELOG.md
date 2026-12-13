@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-12-13
+
+### Added
+
+- Reopen a draft after moving an uploaded photo or video and its preview opens the verified Blossom copy.
+- Pasted image links and missing originals get thumbnails from the local cache. Feather waits until you open a preview to fetch a missing copy.
+
 ## [0.134.2] - 2026-12-13
 
 ### Changed
@@ -1531,7 +1538,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.134.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.135.0...HEAD
+[0.135.0]: https://github.com/dergigi/feather-desktop/compare/v0.134.2...v0.135.0
 [0.134.2]: https://github.com/dergigi/feather-desktop/compare/v0.134.1...v0.134.2
 [0.134.1]: https://github.com/dergigi/feather-desktop/compare/v0.134.0...v0.134.1
 [0.134.0]: https://github.com/dergigi/feather-desktop/compare/v0.133.0...v0.134.0
