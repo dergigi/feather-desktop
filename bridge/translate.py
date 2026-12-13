@@ -34,40 +34,63 @@ def models():
                 metadata = json.loads(path.read_text(encoding="utf-8"))
                 pair = metadata["from_code"], metadata["to_code"]
                 if (metadata.get("type", "translate") == "translate"
-                        and (folder / "sentencepiece.model").is_file()
+                        and any((folder / name).is_file() for name in ("sentencepiece.model", "bpe.model"))
                         and (folder / "model/model.bin").is_file()):
-                    pairs.setdefault(pair, (folder, metadata.get("target_prefix") or ""))
+                    pairs.setdefault(pair, (folder, metadata))
             except (OSError, KeyError, ValueError, TypeError):
                 continue
     return pairs
 
 
-def chunks(tokens):
+def tokenizer(folder, metadata):
+    # Argos packages ship one of two incompatible vocabularies. Use the
+    # source language for punctuation and the target language for spacing.
+    spm = folder / "sentencepiece.model"
+    if spm.is_file():
+        import sentencepiece
+        processor = sentencepiece.SentencePieceProcessor(model_file=str(spm))
+        return (processor.encode_as_pieces,
+                lambda tokens: processor.decode_pieces(tokens).replace("▁", " "),
+                lambda tokens, i: tokens[i].startswith("▁"))
+
+    from sacremoses.normalize import MosesPunctNormalizer
+    from sacremoses.tokenize import MosesDetokenizer, MosesTokenizer
+    from subword_nmt.apply_bpe import BPE
+    normalize = MosesPunctNormalizer(lang=metadata["from_code"]).normalize
+    tokenize = MosesTokenizer(lang=metadata["from_code"]).tokenize
+    detokenize = MosesDetokenizer(lang=metadata["to_code"]).detokenize
+    with (folder / "bpe.model").open(encoding="utf-8") as codes:
+        bpe = BPE(codes)
+    return (lambda text: bpe.segment_tokens(tokenize(normalize(text))),
+            lambda tokens: detokenize(" ".join(tokens).replace("@@ ", "").split()),
+            lambda tokens, i: not tokens[i - 1].endswith("@@"))
+
+
+def chunks(tokens, boundary):
     # Keep unusually long sentences under the model's input limit without
-    # dropping their tail. Prefer a SentencePiece word boundary near the cut.
+    # dropping their tail. Prefer a word boundary near the cut.
     start = 0
     while start < len(tokens):
         end = min(start + 192, len(tokens))
         if end < len(tokens):
-            end = next((i for i in range(end, end - 48, -1) if tokens[i].startswith("▁")), end)
+            end = next((i for i in range(end, end - 48, -1) if boundary(tokens, i)), end)
         yield tokens[start:end]
         start = end
 
 
 def translate_parts(parts, indexes, model):
     import ctranslate2
-    import sentencepiece
-
-    folder, prefix = model
-    tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(folder / "sentencepiece.model"))
+    folder, metadata = model
+    prefix = metadata.get("target_prefix") or ""
+    encode, decode, boundary = tokenizer(folder, metadata)
     engine = ctranslate2.Translator(str(folder / "model"), device="cpu",
                                    inter_threads=1, intra_threads=min(4, os.cpu_count() or 1))
     jobs = []
     for index in indexes:
-        tokens = tokenizer.encode(parts[index].strip(), out_type=str)
+        tokens = encode(parts[index].strip())
         if not tokens:
             raise ValueError
-        jobs.extend((index, chunk) for chunk in chunks(tokens))
+        jobs.extend((index, chunk) for chunk in chunks(tokens, boundary))
 
     output = {index: [] for index in indexes}
     size = 0
@@ -85,7 +108,7 @@ def translate_parts(parts, indexes, model):
                 raise ValueError
             if prefix and tokens[:1] == [prefix]:
                 tokens = tokens[1:]
-            text = tokenizer.decode_pieces(tokens).replace("▁", " ").strip()
+            text = decode(tokens).strip()
             size += len(text)
             if not text or size > 80000:
                 raise ValueError
