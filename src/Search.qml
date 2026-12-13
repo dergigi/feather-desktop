@@ -109,7 +109,9 @@ FocusScope {
             } else {
                 const raw = /^nostr:/i.test(query) ? query : "nostr:" + query
                 const link = backend.incomingLink(raw)
-                if (link.blocked) { problem = qsTr("Your content filters hide this link."); return }
+                // Explicit profile search also lets the owner inspect a muted
+                // account. Its posts and unsolicited links stay filtered.
+                if (link.blocked && !link.profile) { problem = qsTr("Your content filters hide this link."); return }
                 if (link.external) { external(link.external); return }
                 if (link.key !== undefined) { submit(query); return }
             }
