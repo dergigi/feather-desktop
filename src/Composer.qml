@@ -325,6 +325,18 @@ Item {
         const index = media.findIndex(file => file.source === source)
         if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
+    readonly property string uploadLabel: {
+        if (!uploading && !completed) return ""
+        const values = []
+        if (progress.size > 0) values.push(uploadSize(progress))
+        if (completed) values.push("100%")
+        else if (cancelling || progress.stage === "Waiting for server" || percent < 0)
+            values.push(progress.stage === "Waiting for signer" && !cancelling
+                ? qsTr("Waiting for signer…") : status())
+        else if (batchSize > 1 && progress.index !== undefined)
+            values.push((progress.index + 1) + "/" + batchSize)
+        return values.join("\n")
+    }
     function status() {
         if (cancelling) return qsTr("Cancelling…")
         const labels = {
@@ -569,11 +581,29 @@ Item {
                         icon.width: 28
                         icon.height: 28
                         icon.color: self.blue
-                        UploadRing {
+                        readonly property bool showStatus: self.uploading && height >= 128
+                        Column {
                             anchors.centerIn: parent
+                            width: parent.width - 8
                             visible: self.uploading
-                            tint: self.blue
-                            percent: self.percent
+                            spacing: 6
+                            UploadRing {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                tint: self.blue
+                                percent: self.percent
+                            }
+                            Label {
+                                visible: addPhoto.showStatus
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                font.pixelSize: 11
+                                color: self.ink
+                                opacity: 0.8
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 4
+                                elide: Text.ElideRight
+                                text: self.uploadLabel
+                            }
                         }
                     }
                 }
@@ -703,15 +733,10 @@ Item {
                 opacity: 0.8
                 horizontalAlignment: Text.AlignRight
                 font.pixelSize: 11
-                text: {
-                    if (!self.uploading && !self.completed) return ""
-                    const values = []
-                    if (self.progress.size > 0) values.push(self.uploadSize(self.progress))
-                    if (self.completed) values.push("100%")
-                    else if (self.batchSize > 1 && self.progress.index !== undefined)
-                        values.push((self.progress.index + 1) + "/" + self.batchSize)
-                    return values.join("\n")
-                }
+                Layout.minimumWidth: 0
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                text: self.picture && addPhoto.showStatus ? "" : self.uploadLabel
             }
             ToolButton {
                 visible: !self.busy && self.pendingFiles
