@@ -4,6 +4,10 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Read articles and recipes, browse highlights, replies, reposts, voice notes, projects, issues and attestations. Resolve addressable comments against the newest version of each post.
+
 ### Changed
 
 - Choose up to three relays that answer a NIP-46 subscription before showing the sign-in code. Skip Damus for signing, reading and publishing.

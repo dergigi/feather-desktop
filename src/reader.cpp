@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "content.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -220,11 +221,11 @@ void Reader::retain(Nostr::Event event) {
             break;
         }
     }
-    if (event.kind == 6) {
+    if (event.kind == 6 || event.kind == 16) {
         if (event.parent.isEmpty()) return;
         if (!cache.contains(event.parent) && !event.text.isEmpty()) {
             const auto inner = Nostr::verify(QJsonDocument::fromJson(event.text.toUtf8()).object());
-            if (inner.kind == 1 && inner.id == event.parent) retain(inner);
+            if (Content::readable(inner.kind) && inner.id == event.parent && (event.kind == 16 || inner.kind == 1)) retain(inner);
         }
     }
     if (subscriptions.contains(event.id)) {
@@ -272,6 +273,7 @@ QVariantMap Reader::identity(QString key) const {
     if (name.isEmpty())
         name = Nostr::encode(key, true).left(13) + "…";
     return {{"author", key}, {"name", name.left(100)}, {"about", profile["about"].toString().left(500)},
+            {"banner", safeImage(profile["banner"].toString())}, {"handle", profile["name"].toString().left(64)},
             {"avatar", safeImage(profile["picture"].toString())}, {"lud16", profile["lud16"].toString().left(255)}};
 }
 
@@ -281,11 +283,13 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
+    result.insert("rootAddress", event.rootAddress);
     result.insert("rootKind", event.rootKind);
     result.insert("rootAuthor", event.rootAuthor);
     result.insert("time", event.time);
     result.insert("text", event.text);
     result.insert("photo", safeImage(event.photo));
+    result.insert(Content::presentation(event, mode == "thread" && target == event.id));
     result.insert("saved", saved.contains(event.id));
     return result;
 }
@@ -310,7 +314,19 @@ void Reader::update() {
                 hidden.insert(id);
         }
     }
+    QHash<QString, QString> latestVersion;
+    for (const auto &event : std::as_const(cache)) {
+        if (event.address.isEmpty() || hidden.contains(event.id)) continue;
+        const auto previous = latestVersion.value(event.address);
+        if (previous.isEmpty() || newer(event, cache.value(previous)))
+            latestVersion.insert(event.address, event.id);
+    }
+    const auto parentId = [&](const Nostr::Event &e) {
+        return latestVersion.value(e.parentAddress, e.parent);
+    };
+    const bool profile = mode == "profile" || (mode != "thread" && mode != "search" && Nostr::isId(target));
     QList<QUrl> routes = relays;
+    if (mode == "recipes") routes.prepend(QUrl("wss://pantry.zap.cooking"));
     QStringList outbox;
     for (const auto &e : std::as_const(cache)) {
         if (hidden.contains(e.id)) continue;
@@ -340,18 +356,18 @@ void Reader::update() {
                     following.insert(p.at(1).toString());
             }
         }
-        if (!e.parent.isEmpty() && (e.kind == 1 || e.kind == 1111))
-            replies[e.parent] << e;
+        if ((e.kind == 1 || e.kind == 1111 || e.kind == 1244) && !parentId(e).isEmpty())
+            replies[parentId(e)] << e;
     }
     QHash<QString, QJsonArray> filters;
-    route(routes);
+
     filters.insert("relays", {QJsonObject{{"kinds", QJsonArray{10002}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     filters.insert("contacts", {QJsonObject{{"kinds", QJsonArray{3}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     QList<Nostr::Event> visible;
     QHash<QString, QString> repostedBy;
     QStringList authors = following.values();
     authors.sort();
-    QJsonObject filter{{"kinds", QJsonArray{1, 6, 20}}, {"limit", 80}};
+    QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
     if (mode == "thread") {
         QString id = target;
         QSet<QString> visited;
@@ -363,15 +379,20 @@ void Reader::update() {
                 break;
             }
             const auto e = cache.value(id);
-            if (hidden.contains(id) || (e.kind != 1 && e.kind != 20 && e.kind != 1111))
+            if (hidden.contains(id) || !Content::readable(e.kind))
                 break;
             visible.prepend(e);
-            id = e.parent;
+            id = parentId(e);
         }
         QJsonArray ids{target};
         if (cache.contains(target) && !cache.value(target).root.isEmpty())
             ids.append(cache.value(target).root);
-        filters.insert("children", {QJsonObject{{"kinds", QJsonArray{1, 1111}}, {"#e", ids}, {"limit", 320}}});
+        QJsonArray children{QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", ids}, {"limit", 320}}};
+        const auto scope = cache.value(target);
+        const auto address = scope.address.isEmpty() ? scope.rootAddress : scope.address;
+        if (!address.isEmpty())
+            children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {"#a", QJsonArray{address}}, {"limit", 320}});
+        filters.insert("children", children);
         auto appendChildren = [&](auto &&self, const QString &parent) -> void {
             auto children = replies.value(parent);
             std::sort(children.begin(), children.end(), [](const auto &a, const auto &b) { return newer(b, a); });
@@ -386,16 +407,14 @@ void Reader::update() {
         if (cache.contains(target) && !hidden.contains(target))
             appendChildren(appendChildren, target);
     } else {
-        if (mode == "profile")
-            authors = {target};
-        if (mode == "profile" || mode == "notifications")
-            filter["kinds"] = QJsonArray{1, 6, 20, 1111};
+        if (profile) authors = {target};
+        if (mode == "recipes") filter["#t"] = QJsonArray{"zapcooking", "nostrcooking"};
         if (mode == "notifications")
             filter["#p"] = QJsonArray{account};
         if (mode == "search" && target.startsWith('#'))
             filter["#t"] = QJsonArray{target.mid(1).toLower()};
         if (mode != "saved" && (mode != "search" || target.startsWith('#'))) {
-            const bool global = mode == "notifications" || mode == "search";
+            const bool global = mode == "notifications" || mode == "search" || (mode == "recipes" && !profile);
             filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
             if (until) {
                 filter["until"] = until;
@@ -403,11 +422,12 @@ void Reader::update() {
             }
         }
         for (const auto &e : std::as_const(cache)) {
-            if (hidden.contains(e.id) || (e.kind != 1 && e.kind != 20 && e.kind != 1111))
+            if (hidden.contains(e.id) || !Content::readable(e.kind))
                 continue;
+            if (mode != "saved" && !e.address.isEmpty() && latestVersion.value(e.address) != e.id) continue;
             bool include = false;
             if (mode == "profile")
-                include = e.author == target;
+                include = e.author == target && Content::matches(e, "home");
             else if (mode == "search")
                 include = e.text.contains(target, Qt::CaseInsensitive)
                     || identity(e.author)["name"].toString().contains(target, Qt::CaseInsensitive);
@@ -417,16 +437,16 @@ void Reader::update() {
                 for (const auto &tag : e.raw["tags"].toArray())
                     if (tag.toArray().at(0) == "p" && tag.toArray().at(1) == account && e.author != account)
                         include = true;
-            } else if (following.contains(e.author))
-                include = mode == "photos" ? !e.photo.isEmpty() : e.parent.isEmpty();
+            } else if (profile ? target == e.author : (mode == "recipes" || following.contains(e.author)))
+                include = Content::matches(e, mode);
             if (include)
                 visible << e;
         }
-        if (mode == "home" || mode == "profile") {
+        if (mode == "home" || mode == "profile" || mode == "reposts") {
             QList<Nostr::Event> reposts;
             for (const auto &event : std::as_const(cache)) {
-                if (event.kind == 6 && !hidden.contains(event.id) && !hidden.contains(event.parent)
-                    && (mode == "home" ? following.contains(event.author) : event.author == target))
+                if ((event.kind == 6 || event.kind == 16) && !hidden.contains(event.id) && !hidden.contains(event.parent)
+                    && (profile ? event.author == target : following.contains(event.author)))
                     reposts.append(event);
             }
             std::sort(reposts.begin(), reposts.end(), newer);
@@ -440,7 +460,7 @@ void Reader::update() {
                     continue;
                 }
                 auto original = cache.value(share.parent);
-                if (original.kind != 1 || (latest.contains(original.id) && !newer(share, latest.value(original.id))))
+                if (!Content::readable(original.kind) || (share.kind == 6 && original.kind != 1) || (latest.contains(original.id) && !newer(share, latest.value(original.id))))
                     continue;
                 original.time = share.time;
                 latest.insert(original.id, original);
@@ -455,8 +475,7 @@ void Reader::update() {
     QJsonArray activity;
     int pendingQuotes = 0;
     QStringList people{account};
-    if (mode == "profile")
-        people << target;
+    if (profile) people << target;
     for (const auto &e : std::as_const(visible)) {
         auto item = row(e);
         const auto reposter = repostedBy.value(e.id);
@@ -500,10 +519,13 @@ void Reader::update() {
         filters.insert("activity", {QJsonObject{{"kinds", QJsonArray{5, 7}}, {"#e", activity}, {"limit", 160}}});
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
+    route(routes);
     reconcile(filters);
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
         [](auto *socket) { return socket->state() == QAbstractSocket::ConnectedState; });
-    auto header = identity(mode == "profile" ? target : account);
+    auto header = identity(profile ? target : account);
+    header["isProfile"] = profile;
+    header["self"] = identity(account);
     header.insert("outbox", outbox);
     emit snapshot(generation, items, header, online, cacheError);
 }

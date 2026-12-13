@@ -1,4 +1,5 @@
 #include "nostr.h"
+#include "content.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -30,8 +31,7 @@ Event verify(const QJsonObject &o) {
     const auto now = QDateTime::currentSecsSinceEpoch();
     if (!isId(e.author) || !isId(e.id) || !isId(sig.left(64)) || !isId(sig.mid(64))
         || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
-        || (e.kind != 0 && e.kind != 1 && e.kind != 3 && e.kind != 20
-            && e.kind != 5 && e.kind != 6 && e.kind != 7 && e.kind != 1111 && e.kind != 10002))
+        || !Content::supported(e.kind))
         return {};
     QString first, last;
     for (const auto &tag : o["tags"].toArray()) {
@@ -49,17 +49,16 @@ Event verify(const QJsonObject &o) {
             if (e.expires <= now)
                 return {};
         }
-        if (k == "imeta" && e.photo.isEmpty())
-            for (const auto &part : parts)
-                if (part.toString().startsWith("url https://"))
-                    e.photo = part.toString().mid(4);
-        if (e.kind == 1111) {
+        if (e.kind == 1111 || e.kind == 1244) {
+            if (k == "A") e.rootAddress = value;
+            if (k == "a") e.parentAddress = value;
             if (k == "E" && isId(value)) e.root = value;
             if (k == "K") e.rootKind = value;
             if (k == "P" && isId(value)) e.rootAuthor = value;
             if (k == "e" && isId(value)) e.parent = value;
             continue;
         }
+        if (e.kind != 1 && e.kind != 6 && e.kind != 7 && e.kind != 16) continue;
         if (k != "e" || !isId(value))
             continue;
         const auto marker = parts.at(3).toString();
@@ -104,12 +103,7 @@ Event verify(const QJsonObject &o) {
             else if (e.quotes.size() < 3) e.quotes.insert(token, ref.key);
         }
     }
-    if (e.kind == 1) {
-        static const QRegularExpression image(R"(https://[^\s<>"']+?\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>"']*)?(?=\s|$))",
-                                              QRegularExpression::CaseInsensitiveOption);
-        if (const auto match = image.match(e.text); match.hasMatch())
-            e.photo = match.captured();
-    }
+    Content::parse(e);
     return e;
 }
 

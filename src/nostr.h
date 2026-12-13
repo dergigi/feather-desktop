@@ -7,7 +7,11 @@
 namespace Nostr {
 struct Event {
     QJsonObject raw;
-    QMap<QString, QString> mentions, quotes;
+    QMap<QString, QString> mentions, quotes, tags;
+    QStringList photos;
+    QString video, audio, poster, address, parentAddress, rootAddress;
+    bool recipe = false;
+    int minutes = 0;
     QString id, author, text, parent, root, photo, rootAuthor, rootKind;
     qint64 time = 0, expires = 0, bytes = 0;
     int kind = -1;

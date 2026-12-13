@@ -1,0 +1,172 @@
+#include "content.h"
+
+#include <QRegularExpression>
+#include <QUrl>
+#include <md4c-html.h>
+
+namespace {
+const QMap<QString, QJsonArray> feeds{
+    {"home", {1, 6, 16}}, {"photos", {1, 20}}, {"videos", {1, 21, 22, 34235, 34236}},
+    {"voice", {1222, 1244}}, {"replies", {1, 1111, 1244}}, {"reposts", {6, 16}},
+    {"articles", {30023}}, {"recipes", {30023}}, {"highlights", {9802}},
+    {"issues", {1621}}, {"projects", {30617}}, {"attestations", {31871}},
+    {"notifications", {1, 20, 1111, 1244}}, {"profile", {1, 6, 16, 20, 1111}},
+    {"search", {1, 20, 21, 22, 30023, 1111}}
+};
+
+QString https(const QString &source) {
+    if (source.size() > 2048) return {};
+    const QUrl url(source, QUrl::StrictMode);
+    if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() ||
+        !url.userInfo().isEmpty() || url.port(443) != 443) return {};
+    return source;
+}
+
+QString markdown(const QString &text) {
+    QByteArray bytes = text.toUtf8(), out;
+    md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
+        static_cast<QByteArray *>(target)->append(s, n);
+    }, &out, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS, 0);
+    // Qt rich text must never load a resource named by an untrusted author.
+    static const QRegularExpression image("<img [^>]*>");
+    return QString::fromUtf8(out).remove(image);
+}
+
+QString passage(const Nostr::Event &e) {
+    auto context = e.tags.value("context").simplified();
+    const auto quote = e.text.simplified();
+    int start = context.indexOf(quote);
+    if (start < 0) { context = quote; start = 0; }
+    return context.left(start).toHtmlEscaped()
+        + "<span style='background-color:#f6de74;color:#293945'>" + quote.toHtmlEscaped()
+        + "</span>" + context.mid(start + quote.size()).toHtmlEscaped();
+}
+}
+
+namespace Content {
+bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind == 34236; }
+
+bool readable(int kind) {
+    switch (kind) {
+    case 1: case 20: case 1111: case 1222: case 1244: case 9802: case 30023:
+    case 1621: case 30617: case 31871: return true;
+    default: return video(kind);
+    }
+}
+
+bool supported(int kind) {
+    return readable(kind) || kind == 0 || kind == 3 || kind == 5 || kind == 6
+        || kind == 7 || kind == 16 || kind == 10002;
+}
+
+QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 20}); }
+
+bool matches(const Nostr::Event &e, const QString &feed) {
+    if (!feeds.value(feed).contains(e.kind)) return false;
+    if (feed == "home") return e.kind == 1 && e.parent.isEmpty();
+    if (feed == "photos") return !e.photos.isEmpty();
+    if (feed == "videos") return !e.video.isEmpty();
+    if (feed == "replies") return !e.parent.isEmpty();
+    if (feed == "articles" || feed == "recipes") return e.recipe == (feed == "recipes");
+    return true;
+}
+
+void parse(Nostr::Event &e) {
+    if (!readable(e.kind)) return;
+    QStringList urls;
+    QHash<QString, QString> types;
+    const bool native = e.kind == 20 || video(e.kind);
+    const bool voice = e.kind == 1222 || e.kind == 1244;
+    for (const auto &value : e.raw["tags"].toArray()) {
+        const auto tag = value.toArray();
+        const auto key = tag.at(0).toString(), data = tag.at(1).toString();
+        if (key == "imeta" && types.size() < 32) {
+            QString url, mime;
+            for (const auto &part : tag) {
+                const auto field = part.toString();
+                if (field.startsWith("url ")) url = https(field.mid(4));
+                if (field.startsWith("m ")) mime = field.mid(2).toLower();
+                if (field.startsWith("thumb ") && e.poster.isEmpty()) e.poster = https(field.mid(6));
+                if (field.startsWith("image ") && e.poster.isEmpty()) e.poster = https(field.mid(6));
+            }
+            if (!url.isEmpty()) {
+                types.insert(url, mime);
+                if (native) urls << url;
+            }
+        }
+        if (key == "t" && (data == "nostrcooking" || data == "zapcooking")) e.recipe = true;
+        if (!e.tags.contains(key) && (key == "title" || key == "d" || key == "summary" || key == "image"
+            || key == "r" || key == "context" || key == "comment" || key == "name" || key == "s"
+            || key == "subject" || key == "description" || key == "url" || key == "web"
+            || key == "prep_time" || key == "cook_time" || key == "servings"))
+            e.tags.insert(key, data.left(key == "context" ? 8192 : 2048));
+    }
+    if (e.kind >= 30000) e.address = QString::number(e.kind) + ":" + e.author + ":" + e.tags.value("d");
+    e.recipe = e.kind == 30023 && !e.tags.value("d").isEmpty() && e.recipe;
+    if (e.kind == 30023) {
+        e.photo = https(e.tags.value("image"));
+        if (!e.photo.isEmpty()) e.photos << e.photo;
+        auto raw = e.text;
+        static const QRegularExpression links(R"(https?://[^\s)<>]+)");
+        static const QRegularExpression words(R"([\p{L}\p{N}]+)");
+        raw.remove(links);
+        int count = 0;
+        for (auto it = words.globalMatch(raw); it.hasNext();) { it.next(); ++count; }
+        e.minutes = qMax(1, (count + 199) / 200);
+        return;
+    }
+    if (e.kind != 1 && e.kind != 1111 && !native && !voice) return;
+    if (video(e.kind) && urls.isEmpty()) urls << e.tags.value("url");
+    static const QRegularExpression link(R"(https://[^\s<>"']+)");
+    for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {
+        auto url = it.next().captured();
+        while (!url.isEmpty() && QString(".,)]!?").contains(url.back())) url.chop(1);
+        urls << url;
+    }
+    urls.removeDuplicates();
+    for (const auto &url : std::as_const(urls)) {
+        if (https(url).isEmpty()) continue;
+        const auto ext = QUrl(url).path().section('.', -1).toLower();
+        const auto mime = types.value(url);
+        if (voice || mime.startsWith("audio/") || QStringList{"mp3","ogg","m4a","aac","flac","opus","wav"}.contains(ext)) {
+            if (e.audio.isEmpty()) e.audio = url;
+        } else if (video(e.kind) || mime.startsWith("video/") || QStringList{"mp4","m4v","mov","webm"}.contains(ext)) {
+            if (e.video.isEmpty()) e.video = url;
+        } else if ((e.kind == 20 && types.contains(url)) || mime.startsWith("image/") ||
+                   QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext)) {
+            if (e.photos.size() < 32) e.photos << url;
+        }
+    }
+    if (e.poster.isEmpty()) e.poster = https(e.tags.value("image"));
+    e.photo = e.photos.value(0);
+}
+
+QVariantMap presentation(const Nostr::Event &e, bool detail) {
+    QVariantMap data{{"photos", e.photos}, {"clip", e.video}, {"audio", e.audio}, {"poster", e.poster},
+        {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
+    const auto &tags = e.tags;
+    auto title = tags.value("title", tags.value("name", tags.value("subject")));
+    if (e.kind == 30023) {
+        if (title.isEmpty()) title = e.text.section('\n', 0, 0).remove(QRegularExpression("^#+ *")).left(160);
+        const auto summary = tags.value("summary").trimmed();
+        if (detail) data["rich"] = markdown(e.text);
+        else data["text"] = (summary.isEmpty() ? e.text : summary).left(420).simplified();
+        if (e.recipe) {
+            data["prep"] = tags.value("prep_time");
+            data["cook"] = tags.value("cook_time");
+            data["servings"] = tags.value("servings");
+        }
+    } else if (e.kind == 9802) {
+        data["rich"] = passage(e);
+        data["comment"] = tags.value("comment");
+        data["source"] = https(tags.value("r"));
+    } else if (e.kind == 30617 || e.kind == 31871) {
+        if (title.isEmpty()) title = tags.value("d");
+        data["text"] = tags.value("description", e.text);
+        data["source"] = https(tags.value("web", tags.value("r")));
+        data["status"] = tags.value("s");
+    }
+    data["title"] = title.left(300);
+    return data;
+}
+}

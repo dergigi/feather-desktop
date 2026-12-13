@@ -1,0 +1,14 @@
+#pragma once
+#include "nostr.h"
+#include <QJsonArray>
+#include <QVariantMap>
+
+namespace Content {
+bool supported(int kind);
+bool readable(int kind);
+bool video(int kind);
+void parse(Nostr::Event &event);
+QJsonArray kinds(const QString &feed);
+bool matches(const Nostr::Event &event, const QString &feed);
+QVariantMap presentation(const Nostr::Event &event, bool detail);
+}

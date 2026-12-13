@@ -87,16 +87,21 @@ export function note(action, row, text) {
     if (!hex.test(row.id) || !hex.test(row.author)) throw Error('Invalid note reference')
     if (reaction) {
       tags.push(['e', row.id], ['k', String(row.kind)])
-    } else if (row.kind === 20 || row.kind === 1111) {
-      const root = row.kind === 20 ? row.id : row.root
-      const author = row.kind === 20 ? row.author : row.rootAuthor
-      const kind = row.kind === 20 ? '20' : row.rootKind
-      if (!hex.test(root) || !hex.test(author) || !/^\d+$/.test(kind)) throw Error('Invalid comment scope')
-      tags.push(['E', root, '', author], ['K', kind], ['P', author],
-        ['e', row.id, '', row.author], ['k', String(row.kind)], ['p', row.author])
+    } else if (row.kind !== 1) {
+      const comment = row.kind === 1111 || row.kind === 1244
+      const root = comment ? row.root : row.id
+      const address = comment ? row.rootAddress : row.address
+      const author = comment ? (row.rootAuthor || address?.split(':')[1]) : row.author
+      const kind = comment ? row.rootKind : String(row.kind)
+      if (!hex.test(author) || !/^\d+$/.test(kind)) throw Error('Invalid comment scope')
+      if (address && address.startsWith(kind + ':' + author + ':')) tags.push(['A', address, ''])
+      else if (hex.test(root)) tags.push(['E', root, '', author])
+      else throw Error('Missing root')
+      tags.push(['K', kind], ['P', author])
+      if (row.address) tags.push(['a', row.address, ''])
+      tags.push(['e', row.id, '', row.author], ['k', String(row.kind)], ['p', row.author])
       return { kind: 1111, created_at: now(), tags, content }
     } else {
-      if (row.kind !== 1) throw Error('Only kind 1 supports this reply')
       const root = row.root && row.root !== row.id ? row.root : row.id
       if (!hex.test(root)) throw Error('Invalid root')
       tags.push(['e', root, '', 'root'])
