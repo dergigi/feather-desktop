@@ -101,6 +101,9 @@ Item {
     readonly property Item stage: screen.contentItem
     readonly property bool compactActive: mini.visible && mini.active
     readonly property bool available: !!identity && !suspended && manager.Window.active && !compactActive
+    // On a tiled desktop, the reader stays visible while another app has focus.
+    readonly property bool readerVisible: !!identity && !suspended && !!manager.Window.window?.visible
+        && manager.Window.window.visibility !== Window.Minimized
     readonly property var current: {
         if (pinned) return pinned
         let closest = null
@@ -316,7 +319,7 @@ Item {
         if (!clip.token) clip.begin(histories.find(h => h.url === clip.sourceUrl && h.audioOnly === clip.audioOnly))
     }
     function start(clip) {
-        if (!available || !clip.sourceUrl) return
+        if (!readerVisible || !clip.sourceUrl) return
         prepare(clip)
         clip.promote()
     }
@@ -373,17 +376,17 @@ Item {
         }
         inlineAudio = !!audio?.token && clips.some(c => c && c.audioOnly
             && c.sourceUrl === audio.sourceUrl && c.noteId === audio.noteId && distance(c) >= 0)
-        // Keep only the selected media session when another window takes focus.
-        const background = !available && !suspended && identity ? sessionClip : null
+        // Keep only the selected media session when the reader is hidden.
+        const background = !readerVisible && !suspended && identity ? sessionClip : null
         for (const clip of clips) {
             if (!clip || !clip.token) continue
-            if ((!available && clip !== background) || (pinned ? clip !== pinned : distance(clip) < 0))
+            if ((!readerVisible && clip !== background) || (pinned ? clip !== pinned : distance(clip) < 0))
                 clip.stop()
         }
-        if (!available || pinned) {
+        if (!readerVisible || pinned) {
             planned = []
             settle.stop()
-            if (available && pinned) start(pinned)
+            if (readerVisible && pinned) start(pinned)
             return
         }
         const now = Date.now()
@@ -395,7 +398,7 @@ Item {
         if (!settle.running) settle.start()
     }
     function activate() {
-        if (!available || pinned) return
+        if (!readerVisible || pinned) return
         for (const clip of clips) {
             if (clip?.token && !planned.includes(clip)) clip.stop()
         }
@@ -436,6 +439,7 @@ Item {
     }
     onPinnedChanged: plan()
     onAvailableChanged: plan()
+    onReaderVisibleChanged: plan()
     onSuspendedChanged: if (!available) Qt.callLater(plan)
     onIdentityChanged: {
         speedMenu.close()
