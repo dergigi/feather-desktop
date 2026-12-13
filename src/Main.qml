@@ -51,7 +51,7 @@ ApplicationWindow {
     property var discoveredFeeds: []
     property int columnIndex: 0
     property int firstColumn: 0
-    readonly property var order: primary.item ? primary.item.tabs.mainTabs(discoveredFeeds) : []
+    readonly property var order: paneAt(0) ? paneAt(0).tabs.mainTabs(discoveredFeeds) : []
     readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / 460))) : 1
     readonly property int lastStart: Math.max(0, order.length - columnCount)
     readonly property var pane: paneAt(columnIndex)
@@ -80,10 +80,19 @@ ApplicationWindow {
         if (!backend.loggedIn || !order.length) return
         const at = order.indexOf(columnFeeds[columnIndex])
         firstColumn = Math.max(0, Math.min(lastStart, at, Math.max(firstColumn, at + 1 - columnCount)))
-        const columns = order.slice(firstColumn, firstColumn + columnCount).map(ensureColumn)
+        const columns = order.slice(Math.floor(deckPosition), Math.ceil(deckPosition) + columnCount).map(ensureColumn)
         backend.setColumns(columns, columnIndex)
     }
-    onColumnCountChanged: Qt.callLater(layoutColumns)
+    property int previousCount: 1
+    onColumnCountChanged: {
+        if (columnCount > previousCount)
+            firstColumn = Math.max(0, order.indexOf(columnFeeds[columnIndex]) - Math.floor(columnCount / 2))
+        previousCount = columnCount
+        settle.stop()
+        snap.stop()
+        slide = 0
+        Qt.callLater(layoutColumns)
+    }
     function activateColumn(index) {
         if (!backend.loggedIn) return
         const changed = index !== columnIndex
@@ -100,6 +109,7 @@ ApplicationWindow {
         else list.forceActiveFocus()
     }
     function showFeed(name) {
+        if (!backend.loggedIn || !selector.all.some(item => item[0] === name)) return
         discover([name])
         activateColumn(ensureColumn(name))
     }
@@ -108,12 +118,37 @@ ApplicationWindow {
         if (!wrap && (next < 0 || next >= order.length)) return
         showFeed(order[(next + order.length) % order.length])
     }
+    // Keep partly exposed neighbors live during a drag. Once the gesture
+    // settles, only the columns in the window need relay subscriptions.
+    property real slide: 0
+    readonly property real deckPosition: firstColumn + slide
+    Timer {
+        id: snap
+        interval: 140
+        onTriggered: {
+            if (win.animate) settle.start()
+            else { win.slide = 0; win.layoutColumns() }
+        }
+    }
+    NumberAnimation {
+        id: settle
+        target: win
+        property: "slide"
+        to: 0
+        duration: 135
+        easing.type: Easing.OutCubic
+        onFinished: win.layoutColumns()
+    }
     function scrollDeck(start) {
         if (columnCount < 2 || !readerAvailable) return
-        firstColumn = Math.max(0, Math.min(lastStart, Math.round(start)))
+        settle.stop()
+        const position = Math.max(0, Math.min(lastStart, start))
+        firstColumn = Math.round(position)
+        slide = position - firstColumn
         const at = order.indexOf(columnFeeds[columnIndex])
         const next = Math.max(firstColumn, Math.min(firstColumn + columnCount - 1, at))
         activateColumn(ensureColumn(order[next]))
+        if (!deckBar.pressed) snap.restart()
     }
     ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(win.rtl ? 1 : -1) }
     ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(win.rtl ? -1 : 1) }
@@ -279,9 +314,7 @@ ApplicationWindow {
     function returnToPosts() {
         if (feedHint.visible) preferences.feedHintSeen = true
         if (!bar.floating) return
-        // Unlike tapping the selected tab, holding any tab never refreshes
-        // or scrolls to the top. Notifications and Saved can also be opened
-        // directly, in which case the most recent anchor lives in history.
+        // Home keeps the reading position, including in an older saved layout.
         if (win.columnFeeds[columnIndex] !== "home") { showFeed("home"); return }
         if (backend.mode !== "home") {
             let previous = null
@@ -352,7 +385,10 @@ ApplicationWindow {
     }
     function back() {
         if (actionsFor) { actionsFor = ""; return }
-        if (!win.pane.history.length) return
+        if (!win.pane.history.length) {
+            if (columnCount === 1 && columnIndex !== 0) showFeed("home")
+            return
+        }
         win.pane.restore = win.pane.history[win.pane.history.length - 1]
         win.pane.history = win.pane.history.slice(0, -1)
         backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg, win.pane.restore.depth || 0)
@@ -566,6 +602,9 @@ ApplicationWindow {
             postMenu.passage = ""
             translations.reset()
             identities.reset()
+            settle.stop()
+            snap.stop()
+            win.slide = 0
             win.columnIndex = 0
             win.firstColumn = 0
             win.pane.reset()
@@ -1854,10 +1893,29 @@ ApplicationWindow {
                 onClicked: account.showAccount()
             }
         }
+        ScrollBar {
+            id: deckBar
+            visible: win.columnCount > 1 && win.lastStart > 0
+            z: 12
+            anchors.bottom: parent.bottom
+            width: parent.width
+            orientation: Qt.Horizontal
+            size: win.columnCount / Math.max(1, win.order.length)
+            policy: ScrollBar.AlwaysOn
+            active: hovered || pressed || snap.running || settle.running
+            opacity: active ? 1 : 0.42
+            Binding on position {
+                when: !deckBar.pressed
+                value: win.deckPosition / Math.max(1, win.order.length)
+                restoreMode: Binding.RestoreNone
+            }
+            onPressedChanged: if (pressed) snap.stop(); else snap.restart()
+            onPositionChanged: if (pressed) win.scrollDeck(position * win.order.length)
+        }
         Loader { id: primary; readonly property int slot: 0; sourceComponent: readerPane }
         Repeater {
             id: neighbors
-            model: 23
+            model: primary.item ? win.paneAt(0).tabs.all.length - 1 : 0
             Loader {
                 required property int index
                 readonly property int slot: index + 1
@@ -1878,17 +1936,16 @@ ApplicationWindow {
             readonly property bool multiple: win.columnCount > 1
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
-            readonly property int offset: win.order.indexOf(baseFeed) - win.firstColumn
-            onVisibleChanged: if (visible) Qt.callLater(list.reportFocus)
+            readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
             readonly property real available: win.width / win.columnCount
-            visible: backend.loggedIn && offset >= 0 && offset < win.columnCount
+            visible: backend.loggedIn && offset > -1 && offset < win.columnCount
             width: Math.floor(Math.min(available - 16, 704))
             x: Math.round((win.rtl ? win.columnCount - offset - 1 : offset) * available + (available - width) / 2)
             height: win.height
             property var history: []
             property var restore: null
             property var places: ({})
-            // Keep expansions local even if two columns show the same note.
+            // Keep expansions local even if two feeds show the same note.
             property var unfolded: []
             function toggleProse(id) {
                 unfolded = unfolded.includes(id) ? unfolded.filter(key => key !== id)
@@ -1944,11 +2001,24 @@ ApplicationWindow {
                 z: 10
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                 onPressed: mouse => {
-                    win.activateColumn(lane.slot)
+                    if (win.readerAvailable) win.activateColumn(lane.slot)
                     mouse.accepted = false
                 }
                 onWheel: wheel => {
-                    win.activateColumn(lane.slot)
+                    if (lane.multiple && win.readerAvailable) {
+                        const pixel = wheel.pixelDelta
+                        const delta = pixel.x || pixel.y ? pixel : wheel.angleDelta
+                        const shifted = wheel.modifiers & Qt.ShiftModifier
+                        const horizontal = Math.abs(delta.x) > Math.abs(delta.y)
+                        if ((shifted || horizontal) && (shifted || feedSwipe.accepts(wheel.x, wheel.y))) {
+                            const amount = horizontal ? delta.x : delta.y
+                            const step = pixel.x || pixel.y ? amount / lane.available : amount / 120
+                            win.scrollDeck(win.deckPosition + (win.rtl ? step : -step))
+                            wheel.accepted = true
+                            return
+                        }
+                    }
+                    if (win.readerAvailable) win.activateColumn(lane.slot)
                     wheel.accepted = false
                 }
             }
@@ -2046,7 +2116,18 @@ ApplicationWindow {
                 property real fraction: 1
                 readonly property bool floating: !lane.profilePage && !lane.hashtag && !lane.tracker
                     && lane.view.mode !== "thread" && lane.view.mode !== "search"
-                color: floating ? "transparent" : win.color
+                readonly property bool heading: lane.multiple && floating && !lane.lookup && !alerts.visible
+                color: floating && !heading ? "transparent" : win.color
+                IconButton {
+                    anchors.centerIn: parent
+                    visible: bar.heading
+                    readonly property var tab: selector.all.find(item => item[0] === lane.baseFeed)
+                    glyph: tab?.[1] || "birdhouse"
+                    hint: tab?.[2] || ""
+                    selected: lane.selected
+                    background: null
+                    onClicked: win.jump(0)
+                }
                 y: (fraction - 1) * height
                 z: lane.profilePage ? 5 : 3
                 onFloatingChanged: if (!floating) categories.resetReveal()
@@ -2379,7 +2460,7 @@ ApplicationWindow {
                     id: touchSwipe
                     target: null
                     acceptedDevices: PointerDevice.TouchScreen
-                    enabled: lane.selected && win.browsingTabs
+                    enabled: lane.selected && (lane.multiple ? win.clearReader : win.browsingTabs)
                     yAxis.enabled: false
                     dragThreshold: 16
                     readonly property real offset: !active ? 0
@@ -2389,15 +2470,16 @@ ApplicationWindow {
                         const dx = event.scenePosition.x - event.scenePressPosition.x
                         const dy = event.scenePosition.y - event.scenePressPosition.y
                         if (Math.abs(dx) >= Math.min(96, lane.width / 6) && Math.abs(dx) > 2 * Math.abs(dy))
-                            selector.move((dx < 0 ? 1 : -1) * (win.rtl ? -1 : 1))
+                            if (lane.multiple) win.scrollDeck(win.firstColumn + (dx < 0 ? 1 : -1) * (win.rtl ? -1 : 1))
+                            else selector.move((dx < 0 ? 1 : -1) * (win.rtl ? -1 : 1))
                     }
                 }
             }
 
-            // A horizontal touchpad stroke changes one lane.
+            // In a narrow window a touchpad stroke moves the switcher.
             WheelHandler {
                 id: feedSwipe
-                enabled: lane.selected && win.browsingTabs
+                enabled: !lane.multiple && lane.selected && win.browsingTabs
                 orientation: Qt.Horizontal
                 target: null
                 property real distance: 0
@@ -2408,7 +2490,7 @@ ApplicationWindow {
                 }
                 function overCarousel(row, x, y) { return row?.post?.overCarousel(x, y) }
                 function accepts(x, y) {
-                    if (y < list.cover || (bar.floating && y >= categories.y)) return false
+                    if (!lane.multiple && (y < list.cover || (bar.floating && y >= categories.y))) return false
                     if (lane.lookup) return y > 72
                     const row = list.itemAt(x, y + list.contentY)
                     return !overCarousel(row, x, y)
@@ -2490,15 +2572,14 @@ ApplicationWindow {
                 // Keep the viewport fixed. The scrollable inset lets a reader
                 // bar and the first row travel together, without charging the
                 // scroll distance twice or interrupting a flick on resize.
-                // Main feeds share a bottom selector. Only the notifications
-                // filters and full-width tiles need an inset above the list.
-                readonly property bool inset: bar.floating && !lane.gutters && !alerts.visible
+                // Leave room for the column icon above the first row.
+                readonly property bool inset: bar.heading || bar.floating && !lane.gutters && !alerts.visible
                     && ["photos", "apps", "zaps", "hashtags", "people"].includes(lane.view.mode)
                 topMargin: alerts.visible ? alerts.height : !bar.floating || inset ? bar.height : 0
                 readonly property real startY: (headerItem?.y ?? originY) - topMargin
                 readonly property real travel: bar.height + (lane.profilePage ? categories.height : 0)
                 readonly property real fullCover: bar.floating ? (alerts.visible ? alerts.height : 0) : travel
-                readonly property real cover: bar.floating ? fullCover : travel * bar.fraction
+                readonly property real cover: bar.floating && !bar.heading ? fullCover : travel * bar.fraction
                 clip: true
                 model: lane.view
                 cacheBuffer: 0

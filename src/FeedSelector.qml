@@ -104,7 +104,7 @@ Rectangle {
             x: (selector.mainFeed ? 0 : 1) - selector.step * (selector.direction > 0
                 ? selector.start : Math.max(0, selector.feeds.length - 5) - selector.start)
             Repeater {
-                model: selector.feeds
+                model: selector.visible ? selector.feeds : []
                 delegate: ToolButton {
                     id: tab
                     required property int index
