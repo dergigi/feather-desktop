@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QIODevice>
+#include <QHash>
 #include <QList>
 #include <QMutex>
 #include <QWaitCondition>
@@ -8,6 +9,7 @@
 #include <functional>
 
 class QTemporaryFile;
+class ProgressiveDevice;
 
 // Each decoder leases an independent cursor. A file stays readable while
 // the worker renames it into the cache. Live segments stay in memory only.
@@ -26,6 +28,9 @@ public:
     void supplyRange(qint64 start, QByteArray bytes);
     void setInit(const QByteArray &data);
     void append(const QByteArray &segment, bool joinable = true);
+    // Continue an oversized recording past its immutable disk prefix.
+    void appendTail(const QByteArray &bytes);
+    bool needsTail(int readers);
     void finish();
     void cancel();
 
@@ -42,6 +47,8 @@ private:
     QList<Segment> ranges;
     bool requesting = false, rangeOnly = false;
     QByteArray init;
+    QHash<const ProgressiveDevice *, qint64> cursors;
+    qint64 diskBytes = 0;
     qint64 available = 0;
     bool finished = false;
     bool cancelled = false;
@@ -52,6 +59,7 @@ private:
 class ProgressiveDevice final : public QIODevice {
 public:
     ProgressiveDevice(std::shared_ptr<ProgressiveFile> file, QObject *parent);
+    ~ProgressiveDevice() override;
     void cancel();
     bool isSequential() const override;
     bool atEnd() const override;

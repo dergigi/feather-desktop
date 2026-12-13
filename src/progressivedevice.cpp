@@ -38,7 +38,7 @@ void ProgressiveFile::publish(qint64 bytes) {
     QMutexLocker lock(&mutex);
     if (cancelled || finished || descriptor < 0 || bytes <= available) return;
     if (length >= 0 && bytes > length) cancelled = true;
-    else available = bytes;
+    else diskBytes = available = bytes;
     changed.wakeAll();
 }
 
@@ -88,6 +88,26 @@ void ProgressiveFile::append(const QByteArray &segment, bool joinable) {
     changed.wakeAll();
 }
 
+void ProgressiveFile::appendTail(const QByteArray &bytes) {
+    QMutexLocker lock(&mutex);
+    if (cancelled || finished || bytes.isEmpty()) return;
+    segments.append({available, bytes, true});
+    available += bytes.size();
+    changed.wakeAll();
+}
+
+bool ProgressiveFile::needsTail(int readers) {
+    QMutexLocker lock(&mutex);
+    // A delegate may still be creating its decoder. Unlike live playback,
+    // a recording must never skip unread bytes to catch up with the writer.
+    if (!readers || cursors.size() < readers || cancelled || finished) return false;
+    auto first = available;
+    for (auto cursor : std::as_const(cursors)) first = qMin(first, cursor);
+    while (!segments.isEmpty() && segments.first().start + segments.first().bytes.size() <= first)
+        segments.removeFirst();
+    return available - first < 8 * 1024 * 1024;
+}
+
 void ProgressiveFile::finish() {
     QMutexLocker lock(&mutex);
     finished = true;
@@ -116,6 +136,9 @@ ProgressiveDevice::ProgressiveDevice(std::shared_ptr<ProgressiveFile> source, QO
             cursor = it->start;
             if (it->joinable) break;
         }
+    } else if (file->length < 0) {
+        QMutexLocker lock(&file->mutex);
+        file->cursors.insert(this, 0);
     }
     open(ReadOnly | Unbuffered);
 }
@@ -125,6 +148,7 @@ bool ProgressiveDevice::isSequential() const {
 }
 
 qint64 ProgressiveDevice::unread() const {
+    if (file->descriptor >= 0) return file->available - cursor;
     const auto first = file->segments.isEmpty() ? cursor : qMax(cursor, file->segments.first().start);
     return pending.size() - consumed + (file->available - first);
 }
@@ -143,10 +167,13 @@ qint64 ProgressiveDevice::bytesAvailable() const {
     return cancelled || file->cancelled ? 0 : buffered + unread();
 }
 
+ProgressiveDevice::~ProgressiveDevice() { cancel(); }
+
 void ProgressiveDevice::cancel() {
     if (!file) return;
     QMutexLocker lock(&file->mutex);
     cancelled = true;
+    file->cursors.remove(this);
     file->changed.wakeAll();
 }
 
@@ -212,7 +239,21 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
         return count;
     }
 #ifdef Q_OS_UNIX
-    const auto count = qMin(maxSize, file->available - offset);
+    if (sequential && offset >= file->diskBytes) {
+        for (const auto &part : std::as_const(file->segments)) {
+            const auto from = offset - part.start;
+            if (from < 0 || from >= part.bytes.size()) continue;
+            const auto count = qMin(maxSize, part.bytes.size() - from);
+            const auto chunk = part.bytes;
+            cursor += count;
+            file->cursors[this] = cursor;
+            lock.unlock();
+            std::memcpy(data, chunk.constData() + from, size_t(count));
+            return count;
+        }
+        return -1;
+    }
+    const auto count = qMin(maxSize, file->diskBytes - offset);
     lock.unlock();
 
     // A duplicated fd shares the writer's file offset. Only positioned reads
@@ -224,6 +265,7 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
     if (sequential && result > 0) {
         lock.relock();
         cursor += result;
+        if (!cancelled) file->cursors[this] = cursor;
     }
     return result > 0 ? result : -1;
 #else

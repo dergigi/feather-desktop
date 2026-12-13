@@ -62,6 +62,10 @@ Item {
         else if (!streamCache.attach(owner.token, player)) owner.playerFailed(view)
     }
     function play() {
+        if (player.mediaStatus === MediaPlayer.EndOfMedia && ownerClip.recordingDuration) {
+            ownerClip.seekTo(0)
+            return
+        }
         if (ended && player.seekable) {
             ownerClip.position = 0
             player.position = 0
@@ -111,6 +115,14 @@ Item {
             } else if (mediaStatus === MediaPlayer.EndOfMedia && view.ownerClip.audioOnly) {
                 view.ownerClip.position = view.duration
                 view.ownerClip.paused = true
+            } else if (mediaStatus === MediaPlayer.EndOfMedia && view.ownerClip.recordingDuration) {
+                // A sequential device cannot loop itself. Reopen the first
+                // segment after the decoder finishes delivering this frame.
+                Qt.callLater(() => {
+                    const clip = view.ownerClip
+                    if (clip?.player === view && clip.promoted && !clip.paused && clip.recordingDuration
+                            && player.mediaStatus === MediaPlayer.EndOfMedia) clip.seekTo(0)
+                })
             }
         }
         onPositionChanged: position => {

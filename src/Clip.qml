@@ -392,6 +392,10 @@ Item {
             self.recordingDuration = duration
             if (live) self.position = 0
         }
+        function onIndependentPlayback(id) {
+            if (id === self.token && self.recordingDuration && !self.recordingTail)
+                self.seekTo(self.position)
+        }
         function onRecordingStart(id, offset) {
             if (id === self.pendingToken) {
                 self.pendingOffset = offset

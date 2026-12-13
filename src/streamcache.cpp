@@ -101,6 +101,7 @@ struct Transfer : QObject {
     bool fetchingAudio = false;
     Hls::Playback &track() { return fetchingAudio ? *audio : *hls; }
     bool started = false;
+    bool windowed = false;
 };
 
 // A cached filename identifies a request, not the contents of the file.
@@ -290,7 +291,10 @@ public:
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
             else if (job->growing && (!job->hls || job->started)) {
                 if (job->hls) emit segmented(id, job->hls->live, job->timeline());
-                emit playable(id, job->growing);
+                // New readers cannot join a tail whose earlier bytes may
+                // have been released. Give them an independent first segment.
+                if (job->windowed) seekRecording(id, -1, 0, false);
+                else emit playable(id, job->growing);
             }
             return;
         }
@@ -355,9 +359,10 @@ public:
         seeks.insert(id, job);
         job->output = std::make_unique<QTemporaryFile>(source->path + ".XXXXXX");
         job->hls = std::make_unique<Hls::Playback>();
-        if (!job->output->open() || !job->hls->startAt(*source->hls, position, nextBoundary)) return discardSeek(id);
+        if (!job->output->open() || !job->hls->startAt(*source->hls, position, nextBoundary))
+            return fail(job, tr("Media unavailable"));
         job->seekOffset = int(job->hls->elapsedMs);
-        if (source->audio && !splitAudio(job, source->audio.get())) return discardSeek(id);
+        if (source->audio && !splitAudio(job, source->audio.get())) return fail(job, tr("Audio track unavailable"));
         job->inputs = source->inputs;
         const auto &track = *job->hls;
         nextPart(job, track.needsKey() ? track.part().encryption.key : track.part().url);
@@ -368,7 +373,7 @@ public:
         auto *job = leases.value(id);
         if (!job || job->failed) return;
         if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
-        else if (job->rangeOnly()) emit available(id, {}, tr("Media unavailable"));
+        else if (job->rangeOnly() || job->windowed) emit available(id, {}, tr("Media unavailable"));
         else if (job->hls && job->hls->live) emit available(id, {}, tr("Cannot play this live stream"));
         else job->localOnly.insert(id);
     }
@@ -389,7 +394,7 @@ public:
 
     void enqueue(ExportRequest request) {
         const auto *job = leases.value(request.token);
-        if (job && job->rangeOnly())
+        if (job && (job->rangeOnly() || job->windowed))
             return emit finishedExport(request.token, request.serial, request.sharing, {}, false, true);
         if (job && job->growing && !job->complete && !job->failed && !(job->hls && job->hls->live)) {
             waiting.insert(request.token, request);
@@ -425,6 +430,7 @@ signals:
     void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live, int duration);
     void recordingIndex(int token, QList<int> starts);
+    void independentPlayback(int token);
     void playable(int token, std::shared_ptr<ProgressiveFile> file, int request = 0, int offset = 0);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
@@ -510,7 +516,13 @@ private:
         cancel(job);
         // If a speculative jump fails, the original recording will still
         // open at the requested time once the full file is ready.
-        if (job->seekRequest) return;
+        if (job->seekRequest) {
+            for (int id : std::as_const(job->tokens)) {
+                const auto *source = leases.value(id);
+                if (source && source->windowed) emit available(id, {}, message);
+            }
+            return;
+        }
         if (job->captions) return emit captionChanged(job->captions->request, {}, true);
         for (int id : std::as_const(job->tokens)) {
             if (waiting.contains(id)) enqueue(waiting.take(id));
@@ -910,8 +922,28 @@ private:
         if (video.live) {
             if (init) job->growing->setInit(bytes);
             else job->growing->append(bytes, joinable);
+        } else if (job->windowed || (job->seekRequest && job->started) || job->bytes + bytes.size() > fileLimit) {
+            // A private seek never becomes a cache entry. Keep only its
+            // initial media segment on disk and stream the rest on demand.
+            if (!job->windowed) {
+                if (!job->growing || !job->timeline()) return fail(job, tr("Clip exceeds 512 MiB"));
+                job->windowed = true;
+                bool first = true;
+                for (int id : std::as_const(job->tokens)) {
+                    if (job->seekRequest) continue;
+                    if (waiting.contains(id)) enqueue(waiting.take(id));
+                    if (job->localOnly.contains(id) || (seeks.contains(id) && seeks.value(id)->failed)) {
+                        emit available(id, {}, tr("Clip exceeds 512 MiB"));
+                    } else if (!seeks.contains(id)) {
+                        // Pausing one copy must not stall another decoder
+                        // watching the same recording in a different column.
+                        if (!first) emit independentPlayback(id);
+                        first = false;
+                    }
+                }
+            }
+            job->growing->appendTail(bytes);
         } else {
-            if (job->bytes + bytes.size() > fileLimit) return fail(job, tr("Clip exceeds 512 MiB"));
             if (!job->bytes) job->suffix = extension(bytes);
             if (job->suffix.isEmpty()) return fail(job, tr("Unsupported media"));
             if (job->output->write(bytes) != bytes.size() || !job->output->flush())
@@ -925,14 +957,14 @@ private:
             job->started = true;
             for (int id : std::as_const(job->tokens)) {
                 if (!job->seekRequest) emit segmented(id, video.live, job->timeline());
-                emit playable(id, job->growing, job->seekRequest, job->seekOffset);
+                emit playable(id, job->growing, qMax(0, job->seekRequest), job->seekOffset);
             }
         }
     }
 
     void finishMedia(Transfer *job) {
         if (job->growing) job->growing->finish();
-        if (!job->seekRequest && !job->hls->live) commit(job);
+        if (!job->seekRequest && !job->hls->live && !job->windowed) commit(job);
     }
 
     bool splitAudio(Transfer *job, const Hls::Playback *source = nullptr) {
@@ -1025,6 +1057,19 @@ private:
     // parts in either direction without moving the other writer's file offset.
     // Encrypted parts require their own key and never enter the input cache.
     void nextPart(Transfer *job, const QUrl &url) {
+        if (job->windowed) {
+            int readers = 0;
+            for (int id : std::as_const(job->tokens))
+                if (job->seekRequest || (!seeks.contains(id) && !job->localOnly.contains(id))) ++readers;
+            const bool ready = job->growing->needsTail(readers);
+            if (job->mux) job->mux->throttle(!ready);
+            if (!ready) {
+                if (readers) QTimer::singleShot(250, job, [this, job, url] {
+                    if (!job->failed && !job->tokens.isEmpty()) nextPart(job, url);
+                });
+                return;
+            }
+        }
         const auto &track = job->track();
         if (track.live || track.readingList() || !track.part().encryption.key.isEmpty())
             return lookup(job, url);
@@ -1094,7 +1139,9 @@ private:
                 job->videoPts = Hls::WebVtt::firstPts(bytes);
             if (!video.live && track.part().encryption.key.isEmpty()) {
                 const auto key = init ? -1 : track.part().sequence;
-                if (!job->mux) job->segments.insert(key, {job->bytes, bytes.size()});
+                if (!job->mux && !job->windowed && !(job->seekRequest && job->started)
+                    && job->bytes + bytes.size() <= fileLimit)
+                    job->segments.insert(key, {job->bytes, bytes.size()});
                 else if (job->inputs && !job->inputs->contains({job->fetchingAudio, key}))
                     job->inputs->insert({job->fetchingAudio, key}, new QByteArray(bytes), qMax<qsizetype>(4096, bytes.size()));
             }
@@ -1148,6 +1195,7 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(worker, &StreamWorker::recordingIndex, this, [this](int id, const QList<int> &starts) {
         if (active.contains(id)) segmentStarts.insert(id, starts);
     });
+    connect(worker, &StreamWorker::independentPlayback, this, &StreamCache::independentPlayback);
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);
     connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file, int request, int offset) {
         if (!active.contains(id) || seeks.value(id) != request) return;

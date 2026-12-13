@@ -15,12 +15,14 @@ public:
     bool push(bool audio, const QByteArray &data, bool last);
     void finish(bool audio);
     void stop();
+    void throttle(bool paused);
 signals:
     void output(QByteArray bytes, bool joinable);
     void finished(bool success);
 private:
     bool start();
     void drain(bool final);
+    bool throttled = false;
     const bool live;
     const int skipAudioMs;
     QProcess process;

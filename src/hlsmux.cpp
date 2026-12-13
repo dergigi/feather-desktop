@@ -28,6 +28,13 @@ Mux::~Mux() {
     if (process.state() != QProcess::NotRunning) process.waitForFinished(1000);
 }
 
+void Mux::throttle(bool paused) {
+    if (throttled == paused || stopped) return;
+    throttled = paused;
+    if (paused) watchdog.stop();
+    else watchdog.start();
+}
+
 void Mux::stop() {
     stopped = true;
     watchdog.stop();
@@ -127,7 +134,7 @@ void Mux::drain(bool final) {
     }
     const bool first = !produced;
     produced = true;
-    if (!final) watchdog.start();
+    if (!final && !throttled) watchdog.start();
     const auto chunk = buffer.left(size);
     buffer.remove(0, size);
     bool joinable = !live || first;
