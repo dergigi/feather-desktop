@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-12-13
+
+### Added
+
+- Drag a picture straight from another app that offers PNG or JPEG data. Feather can upload it to Blossom even if you haven’t saved it as a file. Hold `Shift` or drop it on **Attach only** to keep it local.
+
 ## [0.135.1] - 2026-12-13
 
 ### Fixed
@@ -1544,7 +1550,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.135.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...HEAD
+[0.136.0]: https://github.com/dergigi/feather-desktop/compare/v0.135.1...v0.136.0
 [0.135.1]: https://github.com/dergigi/feather-desktop/compare/v0.135.0...v0.135.1
 [0.135.0]: https://github.com/dergigi/feather-desktop/compare/v0.134.2...v0.135.0
 [0.134.2]: https://github.com/dergigi/feather-desktop/compare/v0.134.1...v0.134.2
