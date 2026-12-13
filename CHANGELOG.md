@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-13
+
+### Added
+
+- The zap picker shows who receives a split and each person’s percentage. Repeated entries for the same recipient appear together.
+- Click an avatar or press `Alt+S` and use the arrow keys to select a recipient. Press `Enter` to open their profile or `↓` to return to the amount.
+- Invalid splits now show a warning before you reach payment review.
+
 ## [0.42.0] - 2026-12-13
 
 ### Added
@@ -508,7 +516,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.42.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.43.0...HEAD
+[0.43.0]: https://github.com/dergigi/feather-desktop/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/dergigi/feather-desktop/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/dergigi/feather-desktop/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...v0.40.0

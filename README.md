@@ -42,6 +42,10 @@ Press `W` to see your connected wallet. Feather asks the wallet for its name, th
 
 Press `Z` on a note. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
 
+If a post splits zaps, you’ll see each recipient’s avatar and percentage above the amounts. Click an avatar to open the profile, or press `Alt+S`, move with `←` and `→`, and press `Enter`. Press `↓` to return to the amount. Opening a profile closes the picker.
+
+Feather checks the post’s signature and looks up missing profiles on your reading relays while the picker is open. Percentages are rounded to one decimal place. The review shows the exact number of whole sats for each recipient.
+
 While the wallet answers, a glint travels across the lightning bolt in the feed and photo viewer. With reduced motion, an hourglass appears instead. When Feather confirms a zap, the bolt pulses once and turns gold. You can keep reading, react, repost or vote while you wait. Press `W` to see how many zaps are in progress. Wait for them to finish before signing out or disconnecting the wallet.
 
 If the wallet doesn't answer, open `W` and choose **Check**. Feather asks for proof of payment and never retries a payment automatically. A wallet that can't provide proof can leave the zap unconfirmed and block another zap on that note. To finish a partial split, use the same total and message. Feather skips confirmed shares.
@@ -345,6 +349,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `D` / `E` | Expand note details / browse activity |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
 | `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
+| `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
 | `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
 | `Ctrl+R` in a connected wallet | Refresh wallet details |
