@@ -4022,11 +4022,22 @@ ApplicationWindow {
                 }
                 footer: Item {
                     width: list.width
-                    height: lane.view.mode === "thread" ? 0 : 72
+                    height: lane.view.mode === "thread" ? 0 : alerts.visible && !list.count ? 120 : 72
+                    IconButton {
+                        id: emptyAlerts
+                        anchors.centerIn: parent
+                        visible: alerts.visible && !list.count && !loading.pending
+                            && (loading.searching || (!lane.details.problem && !lane.details.offline && !lane.details.hidden))
+                        glyph: loading.searching ? "search" : "bell"
+                        hint: loading.searching ? qsTr("No matching notifications") : qsTr("No notifications")
+                        icon.width: 24
+                        icon.height: 24
+                        onClicked: loading.searching ? alerts.focusSearch() : win.refreshFeed()
+                    }
                     ReaderIndicator {
                         details: lane.details
                         anchors.centerIn: parent
-                        visible: !list.count && (lane.profilePage || lane.view.mode === "search")
+                        visible: !list.count && loading.belowHeader && !emptyAlerts.visible
                             && !loading.pending && (lane.details.hidden || !!lane.details.problem || lane.details.offline)
                     }
                     IconButton {
@@ -4116,8 +4127,8 @@ ApplicationWindow {
             }
             Timer {
                 interval: 1500
-                running: emptyAlerts.waiting && !emptyAlerts.settled
-                onTriggered: emptyAlerts.settled = true
+                running: loading.waiting && !loading.settled
+                onTriggered: loading.settled = true
             }
             BusyIndicator {
                 id: loading
@@ -4125,33 +4136,22 @@ ApplicationWindow {
                 width: 32
                 height: 32
                 visible: running
-                readonly property bool belowHeader: lane.profilePage || lane.view.mode === "search"
-                running: pending && !belowHeader
-                readonly property bool pending: !lane.lookup && !list.count && !backend.cacheError && !lane.details.hidden
-                    && !(alerts.visible && emptyAlerts.searching)
-                    && (!!lane.view.profile.loadingFeed || (alerts.visible && !emptyAlerts.settled))
-                Accessible.name: qsTr("Loading notes")
-            }
-            IconButton {
-                id: emptyAlerts
-                anchors.centerIn: list
-                readonly property bool searching: !!alerts.query.trim()
+                readonly property bool belowHeader: lane.profilePage || lane.view.mode === "search" || alerts.visible
+                readonly property bool searching: alerts.visible && !!alerts.query.trim()
                 property bool settled: false
                 readonly property bool waiting: alerts.visible && !list.count && !lane.view.profile.loadingFeed
                     && !backend.cacheError && !searching
                 onWaitingChanged: settled = false
-                visible: alerts.visible && !list.count && !loading.running
-                    && (searching || (!lane.details.problem && !lane.details.offline && !lane.details.hidden))
-                glyph: searching ? "search" : "bell"
-                hint: searching ? qsTr("No matching notifications") : qsTr("No notifications")
-                icon.width: 24
-                icon.height: 24
-                onClicked: searching ? alerts.focusSearch() : win.refreshFeed()
+                running: pending && !belowHeader
+                readonly property bool pending: !lane.lookup && !list.count && !backend.cacheError && !lane.details.hidden
+                    && !searching
+                    && (!!lane.view.profile.loadingFeed || (alerts.visible && !loading.settled))
+                Accessible.name: qsTr("Loading notes")
             }
             ReaderIndicator {
                 details: lane.details
                 anchors.centerIn: list
-                visible: !emptyAlerts.visible && !lane.lookup && !list.count && !loading.running && !lane.profilePage && lane.view.mode !== "search"
+                visible: !loading.belowHeader && !lane.lookup && !list.count && !loading.running
                     && (lane.details.hidden || !!lane.details.problem || lane.details.offline || lane.details.missing)
             }
             ReaderIndicator {
