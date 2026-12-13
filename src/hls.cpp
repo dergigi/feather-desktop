@@ -91,7 +91,9 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
 
     Playlist result;
     QList<Variant> variants;
-    QSet<QString> inBandAudio;
+    struct Audio { QUrl url; int rank; };
+    QHash<QString, Audio> audioGroups;
+    qint64 durationMs = 0;
     Attributes stream;
     QString range;
     qint64 sequence = 0;
@@ -121,7 +123,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
                 stream.clear();
             } else {
                 if (!duration || result.parts.size() >= 2048) return fail();
-                Part part{url, 0, 0, false, sequence++};
+                Part part{url, 0, 0, false, sequence++, durationMs};
                 if (!range.isEmpty() && !setRange(part, range, result.parts)) return fail();
                 result.parts.append(part);
                 range.clear();
@@ -140,8 +142,15 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
             const auto attrs = attributes(data);
             if (attrs.isEmpty()) return fail();
             if (tag == "#EXT-X-STREAM-INF") stream = attrs;
-            else if (attrs.value("TYPE") == "AUDIO" && !attrs.contains("URI"))
-                inBandAudio.insert(attrs.value("GROUP-ID"));
+            else if (attrs.value("TYPE") == "AUDIO") {
+                const auto group = attrs.value("GROUP-ID");
+                if (group.isEmpty()) return fail();
+                const auto url = resolve(base, attrs.value("URI"));
+                if (attrs.contains("URI") && url.isEmpty()) continue;
+                const int rank = attrs.value("DEFAULT") == "YES" ? 2 : attrs.value("AUTOSELECT") == "YES";
+                if (!audioGroups.contains(group) || rank > audioGroups.value(group).rank)
+                    audioGroups.insert(group, {url, rank});
+            }
         } else if (tag == "#EXT-X-KEY" || tag == "#EXT-X-SESSION-KEY") {
             if (tag == "#EXT-X-SESSION-KEY" || data != "METHOD=NONE")
                 return fail(QObject::tr("Encrypted HLS streams are unsupported"));
@@ -161,6 +170,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
             const auto match = time.match(data);
             const auto seconds = match.captured(1).toDouble();
             if (duration || !(seconds > 0 && seconds <= 86400)) return fail();
+            durationMs = qMax<qint64>(1, qRound64(seconds * 1000));
             media = duration = true;
         } else if (tag == "#EXT-X-BYTERANGE") {
             if (!range.isEmpty() || data.isEmpty()) return fail();
@@ -186,11 +196,12 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
         if (!stream.isEmpty()) return fail();
         const Variant *best = nullptr;
         for (const auto &variant : std::as_const(variants)) {
-            if (!variant.audio.isEmpty() && !inBandAudio.contains(variant.audio)) continue;
+            if (!variant.audio.isEmpty() && !audioGroups.contains(variant.audio)) continue;
             if (!best || variant.rank() < best->rank()) best = &variant;
         }
         if (!best) return fail(QObject::tr("No playable HLS rendition"));
         result.variant = best->url;
+        result.audio = audioGroups.value(best->audio).url;
     } else if (!target || duration || !range.isEmpty() || result.parts.isEmpty() || result.parts.last().init)
         return fail();
     return result;

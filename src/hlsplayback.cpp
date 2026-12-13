@@ -42,6 +42,11 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     delayMs = 0;
     if (!list.variant.isEmpty()) {
         if (started || ++depth > 3 || list.variant == base) return tr("Invalid video playlist");
+        if (!list.audio.isEmpty()) {
+            if (soundtrack || !audio.isEmpty() || list.audio == list.variant || list.audio == base)
+                return tr("Invalid video playlist");
+            audio = list.audio;
+        }
         playlist = list.variant;
         return {};
     }
@@ -99,6 +104,17 @@ QString Playback::validate(QByteArray &data) const {
         if (offset >= data.size()) return bad;
         data.remove(0, offset);
     }
+    // Packed AAC may follow an ID3 timestamp. Require whole ADTS frames.
+    if (soundtrack && StreamFormat::extension(data) == "aac") {
+        for (qsizetype i = 0; i < data.size();) {
+            const auto *p = reinterpret_cast<const uchar *>(data.constData() + i);
+            if (data.size() - i < 7 || p[0] != 255 || (p[1] & 246) != 240) return bad;
+            const int size = ((p[3] & 3) << 11) | (p[4] << 3) | (p[5] >> 5);
+            if (size < 7 || size > data.size() - i) return bad;
+            i += size;
+        }
+        return {};
+    }
     if (!StreamFormat::transportStream(data) || data.size() % 188) return bad;
     for (int i = 0; i < data.size(); i += 188)
         if (data[i] != 0x47) return bad;
@@ -106,7 +122,10 @@ QString Playback::validate(QByteArray &data) const {
 }
 
 void Playback::consumed() {
-    if (!part().init) last = part().sequence;
+    if (!part().init) {
+        last = part().sequence;
+        elapsedMs += part().durationMs;
+    }
     queue.removeFirst();
 }
 }

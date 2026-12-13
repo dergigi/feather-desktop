@@ -14,7 +14,10 @@ public:
     qint64 limit() const;
     void consumed();
     bool live = false, ended = false;
-    QUrl playlist;
+    QUrl playlist, audio;
+    bool soundtrack = false;
+    qint64 elapsedMs = 0;
+    bool done() const { return readingList() && ended; }
     int delayMs = 0;
     int total = 0;
     int remaining() const { return queue.size(); }
