@@ -32,6 +32,7 @@ Item {
     property string message: ""
     property string code: ""
     property bool busy: false
+    property string awaitingDelivery: ""
     property bool preparingQr: false
     property string emoji: "🧡"
     property string emojiImage: ""
@@ -74,6 +75,20 @@ Item {
     }
     Connections {
         target: backend
+        function onQueued(id, saved) {
+            if (!self.awaitingDelivery || id !== self.awaitingDelivery) return
+            self.awaitingDelivery = ""
+            self.busy = false
+            if (!saved) {
+                self.message = self.writing
+                    ? qsTr("Couldn’t save to the delivery queue. Your draft is still here.")
+                    : qsTr("Couldn’t save to the delivery queue.")
+                return
+            }
+            if (self.writing) editor.finish(true)
+            self.mode = "done"
+            sheet.close()
+        }
         function onChanged() {
             if (self.busy && self.mode === "editList" && self.snapshot !== self.listVersion()) {
                 self.snapshot = self.listVersion()
@@ -93,7 +108,7 @@ Item {
             editor.cancelling = false
         }
         message = ""
-        bridge.send({action: action, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+        bridge.send({action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
@@ -182,6 +197,13 @@ Item {
         ignoreUnknownSignals: true
         function onResult(data) {
             if (data.settings) return
+            if (data.delivery) {
+                if (!self.busy || (!self.writing && !self.social) || self.pubkey !== data.delivery.pubkey) return
+                self.awaitingDelivery = data.delivery.id
+                backend.enqueue(data.delivery, self.row.original || {})
+                return
+            }
+            if (data.pubkey !== undefined) self.awaitingDelivery = ""
             if (data.progress) {
                 if (self.writing) editor.updateUpload(data.progress)
                 return

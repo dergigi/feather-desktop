@@ -12,6 +12,7 @@
         <file>ClipPlayer.qml</file>
         <file>Collection.qml</file>
         <file>Composer.qml</file>
+        <file>DeliveryIndicator.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>LinkBody.qml</file>
@@ -53,6 +54,7 @@
         <file>icons/heart.svg</file>
         <file>icons/help.svg</file>
         <file>icons/highlight.svg</file>
+        <file>icons/hourglass.svg</file>
         <file>icons/issue.svg</file>
         <file>icons/link.svg</file>
         <file>icons/login.svg</file>

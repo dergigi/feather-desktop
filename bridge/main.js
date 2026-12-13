@@ -75,7 +75,7 @@ function reset() {
   wallet = null
 }
 
-async function handle({ action, value, row, outbox, remember, choices, attachments = [], picture = false, proofOfWork = true }) {
+async function handle({ action, durable = false, value, row, outbox, remember, choices, attachments = [], picture = false, proofOfWork = true }) {
   if (action === 'resume') {
     const controller = pairing = new AbortController()
     try {
@@ -212,6 +212,10 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
   }
   const event = await approve(account, template)
   upload?.signal.throwIfAborted()
+  // Only a desktop build that owns the durable journal may take over
+  // publication. Older running clients still use the synchronous path.
+  if (durable === true && ['compose', 'reply', 'react', 'repost', 'undoReaction', 'undoRepost'].includes(action))
+    return output({ delivery: event })
   if (action === 'vote') verifyOpen(row)
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
   const sent = { react: value, vote: 'Voted', repost: 'Reposted', undoRepost: 'Repost removed',
