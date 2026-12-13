@@ -14,12 +14,12 @@ QString shortKey(const QString &key) {
 // reach the page may request missing profiles or references. Search stays local.
 struct Preview {
     Embeds &context;
-    bool collect;
+    QStringList *quotes;
     int budget = 64;
 
     QString name(const QString &author) const {
         if (context.muted.contains(author)) return shortKey(author);
-        if (collect && context.people.size() < 160 && !context.people.contains(author))
+        if (quotes && context.people.size() < 160 && !context.people.contains(author))
             context.people.append(author);
         return context.identity(author).value("name").toString();
     }
@@ -36,11 +36,12 @@ struct Preview {
         const auto key = ref.address.isEmpty() ? ref.key : ref.address;
         if (!context.allowed(key, ref.author)) return "↗ …";
         const auto *target = post(key);
-        if (!target && collect && excerpt && !context.view.contains(context.versions.value(key, key)))
+        if (!target && quotes && excerpt && !context.view.contains(context.versions.value(key, key)))
             context.request(key, false, ref.relays.mid(0, 2));
         const auto author = target ? target->author : ref.author;
         auto label = "↗ " + (author.isEmpty() ? shortKey(key) : "@" + name(author));
         if (target && excerpt) {
+            if (quotes && quotes->size() < 3 && !quotes->contains(key)) quotes->append(key);
             const auto body = compact(*target, false);
             if (!body.isEmpty()) label += ": " + body;
         }
@@ -87,8 +88,8 @@ struct Preview {
 };
 }
 
-QString Embeds::notificationText(const Nostr::Event &event, bool collect) {
-    Preview preview{*this, collect};
+QString Embeds::notificationText(const Nostr::Event &event, QStringList *quotes) {
+    Preview preview{*this, quotes};
     if (event.kind == 1 || event.kind == 1111 || event.kind == 1244) return preview.compact(event, true);
     auto key = event.parent;
     if (!event.zap.isEmpty()) {

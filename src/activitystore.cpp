@@ -87,6 +87,8 @@ bool ActivityStore::open(QString directory, QString key) {
         "CREATE INDEX IF NOT EXISTS previews ON activity(id) WHERE alert=0 AND target IS NULL",
         "CREATE INDEX IF NOT EXISTS expiry ON activity(expiry) WHERE expiry>0",
         "CREATE INDEX IF NOT EXISTS payload ON activity(size)",
+        "CREATE TABLE IF NOT EXISTS alert_quotes (alert TEXT, source TEXT, PRIMARY KEY(alert,source))",
+        "CREATE INDEX IF NOT EXISTS quote_sources ON alert_quotes(source)",
         "CREATE TABLE IF NOT EXISTS alert_versions (address TEXT PRIMARY KEY, id TEXT, created INTEGER)",
         "CREATE INDEX IF NOT EXISTS alert_version_ids ON alert_versions(id)",
         "CREATE TABLE IF NOT EXISTS targets (target TEXT PRIMARY KEY, seen INTEGER)"
@@ -110,6 +112,8 @@ void ActivityStore::close() {
     account.clear();
     bytes = nextExpiry = lastTouch = 0;
     sources.clear();
+    quoteKeys.clear();
+    changedQuotes.clear();
     pending.clear();
     displayed.clear();
     touched.clear();
@@ -146,6 +150,25 @@ void ActivityStore::observe(const Nostr::Event &e) {
     if (bytes >= maxBatch || pending.size() >= 256) flush();
 }
 
+// Only retain verified posts used by the one-level preview. Never cache a
+// rendered excerpt, which could outlive a mute or a change to an article.
+void ActivityStore::rememberQuotes(const QString &alert, const QStringList &keys, const Events &view,
+                                   const QHash<QString, QString> &versions) {
+    if (account.isEmpty() || keys.isEmpty() || keys.size() > 3) return;
+    auto sorted = keys;
+    sorted.sort();
+    if (quoteKeys.value(alert) == sorted) return;
+    quoteKeys.insert(alert, sorted);
+    changedQuotes.insert(alert);
+    for (const auto &key : keys) {
+        const auto it = view.constFind(versions.value(key, key));
+        if (it == view.cend()) continue;
+        sources.insert(key);
+        queue(*it);
+    }
+    if (bytes >= maxBatch || pending.size() >= 256 || changedQuotes.size() >= 256) flush();
+}
+
 void ActivityStore::touch(const QList<Nostr::Event> &targets) {
     if (account.isEmpty()) return;
     const auto keys = subjects(targets);
@@ -162,6 +185,13 @@ bool ActivityStore::readSources() {
                     "(SELECT 1 FROM activity b WHERE b.id=a.source)")) return false;
     sources.clear();
     while (query.next()) sources.insert(query.value(0).toString());
+    if (!query.exec("SELECT alert,source FROM alert_quotes ORDER BY alert,source")) return false;
+    quoteKeys.clear();
+    while (query.next()) {
+        const auto key = query.value(1).toString();
+        quoteKeys[query.value(0).toString()].append(key);
+        sources.insert(key);
+    }
     if (!query.exec("SELECT min(expiry) FROM activity WHERE expiry>0") || !query.next()) return false;
     nextExpiry = query.value(0).toLongLong();
     return true;
@@ -170,13 +200,14 @@ bool ActivityStore::readSources() {
 bool ActivityStore::flush() {
     if (account.isEmpty()) return false;
     const auto now = QDateTime::currentSecsSinceEpoch();
-    if (pending.isEmpty() && touched.isEmpty() && (!nextExpiry || nextExpiry > now)) return true;
+    if (pending.isEmpty() && changedQuotes.isEmpty() && touched.isEmpty() && (!nextExpiry || nextExpiry > now)) return true;
     if (!db.transaction()) return false;
     if (!writeBatch(now) || !db.commit()) {
         db.rollback();
         // Keep retrying small batches, but a full disk mustn't grow the queue forever.
-        if (bytes >= maxBatch || pending.size() >= 256 || touched.size() > 800) {
+        if (bytes >= maxBatch || pending.size() >= 256 || changedQuotes.size() >= 256 || touched.size() > 800) {
             pending.clear();
+            changedQuotes.clear();
             touched.clear();
             bytes = 0;
             readSources();
@@ -186,6 +217,7 @@ bool ActivityStore::flush() {
     for (const auto &e : std::as_const(pending))
         verified.insert(e.id, new Nostr::Event(e), e.bytes + 1024);
     pending.clear();
+    changedQuotes.clear();
     touched.clear();
     bytes = 0;
     return readSources();
@@ -246,6 +278,22 @@ bool ActivityStore::writeBatch(qint64 now) {
         if (!put.exec()) return false;
     }
 
+    if (!changedQuotes.isEmpty()) {
+        QSqlQuery clear(db), link(db);
+        if (!clear.prepare("DELETE FROM alert_quotes WHERE alert=?")
+            || !link.prepare("INSERT INTO alert_quotes VALUES (?,?)")) return false;
+        for (const auto &alert : std::as_const(changedQuotes)) {
+            clear.bindValue(0, alert);
+            if (!clear.exec()) return false;
+            const auto keys = quoteKeys.value(alert);
+            for (const auto &key : keys) {
+                link.bindValue(0, alert);
+                link.bindValue(1, key);
+                if (!link.exec()) return false;
+            }
+        }
+    }
+
     // One row can simultaneously be an alert, a preview and count evidence.
     // Drop each role independently before collecting unreferenced payloads.
     if (!query.prepare("UPDATE activity SET target=NULL WHERE id IN (SELECT id FROM activity "
@@ -257,7 +305,9 @@ bool ActivityStore::writeBatch(qint64 now) {
     for (const auto *sql : {
         "UPDATE activity SET alert=0,source=NULL WHERE id IN (SELECT id FROM activity "
         "WHERE alert=1 ORDER BY created DESC,id LIMIT -1 OFFSET 1000)",
-        "DELETE FROM alert_versions WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.source=alert_versions.address)",
+        "DELETE FROM alert_quotes WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.id=alert_quotes.alert AND a.alert=1)",
+        "DELETE FROM alert_versions WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.source=alert_versions.address) "
+        "AND NOT EXISTS (SELECT 1 FROM alert_quotes q WHERE q.source=alert_versions.address)",
         "UPDATE activity SET target=NULL WHERE target IN (SELECT target FROM targets "
         "ORDER BY seen DESC,target LIMIT -1 OFFSET 800)",
         "DELETE FROM targets WHERE target IN (SELECT target FROM targets ORDER BY seen DESC,target LIMIT -1 OFFSET 800)"
@@ -272,6 +322,7 @@ bool ActivityStore::writeBatch(qint64 now) {
     }
     if (!query.exec("DELETE FROM activity WHERE alert=0 AND target IS NULL AND NOT EXISTS "
                     "(SELECT 1 FROM activity a WHERE a.source=activity.id) AND NOT EXISTS "
+                    "(SELECT 1 FROM alert_quotes q WHERE q.source=activity.id) AND NOT EXISTS "
                     "(SELECT 1 FROM alert_versions v WHERE v.id=activity.id)")) return false;
     if (!query.exec("SELECT sum(size) FROM activity") || !query.next()) return false;
     if (query.value(0).toLongLong() <= 64 * 1024 * 1024) return true;
@@ -343,6 +394,7 @@ ActivityStore::Events ActivityStore::notifications(const Events &cache, const De
             result.remove(id);
             continue;
         }
+        refs.append(quoteKeys.value(id));
         const auto ref = original(e);
         if (ref.isEmpty()) continue;
         refs.append(ref);

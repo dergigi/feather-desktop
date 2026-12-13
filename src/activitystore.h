@@ -18,6 +18,8 @@ public:
     bool open(QString directory, QString account);
     void close();
     void observe(const Nostr::Event &verified);
+    void rememberQuotes(const QString &alert, const QStringList &keys, const Events &view,
+                        const QHash<QString, QString> &versions);
     void touch(const QList<Nostr::Event> &targets);
     bool flush();
 
@@ -31,9 +33,10 @@ private:
     QString account;
     Events pending;
     qsizetype bytes = 0;
-    QSet<QString> sources, displayed, touched;
+    QSet<QString> sources, displayed, touched, changedQuotes;
+    QHash<QString, QStringList> quoteKeys;
     qint64 nextExpiry = 0, lastTouch = 0;
-    // Allow room for all 18k retained objects plus their signed payloads.
+    // Allow room for retained alerts, excerpts and activity plus their signed payloads.
     QCache<QString, Nostr::Event> verified{96 * 1024 * 1024};
     QCache<QString, Nostr::Event> recentNotes{16 * 1024 * 1024};
 

@@ -27,7 +27,7 @@ struct Embeds {
     struct ReplyPreview { QString icon, excerpt; };
     static ReplyPreview replyPreview(int kind, const Nostr::Event *post);
     void parentSummary(QVariantMap &item, const Nostr::Event &event, bool thread);
-    QString notificationText(const Nostr::Event &event, bool collect);
+    QString notificationText(const Nostr::Event &event, QStringList *quotes = nullptr);
     bool allowed(const QString &key, const QString &author) const;
     QVariantMap preview(const Nostr::Event &event, const QString &key, bool nested, bool expanded = false);
     QStringList requestBookmark(const QVariantMap &entry);

@@ -1051,6 +1051,11 @@ void Reader::update() {
         for (const auto &id : visits.value(target).branches)
             if (cache.contains(id)) anchors.append(cache.value(id));
         if (!anchors.isEmpty()) {
+            // Reopen the same inline quotes that supplied notification text.
+            // Keep these out of the timeline and apply visibility below.
+            QStringList refs;
+            for (const auto &post : std::as_const(anchors)) refs.append(post.quotes.values());
+            if (!refs.isEmpty()) view.insert(activityStore.lookup(refs, cache, deletions, &missingDeleted));
             const auto children = activityStore.evidence(anchors, cache, deletions);
             for (const auto &event : children)
                 if (event.kind == 1 || event.kind == 1111 || event.kind == 1244) view.insert(event.id, event);
@@ -1408,7 +1413,7 @@ void Reader::update() {
                         : e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
                     const bool previewMatch = Content::readable(ref.kind) && !Content::collection(ref.kind)
                         && !hidden.contains(ref.id) && (matches(ref.tags.value("title")) || matches(ref.text));
-                    if (!identityMatch && !previewMatch && !matches(embeds.notificationText(e, false))
+                    if (!identityMatch && !previewMatch && !matches(embeds.notificationText(e))
                         && !matches(e.tags.value("title"))
                         && !matches(e.zap.value("comment").toString()) && !matches(e.zap.value("caption").toString())
                         && (e.kind == 6 || e.kind == 16 || !e.zap.isEmpty() || !matches(e.text))) continue;
@@ -1814,7 +1819,9 @@ void Reader::update() {
         if (mode == "notifications") {
             static const QMap<int, QString> names{{1,"reply"},{2,"reaction"},{4,"zap"},{8,"repost"},{16,"mention"}};
             item["notification"] = names.value(notificationType(e));
-            item["notificationText"] = embeds.notificationText(e, true);
+            QStringList excerpts;
+            item["notificationText"] = embeds.notificationText(e, &excerpts);
+            activityStore.rememberQuotes(e.id, excerpts, view, versions);
             if (e.kind == 6 || e.kind == 16) item["text"] = "";
         }
         const Nostr::Event *cited = nullptr;
