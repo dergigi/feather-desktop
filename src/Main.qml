@@ -70,7 +70,8 @@ ApplicationWindow {
     readonly property bool lookup: backend.mode === "lookup"
     readonly property bool quiet: !introducing && unobstructed && !playback.compactActive
     readonly property bool unobstructed: !lookup && clearReader
-    readonly property bool clearReader: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool clearReader: readerAvailable && !(alerts.visible && alerts.editing)
+    readonly property bool readerAvailable: !playback.choosingSpeed && !firstFollow.visible && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -702,8 +703,22 @@ ApplicationWindow {
     Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.history.length ? win.back() : win.returnToPosts() }
     Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
-    Shortcut { sequence: "Ctrl+Tab"; enabled: win.browsingTabs; onActivated: selector.cycle(1) }
-    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: win.browsingTabs; onActivated: selector.cycle(-1) }
+    // Modified shortcuts remain usable while a feed's search field has focus.
+    // Keep ordinary typing and horizontal scrolling inside the field.
+    component ReaderCommand: Shortcut {
+        enabled: win.readerAvailable && backend.loggedIn && !win.introducing && !playback.compactActive
+        autoRepeat: false
+    }
+    component CycleTab: ReaderCommand {
+        required property int direction
+        onActivated: {
+            if (!categories.visible) return
+            if (alerts.editing) alerts.finishSearch()
+            selector.cycle(direction)
+        }
+    }
+    CycleTab { sequence: "Ctrl+Tab"; direction: 1 }
+    CycleTab { sequence: "Ctrl+Shift+Tab"; direction: -1 }
     Shortcut {
         sequences: ["Return", "Enter", "L", "Right"]
         enabled: win.reading && !!win.current.tag
@@ -781,7 +796,8 @@ ApplicationWindow {
             ? {author: backend.target, name: backend.profile.name || ""} : null
         account.compose(pick, person)
     }
-    Key { sequences: ["N", "Ctrl+N"]; autoRepeat: false; onActivated: win.compose() }
+    Key { sequence: "N"; autoRepeat: false; onActivated: win.compose() }
+    ReaderCommand { sequence: "Ctrl+N"; onActivated: account.open("compose", {}, "", "compose") }
     Key { sequence: "Ctrl+O"; onActivated: win.compose(true) }
     Key {
         sequence: "Ctrl+V"
@@ -3975,6 +3991,7 @@ ApplicationWindow {
                         ["Ctrl+Shift+Y", qsTr("Copy thread reference or npub")],
                         ["Alt+O", qsTr("Open in another Nostr app")],
                         ["N / R", qsTr("New note / reply")],
+                        ["Ctrl+N", qsTr("Open regular note draft")],
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+U", qsTr("Upload attachments while writing")],
