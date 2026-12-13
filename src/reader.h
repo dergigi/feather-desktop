@@ -29,7 +29,7 @@ class Reader : public QObject {
 public:
     Reader(QString directory, QList<QUrl> relays);
     Blossom::Directory *blossomDirectory() const { return blossom; }
-    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref);
+    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive);
     void unlock(QString eventId, QJsonArray privateTags);
     void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
@@ -63,8 +63,9 @@ private:
         QVariantList locked;
     };
     Audience audience(const ActivityStore::Events &view, QSet<QString> &hidden);
-    void filter(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden);
-    void read();
+    void applyVisibility(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden);
+    QHash<qsizetype, Nostr::Event> initialHome(const QJsonArray &events, const QJsonArray &bookmarks);
+    void read(bool home);
     void save();
     void receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
     void update();

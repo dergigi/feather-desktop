@@ -174,7 +174,7 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(batch, &QTimer::timeout, this, &Reader::update);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref) {
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive) {
     generation = serial;
     if (account != key)
         stop();
@@ -182,13 +182,14 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         return;
     if (account.isEmpty()) {
         account = key;
+        sensitive = allowSensitive;
         blossom->session(account);
         fileName = directory + "/" + key + ".json";
         deletions.open(directory, account);
         activityStore.open(directory, account);
         sources.open(directory, account);
-        read();
         delivery->open(directory, account);
+        read(page == "home" && argument.isEmpty());
         for (const auto &event : delivery->records()) {
             const auto context = delivery->context(event.id);
             if (!context.isEmpty() && !cache.contains(context["id"].toString())) {
@@ -251,7 +252,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
     }
     focus = 0;
-    limit = pageLimits.value(mode + "/" + target, 80);
+    limit = pageLimits.value(mode + "/" + target, mode == "home" && target.isEmpty() ? HomeFeed::window : 80);
     if (mode == "repository") {
         limit = target.section('/', 1, 1).toInt();
         issueBrowser.open(target.section('/', 2), cache);
@@ -346,7 +347,7 @@ void Reader::stop() {
     cacheError = false;
 }
 
-void Reader::read() {
+void Reader::read(bool home) {
     QFile file(fileName);
     if (!file.exists())
         return;
@@ -359,9 +360,12 @@ void Reader::read() {
         cacheError = true;
         return;
     }
+    const auto records = o["events"].toArray();
+    const auto checked = home ? initialHome(records, o["saved"].toArray()) : QHash<qsizetype, Nostr::Event>{};
     threads.load(o["threads"].toArray());
-    for (const auto &item : o["events"].toArray()) {
-        const auto event = Nostr::verify(item.toObject());
+    for (qsizetype i = 0; i < records.size(); ++i) {
+        const auto known = checked.constFind(i);
+        const auto event = known == checked.cend() ? Nostr::verify(records.at(i).toObject()) : known.value();
         if (!event.id.isEmpty())
             retain(event);
     }
@@ -655,8 +659,10 @@ void Reader::prune() {
         for (int i = order.size() - 1; i >= 0; --i) {
             const auto id = order[i];
             const auto &event = cache.value(id);
-            if ((event.author == account && Content::accountList(event) ? 0 : saved.contains(id) ? 1 : recent.contains(id) && !deletions.hides(event) ? 2 : 3) != pass)
-                continue;
+            const bool owner = event.author == account && (event.kind == 0 || Content::accountList(event));
+            const bool keep = recent.contains(id) || homeFeed.protects(event);
+            const int priority = owner ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
+            if (priority != pass) continue;
             const auto size = event.bytes;
             if (delivery->pinned(id) && !(event.expires && event.expires <= now)) {
                 if (bytes + size <= maxCache) bytes += size;
@@ -817,7 +823,7 @@ Reader::Audience Reader::audience(const ActivityStore::Events &view, QSet<QStrin
     return result;
 }
 
-void Reader::filter(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden) {
+void Reader::applyVisibility(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden) {
     const auto &muted = scope.muted;
     const auto &words = scope.words;
     // All presentation paths, including search, quotes and saved notes,
@@ -847,9 +853,7 @@ void Reader::filter(const ActivityStore::Events &view, const Audience &scope, QS
     };
     for (const auto &e : std::as_const(view)) filterContent(e);
     for (const auto &e : std::as_const(view)) filterReference(e);
-    for (const auto &group : std::as_const(ballots))
-        for (const auto &vote : group.events)
-            if (muted.contains(vote.author) || (!sensitive && vote.sensitive)) hidden.insert(vote.id);
+
 }
 
 void Reader::update() {
@@ -898,7 +902,10 @@ void Reader::update() {
     const auto scope = audience(view, hidden);
     const auto &[own, contacts, muted, words, hashtags, lists, locked] = scope;
     following.unite(contacts);
-    filter(view, scope, hidden);
+    applyVisibility(view, scope, hidden);
+    for (const auto &group : std::as_const(ballots))
+        for (const auto &vote : group.events)
+            if (muted.contains(vote.author) || (!sensitive && vote.sensitive)) hidden.insert(vote.id);
 
     QHash<QString, QString> latestVersion;
     for (const auto &event : std::as_const(view)) {
@@ -1197,6 +1204,7 @@ void Reader::update() {
             }
             const auto groups = homeFeed.compose(visible, shares, view, target, mode != "reposts",
                                                  pool->awaiting("feed") || pool->awaiting("topics"));
+            if (mode == "home" && target.isEmpty()) homeFeed.remember(groups, shares, view);
             visible.clear();
             cachedPage = groups.size() > limit;
             visibleBoundary = 0;
@@ -1354,9 +1362,8 @@ void Reader::update() {
     if (mode != "notifications" && !visible.isEmpty()) {
         activityStore.touch(visible.mid(first, 2 * activityStep));
         evidence = activityStore.evidence(visible, view, deletions);
-        for (const auto &e : std::as_const(evidence)) filterContent(e);
+        applyVisibility(evidence, scope, hidden);
         for (const auto &e : std::as_const(evidence)) {
-            filterReference(e);
             if (hidden.contains(e.id)) continue;
             if (e.kind == 7 && e.author == account && !delivery->pending(e.id)) myReactions << &e;
             if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);

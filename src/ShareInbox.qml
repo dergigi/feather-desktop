@@ -12,10 +12,10 @@ Item {
     signal openLink(string raw, var pointer)
     property var waiting: []
     property string pendingLink: ""
-    // Wait for this account's first snapshot so mute and deletion filters
+    // Wait for the full cache snapshot so mute and deletion filters
     // are in place. A file handoff takes precedence until its editor closes.
     readonly property bool canOpen: !!pendingLink && !waiting.length && quiet
-        && !!session.pubkey && !session.busy && backend.loggedIn && !!backend.profile.self
+        && !!session.pubkey && !session.busy && backend.loggedIn && !!backend.profile.self && !backend.profile.restoring
     onCanOpenChanged: if (canOpen) Qt.callLater(navigate)
     function activate() {
         const window = inbox.Window.window

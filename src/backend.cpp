@@ -109,9 +109,8 @@ void Backend::login(QString key) {
         account = key;
         search.session(key);
         if (media) media->session(key);
-        visit("home");
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
-        QMetaObject::invokeMethod(reader, [worker = reader, enabled = allowSensitive] { worker->showSensitive(enabled); });
+        visit("home");
         emit changed();
     }
 }
@@ -209,8 +208,8 @@ void Backend::visit(QString view, QString target) {
     argument = target;
     if (!ref.address.isEmpty()) target = ref.address;
     const auto serial = ++generation;
-    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref] {
-        worker->visit(serial, key, view, target, ref);
+    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref, sensitive = allowSensitive] {
+        worker->visit(serial, key, view, target, ref, sensitive);
     });
     emit changed();
 }

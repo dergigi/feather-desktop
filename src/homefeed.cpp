@@ -13,8 +13,39 @@ void HomeFeed::begin(const QString &scope, bool refresh) {
 }
 
 void HomeFeed::clear() {
+    homeIds.clear();
+    homeAuthors.clear();
     orders.clear();
     opening.invalidate();
+}
+
+void HomeFeed::remember(const QList<Group> &groups, const QList<const Nostr::Event *> &shares,
+                        const QHash<QString, Nostr::Event> &view) {
+    homeIds.clear();
+    homeAuthors.clear();
+    for (const auto &group : groups) {
+        if (homeIds.size() >= window) break;
+        homeIds.insert(group.id);
+        const auto original = view.constFind(group.id);
+        if (original != view.cend()) homeAuthors.insert(original->author);
+    }
+    // A heavily reposted note should not monopolize the retention budget.
+    // Keep its newest qualifying share alongside the original.
+    QHash<QString, const Nostr::Event *> newest;
+    for (const auto *share : shares) {
+        if (!homeIds.contains(share->parent)) continue;
+        const auto *old = newest.value(share->parent);
+        if (!old || old->time < share->time || (old->time == share->time && share->id < old->id))
+            newest.insert(share->parent, share);
+    }
+    for (const auto *share : std::as_const(newest)) {
+        homeIds.insert(share->id);
+        homeAuthors.insert(share->author);
+    }
+}
+
+bool HomeFeed::protects(const Nostr::Event &event) const {
+    return event.kind == 0 ? homeAuthors.contains(event.author) : homeIds.contains(event.id);
 }
 
 QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
