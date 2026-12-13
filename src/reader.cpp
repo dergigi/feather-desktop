@@ -603,8 +603,9 @@ void Reader::enqueue(QJsonObject raw, QJsonObject context) {
     }
     retain(event);
     if (!flush->isActive()) flush->start(1800);
-    emit queued(event.id, true);
+    // Publish the signed state before the UI drops its pending reaction.
     update();
+    emit queued(event.id, true);
 }
 
 void Reader::published(const QJsonObject &raw, const QUrl &accepted) {
