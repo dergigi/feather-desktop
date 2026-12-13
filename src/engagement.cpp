@@ -1,5 +1,6 @@
 #include "engagement.h"
 #include "reactionchoices.h"
+#include "zapsplits.h"
 #include <QJsonArray>
 #include <QSet>
 #include <QCoreApplication>
@@ -44,7 +45,13 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
             {"avatar", person.value("avatar")}, {"id", event.id}, {"created", event.time}, {"text", content.left(600)}};
     };
 
-    QVariantList responses, reposts, reactions, zaps;
+    if (expanded) {
+        const auto splits = ZapSplits::describe(post, ctx.identity);
+        for (const auto &split : splits) requestProfile(split.toMap().value("author").toString());
+        row["splits"] = splits;
+    }
+    QVariantList responses, reposts, reactions, zaps, ownChoices;
+    QHash<QPair<QString, QString>, int> ownIndex;
     std::sort(replies.begin(), replies.end(), newer);
     for (const auto &reply : std::as_const(replies))
         responses << entry(reply, reply.author, reply.text);
@@ -86,6 +93,17 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
             if (choice.isEmpty()) continue;
             const auto text = choice.value("content").toString(), icon = choice.value("image").toString();
             if (own) {
+                const auto pair = qMakePair(text, icon);
+                if (!ownIndex.contains(pair)) {
+                    ownIndex.insert(pair, ownChoices.size());
+                    ownChoices << choice;
+                }
+                auto &record = ownChoices[ownIndex.value(pair)];
+                auto value = record.toMap();
+                auto ids = value.value("ids").toStringList();
+                ids.append(event->id);
+                value["ids"] = ids;
+                record = value;
                 if (reactionIds.isEmpty()) { emoji = text; image = icon; }
                 if (emoji == text && image == icon) reactionIds.append(event->id);
             }
@@ -115,6 +133,7 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
     row["ownRepostIds"] = repostIds;
     row["ownReaction"] = reactionIds.value(0);
     row["ownReactionIds"] = reactionIds;
+    row["ownChoices"] = ownChoices;
     row["ownEmoji"] = emoji;
     row["ownEmojiImage"] = image;
 }

@@ -38,8 +38,9 @@ Item {
     property var suggestions: []
     property var recent: []
     readonly property bool social: ["react", "repost", "undoRepost", "deletePost"].includes(mode)
-    readonly property bool undoReaction: mode === "react" && !!row.ownReaction
-        && emoji === (row.ownEmoji || "+") && emojiImage === (row.ownEmojiImage || "")
+    readonly property var matchingIds: (row.ownChoices || []).find(item =>
+        item.content === emoji && (item.image || "") === emojiImage)?.ids || []
+    readonly property bool undoReaction: mode === "react" && matchingIds.length > 0
     readonly property bool removing: undoReaction || mode === "undoRepost" || mode === "deletePost"
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
@@ -98,10 +99,10 @@ Item {
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
             hint: row.relays?.[0] || "", rootHint: row.rootHint || "",
             original: social || action === "reviewZap" ? row.original : undefined,
-            ownReaction: row.ownReaction || "", ownRepost: row.ownRepost || "",
+            ownReaction: matchingIds[0] || "", ownRepost: row.ownRepost || "",
             emojiImage: action === "react" ? emojiImage : undefined,
             ownRepostKind: row.ownRepostKind || 0,
-            ownReactionIds: action === "undoReaction" ? row.ownReactionIds : undefined,
+            ownReactionIds: action === "undoReaction" ? matchingIds : undefined,
             ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
@@ -142,9 +143,12 @@ Item {
     function react(target) {
         if (busy) return
         // Keep choices stable during review, even if a new event arrives.
-        suggestions = backend.profile.suggestions || []
-        recent = (backend.profile.recentReactions || []).filter(entry =>
-            !suggestions.some(item => item.content === entry.content && item.image === entry.image))
+        const sent = target.ownChoices || []
+        const options = sent.concat(backend.profile.suggestions || [], backend.profile.recentReactions || [])
+        const choices = options.filter((choice, index) => options.findIndex(item =>
+            item.content === choice.content && item.image === choice.image) === index)
+        suggestions = choices.slice(0, 6)
+        recent = choices.slice(6, 66)
         chooseReaction(target.ownReaction ? previousReaction(target) : suggestions[0] || {content: "🧡"})
         open("react", target)
     }
@@ -258,7 +262,14 @@ Item {
         Accessible.checkable: true
         Accessible.checked: selected
         ToolTip.visible: hovered || visualFocus
-        ToolTip.text: modelData.content
+        ToolTip.text: modelData.ids ? qsTr("Remove %1").arg(modelData.content) : modelData.content
+        Label {
+            visible: !!choice.modelData.ids
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            color: self.blue
+            text: "✓"
+        }
         Keys.onReturnPressed: self.chooseReaction(modelData)
         Keys.onEnterPressed: self.chooseReaction(modelData)
         contentItem: Item {

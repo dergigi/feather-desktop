@@ -45,6 +45,11 @@ ApplicationWindow {
     property var restore: null
     property string feedback: ""
     property bool keyboard: false
+    property string expandedId: ""
+    property string detailPage: backend.mode + "/" + backend.target
+    onDetailPageChanged: expandedId = ""
+    onExpandedIdChanged: if (!engagement.visible) backend.inspectNote(expandedId)
+    function toggleDetails(note) { expandedId = expandedId === note.id ? "" : note.id }
 
     readonly property var openCollection: focusedCell?.focusNote ? focusedCell?.directory : null
     function bookmarkId(row) {
@@ -174,6 +179,7 @@ ApplicationWindow {
             win.restore = null
             gallery.close()
             search.close()
+            win.expandedId = ""
             engagement.close()
             settingsSheet.close()
             lists.close()
@@ -192,7 +198,7 @@ ApplicationWindow {
         id: engagement
         onProfile: key => win.go("profile", key)
         onThread: id => win.go("thread", id)
-        onVisibleChanged: backend.inspectNote(visible ? noteId : "")
+        onVisibleChanged: backend.inspectNote(visible ? noteId : win.expandedId)
         Connections {
             target: backend
             function onChanged() {
@@ -302,6 +308,7 @@ ApplicationWindow {
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
     NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
+    ActionKey { sequence: "D"; onActivated: win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
     ActionKey { sequence: "V"; onActivated: account.react(current) }
     ActionKey { sequence: "Z"; onActivated: account.zap(current) }
@@ -382,7 +389,7 @@ ApplicationWindow {
         required property string category
         required property string label
         readonly property string value: String(category === "zaps" ? note.zapSats || "" : note[category] || "")
-        visible: !!value
+        visible: !!value && !(category === "reactions" && value === "1" && note.ownReaction)
         text: value
         Layout.preferredWidth: Math.min(implicitWidth, category === "zaps" ? 90 : 42)
         Layout.minimumWidth: 14
@@ -1107,6 +1114,17 @@ ApplicationWindow {
                                 Component.onDestruction: if (votersOpen) win.pollOverlay = false
                             }
                         }
+                        Loader {
+                            x: body.x
+                            width: body.width
+                            active: win.expandedId === cell.note.id && win.canAct(cell.note)
+                            visible: active
+                            sourceComponent: NoteDetails {
+                                note: cell.note
+                                onProfile: key => win.go("profile", key)
+                                onCopyRelay: relay => { backend.copyRelay(relay); win.notify(qsTr("Copied")) }
+                            }
+                        }
                         RowLayout {
                             visible: win.canAct(cell.note)
                             x: body.x - 12
@@ -1124,10 +1142,42 @@ ApplicationWindow {
                             ActivityCount { note: cell.note; category: "reposts"; label: qsTr("Reposts") }
                             Item { Layout.fillWidth: true }
                             IconButton {
+                                glyph: "expand"
+                                icon.width: 17
+                                icon.height: 17
+                                opacity: hovered ? 1 : 0.6
+                                rotation: win.expandedId === cell.note.id ? 180 : 0
+                                hint: win.expandedId === cell.note.id ? qsTr("Hide note details") : qsTr("Show note details")
+                                onClicked: win.toggleDetails(cell.note)
+                            }
+                            Item { Layout.fillWidth: true }
+                            IconButton {
                                 glyph: "heart"
                                 selected: !!cell.note.ownReaction
                                 hint: selected ? qsTr("Undo reaction") : qsTr("React")
+                                icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                 onClicked: account.react(cell.note)
+                                Image {
+                                    id: myEmoji
+                                    anchors.centerIn: parent
+                                    width: 22
+                                    height: 22
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    source: cell.note.ownEmojiImage ? backend.imageSource(cell.note.ownEmojiImage) : ""
+                                    visible: status === Image.Ready && implicitWidth > 1
+                                }
+                                Text {
+                                    visible: !!cell.note.ownReaction && !myEmoji.visible
+                                    anchors.centerIn: parent
+                                    color: "#ff8a00"
+                                    font.pixelSize: 18
+                                    textFormat: Text.PlainText
+                                    text: cell.note.ownEmojiImage ? "◌" : cell.note.ownEmoji === "+" ? "♥" : cell.note.ownEmoji || ""
+                                    width: 38
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                }
                             }
                             ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
@@ -1236,6 +1286,7 @@ ApplicationWindow {
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],
+                        ["D", qsTr("Show or hide note details")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],

@@ -26,7 +26,8 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(524, parent ? parent.width - 24 : 524)
-    height: Math.min(564, parent ? parent.height - 24 : 564)
+    readonly property int longest: Math.max(0, ...tabs.map(t => details[t[0]]?.length || 0))
+    height: Math.min(564, 108 + Math.max(2, longest) * 84, parent ? parent.height - 24 : 564)
     modal: true
     focus: true
     padding: 18
