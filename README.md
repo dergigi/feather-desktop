@@ -458,7 +458,7 @@ Zap activity shows the amount on a public invoice or the face value of a nutzap 
 
 ## Floating notices
 
-Feather keeps up to three notices in the lower left. Click an icon to expand or collapse its message. Each ring gives you six seconds while Feather is in the foreground, or twenty seconds with accessibility support active. Click the text to pause or resume the countdown.
+Feather keeps up to three notices in the lower left of the active column. Click an icon to expand or collapse its message. Right-click the icon to dismiss it. Each ring gives you six seconds while Feather is in the foreground, or twenty seconds with accessibility support active. Click the text to pause or resume the countdown.
 
 A warning triangle marks a problem. The copy button appears when there’s more detail, such as a note ID or the recipient of a failed zap. Check the copied text before sharing it.
 

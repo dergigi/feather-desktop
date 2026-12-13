@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-12-13
+
+### Changed
+
+- Notices open beside the active column’s compose button and leave the other feeds clear. Long messages scroll inside the notice, even in a short window.
+- Right-click a notice icon to dismiss it. Expanding and collapsing notices follows Android’s timing and respects reduced motion.
+
 ## [0.150.0] - 2026-12-13
 
 ### Added
@@ -1694,7 +1701,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.151.0...HEAD
+[0.151.0]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...v0.150.0
 [0.149.0]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/dergigi/feather-desktop/compare/v0.147.0...v0.148.0
