@@ -311,8 +311,8 @@ async function prepareVideo(input, dir, demux, signal) {
   requireMedia(stream && stream.width > 0 && stream.height > 0)
   const webm = ['vp8', 'vp9'].includes(stream.codec_name)
   const path = join(dir, webm ? 'clean.webm' : 'clean.mp4')
-  // Only copy video and audio. Drop chapters, container metadata, subtitles and data tracks.
-  await run('ffmpeg', ['-nostdin', ...args, '-map', '0:V:0', '-map', '0:a:0?', '-map_chapters', '-1',
+  // Keep every camera and audio track. Uppercase V excludes attached cover art.
+  await run('ffmpeg', ['-nostdin', ...args, '-map', '0:V', '-map', '0:a?', '-map_chapters', '-1',
     '-map_metadata', '-1', '-map_metadata:s', '-1', '-c', 'copy', path], { timeout: 180000, signal })
   return { path, mime: webm ? 'video/webm' : 'video/mp4' }
 }
