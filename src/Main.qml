@@ -2471,6 +2471,8 @@ ApplicationWindow {
                         }
                         LinkBody {
                             id: body
+                            quoteBuilder: quoteFactory
+                            quotes: cell.note.quotes || []
                             previewLines: cell.focusNote ? 0 : 12
                             expanded: win.unfolded.includes(noteId)
                             onToggleRequested: {
@@ -2503,106 +2505,65 @@ ApplicationWindow {
                             }
                             onNavigate: link => win.openTextLink(link)
                         }
-                        Repeater {
-                            model: cell.note.quotes || []
-                            delegate: Rectangle {
-                                id: preview
-                                required property var modelData
-                                x: body.x
-                                width: body.width
-                                height: excerpt.implicitHeight + 28
+                        Component {
+                            id: quoteFactory
+                            QuoteCard {
+                                id: quote
+                                readonly property var hostLoader: parent
+                                entry: hostLoader?.entry || ({})
                                 color: win.wash
-                                radius: 16
-                                Accessible.role: Accessible.Button
-                                Accessible.name: modelData.name + " " + modelData.text
-                                Column {
-                                    id: excerpt
-                                    x: 16; y: 14
-                                    width: parent.width - 32
-                                    spacing: 6
-                                    RowLayout {
-                                        width: parent.width
-                                        id: quoteHeading
-                                        readonly property string token: cell.note.id + "/" + preview.modelData.id
-                                        Avatar {
-                                            Layout.preferredWidth: 26
-                                            Layout.preferredHeight: 26
-                                            person: preview.modelData
-                                            PersonTap {
-                                                token: quoteHeading.token
-                                                person: preview.modelData
-                                                onOpen: win.go("profile", preview.modelData.author)
-                                            }
-                                        }
-                                        PersonStrip { token: parent.token; person: preview.modelData }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            textFormat: Text.PlainText
-                                            text: preview.modelData.name
-                                            color: win.muted
-                                            font.weight: Font.DemiBold
-                                            elide: Text.ElideRight
-                                            PersonTap {
-                                                token: quoteHeading.token
-                                                person: preview.modelData
-                                                onOpen: win.go("profile", preview.modelData.author)
-                                            }
+                                unit: win.unit
+                                controller: playback
+                                selected: cell.host.ListView.isCurrentItem
+                                previews: preferences.linkPreviews
+                                onActivated: win.openQuote(quote.entry)
+                                onNavigate: key => win.openReference(key)
+                                onProfile: key => win.go("profile", key)
+                                onLink: url => body.navigate(url)
+                                onGallery: url => body.gallery(url)
+                                onTextSelected: (row, editor) => cell.selectText(row, editor)
+                                onContextHandled: cell.contextHandled = true
+                                onContextRequested: (row, editor, link) => cell.context(row, editor, link)
+                                onCopied: win.notify(qsTr("Copied"))
+                                heading: RowLayout {
+                                    id: quoteHeading
+                                    readonly property string token: cell.note.id + "/" + quote.entry.id
+                                    Avatar {
+                                        Layout.preferredWidth: 26
+                                        Layout.preferredHeight: 26
+                                        person: quote.entry
+                                        PersonTap {
+                                            token: quoteHeading.token
+                                            person: quote.entry
+                                            onOpen: win.go("profile", quote.entry.author)
                                         }
                                     }
-                                    Loader {
-                                        id: quotedClaim
-                                        width: parent.width
-                                        active: !!preview.modelData.attestation
-                                        visible: active
-                                        sourceComponent: AttestationCard {
-                                            note: preview.modelData
-                                            compact: true
-                                            controller: playback
-                                            unit: win.unit
-                                            onActivated: win.openQuote(preview.modelData)
-                                            onNavigate: key => win.openReference(key)
-                                            onProfile: key => win.go("profile", key)
-                                            onLink: url => body.navigate(url)
-                                            onTextSelected: (entry, editor) => cell.selectText(entry, editor)
-                                            onContextHandled: cell.contextHandled = true
-                                            onContextRequested: (entry, editor, link) => cell.context(entry, editor, link)
-                                            onCopied: win.notify(qsTr("Copied"))
+                                    PersonStrip { token: parent.token; person: quote.entry }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        textFormat: Text.PlainText
+                                        text: quote.entry.name || ""
+                                        color: win.muted
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                        PersonTap {
+                                            token: quoteHeading.token
+                                            person: quote.entry
+                                            onOpen: win.go("profile", quote.entry.author)
                                         }
-                                    }
-                                    Loader {
-                                        width: parent.width
-                                        active: !!preview.modelData.audio
-                                        visible: active
-                                        sourceComponent: VoiceNote {
-                                            note: preview.modelData
-                                            controller: playback
-                                            selected: cell.host.ListView.isCurrentItem
-                                            compact: true
-                                            unit: win.unit
-                                            onGallery: url => body.gallery(url)
-                                        }
-                                    }
-                                    LinkBody {
-                                        onTextSelected: editor => cell.selectText(preview.modelData, editor)
-                                        onContextHandled: cell.contextHandled = true
-                                        onContextRequested: (editor, link) => cell.context(preview.modelData, editor, link)
-                                        onCopied: win.notify(qsTr("Copied"))
-                                        previewLines: 8
-                                        interactiveFold: false
-                                        visible: !quotedClaim.active
-                                        width: parent.width
-                                        unit: win.unit
-                                        previews: preferences.linkPreviews
-                                        parts: quotedClaim.active ? [] : preview.modelData.parts || []
-                                        noteId: preview.modelData.id
-                                        controller: playback
-                                        selected: cell.host.ListView.isCurrentItem
-                                        onActivated: win.openQuote(preview.modelData)
-                                        onGallery: url => body.gallery(url)
-                                        onNavigate: link => body.navigate(link)
                                     }
                                 }
+                            }
+                        }
+                        Repeater {
+                            model: cell.note.markdown ? [] : cell.note.quotes || []
+                            delegate: Loader {
+                                required property var modelData
+                                readonly property var entry: modelData
+                                x: body.x
+                                width: body.width
+                                sourceComponent: quoteFactory
                             }
                         }
                         Text {
