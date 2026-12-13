@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-13
+
+### Added
+
+- On Linux, press `Ctrl+Shift+S` in the gallery or fullscreen player to share a photo or video. `Ctrl+C` still copies the file directly.
+- LocalSend appears in the share menu when installed in a standard system location. Pick a recipient there to send a file or a link to a post or profile.
+
 ## [0.116.1] - 2026-12-13
 
 ### Fixed
@@ -1322,7 +1329,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...HEAD
+[0.117.0]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...v0.117.0
 [0.116.1]: https://github.com/dergigi/feather-desktop/compare/v0.116.0...v0.116.1
 [0.116.0]: https://github.com/dergigi/feather-desktop/compare/v0.115.0...v0.116.0
 [0.115.0]: https://github.com/dergigi/feather-desktop/compare/v0.114.0...v0.115.0

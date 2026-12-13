@@ -78,7 +78,7 @@ Feather checks the link against your content filters. For a valid event or addre
 
 Click the share button or press `Ctrl+Shift+S` to show a QR code and a link. Scan the code with your phone or press `Enter` to copy the link. You can also drag the share button into a chat or document.
 
-On Linux, use `J` or `K` to choose an installed email app and press `Enter`. Feather passes the link to the app with the recipient left blank. You choose who gets it and when to send it.
+On Linux, use `J` or `K` to pick an app and press `Enter`. Choose an email app for a draft with the link and a blank recipient. If you have LocalSend in `/usr/bin` or `/usr/local/bin`, you can pass it the link as text and pick a nearby device there.
 
 Press `Alt+L` to copy a web link directly. Issues use GitWorkshop. Other posts and profiles use njump.to. Press `Ctrl+Shift+Y` for the Nostr reference or the profile’s npub. A post reference can include a public relay hint so another client knows where to look.
 
@@ -184,7 +184,9 @@ Press `Space` for gallery controls. Double-click to zoom in at the pointer, then
 
 Press `S` to save the original to **Pictures/Feather**. `Shift+S` asks before saving the whole gallery. In Photos, this includes pictures from other posts. Feather fetches missing files one at a time. Press `Shift+S` again or close the gallery to stop. Files already saved stay in Pictures.
 
-On Linux, press `Alt+O` to [open the photo in another app](docs/open-file.png). Pick an app with `J` or `K` and press `Enter`. Press `Esc` to return to the gallery. Feather gives the app a temporary copy and leaves the clipboard alone. Save your changes elsewhere if you want to keep them.
+On Linux, click the share icon or press `Ctrl+Shift+S` to [share the image file](docs/share-image.png). You can copy it, pass it to LocalSend or open it in another app.
+
+Press `Alt+O` to [open the photo in another app](docs/open-file.png). Pick an app with `J` or `K` and press `Enter`. Press `Esc` to return to the gallery. Feather gives the app a temporary copy and leaves the clipboard alone. Save your changes elsewhere if you want to keep them.
 
 Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
 
@@ -326,7 +328,7 @@ On Omarchy, Feather uses Wayland’s idle inhibition protocol. Rebuild Feather a
 
 Fullscreen and unmuted videos stay available in Linux media controls when you switch windows. Other apps on the session bus can see the artist and a temporary copy of the artwork. Feather tries a cached thumbnail first, then a video frame, the author’s avatar and finally the Feather icon.
 
-On Linux, press `Alt+O` in fullscreen to open a temporary copy in another player or editor. Wait for the download to finish first. Live streams have no file to open.
+On Linux, press `Ctrl+Shift+S` in fullscreen to share the video file. Press `Alt+O` to open a temporary copy in another player or editor. Wait for the download to finish first. Live streams have no file to open.
 
 Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save, copy or open a video in another app. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder, even when temporary storage is full.
 
@@ -498,7 +500,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Alt+Up` | Open the post or web page shown above a reply |
 | `Shift+Home` | Return to the post that opened the thread |
 | `Alt+M` | Show thread or profile actions |
-| `Ctrl+Shift+S` | Share the opening post or profile |
+| `Ctrl+Shift+S` | Share the opening post, profile, gallery image or fullscreen video |
 | `Alt+L` | Copy the web link for the opening post or profile |
 | `Ctrl+Shift+Y` | Copy the opening post’s Nostr reference or the profile’s npub |
 | `Alt+O` on a thread or profile | Choose another Nostr app |
