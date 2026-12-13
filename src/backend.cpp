@@ -313,7 +313,28 @@ bool Backend::isSearchHashtag(const QString &query) const {
     return LinkLayout::tokens().match(query).capturedLength() == query.size();
 }
 
-void Backend::visit(QString view, QString target) {
+// Store public coordinates only. In particular a thread can have been opened
+// via a URL containing arbitrary query parameters or private relay hints.
+QString Backend::savedTarget(QString page, QString target) const {
+    if (page == "thread") {
+        if (Nostr::isId(target)) return target;
+        return Nostr::encodeAddress(Nostr::decode(target).address);
+    }
+    if (page == "repository") {
+        const auto parts = target.split('/');
+        if (parts.size() < 3 || !QStringList{"open", "closed", "all"}.contains(parts[0])
+            || !Issues::valid(target.section('/', 2))) return {};
+        const int count = parts[1].toInt();
+        return count >= 100 && count <= 600 && count % 100 == 0 ? target : QString{};
+    }
+    if (Nostr::isId(target)) return target;
+    if (target.startsWith('#') && target.count(' ') <= 1
+        && (!target.contains(' ') || Nostr::isId(target.section(' ', 1)))
+        && !Hashtags::normalize(target.section(' ', 0, 0).mid(1)).isEmpty()) return target;
+    return {};
+}
+
+void Backend::visit(QString view, QString target, int depth, int index) {
     if (account.isEmpty())
         return;
     Nostr::Reference ref;
@@ -348,10 +369,11 @@ void Backend::visit(QString view, QString target) {
         if (ref.address.isEmpty()) ref = Nostr::decode(target);
         if (ref.address.isEmpty()) return;
     }
-    navigate(focused, view, target, ref);
+    if (index == -1) index = focused;
+    if (column(index)) navigate(index, view, target, ref, depth);
 }
 
-void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref) {
+void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref, int depth) {
     if (index == focused && media) media->prefetchImages(account);
     auto *model = column(index);
     model->page = view;
@@ -360,8 +382,8 @@ void Backend::navigate(int index, QString view, QString target, Nostr::Reference
     const auto serial = ++nextGeneration;
     model->generation = serial;
     QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref,
-                                       sensitive = allowSensitive, index] {
-        worker->visit(serial, key, view, target, ref, sensitive, index);
+                                       sensitive = allowSensitive, index, depth] {
+        worker->visit(serial, key, view, target, ref, sensitive, index, depth);
     });
     emit model->changed();
 }

@@ -110,7 +110,8 @@ public:
         const auto ref = Nostr::decode(link);
         return !ref.address.isEmpty() || !ref.key.isEmpty();
     }
-    Q_INVOKABLE void visit(QString view, QString target = {});
+    Q_INVOKABLE void visit(QString view, QString target = {}, int depth = 0, int index = -1);
+    Q_INVOKABLE QString savedTarget(QString page, QString target) const;
     Q_INVOKABLE void focusIndex(int column, int index);
     Q_INVOKABLE void watchAudio(QString id);
     Q_INVOKABLE void inspectNote(QString id);
@@ -171,7 +172,7 @@ private:
     } photoExport;
     void startExport(QStringList urls, ExportMode mode);
     void exportedPhoto(const QString &path);
-    void navigate(int index, QString view, QString target, Nostr::Reference ref = {});
+    void navigate(int index, QString view, QString target, Nostr::Reference ref = {}, int depth = 0);
     void apply(int index, int serial, QVariantList items, QVariantMap profile, bool online, bool error,
                QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
     Mentions mentions;

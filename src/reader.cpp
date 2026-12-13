@@ -250,7 +250,7 @@ void Reader::setColumns(QList<int> visible, int focused) {
     if (!account.isEmpty()) batch->start(30);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id) {
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth) {
     if (id < 0 || id >= 6 || !Nostr::isId(key)) return;
     if (!account.isEmpty() && account != key) stop();
     if (id == focusedColumn) profileSweep->reset();
@@ -346,6 +346,9 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         pane.bookmarkStart = 0;
     }
     pane.limit = pane.pageLimits.value(pane.mode + "/" + pane.target, pane.mode == "home" && pane.target.isEmpty() ? HomeFeed::window : 80);
+    // A cached scroll anchor may be several pages below the initial window.
+    if (!refresh && depth > pane.limit)
+        pane.limit = qMin(depth, pane.mode == "notifications" ? 1000 : 400);
     if (pane.mode == "repository") {
         pane.limit = pane.target.section('/', 1, 1).toInt();
         pane.issueBrowser.open(pane.target.section('/', 2), cache);
@@ -2174,6 +2177,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
     header["people"] = directoryEntries;
     if (!splitPeople.isEmpty()) header["splitPeople"] = splitPeople;
     header["categories"] = discovered;
+    header["pageLimit"] = pane.limit;
     header["isProfile"] = profile;
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
     header["self"] = identity(account);
