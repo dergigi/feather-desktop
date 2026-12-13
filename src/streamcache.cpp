@@ -1,9 +1,8 @@
 #include "streamcache.h"
 
 #include "nostr.h"
+#include "mediastorage.h"
 #include <QClipboard>
-#include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
 #include <QHostInfo>
@@ -18,7 +17,6 @@
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
 constexpr qint64 fileLimit = 256 * MiB;
-constexpr qint64 diskLimit = 768 * MiB;
 
 bool mediaUrl(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
@@ -55,6 +53,7 @@ struct Transfer : QObject {
 class StreamWorker : public QObject {
     Q_OBJECT
 public:
+    MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 768};
     QHash<QString, Transfer *> downloads;
     QHash<int, Transfer *> leases;
     QNetworkAccessManager *network = nullptr;
@@ -65,10 +64,7 @@ public:
             emit available(id, {}, tr("Invalid media URL"));
             return;
         }
-        const auto folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
-                          + "/streams/" + account;
-        const auto digest = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
-        const auto path = folder + "/" + QString::fromLatin1(digest);
+        const auto path = disk.path(account, url);
         auto *job = downloads.value(path);
         if (job) {
             leases.insert(id, job);
@@ -77,7 +73,7 @@ public:
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
             return;
         }
-        if (downloads.size() >= 3 || !QDir().mkpath(folder)) {
+        if (downloads.size() >= 3 || !disk.prepare(path)) {
             emit available(id, {}, tr("Media unavailable"));
             return;
         }
@@ -87,11 +83,12 @@ public:
         job->tokens.insert(id);
         leases.insert(id, job);
         downloads.insert(path, job);
+        disk.hold(path);
         QFile cached(path);
         if (!QFileInfo(path).isSymLink() && cached.open(QIODevice::ReadOnly) && cached.size() <= fileLimit) {
             job->suffix = extension(cached.read(32));
             if (!job->suffix.isEmpty()) {
-                cached.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
+                disk.touch(cached);
                 job->complete = true;
                 emit available(id, QUrl::fromLocalFile(path), {});
                 return;
@@ -116,6 +113,7 @@ public:
         if (!job->tokens.isEmpty()) return;
         downloads.remove(job->path);
         cancel(job);
+        disk.release(job->path);
         job->deleteLater();
     }
 
@@ -131,7 +129,10 @@ public:
     }
 
     void shutdown() {
-        for (auto *job : std::as_const(downloads)) cancel(job);
+        for (auto *job : std::as_const(downloads)) {
+            cancel(job);
+            disk.release(job->path);
+        }
     }
 
 signals:
@@ -231,24 +232,8 @@ private:
             }
             job->complete = true;
             for (int id : std::as_const(job->tokens)) emit available(id, QUrl::fromLocalFile(job->path), {});
-            prune(QFileInfo(job->path).dir());
+            disk.stored(job->path, job->bytes);
         });
-    }
-
-    void prune(const QDir &folder) {
-        const auto files = folder.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Time);
-        qint64 held = 0;
-        int count = 0;
-        for (const auto &file : files) {
-            if (!Nostr::isId(file.fileName()) || !downloads.contains(file.filePath())) continue;
-            held += file.size();
-            ++count;
-        }
-        for (const auto &file : files) {
-            if (!Nostr::isId(file.fileName()) || downloads.contains(file.filePath())) continue;
-            if (held + file.size() > diskLimit || count >= 1024) QFile::remove(file.filePath());
-            else { held += file.size(); ++count; }
-        }
     }
 };
 
@@ -260,6 +245,8 @@ StreamCache::StreamCache(QObject *parent) : QObject(parent), worker(new StreamWo
     connect(worker, &StreamWorker::exported, this, &StreamCache::exported);
     thread.start();
 }
+
+MediaDisk *StreamCache::disk() const { return &worker->disk; }
 
 StreamCache::~StreamCache() {
     QMetaObject::invokeMethod(worker, &StreamWorker::shutdown, Qt::BlockingQueuedConnection);

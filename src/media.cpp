@@ -1,8 +1,8 @@
 #include "media.h"
 #include "nostr.h"
+#include "mediastorage.h"
 
 #include <QBuffer>
-#include <QCryptographicHash>
 #include <QDir>
 #include <QHostAddress>
 #include <QHostInfo>
@@ -16,17 +16,16 @@
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QUuid>
-#include <QDateTime>
 
 namespace {
 constexpr qint64 maxDownload = 8 * 1024 * 1024;
-constexpr qint64 maxDisk = 256 * 1024 * 1024;
 
 class Request : public QQuickImageResponse {
 public:
     QUrl url;
     QString key, file;
     QSize size;
+    int generation = 0;
     QImage image;
     std::atomic_bool canceled{false};
 
@@ -64,7 +63,9 @@ public:
 
 class MediaLoader : public QObject {
 public:
-    QString directory, key;
+    explicit MediaLoader(const QString &path) : disk(this, path, 256) {}
+    MediaDisk disk;
+    QString key;
     QQueue<Request *> queue;
     QHash<Request *, int> lookups;
     QHash<Request *, QNetworkReply *> active;
@@ -83,15 +84,12 @@ public:
         key = account;
     }
 
-    QString cachePath(const QUrl &url) const {
-        const auto hash = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
-        return directory + "/" + key + "/" + QString::fromLatin1(hash);
-    }
-
     QString exportPhoto(const QString &account, const QUrl &url) {
         if (account != key || !Nostr::isId(account) || !url.isValid() || url.scheme() != "https")
             return {};
-        QFile cached(cachePath(url));
+        const auto file = disk.path(account, url);
+        if (file.isEmpty()) return {};
+        QFile cached(file);
         if (QFileInfo(cached).isSymLink() || !cached.open(QIODevice::ReadOnly) || cached.size() > maxDownload)
             return {};
         const auto bytes = cached.read(maxDownload + 1);
@@ -122,11 +120,11 @@ public:
                 request->finish();
                 continue;
             }
-            request->file = cachePath(url);
+            request->file = disk.path(key, url);
             QFile file(request->file);
-            if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
+            if (!request->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
                 && file.size() <= maxDownload && request->decode(file.readAll())) {
-                file.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
+                disk.touch(file);
                 request->finish();
                 continue;
             }
@@ -166,7 +164,7 @@ public:
                 && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
                 && reply->bytesAvailable() <= maxDownload) {
                 const auto bytes = reply->readAll();
-                if (request->decode(bytes))
+                if (request->decode(bytes) && request->generation == disk.generation())
                     save(request->file, bytes);
             }
             reply->deleteLater();
@@ -176,30 +174,20 @@ public:
     }
 
     void save(const QString &path, const QByteArray &bytes) {
-        QDir folder(QFileInfo(path).absolutePath());
-        if (!folder.mkpath("."))
-            return;
-        const auto files = folder.entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Time);
-        qint64 total = bytes.size();
-        int count = 0;
-        for (const auto &file : files) {
-            if (!Nostr::isId(file.fileName()))
-                continue;
-            if ((total += file.size()) > maxDisk || ++count >= 1024)
-                QFile::remove(file.filePath());
-        }
+        if (!disk.prepare(path)) return;
         QSaveFile file(path);
-        if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size())
-            file.commit();
+        if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit())
+            disk.stored(path, bytes.size());
     }
 };
 
-MediaProvider::MediaProvider(const QString &path) : loader(new MediaLoader) {
-    loader->directory = path;
+MediaProvider::MediaProvider(const QString &path) : loader(new MediaLoader(path)) {
     connect(&thread, &QThread::finished, loader, &QObject::deleteLater);
     loader->moveToThread(&thread);
     thread.start();
 }
+
+MediaDisk *MediaProvider::disk() const { return &loader->disk; }
 
 MediaProvider::~MediaProvider() {
     QMetaObject::invokeMethod(loader, [this] { loader->session({}); }, Qt::BlockingQueuedConnection);
@@ -232,6 +220,7 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
     QMetaObject::invokeMethod(loader, [this, request] {
         if (loader->queue.size() >= 48)
             loader->queue.dequeue()->finish();
+        request->generation = loader->disk.generation();
         loader->queue.enqueue(request);
         loader->pump();
     });

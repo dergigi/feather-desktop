@@ -3,6 +3,7 @@
 #include <QQuickAsyncImageProvider>
 #include <QThread>
 
+class MediaDisk;
 class MediaLoader;
 class MediaProvider : public QQuickAsyncImageProvider {
     Q_OBJECT
@@ -13,6 +14,7 @@ public:
     void session(QString key);
     static QString source(QString key, QString url);
     void savePhoto(QString account, QString url);
+    MediaDisk *disk() const;
 signals:
     void photoSaved(QString path);
 private:
