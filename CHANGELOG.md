@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-13
+
+### Added
+
+- Open an article to see the title over its cover and photos alongside the paragraphs they illustrate. Click a photo or press `M` to open the gallery.
+- Recipes show prep time, cooking time and servings under the title when the author includes them.
+
+### Changed
+
+- Article previews put the author and reading time above the title. Feather uses the author’s summary when available and leaves image links out of the word count.
+- Headings, quotes, code and tables follow the reader’s color scheme. You can still select a passage across paragraphs.
+
 ## [0.35.0] - 2026-12-13
 
 ### Added
@@ -424,7 +436,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...v0.33.0
