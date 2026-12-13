@@ -236,6 +236,8 @@ If one Blossom server accepts the file and others fail, Feather keeps the workin
 
 After an upload, press `B` in the preview to switch between the original and the [Blossom copy](docs/upload-preview.png). If you reopen a draft after moving or deleting the original, the preview starts on the Blossom copy. Opening it contacts the server that confirmed the upload unless Feather already has the file cached. Feather checks the size and SHA-256 hash before showing it.
 
+While viewing a Blossom copy or a linked picture, press `S` to save it, `Y` to copy its link or `Ctrl+Shift+S` to share the file on Linux. Press `Shift+S` to save all linked and uploaded pictures in the draft. These actions skip local originals and videos.
+
 If you move or replace a local file, Feather still sends the confirmed link. To use a replacement, remove the old attachment and add the new file. If you cancel while Feather is copying a file to other servers, the draft remembers which servers haven’t confirmed their copies.
 
 **Uploaded files are public.** Closing the draft or removing a thumbnail leaves the file on Blossom.

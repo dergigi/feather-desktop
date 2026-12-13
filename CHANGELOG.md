@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-13
+
+### Added
+
+- Save, copy or share a picture from a draft with the same controls as the gallery. The controls appear on image links and Blossom copies. Press `B` after an upload to switch from the local original to the verified copy.
+- Press `Shift+S` in that view to save all linked and uploaded pictures to Pictures/Feather. Local originals and videos stay out of the export.
+
 ## [0.140.0] - 2026-12-13
 
 ### Added
@@ -1590,7 +1597,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.0...HEAD
+[0.141.0]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...v0.141.0
 [0.140.0]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...v0.139.0
 [0.138.1]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...v0.138.1
