@@ -314,7 +314,7 @@ async function handle(request) {
     upload = new AbortController()
     const preferred = signerRoutes(outbox || [])
     await uploadAttachments({ pool, account, outbox: preferred.length ? preferred : defaults,
-      attachments: request.attachments, picture: request.picture, output, signal: upload.signal })
+      attachments: request.attachments, picture: request.picture, remaining: request.remaining, output, signal: upload.signal })
     return output({ uploaded: true })
   }
   if (action === 'compose' || action === 'reply') upload = new AbortController()

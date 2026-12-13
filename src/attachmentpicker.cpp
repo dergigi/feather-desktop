@@ -1,5 +1,6 @@
 // File picker adapted from Omacut (MIT, copyright David Heinemeier Hansson).
 #include "attachmentpicker.h"
+#include "incomingmedia.h"
 #include "nostr.h"
 #include "linklayout.h"
 #include "streamformat.h"
@@ -66,6 +67,8 @@ const QDBusArgument &operator>>(const QDBusArgument &argument, PortalFileFilter 
 }
 
 constexpr int draftLimit = 8000;
+// A queued file can have a long percent-encoded local URL plus its receipt.
+constexpr int maxDraftBytes = 4 * 1024 * 1024;
 
 bool includesReference(const QString &text, const QString &key, bool profile) {
     // Match the same public pointers that the publisher turns into p and q tags.
@@ -319,7 +322,7 @@ QVariantList AttachmentPicker::files(const QList<QUrl> &urls) const {
         const bool video = QStringList{"mov", "mp4", "webm", "m4v", "mkv"}.contains(info.suffix().toLower());
         result.append(QVariantMap{{"source", url.toString(QUrl::FullyEncoded)}, {"name", info.fileName()},
                                   {"video", video}});
-        if (result.size() >= 33) break;
+        if (result.size() > IncomingMedia::queueLimit) break;
     }
     return result;
 }
@@ -346,7 +349,7 @@ uint AttachmentPicker::load(const QString &account, const QString &target, const
         }
         if (file.exists()) {
             QJsonDocument document;
-            if (file.open(QIODevice::ReadOnly) && file.size() <= 512 * 1024)
+            if (file.open(QIODevice::ReadOnly) && file.size() <= maxDraftBytes)
                 document = QJsonDocument::fromJson(file.readAll());
             if (!document.isObject()) {
                 emit restored(request, {{"unreadable", true}});
@@ -376,7 +379,7 @@ void AttachmentPicker::save(const QString &account, const QString &target, const
         QDir folder(QFileInfo(path).absolutePath());
         QSaveFile file(path);
         file.setDirectWriteFallback(false);
-        if (bytes.size() > 512 * 1024 || !folder.mkpath(".") || !file.open(QIODevice::WriteOnly)
+        if (bytes.size() > maxDraftBytes || !folder.mkpath(".") || !file.open(QIODevice::WriteOnly)
             || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
             || file.write(bytes) != bytes.size() || !file.commit()) {
             emit storageError(tr("Could not save your draft."));

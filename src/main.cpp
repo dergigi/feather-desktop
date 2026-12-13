@@ -65,7 +65,7 @@ static bool launchItems(int argc, char **argv, QStringList &files, QString &link
         }
         if (file.contains(QChar::Null) || file.size() > 4096) return false;
         files.append(QFileInfo(file).absoluteFilePath());
-        if (files.size() > 32) break; // Let the receiving window report the limit.
+        if (files.size() > IncomingMedia::queueLimit) break; // Let the receiving window report the limit.
     }
     return true;
 }

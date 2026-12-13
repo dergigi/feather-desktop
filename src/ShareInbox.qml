@@ -53,8 +53,8 @@ Item {
         for (const file of files) {
             if (!fresh.some(item => item.source === file.source)) fresh.push(file)
         }
-        if (fresh.length > 32) {
-            notice(qsTr("Attach at most 32 files."))
+        if (fresh.length > incomingMedia.maxFiles) {
+            notice(qsTr("Queue at most %1 files.").arg(incomingMedia.maxFiles))
             return
         }
         waiting = fresh

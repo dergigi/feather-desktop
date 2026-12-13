@@ -11,6 +11,9 @@ class IncomingMedia final : public QObject {
     Q_CLASSINFO("D-Bus Interface", "org.dergigi.Feather.Media")
 public:
     using QObject::QObject;
+    static constexpr int queueLimit = 256;
+    Q_PROPERTY(int maxFiles READ maxFiles CONSTANT)
+    int maxFiles() const { return queueLimit; }
     bool forward(const QStringList &files, const QString &link);
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool pasteFiles();

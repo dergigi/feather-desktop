@@ -91,7 +91,7 @@ void IncomingMedia::OpenLink(const QString &raw) {
 void IncomingMedia::OpenMedia(const QStringList &paths) {
     if (!ready) {
         for (const auto &file : paths) {
-            if (waiting.size() > 32) break;
+            if (waiting.size() > IncomingMedia::queueLimit) break;
             waiting.append(file);
         }
         return;
@@ -99,7 +99,7 @@ void IncomingMedia::OpenMedia(const QStringList &paths) {
     QList<QUrl> urls;
     for (const auto &file : paths) {
         urls.append(QUrl::fromLocalFile(file));
-        if (urls.size() > 32) break;
+        if (urls.size() > IncomingMedia::queueLimit) break;
     }
     receive(urls);
 }
@@ -112,8 +112,8 @@ void IncomingMedia::receive(const QList<QUrl> &urls) {
 }
 
 QList<QUrl> IncomingMedia::localFiles(const QList<QUrl> &urls) {
-    if (urls.size() > 32) {
-        emit rejected(tr("Attach at most 32 files."));
+    if (urls.size() > IncomingMedia::queueLimit) {
+        emit rejected(tr("Queue at most %1 files.").arg(queueLimit));
         return {};
     }
     static const QSet<QString> formats = {

@@ -264,7 +264,7 @@ Item {
         uploadingDraft = true
         awaitingBridge = true
         bridge.send({action: "uploadDraft", owner: editor.account, picture: editor.picture,
-                     attachments: files, outbox: backend.profile.outbox || []})
+                     attachments: files, remaining: 8000 - editor.text.length, outbox: backend.profile.outbox || []})
     }
     function send(action, value = "") {
         if (!bridge || busy) return

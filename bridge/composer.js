@@ -62,24 +62,54 @@ function gifMedia(gifs, caption, picture) {
   return media
 }
 
-export async function uploadAttachments({ pool, account, outbox, attachments, picture, output, signal }) {
-  if (!Array.isArray(attachments) || attachments.length > 32) fail('Attach at most 32 files.')
+// Shared notes can queue more files than will fit in a single post.
+// A Blossom link needs at least https://, a host, a slash and the SHA-256.
+const minimumLink = 10 + 64
+const fullDraft = 'Shorten the draft or remove attachments to make room for the uploaded links.'
+
+export async function uploadAttachments({ pool, account, outbox, attachments, picture, output, signal,
+  caption, remaining = 8000 - (caption?.length || 0) }) {
+  if (!Array.isArray(attachments) || attachments.length > 256) fail('Queue at most 256 files.')
+  if (picture && attachments.length > 32) fail('Attach at most 32 files.')
+  if (!Number.isInteger(remaining) || remaining < 0 || remaining > 8000) fail(fullDraft)
+  // Draft uploads append a newline per link. Send puts a blank line after the caption.
+  let separator = caption === undefined ? 1 : caption ? 2 : 0
+  const reserved = new Set()
+  function reserve(url) {
+    if (picture || reserved.has(url) || caption?.includes(url)) return
+    remaining -= separator + url.length
+    separator = 1
+    reserved.add(url)
+    if (remaining < 0) fail(fullDraft)
+  }
+  let pending = 0
+  for (const attachment of attachments) {
+    if (attachment.upload == null) ++pending
+    else {
+      // Never replace a saved upload with whatever now occupies its local path.
+      if (!confirmed(attachment.upload, picture)) fail('Remove the invalid upload and attach the file again.')
+      reserve(attachment.upload.url)
+    }
+  }
+  if (!picture && caption !== undefined && pending &&
+      pending * minimumLink + separator + pending - 1 > remaining) fail(fullDraft)
   const uploads = new Map()
   let servers
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
     const progress = info => output({ progress: { index, source: attachment.source, ...info } })
     if (attachment.upload != null) {
-      // Never replace a saved upload with whatever now occupies its local path.
-      if (!confirmed(attachment.upload, picture)) fail('Remove the invalid upload and attach the file again.')
       uploads.set(attachment.upload.url, attachment.upload)
       continue
     }
+    if (!picture && remaining < minimumLink + separator) fail(fullDraft)
     if (!servers) {
       progress({ stage: 'Looking up servers' })
       servers = await serverList(pool, account.pubkey, outbox, signal)
     }
     const file = await upload({ account, source: attachment.source, servers, picture, progress, signal })
+    // The editor already has the receipt if the returned URL is too long.
+    reserve(file.url)
     uploads.set(file.url, file)
   }
   signal?.throwIfAborted()
@@ -94,10 +124,10 @@ export async function compose({ pool, account, action, row, value, outbox, attac
   if (!Array.isArray(attachments) || !Array.isArray(gifs) || gifs.length > 32) fail('Attach at most 32 files.')
   const selected = gifMedia(gifs, caption, picture)
   const count = attachments.length + selected.size
-  if (count > 32) fail('Attach at most 32 files.')
+  if (picture && count > 32) fail('Attach at most 32 files.')
   if (picture && (action !== 'compose' || !count)) fail('Add at least one picture.')
   if (action === 'reply') note(action, row, '…') // Check the thread before requesting any uploads.
-  const uploads = await uploadAttachments({ pool, account, outbox, attachments, picture, output, signal })
+  const uploads = await uploadAttachments({ pool, account, outbox, attachments, picture, output, signal, caption })
   const urls = [...uploads.keys()].filter(url => !caption.includes(url))
   const content = [caption, urls.join('\n')].filter(Boolean).join('\n\n')
   if (!picture && content.length > 8000) fail('Shorten the draft to make room for the uploaded links.')

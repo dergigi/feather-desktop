@@ -106,6 +106,9 @@ Item {
     }
     property bool cancelling: false
     readonly property bool picture: target === "picture"
+    readonly property int fileLimit: picture ? 32 - gifs.length : incomingMedia.maxFiles
+    readonly property string limitMessage: picture ? qsTr("Attach at most 32 files.")
+        : qsTr("Queue at most %1 files.").arg(fileLimit)
     readonly property bool editable: ready && !busy
     property var draft: ({})
     readonly property string text: draft.text || ""
@@ -177,13 +180,14 @@ Item {
         const pending = incoming.slice()
         for (const file of files)
             if (!pending.some(item => item.source === file.source)) pending.push(file)
-        if (pending.length > 32) { warning(qsTr("Attach at most 32 files.")); return }
+        if (pending.length > incomingMedia.maxFiles) { warning(qsTr("Queue at most %1 files.").arg(incomingMedia.maxFiles)); return }
         incoming = pending
         if (upload) queuePicked(files)
     }
     function queuePicked(files) {
-        for (const file of files)
-            if (!picked.includes(file.source)) picked = picked.concat(file.source)
+        const approved = new Set(picked)
+        for (const file of files) approved.add(file.source)
+        picked = Array.from(approved)
     }
     function add(files, upload = false) {
         if (!canWrite) return false
@@ -193,13 +197,13 @@ Item {
         for (const file of files) {
             if (fresh.some(item => item.source === file.source)) continue
             if (picture && file.video) { message = qsTr("Choose pictures for a photo post."); continue }
-            if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return false }
+            if (fresh.length >= fileLimit) { warning(limitMessage); return false }
             fresh.push(file)
         }
         if (fresh.length > previousCount) {
             // Keep receipts for cut links available to Undo within the draft limit.
             const hidden = localFiles.filter(old => !fresh.some(item => item.source === old.source))
-            localFiles = fresh.concat(hidden.slice(0, 32 - gifs.length - fresh.length))
+            localFiles = fresh.concat(hidden.slice(0, fileLimit - fresh.length))
             save()
         }
         if (!files.length) message = qsTr("Drop local files here.")
@@ -214,7 +218,7 @@ Item {
     }
     function attachGif(gif) {
         if (!canWrite || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
-        if (attachments.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
+        if (gifs.length >= 32 || (picture && attachments.length >= fileLimit)) { warning(qsTr("Attach at most 32 files.")); return }
         if (!picture) {
             const suffix = (text.trim() ? "\n" : "") + gif.url
             if (text.replace(/\s+$/, "").length + suffix.length > 8000) {
@@ -314,6 +318,8 @@ Item {
             if (info.media) {
                 patch.upload = info.media
                 patch.inText = uploadingDraft && !picture && appendUpload(info.media.url)
+                if (uploadingDraft && !picture && !patch.inText && info.index + 1 < batch.length)
+                    cancelUpload()
             }
             localFiles = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
             if (preview.visible && info.media) {
@@ -425,7 +431,7 @@ Item {
         sequence: "Ctrl+U"
         autoRepeat: false
         enabled: self.visible && self.canUpload && !preview.visible && !gifPicker.visible
-        onActivated: self.uploadNow(self.attachments)
+        onActivated: self.uploadNow(self.attachments.filter(file => !file.upload))
     }
     Shortcut {
         sequence: "Ctrl+O"
@@ -752,7 +758,7 @@ Item {
                 icon.color: self.blue
                 onClicked: {
                     field.forceActiveFocus()
-                    self.uploadNow(self.attachments)
+                    self.uploadNow(self.attachments.filter(file => !file.upload))
                 }
             }
             ToolButton {
