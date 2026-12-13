@@ -861,7 +861,10 @@ void Reader::prune() {
 }
 
 QVariantMap Reader::identity(QString key) const {
-    const auto profile = profiles.value(key);
+    return profileIdentity(key, profiles.value(key));
+}
+
+QVariantMap Reader::profileIdentity(const QString &key, const QJsonObject &profile) {
     QString name = profile["display_name"].toString().simplified();
     if (name.isEmpty())
         name = profile["name"].toString().simplified();

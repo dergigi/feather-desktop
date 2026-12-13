@@ -38,7 +38,7 @@ signals:
 private:
     friend class Backend;
     void clear();
-    void beginVisit(const QString &view, const QString &target, int serial);
+    void beginVisit(const QString &view, const QString &target, int serial, const QJsonObject &cached);
     bool canPrefetch(int first) const {
         return displayedGeneration == generation && first >= 0 && first < rows.size() && page != "notifications";
     }

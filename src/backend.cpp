@@ -406,7 +406,7 @@ void Backend::visit(QString view, QString target, int depth, int index) {
     if (column(index)) navigate(index, view, target, ref, depth);
 }
 
-void FeedColumn::beginVisit(const QString &view, const QString &target, int serial) {
+void FeedColumn::beginVisit(const QString &view, const QString &target, int serial, const QJsonObject &cached) {
     generation = serial;
     if (page == view && argument == target) return; // Refresh in place.
 
@@ -435,16 +435,8 @@ void FeedColumn::beginVisit(const QString &view, const QString &target, int seri
             retain({"name", "avatar", "banner", "handle", "about", "bioMentions", "bioParts",
                     "bioQuotes", "website", "nip05", "lightning", "lud06", "lud16"});
         } else {
-            auto person = metadata.value("self").toMap();
-            if (person.value("author") != owner) {
-                person.clear();
-                const auto people = metadata.value("people").toList();
-                for (const auto &entry : people) {
-                    const auto candidate = entry.toMap();
-                    if (candidate.value("author") == owner) { person = candidate; break; }
-                }
-            }
-            pending["name"] = person.isEmpty() ? Nostr::encode(owner, true).left(13) + "…" : person.value("name");
+            const auto person = Reader::profileIdentity(owner, cached);
+            pending["name"] = person.value("name");
             pending["avatar"] = person.value("avatar");
         }
     }
@@ -464,7 +456,7 @@ void Backend::navigate(int index, QString view, QString target, Nostr::Reference
     if (index == focused && media) media->prefetchImages(account);
     auto *model = column(index);
     const auto serial = ++nextGeneration;
-    model->beginVisit(view, target, serial);
+    model->beginVisit(view, target, serial, mentions.profile(target));
     if (!ref.address.isEmpty()) target = ref.address;
     QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref,
                                        sensitive = allowSensitive, index, depth] {
