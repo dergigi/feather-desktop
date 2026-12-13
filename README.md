@@ -127,6 +127,10 @@ Feather tries servers named in the link first. If the link includes an author ke
 
 ## Video
 
+On Linux, ordinary HTTPS videos and audio can start playing while they download if the server gives Feather the file size. Some formats need the whole file. [Portrait clips](docs/portrait-video.png) use the width of the feed. Feather reads the dimensions from the post when available and corrects them once playback starts.
+
+Feather looks twelve notes ahead and two behind. It queues up to three videos and reads up to 4 MiB from each, two at a time. Video hosts can see your IP address before you scroll to a post. These requests stop when another window takes focus, you open a dialog or you go fullscreen.
+
 Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
 Press `F` for [fullscreen](docs/video.png). Drag horizontally to preview a new position, then release to seek. Drag up or down on the left to dim or brighten the picture, or on the right to adjust the clip’s volume. These controls leave your desktop settings alone.
@@ -295,7 +299,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 
 ## What still needs work
 
-Videos, voice notes and podcasts download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
+Clips are limited to 256 MiB each. Seeking beyond the downloaded part can take a while. HLS playlists are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

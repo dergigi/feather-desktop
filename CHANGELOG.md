@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-13
+
+### Added
+
+- On Linux, videos, voice notes and podcasts from ordinary HTTPS links can start playing during download. Blossom links still wait for the full file to pass its hash check.
+- Feather reads ahead in the feed and caches up to 4 MiB per upcoming video. If the server supports resuming, playback can pick up where the background request stopped.
+
+### Changed
+
+- Portrait videos use their published dimensions while loading. Feather remembers the actual shape of up to 256 clips until you switch accounts or quit.
+
 ## [0.30.0] - 2026-12-13
 
 ### Added
@@ -371,7 +382,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...v0.28.0
