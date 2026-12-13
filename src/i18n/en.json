@@ -326,6 +326,7 @@
   "Loading older notes": "Loading older notes",
   "Loading original…": "Loading original…",
   "Log out": "Log out",
+  "MMM d · HH:mm": "MMM d · HH:mm",
   "Malformed NIP-05 address.": "Malformed NIP-05 address.",
   "Malware": "Malware",
   "Manage follows and mutes": "Manage follows and mutes",
@@ -565,7 +566,6 @@
   "Save video / copy file / copy URL": "Save video / copy file / copy URL",
   "Saved %1 of %2 images to Pictures/Feather": "Saved %1 of %2 images to Pictures/Feather",
   "Saved locally": "Saved locally",
-  "Scan QR": "Scan QR",
   "Scan wallet QR code": "Scan wallet QR code",
   "Scan with your signer": "Scan with your signer",
   "Scroll to top": "Scroll to top",
@@ -610,6 +610,7 @@
   "Shorten the draft to make room for the GIF link.": "Shorten the draft to make room for the GIF link.",
   "Shorten the saved draft before adding this reference.": "Shorten the saved draft before adding this reference.",
   "Show Bitcoin block height": "Show Bitcoin block height",
+  "Show QR code": "Show QR code",
   "Show account actions": "Show account actions",
   "Show cached version": "Show cached version",
   "Show date and time": "Show date and time",
@@ -791,5 +792,6 @@
   "poll by %1": "poll by %1",
   "private phrase": "private phrase",
   "sats": "sats",
-  "sats in verified receipts": "sats in verified receipts"
+  "sats in verified receipts": "sats in verified receipts",
+  "yyyy · MMM d · HH:mm": "yyyy · MMM d · HH:mm"
 }

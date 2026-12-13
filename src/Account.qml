@@ -797,7 +797,7 @@ Item {
                 visible: !self.writing && !self.busy && !self.code && self.mode !== "balance" && self.mode !== "done" && self.mode !== "vote"
                 Button {
                     visible: self.mode === "login"
-                    text: qsTr("Scan QR")
+                    text: qsTr("Show QR code")
                     ToolTip.text: "Ctrl+Enter"
                     ToolTip.visible: hovered
                     onClicked: self.send("qr")

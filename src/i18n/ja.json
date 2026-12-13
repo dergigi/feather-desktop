@@ -326,6 +326,7 @@
   "Loading older notes": "以前のノートを読み込み中",
   "Loading original…": "元の投稿を読み込み中…",
   "Log out": "ログアウト",
+  "MMM d · HH:mm": "M月d日 HH:mm",
   "Malformed NIP-05 address.": "NIP-05アドレスの形式が正しくありません。",
   "Malware": "マルウェア",
   "Manage follows and mutes": "フォローとミュートを管理",
@@ -565,7 +566,6 @@
   "Save video / copy file / copy URL": "動画を保存 / ファイルをコピー / URLをコピー",
   "Saved %1 of %2 images to Pictures/Feather": "%2枚中%1枚の画像をPictures/Featherに保存しました",
   "Saved locally": "端末に保存済み",
-  "Scan QR": "QRコードを読み取る",
   "Scan wallet QR code": "ウォレットのQRコードを読み取る",
   "Scan with your signer": "署名アプリで読み取ってください",
   "Scroll to top": "先頭へスクロール",
@@ -610,6 +610,7 @@
   "Shorten the draft to make room for the GIF link.": "GIFのリンクを追加できるように下書きを短くしてください。",
   "Shorten the saved draft before adding this reference.": "リンクを追加する前に保存済みの下書きを短くしてください。",
   "Show Bitcoin block height": "ビットコインのブロック高を表示",
+  "Show QR code": "QRコードを表示",
   "Show account actions": "アカウントの操作を表示",
   "Show cached version": "キャッシュ版を表示",
   "Show date and time": "日時を表示",
@@ -791,5 +792,6 @@
   "poll by %1": "%1の投票",
   "private phrase": "非公開のフレーズ",
   "sats": "sats",
-  "sats in verified receipts": "確認済みのレシートの合計（sats）"
+  "sats in verified receipts": "確認済みのレシートの合計（sats）",
+  "yyyy · MMM d · HH:mm": "yyyy年M月d日 HH:mm"
 }

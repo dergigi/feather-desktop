@@ -30,7 +30,7 @@ Text {
         const date = new Date(seconds * 1000)
         const cutoff = new Date(now)
         cutoff.setFullYear(cutoff.getFullYear() - 1)
-        return date.toLocaleString(Qt.locale(), date < cutoff ? "yyyy · MMM d · HH:mm" : "MMM d · HH:mm")
+        return date.toLocaleString(Qt.locale(), date < cutoff ? qsTr("yyyy · MMM d · HH:mm") : qsTr("MMM d · HH:mm"))
     }
     readonly property string hint: mode === 2 ? qsTr("Show date and time")
         : mode === 0 ? qsTr("Show Bitcoin block height") : qsTr("Show time since publication")
