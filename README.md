@@ -73,6 +73,8 @@ Photo layout and cache size stay on this device. The default cache holds up to 1
 
 Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad. The feed selector reappears briefly, then returns to its previous position. Click the feather to scroll to the top.
 
+Press `X` to expand a long note in place. Press it again to fold the note back to 12 lines. On a profile, `Shift+X` does the same for the bio. You can also click the little arrow at the end of the text. The arrow between the repost and heart buttons opens note details.
+
 A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.

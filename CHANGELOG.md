@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-13
+
+### Added
+
+- Press `X` or click the arrow at the end of a long note to read the rest in place. Feather remembers which notes you opened as you move through the feed.
+- Press `Shift+X` on a profile to expand or collapse the bio. Links and hashtags in bios are clickable.
+
+### Changed
+
+- Note previews now fit 12 lines at your window width. Quotes show up to eight lines. Opening a conversation shows the full text of the selected note.
+- Profile bios can show up to 2,000 characters, up from 500.
+
 ## [0.21.0] - 2026-12-13
 
 ### Added
@@ -275,7 +287,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/dergigi/feather-desktop/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/dergigi/feather-desktop/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/dergigi/feather-desktop/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/dergigi/feather-desktop/compare/v0.18.0...v0.19.0
