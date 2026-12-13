@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QtEndian>
 #include <secp256k1_schnorrsig.h>
 
 namespace Nostr {
@@ -196,7 +197,8 @@ Reference decode(QString text) {
     const auto raw = text.toLower().toLatin1();
     const auto hrp = raw.left(raw.indexOf('1'));
     const bool profile = hrp == "npub" || hrp == "nprofile";
-    if (!profile && hrp != "note" && hrp != "nevent")
+    const bool address = hrp == "naddr";
+    if (!profile && !address && hrp != "note" && hrp != "nevent")
         return {};
     quint32 sum = prefix(hrp), acc = 0;
     int bits = 0;
@@ -220,6 +222,8 @@ Reference decode(QString text) {
     QString author;
     if (hrp.size() > 4) {
         QByteArray key;
+        bool hasKey = false;
+        quint32 kind = 0;
         for (int i = 0; i < data.size();) {
             if (i + 2 > data.size())
                 return {};
@@ -227,16 +231,32 @@ Reference decode(QString text) {
             if (i + size > data.size())
                 return {};
             if (type == 0) {
-                if (!key.isEmpty() || size != 32)
+                // An address identifier may be empty and may contain colons.
+                if (hasKey || (!address && size != 32))
                     return {};
+                hasKey = true;
                 key = data.mid(i, size);
-            } else if (type == 2 && size == 32 && !profile && author.isEmpty()) {
-                author = QString::fromLatin1(data.mid(i, size).toHex());
+            } else if (type == 2 && !profile) {
+                if (address && (size != 32 || !author.isEmpty()))
+                    return {};
+                if (size == 32 && author.isEmpty())
+                    author = QString::fromLatin1(data.mid(i, size).toHex());
+            } else if (type == 3 && address) {
+                if (size != 4 || kind != 0)
+                    return {};
+                kind = qFromBigEndian<quint32>(data.constData() + i);
+                if (kind < 30000 || kind > 39999 || !Content::readable(int(kind)))
+                    return {};
             }
             i += size;
         }
+        if (address) {
+            if (!hasKey || !key.isValidUtf8() || author.isEmpty() || !kind)
+                return {};
+            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key)};
+        }
         data = key;
     }
-    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author} : Reference{};
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}} : Reference{};
 }
 }

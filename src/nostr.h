@@ -25,6 +25,7 @@ struct Reference {
     QString key;
     bool profile = false;
     QString author;
+    QString address;
 };
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
