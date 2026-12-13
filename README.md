@@ -212,11 +212,13 @@ Select pictures or videos in your file manager and choose **Open With → Feathe
 
 Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
-By default, Feather waits for **Send**. Press `Ctrl+U` or click the upload arrow to upload files while you write. Your signer approves the uploads separately from the post. The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel and keep editing. After the upload finishes, the last file’s size stays visible for four seconds. Feather saves confirmed uploads with the draft and reuses them when you send.
+Press `Ctrl+O` and choose **Upload publicly** to start uploading while you write. **The files become public on Blossom before you send the post.** Your signer approves uploads separately from the post. Pick more files during an upload and they go next.
 
-To start uploading as soon as you choose files, open Settings and turn on **Auto-upload picked files to Blossom (public)**. This applies to the current account on this computer. Files you pick with `Ctrl+O` during an upload go next. If you cancel or the upload fails, the remaining files stay in the draft.
+To wait until you send, turn off **Auto-upload picked files to Blossom (public)** in Settings. Feather remembers this choice for your account on this computer.
 
-Files you drop, paste, share from another app or restore from a draft still wait for `Ctrl+U` or **Send**.
+Files you drop, paste, share from another app or restore from a draft wait for `Ctrl+U` or **Send**. To upload just one of them, select it again with `Ctrl+O` and choose **Upload publicly**.
+
+The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel. Pending files stay in the draft. Feather saves confirmed uploads and reuses them when you send.
 
 In notes and replies, Feather puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 

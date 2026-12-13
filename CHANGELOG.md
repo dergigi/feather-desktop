@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-13
+
+### Changed
+
+- Files you choose with `Ctrl+O` now upload to Blossom by default. **They become public before you send the post.** If you turned auto-upload off in Settings, it stays off. Dropped, pasted, shared and restored files still wait for `Ctrl+U` or **Send**.
+- Screen readers can open author profiles from notes, quotes and articles. Replies announce whether the original post is an image, video, voice note, article or highlight.
+
+### Fixed
+
+- Choosing a pending file again with **Upload publicly** starts its upload without adding a duplicate or uploading the rest of the draft.
+
 ## [0.124.3] - 2026-12-13
 
 ### Fixed
@@ -1400,7 +1411,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...HEAD
+[0.125.0]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...v0.125.0
 [0.124.3]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...v0.124.3
 [0.124.2]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...v0.124.2
 [0.124.1]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...v0.124.1
