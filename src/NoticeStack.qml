@@ -56,6 +56,7 @@ Column {
         messages.append({uid: serial, body: message, warning, details,
             action: edit ? "undo" : draft ? "draft" : "", target: edit?.target || draft?.target || "",
             payload: edit || draft ? JSON.stringify(edit || draft) : ""})
+        return serial
     }
     function invalidate(action, target) {
         for (let i = messages.count - 1; i >= 0; --i) {

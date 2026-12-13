@@ -361,6 +361,12 @@ ApplicationWindow {
         anchors.fill: parent
         z: 100
         session: account
+        property int linkNotice: -1
+        onPendingLinkChanged: {
+            if (linkNotice !== -1) notices.dismiss(linkNotice)
+            linkNotice = pendingLink && account.pubkey && !win.quiet
+                ? notices.push(qsTr("The link will open when you return to the reader."), false) : -1
+        }
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
                 if (!Qt.openUrlExternally("https://njump.to/" + pointer.external))

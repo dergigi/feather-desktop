@@ -37,8 +37,6 @@ Item {
             return
         }
         pendingLink = raw
-        if (canOpen) Qt.callLater(navigate)
-        else if (session.active && session.pubkey) notice(qsTr("The link will open when you return to the reader."))
     }
     readonly property bool ready: waiting.length > 0 && backend.loggedIn && !!session.pubkey
         && !session.busy && (session.editing || quiet)
