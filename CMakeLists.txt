@@ -9,7 +9,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 WebSockets DBus Multimedia)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Sql Network Qml Quick QuickControls2 WebSockets DBus Multimedia)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(MD4C REQUIRED IMPORTED_TARGET md4c-html)
 pkg_check_modules(SECP REQUIRED IMPORTED_TARGET libsecp256k1>=0.3)
@@ -17,7 +17,7 @@ pkg_check_modules(SECP REQUIRED IMPORTED_TARGET libsecp256k1>=0.3)
 file(GLOB sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(feather-desktop ${sources} src/resources.qrc)
 target_link_libraries(feather-desktop PRIVATE
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets Qt6::DBus PkgConfig::SECP PkgConfig::MD4C)
+  Qt6::Core Qt6::Gui Qt6::Sql Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets Qt6::DBus PkgConfig::SECP PkgConfig::MD4C)
 target_compile_options(feather-desktop PRIVATE -Wall -Wextra)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher

@@ -19,6 +19,7 @@
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>NoteDetails.qml</file>
+        <file>NoteTimestamp.qml</file>
         <file>Notification.qml</file>
         <file>NotificationFilters.qml</file>
         <file>Photos.qml</file>

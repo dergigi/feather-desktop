@@ -79,14 +79,6 @@ Popup {
         if (reply) thread(key)
         else profile(key)
     }
-    function stamp(seconds) {
-        if (!seconds) return ""
-        const age = Date.now() / 1000 - seconds
-        if (age < 60) return qsTr("now")
-        if (age < 3600) return qsTr("%1m").arg(Math.floor(age / 60))
-        if (age < 86400) return qsTr("%1h").arg(Math.floor(age / 3600))
-        return new Date(seconds * 1000).toLocaleDateString(Qt.locale(), "d MMM")
-    }
     onOpened: rows.forceActiveFocus()
     onClosed: { noteId = ""; details = ({}) }
 
@@ -265,10 +257,13 @@ Popup {
                         color: row.zap ? (theme.light ? "#966200" : "#ffb300") : sheet.blue
                         elide: Text.ElideRight
                     }
-                    Label {
+                    NoteTimestamp {
                         id: time
-                        text: sheet.stamp(row.entry.created)
-                        color: sheet.muted
+                        viewport: rows
+                        delegateItem: row
+                        foreground: sheet.visible
+                        seconds: row.entry.created || 0
+                        eventId: row.entry.id || ""
                         font.pixelSize: 12
                     }
                 }

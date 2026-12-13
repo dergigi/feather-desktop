@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "blocktime.h"
 #include "mpris.h"
 #include "accountbridge.h"
 #include "attachmentpicker.h"
@@ -39,6 +40,12 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    BlockTime blockTime;
+    const auto foreground = [&blockTime](Qt::ApplicationState state) {
+        blockTime.setActive(state == Qt::ApplicationActive);
+    };
+    QObject::connect(&app, &QGuiApplication::applicationStateChanged, &blockTime, foreground);
+    foreground(app.applicationState());
     Mpris mediaSession;
     AccountBridge accountBridge;
     AttachmentPicker attachmentPicker;
@@ -46,6 +53,7 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
+    engine.rootContext()->setContextProperty("blockTime", &blockTime);
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
     engine.rootContext()->setContextProperty("mediaSession", &mediaSession);

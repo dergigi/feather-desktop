@@ -8,7 +8,9 @@ import QtQuick.Layouts
 ItemDelegate {
     id: row
     required property var note
-    required property string stamp
+    required property ListView viewport
+    required property Item delegateItem
+    required property bool foreground
     signal activate()
     signal profile(string key)
 
@@ -49,7 +51,7 @@ ItemDelegate {
     topPadding: 12
     bottomPadding: 12
     focusPolicy: Qt.NoFocus
-    Accessible.name: [activity, reaction, name, amount.text, preview, stamp].filter(Boolean).join(", ")
+    Accessible.name: [activity, reaction, name, amount.text, preview, timestamp.text].filter(Boolean).join(", ")
     onClicked: activate()
     background: Rectangle {
         color: row.hovered ? (theme.light ? "#f0f9ff" : "#172d3a") : "transparent"
@@ -170,10 +172,13 @@ ItemDelegate {
                 font.pixelSize: 13
             }
         }
-        Text {
-            text: row.stamp
-            textFormat: Text.PlainText
-            color: row.muted
+        NoteTimestamp {
+            id: timestamp
+            viewport: row.viewport
+            delegateItem: row.delegateItem
+            foreground: row.foreground
+            seconds: row.note.time || 0
+            eventId: row.note.id
             font.pixelSize: 12
         }
     }

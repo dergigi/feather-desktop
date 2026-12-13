@@ -7,7 +7,10 @@ import QtQuick.Effects
 Column {
     id: root
     required property var zap
-    required property string stamp
+    required property ListView viewport
+    required property Item delegateItem
+    required property bool foreground
+    required property var note
     signal profile(string key)
     signal thread(string id)
     signal address(string value)
@@ -82,11 +85,13 @@ Column {
         }
     }
 
-    Text {
+    NoteTimestamp {
         width: root.width
-        horizontalAlignment: Text.AlignRight
-        color: root.muted
-        text: root.stamp
+        viewport: root.viewport
+        delegateItem: root.delegateItem
+        foreground: root.foreground
+        seconds: root.note.time || 0
+        eventId: root.note.id
         font.pixelSize: 13
     }
     RowLayout {

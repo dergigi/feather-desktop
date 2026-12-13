@@ -141,15 +141,6 @@ ApplicationWindow {
         backend.copy(id, profile)
         notify(qsTr("Copied"))
     }
-    function stamp(seconds) {
-        const lang = translator.language
-        const diff = (Date.now()/1000 - seconds)
-        if (diff < 60) return qsTr("now")
-        if (diff < 3600) return qsTr("%1m").arg(Math.floor(diff/60))
-        if (diff < 86400) return qsTr("%1h").arg(Math.floor(diff/3600))
-        return new Date(seconds*1000).toLocaleDateString(Qt.locale(), "d MMM")
-    }
-
     function summary(row) {
         if (row.gap || (!row.parentPending && !row.parentSummary)) return ""
         return row.parentSummary?.trim() || qsTr("Reply")
@@ -285,6 +276,7 @@ ApplicationWindow {
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
     Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
@@ -973,7 +965,9 @@ ApplicationWindow {
                         visible: active
                         sourceComponent: Notification {
                             note: cell.note
-                            stamp: win.stamp(cell.note.time)
+                            viewport: list
+                            delegateItem: cell.host
+                            foreground: win.reading
                             onActivate: win.openNote(cell.note)
                             onProfile: key => win.go("profile", key)
                         }
@@ -1065,7 +1059,13 @@ ApplicationWindow {
                                 TapHandler { onTapped: win.go("profile", cell.note.author) }
                             }
                             Text { color: win.muted; text: cell.note.minutes ? qsTr("%1m").arg(cell.note.minutes) : "" }
-                            Text { color: win.muted; text: win.stamp(cell.note.time) }
+                            NoteTimestamp {
+                                viewport: list
+                                delegateItem: cell.host
+                                foreground: win.reading
+                                seconds: cell.note.time || 0
+                                eventId: cell.note.id
+                            }
                         }
                     }
                     Column {
@@ -1102,7 +1102,10 @@ ApplicationWindow {
                             visible: active
                             sourceComponent: ZapActivity {
                                 zap: cell.note.zap || ({})
-                                stamp: win.stamp(cell.note.time)
+                                viewport: list
+                                delegateItem: cell.host
+                                foreground: win.reading
+                                note: cell.note
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
                                 onAddress: value => win.go("search", backend.addressLink(value))
@@ -1138,9 +1141,12 @@ ApplicationWindow {
                                     tint: win.muted
                                 }
                             }
-                            Text {
-                                text: win.stamp(cell.note.time)
-                                color: win.muted
+                            NoteTimestamp {
+                                viewport: list
+                                delegateItem: cell.host
+                                foreground: win.reading
+                                seconds: cell.note.time || 0
+                                eventId: cell.note.id
                                 font.pixelSize: win.unit * 0.82
                             }
                         }
@@ -1602,6 +1608,7 @@ ApplicationWindow {
                         [".", qsTr("Load earlier posts or more replies")],
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
+                        ["⇧ T", qsTr("Cycle timestamp format")],
                         ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
