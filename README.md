@@ -86,7 +86,7 @@ Press `Alt+L` to copy a web link directly. Issues use GitWorkshop. Other posts a
 
 The toolbar follows the post that opened the conversation. If you’ve moved down to a reply, `Y` copies that reply’s link. Press `Alt+M` to see the actions for the opening post.
 
-Choose **Rebroadcast** to send the original signed note to up to four of your write relays. The author, timestamp and signature stay intact. Feather waits up to 15 seconds for the first relay to accept it. This doesn’t create a repost or ask your signer for a new signature.
+Choose **Rebroadcast** to send the original signed note to up to 12 of your write relays. The author, timestamp and signature stay intact. Feather gives the relays up to 15 seconds to respond. This doesn’t create a repost or ask your signer for a new signature.
 
 Press `Alt+O` to open the thread or profile in another Nostr app. On Linux, Feather lists installed apps that handle `nostr:` links and leaves itself out. Pick one with `J` or `K` and press `Enter`, or press `Esc` to cancel.
 
@@ -276,11 +276,13 @@ With search enabled, opening the picker asks gifs.nostr.build for “gm”. Feat
 
 Search results already have a public URL. Feather uses it directly and skips the Blossom upload. In a note or reply, delete the URL to remove the GIF. In a photo post, use the × on its thumbnail.
 
-To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft. Feather checks the first 32 profile mentions and 16 quoted notes for tags. Pointers inside web links stay part of the link.
+To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. If the lookup fails, click the info icon or press `Alt+I` for details. The editor shows the name in blue and saves the full Nostr reference in your draft. Feather checks the first 32 profile mentions and 16 quoted notes for tags. Pointers inside web links stay part of the link.
 
 Paste an `npub` or `nprofile` into the editor and Feather shows the name it has on this computer, or a short key for someone it hasn’t seen. Select the whole blue @name and press `Ctrl+C` to copy the original reference, including any relay hints. Select part of a name to copy just those letters.
 
 After you approve a post, Feather saves the signed event on this computer before closing the editor. A [small hourglass](docs/delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
+
+Feather sends notes, photo posts and replies to the first 12 usable write relays in your signed NIP-65 list. If you have none, Feather uses up to four fallback relays. Replies can also go to two of the author’s read relays. The first confirmation clears the hourglass. Other relays still have the rest of the 15-second window to accept the post. Feather retries if none confirm.
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
@@ -426,11 +428,11 @@ Feather also asks `wss://relay.zapstore.dev` for app discussions and includes it
 
 ## Note activity
 
-Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address, or use `Alt+←` and `Alt+→` to move between relays and `Alt+Y` to copy the selected address.
+Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays accepted the note or sent Feather a copy. Click a relay to copy its address, or use `Alt+←` and `Alt+→` to move between relays and `Alt+Y` to copy the selected address.
 
 If the author included a client name, it appears to the right of the relays. Click a recognized name or press `Alt+A` to open its Zapstore listing in Feather or its website in your browser. The author can put any name here. Feather uses [bundled names, icons and destinations](src/Clients.js) and leaves unfamiliar names unlinked.
 
-Feather keeps up to 12 relay addresses per event in a local database for each account. It trims the history to the 16,384 most recent events in batches. The history can outlast the cached notes. If Feather has no record of a delivery, it leaves the relay list empty.
+Feather keeps up to 24 relay addresses per event in a local database for each account. It trims the history to the 16,384 most recent events in batches. The history can outlast the cached notes. If Feather has no record of a delivery, it leaves the relay list empty.
 
 Copied note links, replies, quotes, reposts and reactions can include public relay hints. When Feather hasn’t seen the note arrive, those hints can come from the author’s relay list.
 

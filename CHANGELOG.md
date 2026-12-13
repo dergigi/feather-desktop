@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.161.0] - 2026-12-13
+
+### Fixed
+
+- A fast relay could stop Feather from sending a post to slower relays. Notes, photo posts, replies and rebroadcasts now go to as many as 12 write relays. The first confirmation clears the delivery indicator while the others finish.
+- Press `D` to see later confirmations alongside relays that sent you a copy. Feather keeps up to 24 addresses per event.
+
+### Changed
+
+- Profile and @mention searches use a spinner. Click the warning icon to retry a profile search or the info icon to inspect a mention lookup error.
+
 ## [0.160.0] - 2026-12-13
 
 ### Added
@@ -1823,7 +1834,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...HEAD
+[0.161.0]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...v0.160.0
 [0.159.2]: https://github.com/dergigi/feather-desktop/compare/v0.159.1...v0.159.2
 [0.159.1]: https://github.com/dergigi/feather-desktop/compare/v0.159.0...v0.159.1
