@@ -4,6 +4,10 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the same pairing QR code for ten minutes while reconnecting to relays. Give the signer up to five minutes to confirm a new identity and 90 seconds to reconnect.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

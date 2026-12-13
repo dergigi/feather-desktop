@@ -22,7 +22,7 @@ async function handle({ action, value, row, outbox, remember }) {
   if (action === 'resume') {
     try {
       const session = await keyring('lookup')
-      pool = new SimplePool()
+      pool = new SimplePool({ maxWaitForConnection: 15000 })
       account = await resume(pool, session)
       if (session.wallet) wallet = parseWallet(session.wallet)
       return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true })
@@ -43,21 +43,27 @@ async function handle({ action, value, row, outbox, remember }) {
   if (action === 'login' || action === 'qr') {
     if (account) throw Error()
     reset()
-    pool = new SimplePool()
+    pool = new SimplePool({ maxWaitForConnection: 15000 })
     const controller = pairing = new AbortController()
     const pair = action === 'qr' ? invite() : null
     if (pair) output({ image: pair.image })
-    const timer = setTimeout(() => controller.abort(), 150000)
+    const timer = setTimeout(() => controller.abort(), 600000)
     try {
-      const session = await connect(pool, value, pair, controller.signal)
+      const cancelled = new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+      })
+      const session = await Promise.race([connect(pool, value, pair, controller.signal), cancelled])
       if (pairing !== controller) return
       account = session
       const saved = remember && await keyring('store', session.session).catch(() => false)
       output({ pubkey: session.pubkey, remembered: !!saved, temporary: remember && !saved })
-    } catch {
+    } catch (err) {
       if (pairing === controller) {
+        const error = controller.signal.aborted ? 'Pairing expired. Start a new connection.'
+          : err.message?.includes('timeout') ? 'The signer did not answer. Check for an approval request.'
+          : 'Could not connect. Check your signer and relays.'
         reset()
-        output({ error: 'Could not connect. Check your signer and try again.' })
+        output({ error })
       }
     } finally { clearTimeout(timer) }
     return

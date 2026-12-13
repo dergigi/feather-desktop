@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { generateSecretKey, getPublicKey, getEventHash, verifyEvent } from 'nostr-tools/pure'
 import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from 'nostr-tools/nip46'
+import { setTimeout as delay } from 'node:timers/promises'
 import qr from 'qrcode-generator'
 
 export const hex = /^[a-f0-9]{64}$/
@@ -16,7 +17,7 @@ export function secureRelays(relays) {
 export function invite() {
   const key = generateSecretKey()
   const uri = createNostrConnectURI({
-    clientPubkey: getPublicKey(key), relays: defaults.slice(0, 2),
+    clientPubkey: getPublicKey(key), relays: ['wss://relay.primal.net', 'wss://relay.snort.social', ...defaults.slice(0, 2)],
     secret: randomBytes(16).toString('hex'), name: 'Feather Desktop',
     url: 'https://github.com/dergigi/feather-desktop'
   })
@@ -27,11 +28,20 @@ export function invite() {
 }
 
 export async function connect(pool, input, pair, signal) {
-  const params = { pool, timeout: 90000, skipSwitchRelays: true }
+  const params = { pool, timeout: 300000, skipSwitchRelays: true }
   const key = pair?.key || generateSecretKey()
   let signer
   if (pair) {
-    signer = await BunkerSigner.fromURI(pair.key, pair.uri, params, signal)
+    // A disconnected relay must not invalidate a code already on the phone.
+    while (!signer) {
+      signal.throwIfAborted()
+      try {
+        signer = await BunkerSigner.fromURI(pair.key, pair.uri, params, signal)
+      } catch (error) {
+        if (!error.message?.includes('subscription closed')) throw error
+        await delay(2500, undefined, { signal })
+      }
+    }
   } else {
     if (!input.startsWith('bunker://')) throw Error('Expected a bunker link')
     const bp = await parseBunkerInput(input)
@@ -41,6 +51,7 @@ export async function connect(pool, input, pair, signal) {
     await signer.connect()
   }
   const pubkey = await signer.getPublicKey()
+  params.timeout = 90000
   if (!hex.test(pubkey)) throw Error('Invalid identity')
   const { pubkey: remote, relays } = signer.bp
   return { signer, pubkey, session: { remote, relays, pubkey, client: Buffer.from(key).toString('hex') } }
@@ -50,7 +61,7 @@ export async function resume(pool, session) {
   const { remote, client, relays, pubkey } = session
   if (![remote, client, pubkey].every(s => hex.test(s))) throw Error('Invalid session')
   const signer = BunkerSigner.fromBunker(Buffer.from(client, 'hex'),
-    { pubkey: remote, relays: secureRelays(relays), secret: null }, { pool, timeout: 15000 })
+    { pubkey: remote, relays: secureRelays(relays), secret: null }, { pool, timeout: 90000 })
   if (await signer.getPublicKey() !== pubkey) throw Error('Account changed')
   return { signer, pubkey, session }
 }
