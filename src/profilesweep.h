@@ -14,6 +14,11 @@ class ProfileSweep final : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
+    // Zap receipts use participant filters and are handled separately.
+    static constexpr int authorKinds[] = {
+        1, 1111, 17, 1068, 1621, 6, 16, 7, 9802, 20, 10003, 30003, 32267, 30023,
+        3, 30000, 30617, 30030, 31871, 21, 22, 34235, 34236, 1222, 1244
+    };
     void read(const QString &author, const QString &tab, const QList<QUrl> &writers, qint64 until);
     void reset();
     void pause();

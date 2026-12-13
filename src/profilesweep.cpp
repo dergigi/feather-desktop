@@ -20,8 +20,7 @@ QJsonArray requests(const QString &author, const QString &tab, qint64 until) {
     };
     // Each kind gets its own limit. A prolific writer's notes must not
     // displace the one video, poll or app that makes its tab visible.
-    for (int kind : {1, 1111, 1068, 1621, 6, 16, 7, 9802, 20, 10003, 30003, 32267, 30023,
-                     3, 30000, 30617, 30030, 31871, 21, 22, 34235, 34236, 1222, 1244}) {
+    for (int kind : ProfileSweep::authorKinds) {
         if (until && (!selected.contains(kind) || tab == "recipes")) continue;
         add(kind, selected.contains(kind) && tab != "recipes" ? 80 : 1);
     }

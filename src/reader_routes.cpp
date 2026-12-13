@@ -173,6 +173,9 @@ void Reader::route(Column &pane, RelayPool::Routes &combined,
                 || name == "relay-lists"
                 || name == "issue-discovery" || name == "app-discovery")) continue;
             if (!group.first().toObject().contains("authors")) continue;
+            // Each profile filter names the same single author. Keep all kinds
+            // on one subscription, including when fetching an older page.
+            if (!profile.isEmpty() && (name == "feed" || name.startsWith("older:"))) continue;
             requests.insert(name, {group.first()});
             for (int i = 1; i < group.size(); ++i)
                 requests.insert(name + "/batch-" + QString::number(i), {group.at(i)});
