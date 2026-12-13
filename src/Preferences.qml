@@ -17,6 +17,8 @@ Popup {
     signal openLists(string tab)
     signal unlock(var event)
     signal feather()
+    signal tracker()
+    signal composeIssue(bool feature)
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property var limits: [128, 256, 512, 1024, 2048]
@@ -228,15 +230,30 @@ Popup {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 10
-                ActionIcon { glyph: "bug-report"; label: qsTr("Report a bug"); onClicked: Qt.openUrlExternally(sheet.project + "/issues/new?title=Bug%3A%20") }
-                ActionIcon { glyph: "feature-request"; label: qsTr("Suggest a feature"); onClicked: Qt.openUrlExternally(sheet.project + "/issues/new?title=Feature%3A%20") }
+                ActionIcon {
+                    visible: backend.loggedIn
+                    glyph: "bug-report"
+                    label: qsTr("Report a bug")
+                    onClicked: { sheet.close(); sheet.composeIssue(false) }
+                }
+                ActionIcon {
+                    visible: backend.loggedIn
+                    glyph: "feature-request"
+                    label: qsTr("Suggest a feature")
+                    onClicked: { sheet.close(); sheet.composeIssue(true) }
+                }
                 Item { Layout.fillWidth: true }
                 ActionIcon { glyph: "birdhouse"; label: qsTr("Feather homepage"); onClicked: Qt.openUrlExternally("https://feather.dergigi.com") }
                 ActionIcon { visible: backend.loggedIn; glyph: "feather"; label: qsTr("Feather profile"); onClicked: { sheet.close(); sheet.feather() } }
             }
             RowLayout {
                 Layout.fillWidth: true
-                ActionIcon { glyph: "project"; label: qsTr("Repository issues"); onClicked: Qt.openUrlExternally(sheet.project + "/issues") }
+                ActionIcon {
+                    visible: backend.loggedIn
+                    glyph: "project"
+                    label: qsTr("Repository issues")
+                    onClicked: { sheet.close(); sheet.tracker() }
+                }
                 Item { Layout.fillWidth: true }
                 Button {
                     text: "v" + Qt.application.version
