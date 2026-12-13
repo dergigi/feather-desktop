@@ -2846,16 +2846,58 @@ ApplicationWindow {
                     x: 22
                     visible: lane.profilePage || lane.view.mode === "search"
                     height: visible ? implicitHeight : 0
-                    spacing: 10
-                    Image {
-                        width: parent.width
-                        height: visible ? Math.round(width / 3) : 0
+                    spacing: lane.profilePage ? 16 : 10
+                    topPadding: lane.profilePage && !banner.visible ? 24 : 0
+                    readonly property var pictures: lane.profilePage
+                        ? [lane.view.profile.avatar, lane.view.profile.banner].filter(Boolean) : []
+                    function openPictures(at = 0) {
+                        if (!pictures.length || !win.readerAvailable) return
+                        win.activateColumn(lane.slot)
+                        win.actionsFor = ""
+                        win.showAlbum({photos: pictures}, at)
+                    }
+                    Shortcut {
+                        sequence: "Ctrl+M"
+                        autoRepeat: false
+                        enabled: lane.selected && win.reading && profileHeading.pictures.length > 0
+                        onActivated: profileHeading.openPictures()
+                    }
+                    Item {
+                        id: banner
+                        x: -profileHeading.x
+                        width: list.width
+                        // The avatar straddles the bottom edge of the banner.
+                        height: coverImage.height - 28 - profileHeading.spacing
                         visible: lane.profilePage && !!lane.view.profile.banner
-                        source: visible ? backend.imageSource(lane.view.profile.banner) : ""
-                        sourceSize: Qt.size(1440,480)
-                        asynchronous: true
-                        fillMode: Image.PreserveAspectCrop
-                        TapHandler { onTapped: win.showAlbum({photos: [lane.view.profile.avatar,lane.view.profile.banner].filter(Boolean)}, lane.view.profile.avatar ? 1 : 0) }
+                        Image {
+                            id: coverImage
+                            width: parent.width
+                            height: 176
+                            source: banner.visible ? backend.imageSource(lane.view.profile.banner) : ""
+                            sourceSize: Qt.size(1440, 720)
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectCrop
+                            clip: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Open profile banner")
+                            Accessible.onPressAction: profileHeading.openPictures(profileHeading.pictures.length - 1)
+                            // The row overlaps the fade. A passive tap handler
+                            // there would also open the banner on avatar clicks.
+                            Item {
+                                width: parent.width
+                                height: banner.height + profileHeading.spacing
+                                TapHandler { onTapped: profileHeading.openPictures(profileHeading.pictures.length - 1) }
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 56
+                                gradient: Gradient {
+                                    GradientStop { position: 0; color: Qt.alpha(win.color, 0) }
+                                    GradientStop { position: 1; color: win.color }
+                                }
+                            }
+                        }
                     }
                     RowLayout {
                         id: identityRow
@@ -2866,10 +2908,13 @@ ApplicationWindow {
                             person: lane.view.profile
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 56
+                            Accessible.role: profileHeading.pictures.length ? Accessible.Button : Accessible.Graphic
+                            Accessible.name: qsTr("Profile picture")
+                            Accessible.onPressAction: profileHeading.openPictures()
                             PersonTap {
                                 token: lane.profileToken
                                 person: lane.view.profile
-                                onOpen: win.showAlbum({photos: [lane.view.profile.avatar,lane.view.profile.banner].filter(Boolean)})
+                                onOpen: profileHeading.openPictures()
                             }
                         }
                         PersonStrip {
@@ -4662,7 +4707,7 @@ ApplicationWindow {
                         ["Ctrl+U", qsTr("Upload attachments while writing")],
                         ["Ctrl+V", qsTr("Paste a Nostr link or files")],
                         ["Ctrl+G", qsTr("Add a GIF while writing")],
-                        ["Ctrl+M", qsTr("Preview draft attachments and links")],
+                        ["Ctrl+M", qsTr("Open profile pictures or preview draft attachments")],
                         ["← → / Delete", qsTr("Change preview / remove from draft")],
                         ["Space / U / Shift+← →", qsTr("Play or pause / mute / seek in preview")],
                         ["Ctrl+Enter", qsTr("Send draft")],
