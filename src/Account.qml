@@ -34,6 +34,7 @@ Item {
         busy = true
         message = ""
         bridge.send({action: action, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [], row: {id: row.id || "", root: row.root || "",
+            rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
             author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
     }
     function open(action, target = {}) {

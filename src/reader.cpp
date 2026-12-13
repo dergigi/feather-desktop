@@ -72,6 +72,7 @@ void Reader::stop() {
     flush->stop();
     account.clear();
     cache.clear();
+    bytesHeld = 0;
     profiles.clear();
     following.clear();
     saved.clear();
@@ -211,6 +212,7 @@ void Reader::receive(const QString &message) {
 }
 
 void Reader::retain(Nostr::Event event) {
+    if (cache.contains(event.id)) return;
     if (event.kind == 0 || event.kind == 3 || event.kind == 10002) {
         for (auto it = cache.begin(); it != cache.end(); ++it) {
             if (it->author != event.author || it->kind != event.kind)
@@ -218,13 +220,15 @@ void Reader::retain(Nostr::Event event) {
             if (!newer(event, *it))
                 return;
             order.removeOne(it.key());
+            bytesHeld -= it->bytes;
             cache.erase(it);
             break;
         }
     }
+    bytesHeld += event.bytes;
     order.append(event.id);
     cache.insert(event.id, event);
-    if (cache.size() > 1500)
+    if (cache.size() > 1400 || bytesHeld > maxCache)
         prune();
 }
 
@@ -239,8 +243,9 @@ void Reader::prune() {
             const auto &event = cache.value(id);
             if ((saved.contains(id) || event.kind == 3 || event.kind == 10002) != protectedPass)
                 continue;
-            const auto size = QJsonDocument(event.raw).toJson(QJsonDocument::Compact).size() + 1;
+            const auto size = event.bytes;
             if ((event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
+                bytesHeld -= size;
                 cache.remove(id);
                 saved.remove(id);
                 order.removeAt(i);
@@ -269,6 +274,8 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
+    result.insert("rootKind", event.rootKind);
+    result.insert("rootAuthor", event.rootAuthor);
     result.insert("time", event.time);
     result.insert("text", event.text);
     result.insert("photo", safeImage(event.photo));
@@ -283,9 +290,24 @@ void Reader::update() {
     profiles.clear();
     following = {account};
     QHash<QString, QList<Nostr::Event>> replies;
+    QSet<QString> hidden;
+    QHash<QString, int> hearts;
+    for (const auto &deletion : std::as_const(cache)) {
+        if (deletion.kind != 5) continue;
+        for (const auto &item : deletion.raw["tags"].toArray()) {
+            const auto tag = item.toArray();
+            if (tag.at(0) != "e") continue;
+            const auto id = tag.at(1).toString();
+            const auto it = cache.constFind(id);
+            if (it != cache.cend() && it->author == deletion.author && it->time <= deletion.time)
+                hidden.insert(id);
+        }
+    }
     QList<QUrl> routes = relays;
     QStringList outbox;
     for (const auto &e : std::as_const(cache)) {
+        if (hidden.contains(e.id)) continue;
+        if (e.kind == 7 && !e.parent.isEmpty()) ++hearts[e.parent];
         if (e.kind == 10002 && e.author == account && !relays.isEmpty()) {
             for (const auto &entry : e.raw["tags"].toArray()) {
                 const auto tag = entry.toArray();
@@ -310,7 +332,7 @@ void Reader::update() {
                     following.insert(p.at(1).toString());
             }
         }
-        if (!e.parent.isEmpty() && e.kind == 1)
+        if (!e.parent.isEmpty() && (e.kind == 1 || e.kind == 1111))
             replies[e.parent] << e;
     }
     QHash<QString, QJsonArray> filters;
@@ -332,7 +354,7 @@ void Reader::update() {
                 break;
             }
             const auto e = cache.value(id);
-            if (e.kind != 1 && e.kind != 20)
+            if (hidden.contains(id) || (e.kind != 1 && e.kind != 20 && e.kind != 1111))
                 break;
             visible.prepend(e);
             id = e.parent;
@@ -340,7 +362,7 @@ void Reader::update() {
         QJsonArray ids{target};
         if (cache.contains(target) && !cache.value(target).root.isEmpty())
             ids.append(cache.value(target).root);
-        filters.insert("children", {QJsonObject{{"kinds", QJsonArray{1}}, {"#e", ids}, {"limit", 320}}});
+        filters.insert("children", {QJsonObject{{"kinds", QJsonArray{1, 1111}}, {"#e", ids}, {"limit", 320}}});
         auto appendChildren = [&](auto &&self, const QString &parent) -> void {
             auto children = replies.value(parent);
             std::sort(children.begin(), children.end(), [](const auto &a, const auto &b) { return newer(b, a); });
@@ -352,13 +374,13 @@ void Reader::update() {
                 self(self, e.id);
             }
         };
-        if (cache.contains(target))
+        if (cache.contains(target) && !hidden.contains(target))
             appendChildren(appendChildren, target);
     } else {
         if (mode == "profile")
             authors = {target};
-        if (mode == "photos")
-            filter["kinds"] = QJsonArray{20, 1};
+        if (mode == "profile" || mode == "notifications")
+            filter["kinds"] = QJsonArray{1, 20, 1111};
         if (mode == "notifications")
             filter["#p"] = QJsonArray{account};
         if (mode == "search" && target.startsWith('#'))
@@ -372,7 +394,7 @@ void Reader::update() {
             }
         }
         for (const auto &e : std::as_const(cache)) {
-            if (e.kind != 1 && e.kind != 20)
+            if (hidden.contains(e.id) || (e.kind != 1 && e.kind != 20 && e.kind != 1111))
                 continue;
             bool include = false;
             if (mode == "profile")
@@ -395,16 +417,21 @@ void Reader::update() {
         visible = visible.mid(0, limit);
     }
     QVariantList items;
+    QJsonArray activity;
     QStringList people{account};
     if (mode == "profile")
         people << target;
     for (const auto &e : std::as_const(visible)) {
         auto item = row(e);
         item.insert("replies", replies.value(e.id).size());
+        item.insert("reactions", hearts.value(e.id));
+        if (activity.size() < 32) activity.append(e.id);
         items.append(item);
         if (people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
+    if (!activity.isEmpty())
+        filters.insert("activity", {QJsonObject{{"kinds", QJsonArray{5, 7}}, {"#e", activity}, {"limit", 160}}});
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
     reconcile(filters);

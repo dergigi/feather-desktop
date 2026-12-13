@@ -455,6 +455,7 @@ ApplicationWindow {
                             IconButton { glyph: "bookmark"; hint: qsTr("Save locally"); selected: cell.note.saved; onClicked: backend.bookmark(cell.note.id) }
                             Item { Layout.fillWidth: true }
                             IconButton { glyph: "heart"; hint: qsTr("React"); onClicked: account.react(cell.note) }
+                            Text { text: cell.note.reactions || ""; color: win.muted }
                             Item { Layout.fillWidth: true }
                             IconButton { glyph: "bolt"; hint: qsTr("Zap"); onClicked: account.zap(cell.note) }
                         }

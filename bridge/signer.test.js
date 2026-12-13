@@ -72,3 +72,13 @@ for (const method of ['bunker', 'qr']) {
     await assert.rejects(resume(pool, { ...session.session, pubkey: getPublicKey(remote) }))
   })
 }
+
+test('photo replies preserve the original root when replying to a comment', () => {
+  const photo = { id: 'a'.repeat(64), author: 'b'.repeat(64), kind: 20 }
+  const first = note('reply', photo, 'Where?')
+  const reply = note('reply', { id: 'c'.repeat(64), author: 'd'.repeat(64), kind: 1111,
+    root: photo.id, rootKind: '20', rootAuthor: photo.author }, 'Here.')
+  assert.equal(first.kind, 1111)
+  assert.deepEqual(reply.tags.slice(0, 3), first.tags.slice(0, 3))
+  assert.equal(reply.tags[3][1], 'c'.repeat(64))
+})

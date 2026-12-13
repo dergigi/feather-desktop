@@ -6,8 +6,8 @@
 namespace Nostr {
 struct Event {
     QJsonObject raw;
-    QString id, author, text, parent, root, photo;
-    qint64 time = 0, expires = 0;
+    QString id, author, text, parent, root, photo, rootAuthor, rootKind;
+    qint64 time = 0, expires = 0, bytes = 0;
     int kind = -1;
 };
 

@@ -221,6 +221,32 @@ private slots:
         reader.stop();
     }
 
+    void onlyAuthorsCanHideTheirOwnNotes() {
+        QTemporaryDir dir;
+        Reader reader(dir.path(), {});
+        QSignalSpy snapshots(&reader, &Reader::snapshot);
+        const auto photo = Fixture::event(1, 123, "Sea", {}, 20);
+        const auto gone = Fixture::event(1, 124, "Old");
+        const auto key = photo["pubkey"].toString();
+        const auto comment = Fixture::event(2, 125, "Where?", {QJsonArray{"E", photo["id"]},
+            QJsonArray{"K", "20"}, QJsonArray{"P", key}, QJsonArray{"e", photo["id"], "", key}}, 1111);
+        const auto reaction = Fixture::event(2, 126, "+", {QJsonArray{"e", photo["id"]}}, 7);
+        const auto wrong = Fixture::event(2, 127, "", {QJsonArray{"e", photo["id"]}}, 5);
+        const auto valid = Fixture::event(1, 128, "", {QJsonArray{"e", gone["id"]}}, 5);
+        QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{
+            {"events", QJsonArray{photo, gone, reaction, comment, wrong, valid}}}).toJson()));
+        reader.visit(1, key, "home", {});
+        const auto rows = snapshots.last()[1].toList();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toMap()["reactions"].toInt(), 1);
+        reader.visit(2, key, "thread", photo["id"].toString());
+        const auto thread = snapshots.last()[1].toList();
+        QCOMPARE(thread.size(), 2);
+        QCOMPARE(thread.last().toMap()["rootAuthor"].toString(), key);
+        reader.visit(3, key, "thread", gone["id"].toString());
+        QVERIFY(snapshots.last()[1].toList().isEmpty());
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
