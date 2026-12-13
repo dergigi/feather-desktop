@@ -29,6 +29,63 @@ export function invite(relays) {
   return { key, uri, image: code.createDataURL(5, 20) }
 }
 
+// All operations on one account share one Amber prompt. Keep the queue here
+// so mining, invoice lookup and relay publication can proceed independently.
+function sessionSigner(remote) {
+  const pending = new Set()
+  let running = false, closed = false
+
+  async function drain() {
+    if (running) return
+    running = true
+    // Set iteration follows insertion order, including requests added while
+    // awaiting the current reply. A cancelled prompt already sent to Amber
+    // still occupies this slot until it answers or times out.
+    for (const job of pending) {
+      try { job.resolve(await job.run()) }
+      catch (error) { job.reject(error) }
+      finally { job.remove() }
+    }
+    running = false
+  }
+
+  function enqueue(run, signal) {
+    return new Promise((resolve, reject) => {
+      if (closed) throw Error('Signer session closed')
+      signal?.throwIfAborted()
+      const job = {
+        run, resolve, reject,
+        remove() {
+          pending.delete(job)
+          signal?.removeEventListener('abort', cancel)
+        },
+        cancel
+      }
+      function cancel() {
+        job.remove()
+        reject(signal?.reason || Error('Signer request cancelled'))
+      }
+      signal?.addEventListener('abort', cancel, { once: true })
+      pending.add(job)
+      drain()
+    })
+  }
+
+  return {
+    signEvent: (event, signal) => enqueue(() => remote.signEvent(event), signal),
+    nip04Encrypt: (key, text, signal) => enqueue(() => remote.nip04Encrypt(key, text), signal),
+    nip04Decrypt: (key, text, signal) => enqueue(() => remote.nip04Decrypt(key, text), signal),
+    nip44Encrypt: (key, text, signal) => enqueue(() => remote.nip44Encrypt(key, text), signal),
+    nip44Decrypt: (key, text, signal) => enqueue(() => remote.nip44Decrypt(key, text), signal),
+    close() {
+      if (closed) return
+      closed = true
+      for (const job of pending) job.cancel()
+      remote.close().catch(() => {})
+    }
+  }
+}
+
 export async function connect(pool, input, pair, signal) {
   const params = { pool, timeout: 300000, skipSwitchRelays: true }
   const key = pair?.key || generateSecretKey()
@@ -56,7 +113,7 @@ export async function connect(pool, input, pair, signal) {
   params.timeout = approvalTimeout
   if (!hex.test(pubkey)) throw Error('Invalid identity')
   const { pubkey: remote, relays } = signer.bp
-  return { signer, pubkey, session: { remote, relays, pubkey, client: Buffer.from(key).toString('hex') } }
+  return { signer: sessionSigner(signer), pubkey, session: { remote, relays, pubkey, client: Buffer.from(key).toString('hex') } }
 }
 
 export async function resume(pool, session) {
@@ -67,13 +124,15 @@ export async function resume(pool, session) {
     { pubkey: remote, relays: secureRelays(signerRoutes(relays)), secret: null }, params)
   if (await signer.getPublicKey() !== pubkey) throw Error('Account changed')
   params.timeout = approvalTimeout
-  return { signer, pubkey, session }
+  return { signer: sessionSigner(signer), pubkey, session }
 }
 
 // A valid signature alone does not establish that the signer returned what we requested.
-export async function approve({ signer, pubkey }, template) {
-  const expected = getEventHash({ ...template, pubkey })
-  const event = await signer.signEvent(template)
+export async function approve({ signer, pubkey }, template, signal) {
+  const snapshot = structuredClone(template)
+  const expected = getEventHash({ ...snapshot, pubkey })
+  const event = await signer.signEvent(snapshot, signal)
+  signal?.throwIfAborted()
   const clean = JSON.parse(JSON.stringify(event))
   if (clean.pubkey !== pubkey || clean.id !== expected || !verifyEvent(clean))
     throw Error('Signer response did not match request')
