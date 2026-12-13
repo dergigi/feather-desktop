@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-13
+
+### Added
+
+- On Linux, Feather can resume sending queued posts when you log back in after a restart. Choose **Until sent** in settings and turn on **Resume delivery at desktop login**. It only retries events you already signed.
+
 ## [0.120.0] - 2026-12-13
 
 ### Changed
@@ -1348,7 +1354,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.120.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.121.0...HEAD
+[0.121.0]: https://github.com/dergigi/feather-desktop/compare/v0.120.0...v0.121.0
 [0.120.0]: https://github.com/dergigi/feather-desktop/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...v0.118.0
