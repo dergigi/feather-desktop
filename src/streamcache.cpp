@@ -2,6 +2,7 @@
 #include "streamformat.h"
 #include "hlsplayback.h"
 #include "hlsmux.h"
+#include "webvtt.h"
 
 #include "blossom.h"
 #include "nostr.h"
@@ -27,6 +28,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <memory>
+#include <limits>
 
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
@@ -35,7 +37,17 @@ using StreamFormat::fileLimit;
 using StreamFormat::mediaUrl;
 using StreamFormat::extension;
 
+struct CaptionReader {
+    Hls::WebVtt timeline;
+    int request = 0;
+    qint64 position = 0, offset = 0, oldest = 0;
+    bool waiting = false;
+    QString current;
+};
+
 struct Transfer : QObject {
+    std::unique_ptr<CaptionReader> captions;
+    qint64 videoPts = -1;
     QSet<int> tokens, localOnly;
     QString path, requestPath, suffix, account;
     int generation = 0;
@@ -179,13 +191,44 @@ public:
     MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 768};
     VideoWarm warm;
     QHash<QString, Transfer *> downloads;
-    QHash<int, Transfer *> leases;
+    QHash<int, Transfer *> leases, subtitles;
     QNetworkAccessManager *network = nullptr;
 
     void prefetch(const QString &account, QStringList sources) {
         for (auto *job : std::as_const(downloads))
             if (job->account == account) sources.removeAll(job->source);
         warm.update(account, sources);
+    }
+
+    void selectCaption(int request, int token, int index, int position) {
+        if (auto *old = subtitles.take(token)) {
+            old->tokens.clear();
+            cancel(old);
+            old->deleteLater();
+        }
+        if (index < 0) return;
+        const auto *parent = leases.value(token);
+        if (!parent || !parent->hls || index >= parent->hls->tracks.subtitles.urls.size())
+            return emit captionChanged(request, {}, true);
+        auto *job = new Transfer;
+        job->setParent(this);
+        job->tokens.insert(token);
+        job->captions = std::make_unique<CaptionReader>();
+        job->captions->request = request;
+        job->captions->position = position;
+        job->captions->timeline.origin = parent->videoPts;
+        job->hls = std::make_unique<Hls::Playback>();
+        job->hls->captions = true;
+        subtitles.insert(token, job);
+        lookup(job, parent->hls->tracks.subtitles.urls.at(index));
+    }
+
+    void captionPosition(int token, int position) {
+        auto *job = subtitles.value(token);
+        if (!job || job->failed) return;
+        job->captions->position = position;
+        updateCaption(job);
+        if (job->captions->waiting) advanceCaptions(job);
     }
 
     void switchAudio(int id, int previous, int index) {
@@ -219,6 +262,8 @@ public:
         if (job) {
             leases.insert(id, job);
             job->tokens.insert(id);
+            if (job->hls && !job->hls->tracks.subtitles.names.isEmpty())
+                emit subtitleOptions(id, job->hls->tracks.subtitles.names);
             if (job->hls && job->hls->tracks.urls.size() > 1)
                 emit soundtracks(id, job->hls->tracks.names, job->hls->tracks.selected);
             if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
@@ -277,6 +322,7 @@ public:
     }
 
     void release(int id) {
+        selectCaption(0, id, -1, 0);
         auto *job = leases.take(id);
         if (!job) return;
         job->tokens.remove(id);
@@ -305,6 +351,7 @@ public:
     }
 
     void shutdown() {
+        for (const int token : subtitles.keys()) selectCaption(0, token, -1, 0);
         warm.update({}, {});
         waiting.clear();
         pending.clear();
@@ -317,6 +364,8 @@ public:
     }
 
 signals:
+    void subtitleOptions(int token, QStringList names);
+    void captionChanged(int request, QString text, bool failed);
     void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live);
     void playable(int token, std::shared_ptr<ProgressiveFile> file);
@@ -392,6 +441,7 @@ private:
         if (job->failed || job->complete) return;
         job->failed = true;
         cancel(job);
+        if (job->captions) return emit captionChanged(job->captions->request, {}, true);
         for (int id : std::as_const(job->tokens)) {
             if (waiting.contains(id)) enqueue(waiting.take(id));
             emit available(id, {}, message);
@@ -596,6 +646,8 @@ private:
             cached.size() > fileLimit) return false;
         job->suffix = extension(cached.peek(564));
         if (job->suffix.isEmpty() || (job->blob.valid() && !verifiedFile(cached, job->blob))) return false;
+        if (job->hls && !job->hls->tracks.subtitles.urls.isEmpty())
+            job->videoPts = Hls::WebVtt::firstPts(cached.peek(128 * 1024));
         disk.touch(cached);
         job->output.reset();
         job->complete = true;
@@ -743,6 +795,63 @@ private:
         });
     }
 
+    void updateCaption(Transfer *job) {
+        auto &reader = *job->captions;
+        const auto line = reader.timeline.at(reader.position);
+        if (line == reader.current) return;
+        reader.current = line;
+        emit captionChanged(reader.request, line, false);
+    }
+
+    void advanceCaptions(Transfer *job) {
+        auto &reader = *job->captions;
+        auto &track = *job->hls;
+        if (!track.live) {
+            // Load near the playhead. A seek should not fetch the intervening
+            // segments, and a paused player shouldn't fetch the whole film.
+            if (reader.position < reader.oldest || reader.position > track.elapsedMs + 15000) {
+                track.seekCaptions(reader.position);
+                reader.oldest = track.elapsedMs;
+                reader.timeline.trim(std::numeric_limits<qint64>::max());
+            }
+            reader.waiting = track.done() || track.elapsedMs > reader.position + 15000;
+            if (reader.waiting) return;
+        }
+        if (track.done()) return;
+        job->redirects = 0;
+        if (track.readingList()) {
+            QTimer::singleShot(int(track.refresh.remainingTime()), job, [this, job] {
+                if (!job->failed && !job->tokens.isEmpty()) lookup(job, job->hls->playlist);
+            });
+        } else lookup(job, track.needsKey() ? track.part().encryption.key : track.part().url);
+    }
+
+    void readCaption(Transfer *job, const QUrl &base, QByteArray &bytes) {
+        auto &track = *job->hls;
+        auto &reader = *job->captions;
+        if (track.readingList()) {
+            const bool first = track.needsManifest();
+            const auto error = track.load(bytes, base);
+            if (!error.isEmpty()) return fail(job, error);
+            if (first && track.live) {
+                const auto *video = leases.value(*job->tokens.cbegin());
+                if (!video || !video->hls) return fail(job, {});
+                reader.offset = video->hls->edgeMs() - track.edgeMs();
+            }
+        } else {
+            const auto error = track.validate(bytes);
+            if (!error.isEmpty()) return fail(job, error);
+            const auto start = reader.offset + track.elapsedMs;
+            reader.oldest = qMax(reader.oldest, start - 90000);
+            reader.timeline.trim(reader.oldest);
+            if (!reader.timeline.append(bytes, track.part().init, start, track.part().durationMs))
+                return fail(job, {});
+            track.consumed();
+            updateCaption(job);
+        }
+        advanceCaptions(job);
+    }
+
     void processPart(Transfer *job, const QUrl &base) {
         auto &track = job->track();
         auto &video = *job->hls;
@@ -753,10 +862,15 @@ private:
             job->redirects = 0;
             return lookup(job, track.part().url);
         }
+        if (job->captions) return readCaption(job, base, bytes);
         if (track.readingList()) {
             const bool hadTracks = !video.tracks.urls.isEmpty();
+            const bool hadSubtitles = !video.tracks.subtitles.urls.isEmpty();
             const auto error = track.load(bytes, base);
             if (!error.isEmpty()) return fail(job, error);
+            if (!hadSubtitles && !video.tracks.subtitles.urls.isEmpty())
+                for (int id : std::as_const(job->tokens))
+                    emit subtitleOptions(id, video.tracks.subtitles.names);
             if (!hadTracks && video.tracks.urls.size() > 1)
                 for (int id : std::as_const(job->tokens))
                     emit soundtracks(id, video.tracks.names, video.tracks.selected);
@@ -773,6 +887,8 @@ private:
             const auto error = track.validate(bytes);
             if (!error.isEmpty()) return fail(job, error);
             const auto init = track.part().init;
+            if (!job->fetchingAudio && !init && !video.elapsedMs && !video.tracks.subtitles.urls.isEmpty())
+                job->videoPts = Hls::WebVtt::firstPts(bytes);
             track.consumed();
             if (job->mux) {
                 if (!job->mux->push(job->fetchingAudio, bytes, track.done()))
@@ -817,6 +933,8 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     : QObject(parent), worker(new StreamWorker(directory)) {
     worker->moveToThread(&thread);
     connect(&thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &StreamWorker::subtitleOptions, this, &StreamCache::subtitleOptions);
+    connect(worker, &StreamWorker::captionChanged, this, &StreamCache::captionChanged);
     connect(worker, &StreamWorker::soundtracks, this, &StreamCache::soundtracks);
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);
     connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file) {
@@ -870,6 +988,18 @@ StreamCache::~StreamCache() {
     QMetaObject::invokeMethod(worker, &StreamWorker::shutdown, Qt::BlockingQueuedConnection);
     thread.quit();
     thread.wait();
+}
+
+int StreamCache::selectCaption(int token, int index, int position) {
+    const auto request = ++serial;
+    QMetaObject::invokeMethod(worker, [this, request, token, index, position] {
+        worker->selectCaption(request, token, index, position);
+    });
+    return request;
+}
+
+void StreamCache::captionPosition(int token, int position) {
+    QMetaObject::invokeMethod(worker, [this, token, position] { worker->captionPosition(token, position); });
 }
 
 int StreamCache::switchAudio(int token, int index) {
