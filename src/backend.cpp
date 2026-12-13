@@ -228,6 +228,16 @@ QVariantMap Backend::incomingLink(const QString &raw) const {
             {"profile", ref.profile}, {"key", ref.key}};
 }
 
+bool Backend::isCurrentReference(const QString &raw) const {
+    if (page != "thread" && page != "profile") return false;
+    const auto ref = Nostr::decode(raw.trimmed());
+    if (ref.profile != (page == "profile")) return false;
+    // Addressable threads retain the original URI for refresh and Back.
+    // Different relay hints still identify the same kind, author and d tag.
+    if (!ref.address.isEmpty()) return ref.address == Nostr::decode(argument).address;
+    return !ref.key.isEmpty() && ref.key == argument;
+}
+
 bool Backend::isSearchHashtag(const QString &query) const {
     // Match the complete reader token. Legacy #[n] mentions are not tags.
     if (!query.startsWith('#') || query.startsWith("#[") || query.size() > 129) return false;

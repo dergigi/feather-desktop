@@ -284,7 +284,10 @@ ApplicationWindow {
             else jump(0)
             return
         }
-        history = history.slice(-23).concat([position()])
+        // Reopening a pointer can supply a new relay for a missing event.
+        // Refresh the lookup without adding the same destination to Back.
+        if (page !== "search" || !backend.isCurrentReference(arg))
+            history = history.slice(-23).concat([position()])
         restore = {id: page === "thread" ? arg : "", top: page !== "thread"}
         backend.visit(page, arg)
     }
@@ -593,13 +596,6 @@ ApplicationWindow {
             issueForm.close()
             readerStatus.close()
             win.closeReaderOverlays()
-            win.actionsFor = ""
-            const page = pointer.profile ? "profile" : "thread"
-            if (backend.mode === page && backend.target === (pointer.key || raw)) {
-                if (pointer.profile) win.jump(0)
-                else win.focusThread()
-                return
-            }
             // Pass the original pointer so scoped relay hints survive routing.
             win.go("search", raw)
         }
