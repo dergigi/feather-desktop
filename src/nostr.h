@@ -34,9 +34,12 @@ struct Reference {
     QString author;
     QString address;
     QStringList relays;
+    QString external = {};
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
 QString encodeAddress(const QString &address, bool allowUnsupported = false);
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
+// A desktop activation must contain exactly one public nostr: pointer.
+Reference incoming(QString raw);
 }

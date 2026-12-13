@@ -11,6 +11,7 @@
 #include <QtEndian>
 #include <QUrl>
 #include <QSet>
+#include <algorithm>
 #include <secp256k1_schnorrsig.h>
 
 namespace Nostr {
@@ -290,6 +291,15 @@ QString encodeBech32(QByteArray result, const QByteArray &data) {
     return QString::fromLatin1(result);
 }
 
+static Reference decodePointer(const QString &text, bool activation);
+
+Reference incoming(QString raw) {
+    if (raw.size() > 8192 || !raw.startsWith("nostr:", Qt::CaseInsensitive)
+        || std::any_of(raw.cbegin(), raw.cend(), [](QChar c) { return c.unicode() > 127; }))
+        return {};
+    return decodePointer(raw.mid(6), true);
+}
+
 Reference decode(QString text) {
     if (text.startsWith("https://gitworkshop.dev/", Qt::CaseInsensitive)) {
         const QUrl url(text, QUrl::StrictMode);
@@ -308,6 +318,10 @@ Reference decode(QString text) {
     }
     if (text.startsWith("nostr:", Qt::CaseInsensitive))
         text.remove(0, 6);
+    return decodePointer(text, false);
+}
+
+static Reference decodePointer(const QString &text, bool activation) {
     if (text.size() > 8192 || (text != text.toLower() && text != text.toUpper()))
         return {};
     const auto raw = text.toLower().toLatin1();
@@ -335,11 +349,11 @@ Reference decode(QString text) {
     }
     if (sum != 1 || bits >= 5 || (acc & ((1u << bits) - 1)))
         return {};
-    QString author;
+    QString author, external;
     QStringList relays;
     if (hrp.size() > 4) {
         QByteArray key;
-        bool hasKey = false;
+        bool hasKey = false, hasKind = false;
         quint32 kind = 0;
         for (int i = 0; i < data.size();) {
             if (i + 2 > data.size())
@@ -353,30 +367,37 @@ Reference decode(QString text) {
                     return {};
                 hasKey = true;
                 key = data.mid(i, size);
-            } else if (type == 1 && relays.size() < 8 && size > 0) {
+            } else if (type == 1) {
                 const auto hint = data.mid(i, size);
-                if (hint.isValidUtf8()) relays.append(QString::fromUtf8(hint));
-            } else if (type == 2 && !profile) {
-                if (address && (size != 32 || !author.isEmpty()))
+                if (activation && (hint.isEmpty() || !hint.isValidUtf8())) return {};
+                if (relays.size() < 8 && size > 0 && hint.isValidUtf8())
+                    relays.append(QString::fromUtf8(hint));
+            } else if (type == 2 && (!profile || activation)) {
+                if ((address || activation) && (profile || size != 32 || !author.isEmpty()))
                     return {};
                 if (size == 32 && author.isEmpty())
                     author = QString::fromLatin1(data.mid(i, size).toHex());
-            } else if (type == 3 && address) {
-                if (size != 4 || kind != 0)
+            } else if (type == 3 && (address || activation)) {
+                if (profile || size != 4 || hasKind)
                     return {};
+                hasKind = true;
                 kind = qFromBigEndian<quint32>(data.constData() + i);
-                if (kind < 30000 || kind > 39999 || !Content::readable(int(kind)))
-                    return {};
+                if (kind > 65535) return {};
+                if ((address && (kind < 30000 || kind > 39999)) || !Content::readable(int(kind))) {
+                    if (!activation) return {};
+                    // Pass only the checksummed public entity to the HTTPS fallback.
+                    external = QString::fromLatin1(raw);
+                }
             }
             i += size;
         }
         if (address) {
-            if (!hasKey || !key.isValidUtf8() || author.isEmpty() || !kind)
+            if (!hasKey || !key.isValidUtf8() || author.isEmpty() || !hasKind)
                 return {};
-            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key), relays};
+            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key), relays, external};
         }
         data = key;
     }
-    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}, relays} : Reference{};
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}, relays, external} : Reference{};
 }
 }
