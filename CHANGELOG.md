@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+
+- Type `@` and a name in a note, reply or photo caption to find someone on Vertex. Pick a profile with the arrow keys and `Enter`. The name stays readable when you reopen the draft.
+- Click a timestamp or press `Shift+T` to switch between age, local time and Bitcoin block height. Block mode looks up visible timestamps through mempool.space or mempool.emzy.de and saves the results locally.
+- Notes, replies and quotes show their own custom emoji. If the image can’t load, you’ll see the shortcode.
+- GIFs play in the feed, in custom emoji and in the gallery. Playback stops when you scroll past or switch away from Feather.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added
@@ -169,7 +178,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...v0.10.0

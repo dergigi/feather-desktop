@@ -43,6 +43,12 @@ Feather checks the signed relay lists of people you follow. It asks up to two of
 
 The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
+## Timestamps
+
+Click a timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Hold the mouse button on a timestamp to copy the Nostr reference.
+
+In block mode, Feather sends visible timestamps to mempool.space. If that service is unavailable, it tries mempool.emzy.de. The date stays visible until a height arrives. Feather stores the results in a local SQLite database. The height is an estimate based on block timestamps. It doesn’t prove when the author published the note.
+
 ## Conversations
 
 In Posts, you’ll see up to three notes together when someone continues their own story. Feather uses replies it already has. Press `Enter` on any note to see what came before it and who replied.
@@ -67,11 +73,15 @@ Press `[` or `]` to move through feeds. The icons change as Feather finds articl
 
 Press `N` to write a note. In Photos, `N` starts a photo post. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
 
+To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
+
 After you approve a post, Feather saves the signed event on this computer before closing the editor. A [small hourglass](docs/delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. Quitting or signing out pauses delivery until the same account signs in again. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
+
+Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
 
 ## Links and podcasts
 
@@ -145,6 +155,8 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Y` / `Shift+Y` | Copy the note / author link |
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
+| `Shift+T` | Cycle timestamp format |
+| `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` | Attach photos or video to a draft |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `D` / `E` | Expand note details / browse activity |
