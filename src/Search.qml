@@ -41,6 +41,7 @@ Popup {
     readonly property var matches: current ? profileSearch.results.filter(p => backend.sensitive || !p.sensitive) : []
     readonly property string status: {
         if (secret) return qsTr("Keep private keys and connection details out of search.")
+        if (people && !query) return qsTr("Profile names go to Vertex as you type.")
         if (!people || direct || query.length < 2) return ""
         if (!online) return qsTr("Use a profile name or switch to cached notes.")
         if (!current || profileSearch.busy) return ""
@@ -149,7 +150,16 @@ Popup {
             rightPadding: 48
             maximumLength: 8192
             selectByMouse: true
-            placeholderText: sheet.people ? qsTr("Profile name, #tag or Nostr link") : qsTr("Cached notes, #tag, npub or note")
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: field.leftPadding + 3
+                anchors.rightMargin: field.rightPadding
+                verticalAlignment: Text.AlignVCenter
+                visible: !field.text && !field.inputMethodComposing
+                text: sheet.people ? qsTr("Profile name, #tag or Nostr link") : qsTr("Cached notes, #tag, npub or note")
+                color: sheet.muted
+                elide: Text.ElideRight
+            }
             Accessible.name: sheet.people ? qsTr("Search profiles on Vertex") : qsTr("Search cached notes")
             background: Rectangle {
                 radius: height / 2

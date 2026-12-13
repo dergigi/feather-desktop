@@ -55,7 +55,7 @@ ApplicationWindow {
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
     }
     function selectFeed(name) {
-        if (name === "search") { search.open(); return }
+        if (name === "search") { search.show(true); return }
         const key = profilePage ? backend.target : ""
         const pageId = key && name === "home" ? "profile" : name
         if (pageId === backend.mode && key === backend.target) { jump(0); return }
@@ -148,6 +148,7 @@ ApplicationWindow {
             win.history = []
             win.restore = null
             gallery.close()
+            search.close()
             lists.close()
             postMenu.close()
             postMenu.row = ({})
@@ -197,8 +198,8 @@ ApplicationWindow {
     Key { sequence: "H"; onActivated: back() }
     Key { sequence: "Left"; onActivated: back() }
     Key { sequence: "Backspace"; onActivated: back() }
-    Key { sequence: "/"; onActivated: search.open() }
-    Key { sequence: "Ctrl+F"; onActivated: search.open() }
+    Key { sequence: "/"; onActivated: search.show(true) }
+    Key { sequence: "Ctrl+F"; onActivated: search.show(false) }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
     Key { sequence: "Shift+F"; onActivated: win.followHere() }
     Key { sequence: "Shift+M"; onActivated: win.muteHere() }
@@ -561,7 +562,7 @@ ApplicationWindow {
                     id: cell
                     required property int index
                     required property var note
-                    readonly property bool focusNote: backend.mode === "thread" && backend.target === note.id
+                    readonly property bool focusNote: backend.mode === "thread" && backend.profile.threadId === note.id
                     readonly property bool branch: backend.mode === "thread" && !focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote
                     readonly property string selection: body.selectedText
@@ -739,7 +740,8 @@ ApplicationWindow {
                             selectedTextColor: win.color
                             textFormat: TextEdit.RichText
                             onLinkActivated: link => {
-                                if (link.startsWith("https://")) Qt.openUrlExternally(link)
+                                if (link.startsWith("https://") && backend.isAddress(link)) win.go("search", link)
+                                else if (link.startsWith("https://")) Qt.openUrlExternally(link)
                                 else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
                             }
                             TapHandler {
@@ -925,21 +927,10 @@ ApplicationWindow {
         focus: true
         background: Rectangle { color: win.panel; radius: 20 }
     }
-    Sheet {
+    Search {
         id: search
-        onOpened: field.forceActiveFocus()
-        onClosed: field.clear()
-        TextField {
-            id: field
-            objectName: "query"
-            width: parent.width
-            placeholderText: qsTr("Cached notes, #tag, npub or note")
-            onAccepted: {
-                const query = text
-                search.close()
-                win.go("search", query)
-            }
-        }
+        onSubmit: query => win.go("search", query)
+        onProfile: key => win.go("profile", key)
     }
     Sheet {
         id: help
@@ -965,7 +956,7 @@ ApplicationWindow {
                         ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, mentions, saved")],
-                        ["/  Ctrl+F", qsTr("Search")],
+                        ["/  Ctrl+F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],
                         ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
                         ["C", qsTr("Carousel / stacked photos")],
