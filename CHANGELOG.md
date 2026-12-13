@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-13
+
+### Added
+
+- Feather now plays HLS recordings and live streams with AES-128 encryption, including streams that change keys during playback. Keys stay in memory. Files you save or copy are unencrypted.
+
 ## [0.65.0] - 2026-12-13
 
 ### Added
@@ -729,7 +735,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/dergigi/feather-desktop/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/dergigi/feather-desktop/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dergigi/feather-desktop/compare/v0.62.0...v0.63.0
