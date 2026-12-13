@@ -130,8 +130,7 @@ Popup {
                 ActionIcon { glyph: "wallet"; label: qsTr("Wallet"); onClicked: { sheet.close(); sheet.wallet() } }
                 ActionIcon { glyph: "logout"; label: qsTr("Log out"); onClicked: { sheet.close(); sheet.logout() } }
             }
-            Label { visible: !backend.loggedIn; text: qsTr("Settings"); font.pixelSize: 18 }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: sheet.muted; opacity: 0.22 }
+            Rectangle { visible: backend.loggedIn; Layout.fillWidth: true; implicitHeight: 1; color: sheet.muted; opacity: 0.22 }
             Toggle {
                 visible: backend.loggedIn
                 glyph: "sensitive-content"
@@ -149,7 +148,7 @@ Popup {
             Toggle {
                 visible: backend.loggedIn
                 glyph: "hourglass"
-                label: qsTr("Keep sending signed posts for up to 2 minutes after quitting")
+                label: qsTr("Background delivery after quit (2 min)")
                 selected: backend.finishDelivery
                 onChange: value => backend.finishDelivery = value
             }
@@ -175,7 +174,8 @@ Popup {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("%1 cached").arg(Qt.locale().formattedDataSize(mediaStorage?.usedBytes ?? 0, 1))
+                    text: Qt.locale().formattedDataSize(mediaStorage?.usedBytes ?? 0, 1)
+                    Accessible.name: qsTr("%1 cached").arg(text)
                     color: (mediaStorage?.usedBytes ?? 0) > budget.limit * 1048576 ? "#d8874b" : sheet.muted
                 }
                 Label { text: budget.limit >= 1024 ? (budget.limit / 1024) + " GB" : budget.limit + " MB"; font.pixelSize: 16 }
@@ -212,13 +212,20 @@ Popup {
                 ActionIcon {
                     glyph: "sync"
                     label: qsTr("Sync encrypted settings")
-                    enabled: !sheet.state.syncing
+                    visible: !sheet.state.syncing
                     onClicked: sheet.state.refresh(true)
+                }
+                BusyIndicator {
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    running: sheet.state.syncing
+                    visible: running
+                    Accessible.name: qsTr("Syncing settings with your signer…")
                 }
             }
             Label {
                 Layout.fillWidth: true
-                text: sheet.state.syncing ? qsTr("Syncing settings with your signer…") : sheet.state.warning
+                text: sheet.state.syncing ? "" : sheet.state.warning
                 textFormat: Text.PlainText
                 visible: backend.loggedIn && !!text
                 wrapMode: Text.Wrap

@@ -49,7 +49,6 @@ FocusScope {
     readonly property string status: {
         if (problem) return problem
         if (secret) return qsTr("Keep private keys and connection details out of search.")
-        if (people && !query) return qsTr("Profile names go to Vertex as you type.")
         if (!people || direct || query.length < 2) return ""
         if (!online) return qsTr("Use a profile name or switch to cached notes.")
         if (!current || profileSearch.busy) return ""
@@ -195,7 +194,6 @@ FocusScope {
             visible: !sheet.feed || !sheet.people
             Layout.rightMargin: sheet.accountSpace
             SearchTab { onlineMode: true }
-            Label { text: "Tab"; color: sheet.muted; font.pixelSize: 12 }
             SearchTab { onlineMode: false }
         }
         TextField {
@@ -214,11 +212,12 @@ FocusScope {
                 anchors.rightMargin: field.rightPadding
                 verticalAlignment: Text.AlignVCenter
                 visible: !field.text && !field.inputMethodComposing
-                text: sheet.people ? qsTr("Profile name, #tag or Nostr link") : qsTr("Cached notes, #tag, npub or note")
+                text: field.Accessible.name
                 color: sheet.muted
                 elide: Text.ElideRight
             }
             Accessible.name: sheet.people ? qsTr("Search profiles on Vertex") : qsTr("Search cached notes")
+            Accessible.description: sheet.people ? qsTr("Profile names go to Vertex as you type.") : ""
             background: Rectangle {
                 radius: height / 2
                 color: "transparent"
@@ -275,7 +274,9 @@ FocusScope {
         ToolButton {
             visible: sheet.current && !!profileSearch.error
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Retry")
+            Accessible.name: qsTr("Retry")
+            ToolTip.text: Accessible.name
+            ToolTip.visible: hovered || visualFocus
             icon.source: "qrc:/icons/sync.svg"
             onClicked: {
                 field.forceActiveFocus()

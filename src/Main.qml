@@ -1273,7 +1273,8 @@ ApplicationWindow {
             }
             Text {
                 Layout.fillWidth: true
-                text: byline.label
+                text: byline.people.slice(0, 2).map(person => person.name).join(", ")
+                    + (byline.people.length > 2 ? " +" + (byline.people.length - 2) : "")
                 textFormat: Text.PlainText
                 color: byline.hovered ? win.blue : win.muted
                 font.pixelSize: win.unit * 0.86

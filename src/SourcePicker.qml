@@ -33,7 +33,7 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(440, parent ? parent.width - 32 : 440)
-    height: Math.min(476, 80 + entries.length * 52, parent ? parent.height - 32 : 476)
+    height: Math.min(476, 2 * padding + entries.length * 52, parent ? parent.height - 32 : 476)
     modal: true
     focus: true
     padding: 18
@@ -42,14 +42,9 @@ Popup {
     onOpened: { choices.currentIndex = 0; choices.positionViewAtBeginning(); choices.forceActiveFocus() }
     onClosed: entries = []
     contentItem: ColumnLayout {
-        Label {
-            text: sheet.tags ? qsTr("Matching followed hashtags") : qsTr("Reposted by")
-            color: sheet.ink
-            font.weight: Font.DemiBold
-            padding: 6
-        }
         ListView {
             id: choices
+            Accessible.name: sheet.tags ? qsTr("Matching followed hashtags") : qsTr("Reposted by")
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

@@ -92,7 +92,8 @@ Item {
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
     readonly property bool canSend: editable && text.length <= 8000 && !sensitive
         && (media.length > 0 || (!picture && text.trim().length > 0))
-    readonly property bool uploading: busy && (progress.stage === "mining" || (attachments.length > 0 && progress.stage !== "signing"))
+    readonly property bool mining: busy && progress.stage === "mining"
+    readonly property bool uploading: busy && !mining && attachments.length > 0 && progress.stage !== "signing"
     required property bool uploadingDraft
     readonly property bool canWrite: ready && (!busy || uploadingDraft)
     readonly property bool pendingFiles: attachments.some(file => !file.upload)
@@ -285,7 +286,7 @@ Item {
         const index = attachments.findIndex(file => file.source === source)
         if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
-    function status(compact = false) {
+    function status() {
         if (cancelling) return qsTr("Cancelling…")
         const labels = {
             "Looking up servers": qsTr("Finding your Blossom servers…"),
@@ -296,7 +297,7 @@ Item {
             "Waiting for signer": qsTr("Approve upload in your signer"),
             "Connecting": qsTr("Connecting…"),
             "mining": qsTr("Computing proof of work…"),
-            "Uploading": compact ? qsTr("Uploading…") : qsTr("Uploading %1%").arg(progress.percent || 0),
+            "Uploading": qsTr("Uploading %1%").arg(progress.percent || 0),
             "Uploaded": qsTr("Uploaded"),
             "Mirroring": qsTr("Mirroring…")
         }
@@ -387,7 +388,7 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: self.visible && self.uploading && !self.cancelling
+        enabled: self.visible && (self.uploading || self.mining) && !self.cancelling
         onActivated: self.cancelUpload()
     }
     ColumnLayout {
@@ -513,12 +514,12 @@ Item {
                         id: addPhoto
                         visible: self.picture
                         x: strip.count ? strip.width + strip.spacing : 0
-                        width: strip.count ? (self.busy ? 152 : 96) : tray.width
+                        width: strip.count ? 96 : tray.width
                         height: tray.height
                         enabled: self.editable || (self.uploading && !self.cancelling)
                         Accessible.name: self.uploading ? qsTr("Cancel") : qsTr("Add pictures")
                         Accessible.description: self.busy ? self.status() : ""
-                        ToolTip.text: self.busy ? self.status() : qsTr("Add pictures") + " (Ctrl+O)"
+                        ToolTip.text: self.uploading ? qsTr("Cancel") + " (Esc)" : qsTr("Add pictures") + " (Ctrl+O)"
                         ToolTip.visible: hovered
                         onClicked: self.uploading ? self.cancelUpload() : attachmentPicker.open(true)
                         background: Rectangle {
@@ -526,44 +527,15 @@ Item {
                             color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, addPhoto.hovered ? 0.12 : 0.07)
                             border.color: addPhoto.visualFocus ? self.blue : "transparent"
                         }
-                        icon.source: self.busy ? "" : "icons/plus.svg"
+                        icon.source: self.uploading ? "" : "icons/plus.svg"
                         icon.width: 28
                         icon.height: 28
                         icon.color: self.blue
-                        ColumnLayout {
+                        UploadRing {
                             anchors.centerIn: parent
-                            width: parent.width - 12
-                            visible: self.busy
-                            spacing: 3
-                            UploadRing {
-                                Layout.alignment: Qt.AlignHCenter
-                                visible: tray.height >= 74
-                                tint: self.blue
-                                percent: self.percent
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: self.status(tray.height >= 74)
-                                font.pixelSize: 12
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.Wrap
-                                maximumLineCount: tray.height >= 140 ? 3 : 1
-                                elide: Text.ElideRight
-                                color: self.ink
-                            }
-                            Label {
-                                Layout.alignment: Qt.AlignHCenter
-                                visible: self.progress.size > 0 && tray.height >= 112
-                                text: visible ? self.uploadSize(self.progress) : ""
-                                font.pixelSize: 11
-                                color: self.ink
-                            }
-                            Label {
-                                Layout.alignment: Qt.AlignHCenter
-                                visible: self.uploading && !self.cancelling && tray.height >= 90
-                                text: qsTr("Cancel")
-                                color: self.blue
-                            }
+                            visible: self.uploading
+                            tint: self.blue
+                            percent: self.percent
                         }
                     }
                 }
@@ -652,34 +624,18 @@ Item {
             color: self.ink
             wrapMode: Text.Wrap
         }
-        RowLayout {
+        Label {
             Layout.fillWidth: true
-            visible: !self.busy && self.attachments.length > 0
-            Label {
-                Layout.fillWidth: true
-                color: self.ink
-                opacity: 0.8
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                maximumLineCount: 3
-                elide: Text.ElideRight
-                ToolTip.visible: mirrorHover.hovered && !!self.mirrorWarning
-                ToolTip.text: self.mirrorWarning
-                HoverHandler { id: mirrorHover }
-                text: self.mirrorWarning || (self.pendingFiles ? qsTr("Files become public on Blossom when you upload or send.")
-                                        : qsTr("Files uploaded to Blossom. Your draft is still private."))
-            }
-            Button {
-                visible: self.pendingFiles
-                enabled: self.canUpload
-                text: qsTr("Upload now")
-                ToolTip.text: Accessible.name + " (Ctrl+U)"
-                ToolTip.visible: hovered
-                onClicked: {
-                    field.forceActiveFocus()
-                    self.uploadNow()
-                }
-            }
+            visible: !self.busy && !!text
+            text: self.mirrorWarning
+            color: self.ink
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            ToolTip.visible: mirrorHover.hovered
+            ToolTip.text: text
+            HoverHandler { id: mirrorHover }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -708,12 +664,33 @@ Item {
                 color: self.ink
                 opacity: 0.8
                 horizontalAlignment: Text.AlignRight
-                font.pixelSize: self.uploading || self.completed ? 12 : 14
-                text: self.completed ? qsTr("Uploaded") + " · 100%"
-                    + (self.progress.size > 0 ? "\n" + self.uploadSize(self.progress) : "")
-                    : self.picture ? "" : self.busy ? self.status(true)
-                    + (self.progress.size > 0 ? "\n" + self.uploadSize(self.progress) : "")
-                    : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
+                font.pixelSize: 11
+                text: {
+                    if (!self.uploading && !self.completed) return ""
+                    const values = []
+                    if (self.progress.size > 0) values.push(self.uploadSize(self.progress))
+                    if (self.completed) values.push("100%")
+                    else if (self.batchSize > 1 && self.progress.index !== undefined)
+                        values.push((self.progress.index + 1) + "/" + self.batchSize)
+                    return values.join("\n")
+                }
+            }
+            ToolButton {
+                visible: !self.busy && self.pendingFiles
+                enabled: self.canUpload
+                Accessible.name: qsTr("Upload now")
+                Accessible.description: qsTr("Files become public on Blossom when you upload or send.")
+                ToolTip.text: Accessible.name + " (Ctrl+U)\n" + Accessible.description
+                ToolTip.visible: hovered || visualFocus
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                icon.source: "icons/upload.svg"
+                icon.color: self.blue
+                onClicked: {
+                    field.forceActiveFocus()
+                    self.uploadNow()
+                }
             }
             ToolButton {
                 visible: !self.picture && (!self.busy || self.uploadingDraft)
@@ -750,32 +727,31 @@ Item {
                 onClicked: self.cancelUpload()
             }
             ToolButton {
-                enabled: self.canSend
-                Accessible.name: qsTr("Send")
-                ToolTip.text: qsTr("Send (Ctrl+Enter)")
+                enabled: self.canSend || (self.mining && !self.cancelling)
+                Accessible.name: self.mining ? qsTr("Cancel") : qsTr("Send")
+                ToolTip.text: self.mining ? qsTr("Cancel") + " (Esc)" : qsTr("Send (Ctrl+Enter)")
                 ToolTip.visible: hovered
                 BusyIndicator {
                     anchors.centerIn: parent
-                    width: 32
-                    height: 32
-                    running: self.busy
-                    readonly property bool mining: running && self.progress.stage === "mining"
-                    Material.accent: mining ? "#ff8a00" : self.ink
+                    width: 24
+                    height: 24
+                    running: self.busy && !self.uploading
+                    Material.accent: self.mining ? "#ff8a00" : self.ink
                     Accessible.name: self.status()
                     RotationAnimator on rotation {
-                        running: self.busy && self.progress.stage === "mining"
+                        running: self.mining && Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
                         from: 0
                         to: 360
                         duration: 2400
                         loops: Animation.Infinite
                     }
                 }
-                icon.source: self.busy ? "" : "icons/send.svg"
+                icon.source: self.busy && !self.uploading ? "" : "icons/send.svg"
                 icon.color: theme.light ? "#ffffff" : "#18232b"
                 implicitWidth: self.target === "compose" ? 56 : 48
                 implicitHeight: implicitWidth
                 background: Rectangle { radius: width / 2; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
-                onClicked: self.submit()
+                onClicked: self.mining ? self.cancelUpload() : self.submit()
             }
         }
     }

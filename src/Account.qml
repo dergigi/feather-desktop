@@ -1027,16 +1027,23 @@ Item {
                     self.bridge.send({action: "cancelUpload"})
                 }
             }
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 24
+                visible: running
+                running: self.busy && !self.writing && !self.preparingQr && !self.resuming
+                Accessible.name: self.mode === "editList" ? qsTr("Checking relays and requesting signer approval…")
+                    : self.mode === "balance" ? qsTr("Checking wallet…")
+                    : self.mode === "zap" ? qsTr("Checking recipients…")
+                    : self.mode === "review" ? qsTr("Waiting for your signer and wallet…")
+                    : qsTr("Waiting for approval…")
+            }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 horizontalAlignment: self.qrLogin ? Text.AlignHCenter : Text.AlignLeft
-                text: self.preparingQr ? ""
-                    : self.busy && self.mode === "editList" ? qsTr("Checking relays and requesting signer approval…")
-                    : self.busy && self.mode === "balance" ? qsTr("Checking wallet…")
-                    : self.busy && self.mode === "zap" ? qsTr("Checking recipients…")
-                    : self.busy && self.mode === "review" ? qsTr("Waiting for your signer and wallet…")
-                    : self.busy && !self.writing ? qsTr("Waiting for approval…") : self.message
+                text: self.message
                 visible: text.length > 0
                 wrapMode: Text.Wrap
                 color: self.ink
