@@ -342,6 +342,22 @@ ApplicationWindow {
         if (row && row.photos?.length) gallery.show(canAct(row) ? row
             : {photos: row.photos, mediaInfo: row.mediaInfo, receiptId: row.zap ? row.id : ""}, at)
     }
+    function quoteAlbum(entry, owner, url) {
+        const at = entry.galleryPhotos?.indexOf(url) ?? -1
+        if (at < 0 || !entry.id || entry.original?.id !== entry.id || !canAct(entry)) {
+            showAlbum({photos: [url], mediaInfo: entry.mediaInfo || ({})})
+            return
+        }
+        gallery.show(Object.assign({}, entry, {quoteOwner: owner}), at, entry.galleryPhotos)
+    }
+    function refreshQuoteAlbum() {
+        const owner = gallery.note.quoteOwner
+        const row = owner === "bio:" + backend.target ? {quotes: backend.profile.bioQuotes} : backend.findNote(owner)
+        const card = [row?.reference, ...(row?.quotes || [])].find(item => item?.id === gallery.note.id
+            && item.original?.id === item.id && item.galleryPhotos?.includes(gallery.current))
+        if (card && canAct(card)) gallery.note = Object.assign({}, card, {quoteOwner: owner})
+        else gallery.close()
+    }
     function notify(value, warning = false) {
         notices.push(value, warning)
     }
@@ -365,6 +381,8 @@ ApplicationWindow {
             if (gallery.visible && gallery.gridKeys.length) {
                 if (backend.mode === "photos") gallery.refreshGrid()
                 else gallery.close()
+            } else if (gallery.visible && gallery.note.quoteOwner) {
+                win.refreshQuoteAlbum()
             } else if (gallery.visible && gallery.note.receiptId) {
                 if (!backend.findNote(gallery.note.receiptId)?.zap) gallery.close()
             } else if (gallery.visible && gallery.note.id) {
@@ -938,7 +956,11 @@ ApplicationWindow {
         if (current.catalog) {
             const images = current.catalog.app ? current.catalog.screenshots : current.catalog.emojis.map(item => item.image)
             showCatalog(current, images)
-        } else showAlbum(current, focusedCell?.photoIndex || 0)
+        } else if (current.photos?.length) showAlbum(current, focusedCell?.photoIndex || 0)
+        else {
+            const card = [current.reference, ...(current.quotes || [])].find(item => item?.galleryPhotos?.length)
+            if (card) quoteAlbum(card, current.id, card.galleryPhotos[0])
+        }
     } }
     NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
@@ -1311,7 +1333,7 @@ ApplicationWindow {
         onNavigate: key => win.openReference(key)
         onProfile: key => win.go("profile", key)
         onLink: url => win.openTextLink(url)
-        onGallery: url => win.showAlbum({photos: [url], mediaInfo: entry.mediaInfo || ({})})
+        onGallery: url => win.quoteAlbum(entry, ownerToken, url)
         onCopied: win.notify(qsTr("Copied"))
         heading: RowLayout {
             id: quoteHeading

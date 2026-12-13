@@ -1212,9 +1212,22 @@ void Reader::update() {
     QStringList people{account};
     if (profile) people << target;
     if (!topicAuthor.isEmpty()) people << topicAuthor;
+    const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
+    auto prepareActions = [&](QVariantMap &card, const Nostr::Event &post) {
+        card["original"] = signedFields(post);
+        card["address"] = post.address;
+        const auto author = identity(post.author);
+        card["lud06"] = author.value("lud06");
+        card["lud16"] = author.value("lud16");
+        delivery->annotate(card, post.id);
+    };
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
                   [this](const QString &key) { return identity(key); },
-                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError()};
+                  [this](const Nostr::Event &event) { return replyContext(event); },
+                  [&](QVariantMap &card, const Nostr::Event &post) {
+                      prepareActions(card, post);
+                      Engagement::populate(card, post, context, engagement.value(post.id), {}, false, false, people);
+                  }, highlights, cacheError()};
     if (mode == "thread") {
         threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else if (mode == "lookup") {
@@ -1889,17 +1902,12 @@ void Reader::update() {
             if (nearby || inspect) {
                 for (const auto *event : events) (event->author == account ? ownIds : otherIds).append(event->id);
             }
-            const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
             QVariantMap card;
             if (cited) {
                 card = embeds.preview(post, zapKey(e), false);
                 card["zapTarget"] = true;
-                card["original"] = signedFields(post);
+                if (!card.contains("original")) prepareActions(card, post);
                 card["saved"] = saved.contains(post.id);
-                const auto author = identity(post.author);
-                card["lud06"] = author.value("lud06");
-                card["lud16"] = author.value("lud16");
-                delivery->annotate(card, post.id);
             }
             Engagement::populate(cited ? card : item, post, context, events, replies.value(post.id),
                 active && (expanded.isEmpty() ? nearby : inspect), inspect, people);

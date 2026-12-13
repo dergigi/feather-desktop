@@ -18,6 +18,7 @@ struct Embeds {
     QStringList &people;
     std::function<QVariantMap(QString)> identity;
     std::function<QVariantMap(const Nostr::Event &)> replyContext;
+    std::function<void(QVariantMap &, const Nostr::Event &)> photoActions;
     Highlights::Cache &highlights;
     bool cacheError;
     int pending = 0, assertions = 0;

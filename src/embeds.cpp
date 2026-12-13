@@ -97,8 +97,12 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
         using Media = Nostr::Event::Attachment;
         for (const auto &item : event.attachments) {
             if (item.kind == Media::Unknown) continue;
-            if (item.kind == Media::Photo) result["photos"] = QStringList{item.url};
-            else if (item.kind == Media::Video) {
+            if (item.kind == Media::Photo) {
+                result["photos"] = QStringList{item.url};
+                result["galleryPhotos"] = event.photos;
+                result["mediaInfo"] = Content::mediaInfo(event);
+                photoActions(result, event);
+            } else if (item.kind == Media::Video) {
                 result["clip"] = item.url;
                 result["poster"] = event.poster;
                 result["videoRatio"] = item.ratio;
