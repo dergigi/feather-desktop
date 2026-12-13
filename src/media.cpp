@@ -1,4 +1,5 @@
 #include "media.h"
+#include "apng.h"
 #include "imagewindow.h"
 #include "avatarthumbnail.h"
 #include "blossom.h"
@@ -102,7 +103,9 @@ public:
 struct Gif {
     QBuffer bytes;
     std::unique_ptr<QImageReader> reader;
-    int frames = 0, index = 0, repeats = 0;
+    std::unique_ptr<Apng> png;
+    QSize canvas;
+    int frames = 0, index = 0, repeats = 0, delay = 0;
     qint64 pixels = 0;
 
     bool load(const QByteArray &data, qint64 budget) {
@@ -112,6 +115,12 @@ struct Gif {
         const auto size = reader->size();
         pixels = qint64(size.width()) * size.height();
         if (size.isEmpty() || pixels > 4000000 || pixels > budget) return false;
+        if (reader->format() == "png") {
+            reader.reset();
+            canvas = size;
+            png = std::make_unique<Apng>();
+            return bytes.seek(0) && png->open(bytes, canvas, frames, repeats);
+        }
         frames = reader->imageCount();
         repeats = reader->loopCount();
         return frames > 1;
@@ -123,10 +132,16 @@ struct Gif {
             index = 0;
             reader.reset();
             if (!bytes.seek(0)) return {};
-            reader = std::make_unique<QImageReader>(&bytes);
+            if (png) {
+                int ignored;
+                if (!png->open(bytes, canvas, frames, ignored)) return {};
+            } else reader = std::make_unique<QImageReader>(&bytes);
         }
         ++index;
-        return reader->read();
+        if (png) return png->next(delay);
+        auto frame = reader->read();
+        delay = reader->nextImageDelay();
+        return frame;
     }
 };
 
@@ -267,7 +282,7 @@ public:
         const auto header = file.peek(21);
         const bool animatedWebp = header.size() == 21 && header.startsWith("RIFF")
             && header.mid(8, 8) == "WEBPVP8X" && (header[20] & 0x02);
-        if (!header.startsWith("GIF") && !animatedWebp) return false;
+        if (!header.startsWith("GIF") && !animatedWebp && !Apng::animated(file)) return false;
         qint64 budget = 8000000;
         for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
         auto gif = std::make_shared<Gif>();
@@ -820,7 +835,7 @@ void MediaProvider::nextGif(quint64 token) {
         const bool finished = frame.isNull() || (gif->index == gif->frames && gif->repeats == 0);
         if (finished) loader->playing.remove(token);
         if (frame.isNull()) return;
-        const int delay = finished ? 0 : qMax(30, gif->reader->nextImageDelay());
+        const int delay = finished ? 0 : qMax(30, gif->delay);
         emit gifFrame(token, frame, delay);
     });
 }
