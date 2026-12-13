@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.137.1] - 2026-12-13
+
+### Fixed
+
+- When several columns show conversations, refreshing replies no longer shuffles your recent threads or repeatedly saves an unchanged timeline. Opening different branches of the same thread keeps them together. An article opened by its address keeps its place when the author updates it.
+
 ## [0.137.0] - 2026-12-13
 
 ### Added
@@ -1556,7 +1562,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...HEAD
+[0.137.1]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...v0.137.1
 [0.137.0]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/dergigi/feather-desktop/compare/v0.135.1...v0.136.0
 [0.135.1]: https://github.com/dergigi/feather-desktop/compare/v0.135.0...v0.135.1
