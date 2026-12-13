@@ -2449,6 +2449,7 @@ ApplicationWindow {
                             id: quoteFactory
                             QuoteCard {
                                 id: quote
+                                delegateItem: cell.host
                                 readonly property var hostLoader: parent
                                 entry: hostLoader?.entry || ({})
                                 color: win.wash
@@ -2492,6 +2493,20 @@ ApplicationWindow {
                                             person: quote.entry
                                             onOpen: win.go("profile", quote.entry.author)
                                         }
+                                    }
+                                    Text {
+                                        readonly property int minutes: quote.entry.minutes || 0
+                                        visible: minutes > 0 && quote.width >= 330
+                                        text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
+                                                            : qsTr("%1m").arg(minutes)
+                                        color: win.muted
+                                    }
+                                    NoteTimestamp {
+                                        viewport: list
+                                        delegateItem: cell.host
+                                        foreground: win.reading
+                                        seconds: quote.entry.time || 0
+                                        eventId: quote.entry.id || ""
                                     }
                                 }
                             }

@@ -8,6 +8,7 @@
         <file>ActionTasks.qml</file>
         <file>Album.qml</file>
         <file>ArticleCover.qml</file>
+        <file>ArticleSummary.qml</file>
         <file>AttestationCard.qml</file>
         <file>AudioSpeed.qml</file>
         <file>Avatar.qml</file>

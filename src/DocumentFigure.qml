@@ -29,7 +29,7 @@ Item {
         width: figure.width
         y: 8
         readonly property var entry: figure.card
-        active: !!entry && !!figure.builder
+        active: !!entry && !!figure.builder && figure.nearPage
         sourceComponent: figure.builder
         function measure() {
             if (entry && item) figure.editor.measureCard(entry.id, height)
@@ -42,7 +42,7 @@ Item {
     Accessible.name: entry.alt || entry.url || ""
     Rectangle {
         anchors.fill: parent
-        visible: !quote.active && (picture.status !== Image.Ready || picture.implicitWidth <= 1)
+        visible: figure.entry.quote === undefined && (picture.status !== Image.Ready || picture.implicitWidth <= 1)
         color: theme.light ? "#e1f2fc" : "#203846"
         radius: 8
         Text {

@@ -1,5 +1,4 @@
 #include "reader.h"
-#include "documentlinks.h"
 #include "blossom.h"
 #include "photogrid.h"
 #include "hashtags.h"
@@ -315,6 +314,7 @@ void Reader::stop() {
     visitOrder.clear();
     lookupDeadline->stop();
     account.clear();
+    document = {};
     cache.clear();
     relayBook = {};
     pointers.clear();
@@ -737,7 +737,7 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
     return result;
 }
 
-QVariantMap Reader::row(const Nostr::Event &event) const {
+QVariantMap Reader::row(const Nostr::Event &event) {
     auto result = identity(event.author);
     result.insert("id", event.id);
     delivery->annotate(result, event.id);
@@ -751,7 +751,16 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("time", event.time);
     result.insert("text", Content::collection(event.kind) ? QString() : event.text);
     result.insert("photo", safeImage(event.photo));
-    result.insert(Content::presentation(event, mode == "thread" && (target == event.id || target == event.address)));
+    const bool detail = mode == "thread" && (target == event.id || target == event.address);
+    if (detail && (event.kind == 30023 || event.kind == 32267 || event.kind == 1621)) {
+        if (document.source.id != event.id) {
+            document = {};
+            document.source = event;
+            document.presentation = Content::presentation(event, true);
+            document.links.scan(document.presentation, document.source);
+        }
+        result.insert(document.presentation);
+    } else result.insert(Content::presentation(event, detail));
     result.insert("saved", saved.contains(event.id));
     return result;
 }
@@ -1354,6 +1363,8 @@ void Reader::update() {
     if (profile) people << target;
     if (!topicAuthor.isEmpty()) people << topicAuthor;
     QSet<QString> publicDirectory;
+    if (!document.source.id.isEmpty() && (document.source.id != threadId || hidden.contains(threadId)))
+        document = {};
     QJsonArray reactionTargets, bookmarkTargets;
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
                   [this](const QString &key) { return identity(key); },
@@ -1461,14 +1472,8 @@ void Reader::update() {
                 }
             }
         }
-        DocumentLinks links;
-        Nostr::Event document;
         const bool markdown = item.value("markdown").toBool();
-        if (markdown) {
-            document = e;
-            links.scan(item, document);
-        }
-        const auto &source = markdown ? document : e;
+        const auto &source = markdown ? document.source : e;
         QVariantMap mentions;
         for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
             if (muted.contains(it.value())) continue;
@@ -1477,7 +1482,7 @@ void Reader::update() {
         }
         item.insert("mentions", mentions);
         auto quotes = embeds.project(item, source, reactionTargets);
-        if (markdown) links.render(item, mentions, quotes);
+        if (markdown) document.links.render(item, mentions, quotes);
         item.insert("quotes", quotes);
         if (e.zap.isEmpty() && mode != "notifications")
             LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId

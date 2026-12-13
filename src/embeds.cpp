@@ -26,6 +26,7 @@ void Embeds::request(const QString &key, bool assertion, const QString &hint) {
                                      {"#d", QJsonArray{key.section(':', 2)}}, {"limit", 1}}};
         if (filters.value("address") == query) return;
         filters.insert(name, query);
+        if (kind == 32267) special[QUrl("wss://relay.zapstore.dev")].insert(name);
     }
     ++pending;
     if (assertion) ++assertions;
@@ -57,18 +58,37 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
                        {"name", person["name"]}, {"avatar", person["avatar"]},
                        {"text", event.tags.value("title", event.text)}};
     result.insert(replyContext(event));
+    result["time"] = event.time;
     if (event.kind == 31871) {
         result.insert(Content::presentation(event, false));
         attach(result, event, nested);
-    } else if (event.kind == 30023) {
-        const auto article = Content::presentation(event, false);
-        const auto title = article.value("title").toString();
-        const auto summary = article.value("text").toString();
-        result["text"] = title.isEmpty() ? summary : summary.isEmpty() ? title : title + "\n\n" + summary;
+    } else if (!nested && (event.kind == 30023 || event.kind == 32267 || event.kind == 30030)) {
+        result.insert(Content::presentation(event, false));
+        result["photo"] = event.photo;
+        return result;
+    } else if (event.kind == 9802 && !nested) {
+        result.insert(Content::presentation(event, false));
     } else if (Content::voice(event.kind) && !nested && !event.audio.isEmpty()) {
         result.insert(Content::presentation(event, false));
         result["text"] = result.value("title");
-    } else if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
+    } else if (!nested) {
+        if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
+        // One attachment per compact quote. Leave other URLs accessible in the text.
+        if (!event.photo.isEmpty()) result["photos"] = QStringList{event.photo};
+        else if (!event.video.isEmpty()) {
+            result["clip"] = event.video;
+            result["poster"] = event.poster;
+            result["videoRatio"] = event.videoRatio;
+            result["hls"] = event.hls;
+        } else if (!event.audio.isEmpty()) result["audio"] = event.audio;
+    }
+    QVariantMap mentions;
+    for (auto it = event.mentions.cbegin(); it != event.mentions.cend(); ++it) {
+        if (muted.contains(it.value())) continue;
+        if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
+        mentions.insert(it.key(), identity(it.value()).value("name"));
+    }
+    result["mentions"] = mentions;
     LinkLayout::prepare(result, event, LinkLayout::View::Quote);
     return result;
 }
@@ -96,10 +116,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             request(key, false, Nostr::decode(it.key()).relays.value(0));
             continue;
         }
-        const bool voice = Content::voice(cited->kind) && !cited->audio.isEmpty();
-        const bool document = item.value("markdown").toBool() && Content::readable(cited->kind)
-            && !Content::collection(cited->kind);
-        if (cited->kind != 1 && cited->kind != 31871 && !voice && !document) continue;
+        if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;
         auto card = preview(*cited, key, false);
         card["token"] = it.key();
         previews.append(card);

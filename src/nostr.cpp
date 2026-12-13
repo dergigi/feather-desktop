@@ -181,7 +181,8 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
             }
             ++scanned;
             const auto ref = decode(token);
-            const auto target = ref.address.startsWith("31871:") ? ref.address : ref.key;
+            const auto target = ref.address.startsWith("31871:") || ref.address.startsWith("30023:")
+                || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
             if (target.isEmpty()) continue;
             if (ref.profile) e.mentions.insert(token, ref.key);
             else if (e.quotes.size() < 3) {

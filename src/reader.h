@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nostr.h"
+#include "documentlinks.h"
 #include "zapverifier.h"
 #include <QHash>
 #include <QJsonArray>
@@ -65,7 +66,14 @@ private:
                const RelayPlan::List &personal);
     QVariantMap identity(QString key) const;
     QVariantMap replyContext(const Nostr::Event &event) const;
-    QVariantMap row(const Nostr::Event &event) const;
+    QVariantMap row(const Nostr::Event &event);
+    // Keep only the focused, immutable document. Profiles, visibility and
+    // resolved quotes must still follow the latest relay snapshot.
+    struct {
+        Nostr::Event source;
+        QVariantMap presentation;
+        DocumentLinks links;
+    } document;
     void retain(Nostr::Event event);
     bool rememberRelay(const QString &id, const QUrl &url);
     EventRelays sources;

@@ -3,6 +3,7 @@ import QtQuick
 
 Rectangle {
     id: card
+    required property Item delegateItem
     required property var entry
     required property Component heading
     required property var controller
@@ -20,7 +21,7 @@ Rectangle {
     signal copied()
 
     implicitHeight: excerpt.implicitHeight + 28
-    radius: 16
+    radius: 20
     Accessible.role: Accessible.Button
     Accessible.name: [entry.name, entry.title, entry.text !== entry.title ? entry.text : ""].filter(Boolean).join(" ")
     Accessible.onPressAction: activated()
@@ -34,7 +35,7 @@ Rectangle {
         id: excerpt
         x: 16; y: 14
         width: parent.width - 32
-        spacing: 6
+        spacing: 12
         Loader {
             width: parent.width
             sourceComponent: card.heading
@@ -61,7 +62,7 @@ Rectangle {
         }
         Loader {
             width: parent.width
-            active: !!card.entry.audio
+            active: !!card.entry.audio && (card.entry.kind === 1222 || card.entry.kind === 1244)
             visible: active
             sourceComponent: VoiceNote {
                 note: card.entry
@@ -83,8 +84,22 @@ Rectangle {
             }
         }
         Loader {
+            id: catalogView
             width: parent.width
-            active: !article.active && !quotedClaim.active
+            active: !!card.entry.catalog
+            visible: active
+            sourceComponent: Catalog {
+                catalog: card.entry.catalog || ({})
+                expanded: false
+                unit: card.unit
+                onThread: card.activated()
+                onProfile: key => card.profile(key)
+                onGallery: (photos, index) => card.gallery(photos[index])
+            }
+        }
+        Loader {
+            width: parent.width
+            active: !article.active && !quotedClaim.active && !catalogView.active && !!card.entry.parts?.length
             visible: active
             sourceComponent: LinkBody {
                 onTextSelected: editor => card.textSelected(card.entry, editor)
@@ -103,6 +118,37 @@ Rectangle {
                 onActivated: card.activated()
                 onGallery: url => card.gallery(url)
                 onNavigate: link => card.link(link)
+            }
+        }
+        Loader {
+            width: parent.width
+            active: !!card.entry.photos?.length
+            visible: active
+            sourceComponent: Photos {
+                viewport: card.controller.viewport
+                delegateItem: card.delegateItem
+                foreground: card.controller.available
+                noteId: card.entry.id
+                photos: card.entry.photos || []
+                carousel: false
+                onOpen: index => card.gallery(photos[index])
+            }
+        }
+        Loader {
+            width: parent.width
+            active: !!card.entry.clip || (!!card.entry.audio && card.entry.kind !== 1222 && card.entry.kind !== 1244)
+            visible: active
+            sourceComponent: Clip {
+                noteId: card.entry.id
+                audioOnly: !card.entry.clip
+                hls: !!card.entry.hls
+                sourceUrl: card.entry.clip || card.entry.audio || ""
+                declaredRatio: card.entry.videoRatio || 0
+                artist: card.entry.name || ""
+                avatar: card.entry.avatar ? backend.imageSource(card.entry.avatar) : ""
+                poster: backend.imageSource(card.entry.poster || "")
+                controller: card.controller
+                selected: card.selected
             }
         }
     }
