@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.5] - 2026-12-13
+
+### Fixed
+
+- Feed icons now match Feather for Android. The Posts tab uses a birdhouse on Home and three horizontal lines on profiles.
+
 ## [0.111.4] - 2026-12-13
 
 ### Fixed
@@ -1202,7 +1208,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...HEAD
+[0.111.5]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...v0.111.5
 [0.111.4]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...v0.111.4
 [0.111.3]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...v0.111.2

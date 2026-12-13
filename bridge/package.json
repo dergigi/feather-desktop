@@ -1,6 +1,6 @@
 {
   "name": "feather-bridge",
-  "version": "0.111.4",
+  "version": "0.111.5",
   "private": true,
   "type": "module",
   "dependencies": {
