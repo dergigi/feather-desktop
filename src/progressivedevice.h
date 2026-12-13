@@ -20,7 +20,7 @@ public:
     // Publish the cumulative length only after flushing the writer.
     void publish(qint64 bytes);
     void setInit(const QByteArray &data);
-    void append(const QByteArray &segment);
+    void append(const QByteArray &segment, bool joinable = true);
     void finish();
     void cancel();
 
@@ -31,7 +31,7 @@ private:
     const qint64 length;
     QMutex mutex;
     QWaitCondition changed;
-    struct Segment { qint64 start; QByteArray bytes; };
+    struct Segment { qint64 start; QByteArray bytes; bool joinable; };
     QList<Segment> segments;
     QByteArray init;
     qint64 available = 0;

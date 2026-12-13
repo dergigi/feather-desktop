@@ -51,14 +51,14 @@ void ProgressiveFile::setInit(const QByteArray &data) {
     } else init = data;
 }
 
-void ProgressiveFile::append(const QByteArray &segment) {
+void ProgressiveFile::append(const QByteArray &segment, bool joinable) {
     constexpr qint64 budget = 32 * 1024 * 1024;
     QMutexLocker lock(&mutex);
     if (descriptor >= 0 || cancelled || finished || segment.isEmpty()) return;
     if (segment.size() > budget) {
         cancelled = true;
     } else {
-        segments.append(Segment{available, segment});
+        segments.append(Segment{available, segment, joinable});
         available += segment.size();
         while (segments.size() > 64 || available - segments.first().start > budget)
             segments.removeFirst();
@@ -84,7 +84,12 @@ ProgressiveDevice::ProgressiveDevice(std::shared_ptr<ProgressiveFile> source, QO
     if (file->descriptor < 0) {
         QMutexLocker lock(&file->mutex);
         pending = file->init;
-        if (!file->segments.isEmpty()) cursor = file->segments.last().start;
+        // Pipe reads can split one live segment across several chunks.
+        // Start at a decodable boundary, even if a newer chunk is available.
+        for (auto it = file->segments.crbegin(); it != file->segments.crend(); ++it) {
+            cursor = it->start;
+            if (it->joinable) break;
+        }
     }
     open(ReadOnly | Unbuffered);
 }

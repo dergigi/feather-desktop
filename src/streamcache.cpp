@@ -1,6 +1,7 @@
 #include "streamcache.h"
 #include "streamformat.h"
 #include "hlsplayback.h"
+#include "hlsmux.h"
 
 #include "blossom.h"
 #include "nostr.h"
@@ -55,6 +56,10 @@ struct Transfer : QObject {
     qint64 bytes = 0;
     QByteArray header, block;
     std::unique_ptr<Hls::Playback> hls;
+    std::unique_ptr<Hls::Playback> audio;
+    std::unique_ptr<Hls::Mux> mux;
+    bool fetchingAudio = false;
+    Hls::Playback &track() { return fetchingAudio ? *audio : *hls; }
     bool started = false;
 };
 
@@ -329,6 +334,7 @@ private:
 
     void cancel(Transfer *job) {
         job->connecting.stop();
+        if (job->mux) job->mux->stop();
         if (job->lookupId >= 0) {
             QHostInfo::abortHostLookup(job->lookupId);
             job->lookupId = -1;
@@ -563,7 +569,7 @@ private:
     }
 
     void fetchPart(Transfer *job, QNetworkRequest query) {
-        const auto &hls = *job->hls;
+        const auto &hls = job->track();
         const auto part = hls.readingList() ? Hls::Part{} : hls.part();
         if (part.length > hls.limit()) return fail(job, tr("Video segment too large"));
         if (part.length) query.setRawHeader("Range", "bytes=" + QByteArray::number(part.offset)
@@ -573,7 +579,7 @@ private:
         QTimer::singleShot(45000, reply, &QNetworkReply::abort);
         connect(reply, &QIODevice::readyRead, job, [this, job, reply] {
             auto bytes = reply->readAll();
-            if (job->block.size() + bytes.size() > job->hls->limit())
+            if (job->block.size() + bytes.size() > job->track().limit())
                 return fail(job, tr("Video segment too large"));
             job->block.append(bytes);
         });
@@ -602,53 +608,101 @@ private:
         });
     }
 
+    void writeMedia(Transfer *job, const QByteArray &bytes, bool init, bool progressive, bool joinable = true) {
+        const auto &video = *job->hls;
+        if (video.live) {
+            if (init) job->growing->setInit(bytes);
+            else job->growing->append(bytes, joinable);
+        } else {
+            if (job->bytes + bytes.size() > fileLimit) return fail(job, tr("Clip exceeds 256 MiB"));
+            if (!job->bytes) job->suffix = extension(bytes);
+            if (job->suffix.isEmpty()) return fail(job, tr("Unsupported media"));
+            if (job->output->write(bytes) != bytes.size() || !job->output->flush())
+                return fail(job, tr("Cannot write media cache"));
+            job->bytes += bytes.size();
+            if (!job->growing && !init && progressive)
+                job->growing = ProgressiveFile::create(*job->output, -1);
+            if (job->growing) job->growing->publish(job->bytes);
+        }
+        if (!job->started && job->growing && !init) {
+            job->started = true;
+            for (int id : std::as_const(job->tokens)) {
+                emit segmented(id, video.live);
+                emit playable(id, job->growing);
+            }
+        }
+    }
+
+    void finishMedia(Transfer *job) {
+        if (job->growing) job->growing->finish();
+        if (!job->hls->live) commit(job);
+    }
+
+    void splitAudio(Transfer *job) {
+        job->audio = std::make_unique<Hls::Playback>();
+        job->audio->soundtrack = true;
+        job->audio->playlist = job->hls->audio;
+        job->mux = std::make_unique<Hls::Mux>(job->hls->live);
+        connect(job->mux.get(), &Hls::Mux::output, job, [this, job](const QByteArray &data, bool joinable) {
+            if (!job->failed && !job->tokens.isEmpty()) writeMedia(job, data, false, true, joinable);
+        });
+        connect(job->mux.get(), &Hls::Mux::finished, job, [this, job](bool ok) {
+            if (job->failed || job->tokens.isEmpty()) return;
+            if (!ok) return fail(job, tr("Unsupported video segment"));
+            finishMedia(job);
+        });
+    }
+
     void processPart(Transfer *job, const QUrl &base) {
-        auto &hls = *job->hls;
+        auto &track = job->track();
+        auto &video = *job->hls;
         auto bytes = std::exchange(job->block, {});
-        if (hls.readingList()) {
-            const auto error = hls.load(bytes, base);
+        if (track.readingList()) {
+            const auto error = track.load(bytes, base);
             if (!error.isEmpty()) return fail(job, error);
-            if (hls.live && !job->growing) {
+            if (video.live && !job->growing) {
                 job->output.reset();
                 job->growing = ProgressiveFile::live();
             }
+            if (!video.audio.isEmpty() && !job->audio && !video.readingList()) splitAudio(job);
+            if (job->fetchingAudio && track.live != video.live)
+                return fail(job, tr("Invalid video playlist"));
+            if (job->mux && track.done()) job->mux->finish(job->fetchingAudio);
         } else {
-            const auto error = hls.validate(bytes);
+            const auto error = track.validate(bytes);
             if (!error.isEmpty()) return fail(job, error);
-            if (hls.live) {
-                if (hls.part().init) job->growing->setInit(bytes);
-                else job->growing->append(bytes);
-            } else {
-                if (job->bytes + bytes.size() > fileLimit) return fail(job, tr("Clip exceeds 256 MiB"));
-                if (!job->bytes) job->suffix = extension(bytes);
-                if (job->suffix.isEmpty()) return fail(job, tr("Unsupported media"));
-                if (job->output->write(bytes) != bytes.size() || !job->output->flush())
-                    return fail(job, tr("Cannot write media cache"));
-                job->bytes += bytes.size();
-                if (!job->growing && !hls.part().init && hls.remaining() > 1)
-                    job->growing = ProgressiveFile::create(*job->output, -1);
-                if (job->growing) job->growing->publish(job->bytes);
+            const auto init = track.part().init;
+            track.consumed();
+            if (job->mux) {
+                if (!job->mux->push(job->fetchingAudio, bytes, track.done()))
+                    return fail(job, tr("Unsupported video segment"));
+            } else writeMedia(job, bytes, init, track.remaining() > 0);
+            if (job->failed) return;
+            if (!video.live && !job->fetchingAudio)
                 for (int id : std::as_const(job->tokens))
-                    emit progress(id, double(hls.total - hls.remaining() + 1) / hls.total);
-            }
-            if (!job->started && job->growing && !hls.part().init) {
-                job->started = true;
-                for (int id : std::as_const(job->tokens)) {
-                    emit segmented(id, hls.live);
-                    emit playable(id, job->growing);
-                }
-            }
-            hls.consumed();
+                    emit progress(id, double(video.total - video.remaining()) / video.total);
         }
 
-        if (hls.readingList() && hls.ended) {
-            if (job->growing) job->growing->finish();
-            if (!hls.live) commit(job);
+        if (video.done() && (!job->audio || job->audio->done())) {
+            // The final packets can arrive after both input pipes have closed.
+            if (!job->mux) finishMedia(job);
             return;
         }
+        if (job->audio) {
+            const auto &audio = *job->audio;
+            // Sequence numbers are local to each rendition. Fetch the shorter
+            // timeline first and let packet timestamps control interleaving.
+            job->fetchingAudio = !audio.done() && (video.done() ||
+                (audio.readingList() && !audio.live) ||
+                (!audio.readingList() && video.readingList()) ||
+                (audio.readingList() == video.readingList() &&
+                 (audio.elapsedMs < video.elapsedMs ||
+                  (audio.elapsedMs == video.elapsedMs && !job->fetchingAudio))));
+        }
+        const auto &cursor = job->track();
         job->redirects = 0;
-        const auto next = hls.readingList() ? hls.playlist : hls.part().url;
-        QTimer::singleShot(hls.readingList() ? hls.delayMs : 0, job, [this, job, next] {
+        const auto next = cursor.readingList() ? cursor.playlist : cursor.part().url;
+        QTimer::singleShot(cursor.readingList() ? cursor.delayMs : 0, job, [this, job, next] {
             if (!job->failed && !job->tokens.isEmpty()) lookup(job, next);
         });
     }
