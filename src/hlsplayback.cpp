@@ -81,10 +81,10 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     refresh = QDeadlineTimer();
     if (!list.variant.isEmpty()) {
         if (started || ++depth > 3 || list.variant == base) return tr("Invalid video playlist");
-        if (!list.audio.isEmpty()) {
-            if (soundtrack || !audio.isEmpty() || list.audio == list.variant || list.audio == base)
-                return tr("Invalid video playlist");
-            audio = list.audio;
+        if (!list.tracks.urls.isEmpty()) {
+            if (soundtrack || !tracks.urls.isEmpty()) return tr("Invalid video playlist");
+            tracks = list.tracks;
+            audio = tracks.urls.at(tracks.selected);
         }
         playlist = list.variant;
         return {};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QStringList>
 #include <QUrl>
 
 namespace Hls {
@@ -18,8 +19,16 @@ struct Part {
     Encryption encryption;
 };
 
+struct Soundtracks {
+    QUrl video;
+    QList<QUrl> urls;
+    QStringList names;
+    int selected = 0;
+};
+
 struct Playlist {
-    QUrl variant, audio;
+    QUrl variant;
+    Soundtracks tracks;
     QList<Part> parts;
     bool ended = false;
     int targetSeconds = 6;

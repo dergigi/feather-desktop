@@ -91,8 +91,8 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
 
     Playlist result;
     QList<Variant> variants;
-    struct Audio { QUrl url; int rank; };
-    QHash<QString, Audio> audioGroups;
+    struct Audio { QUrl url; int rank; QString name; };
+    QHash<QString, QList<Audio>> audioGroups;
     qint64 durationMs = 0;
     Attributes stream;
     Encryption encryption;
@@ -149,8 +149,11 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
                 const auto url = resolve(base, attrs.value("URI"));
                 if (attrs.contains("URI") && url.isEmpty()) continue;
                 const int rank = attrs.value("DEFAULT") == "YES" ? 2 : attrs.value("AUTOSELECT") == "YES";
-                if (!audioGroups.contains(group) || rank > audioGroups.value(group).rank)
-                    audioGroups.insert(group, {url, rank});
+                auto &choices = audioGroups[group];
+                if (choices.size() >= 64) continue;
+                auto name = attrs.value("NAME").simplified().left(96);
+                if (name.isEmpty()) name = attrs.value("LANGUAGE").simplified().left(32);
+                choices.append({url, rank, name});
             }
         } else if (tag == "#EXT-X-KEY" || tag == "#EXT-X-SESSION-KEY") {
             const bool session = tag == "#EXT-X-SESSION-KEY";
@@ -224,7 +227,26 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
         }
         if (!best) return fail(QObject::tr("No playable HLS rendition"));
         result.variant = best->url;
-        result.audio = audioGroups.value(best->audio).url;
+        auto &tracks = result.tracks;
+        tracks.video = best->url;
+        int rank = -1;
+        for (const auto &choice : audioGroups.value(best->audio)) {
+            if (choice.url == base || choice.url == best->url) continue;
+            auto index = tracks.urls.indexOf(choice.url);
+            if (index < 0) {
+                index = tracks.urls.size();
+                tracks.urls.append(choice.url);
+                auto name = choice.name;
+                if (name.isEmpty()) name = QObject::tr("Track %1").arg(index + 1);
+                if (tracks.names.contains(name)) name += QStringLiteral(" (%1)").arg(index + 1);
+                tracks.names.append(name);
+            }
+            if (choice.rank > rank) {
+                rank = choice.rank;
+                tracks.selected = index;
+            }
+        }
+        if (!best->audio.isEmpty() && tracks.urls.isEmpty()) return fail();
     } else if (!target || duration || !range.isEmpty() || result.parts.isEmpty() || result.parts.last().init)
         return fail();
     return result;

@@ -22,6 +22,7 @@ public:
     void consumed();
     bool live = false, ended = false;
     QUrl playlist, audio;
+    Soundtracks tracks;
     bool soundtrack = false;
     qint64 elapsedMs = 0;
     bool done() const { return readingList() && ended; }
