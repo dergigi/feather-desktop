@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.131.1] - 2026-12-13
+
+### Fixed
+
+- A ten-second jump in an HLS recording could take you back to the start of the same segment. Feather now seeks within segments while the recording downloads.
+- Paused videos keep the selected frame when the download finishes.
+
 ## [0.131.0] - 2026-12-13
 
 ### Changed
@@ -1471,7 +1478,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...HEAD
+[0.131.1]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...v0.131.1
 [0.131.0]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...v0.129.0
