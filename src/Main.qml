@@ -62,7 +62,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -340,6 +340,9 @@ ApplicationWindow {
             lists.close()
             postMenu.close()
             postMenu.row = ({})
+            postMenu.passage = ""
+            translation.close()
+            translations.reset()
             alerts.query = ""
             win.places = ({})
             bar.fraction = 1
@@ -439,7 +442,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || translation.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -448,7 +451,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -619,7 +622,11 @@ ApplicationWindow {
         onConfirmed: if (win.canHoldDelete && actionKey === win.current.id) account.removePost(win.current)
         Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
     }
-    NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
+    NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true, focusedCell?.selection || "") }
+    NoteKey {
+        sequence: "Ctrl+T"
+        onActivated: translation.request(current, focusedCell?.selection || "")
+    }
     readonly property var openDetails: focusedCell?.post?.detailsPanel || null
     component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
     RelayKey { sequence: "Alt+Left"; onActivated: win.openDetails.stepRelay(-1) }
@@ -681,13 +688,22 @@ ApplicationWindow {
     function canDelete(row) {
         return backend.loggedIn && !!row?.original && !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
     }
+    TranslationSheet {
+        id: translation
+        panel: win.panel
+        blue: win.blue
+        ink: win.ink
+        onNotice: message => win.actionNotice(message)
+    }
     Menu {
         id: postMenu
+        property string passage: ""
         property var row: ({})
         width: 234
         background: Rectangle { radius: 16; color: win.panel; border.color: win.wash }
-        function openFor(note, centered = false) {
+        function openFor(note, centered = false, selection = "") {
             if (note.gap) return
+            passage = selection.trim()
             row = note
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
@@ -695,6 +711,16 @@ ApplicationWindow {
         MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Note activity"); onTriggered: engagement.show(postMenu.row, "") }
         MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
         MenuItem { enabled: win.canAct(postMenu.row); text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
+        MenuItem {
+            visible: translation.eligible(postMenu.row)
+            height: visible ? implicitHeight : 0
+            icon.source: "qrc:/icons/translate.svg"
+            enabled: !translations.pending || translations.pending === postMenu.row.id
+            text: translations.pending && translations.pending === postMenu.row.id ? qsTr("Cancel translation")
+                : postMenu.passage ? qsTr("Translate selection offline")
+                : translations.revision && translations.text(postMenu.row.id || "") ? qsTr("Show original") : qsTr("Translate offline")
+            onTriggered: translation.request(postMenu.row, postMenu.passage)
+        }
         MenuItem { text: qsTr("Copy note link"); onTriggered: win.copy(postMenu.row.id, false) }
         MenuItem {
             enabled: !!win.bookmarkId(postMenu.row)
@@ -806,6 +832,32 @@ ApplicationWindow {
         background: Rectangle {
             radius: height/2
             color: control.hovered || control.selected ? win.wash : "transparent"
+        }
+    }
+
+    component LanguageButton: Loader {
+        id: control
+        required property var row
+        required property bool showing
+        readonly property bool waiting: !!translations.pending && translations.pending === row.id
+        active: !row.notification && (waiting || (!!translations.revision && translations.has(row.id)))
+        visible: active
+        Layout.preferredWidth: 30
+        Layout.preferredHeight: 30
+        sourceComponent: IconButton {
+            glyph: "translate"
+            icon.width: 18
+            icon.height: 18
+            icon.color: control.waiting ? "transparent" : control.showing || hovered ? win.blue : win.muted
+            hint: control.waiting ? qsTr("Cancel translation") : control.showing ? qsTr("Show original") : qsTr("Translate offline")
+            onClicked: translation.request(control.row)
+            BusyIndicator {
+                anchors.centerIn: parent
+                width: 20
+                height: 20
+                visible: control.waiting
+                running: visible
+            }
         }
     }
 
@@ -1739,6 +1791,7 @@ ApplicationWindow {
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
+                    readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     readonly property string selection: (claim.item as AttestationCard)?.selection || body.selectedText
                     readonly property var directory: collectionView.item
@@ -1791,7 +1844,7 @@ ApplicationWindow {
                         acceptedButtons: Qt.RightButton
                         onTapped: {
                             list.currentIndex = cell.index
-                            postMenu.openFor(cell.note)
+                            postMenu.openFor(cell.note, false, cell.selection)
                         }
                     }
                     MouseArea {
@@ -1830,7 +1883,7 @@ ApplicationWindow {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: cell.article ? cell.note.text : ""
+                                    text: cell.article ? (cell.translated || cell.note.text) : ""
                                     textFormat: Text.PlainText
                                     font.pixelSize: win.unit
                                     lineHeight: 1.18
@@ -1862,6 +1915,7 @@ ApplicationWindow {
                                 PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
                             Text { color: win.muted; text: cell.note.minutes ? qsTr("%1m").arg(cell.note.minutes) : "" }
+                            LanguageButton { row: cell.note; showing: !!cell.translated }
                             NoteTimestamp {
                                 viewport: list
                                 delegateItem: cell.host
@@ -1965,6 +2019,7 @@ ApplicationWindow {
                                     tint: win.muted
                                 }
                             }
+                            LanguageButton { row: cell.note; showing: !!cell.translated }
                             NoteTimestamp {
                                 viewport: list
                                 delegateItem: cell.host
@@ -2149,7 +2204,7 @@ ApplicationWindow {
                         Text {
                             width: parent.width
                             visible: !!cell.note.issue && !cell.focusNote && !!text
-                            text: cell.note.issue ? cell.note.text || "" : ""
+                            text: cell.note.issue ? cell.translated || cell.note.text || "" : ""
                             textFormat: Text.PlainText
                             maximumLineCount: 4
                             elide: Text.ElideRight
@@ -2193,7 +2248,9 @@ ApplicationWindow {
                             visible: parts.length > 0
                             unit: win.unit * (cell.focusNote ? 1.16 : 1)
                             previews: preferences.linkPreviews
-                            parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? [] : cell.note.parts || []
+                            parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? []
+                                : cell.translated ? backend.translatedParts(cell.note, cell.translated) : cell.note.parts || []
+                            onSelectedTextChanged: if (selectedText) list.currentIndex = cell.index
                             mentions: cell.note.mentions || ({})
                             selected: cell.host.ListView.isCurrentItem
                             controller: playback
@@ -2668,6 +2725,7 @@ ApplicationWindow {
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
                         ["⇧ T", qsTr("Cycle timestamp format")],
+                        ["Ctrl+T", qsTr("Translate a note or selection offline")],
                         ["O", qsTr("Open attested note or first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],

@@ -43,6 +43,7 @@
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>
         <file>SourcePicker.qml</file>
+        <file>TranslationSheet.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
@@ -114,6 +115,7 @@
         <file>icons/storage.svg</file>
         <file>icons/sync.svg</file>
         <file>icons/thread-more.svg</file>
+        <file>icons/translate.svg</file>
         <file>icons/trash.svg</file>
         <file>icons/unlock.svg</file>
         <file>icons/video.svg</file>
