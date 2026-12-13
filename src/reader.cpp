@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "photogrid.h"
 #include "hashtags.h"
 #include "topicfilters.h"
 #include "delivery.h"
@@ -1339,6 +1340,7 @@ void Reader::update() {
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
     header["self"] = identity(account);
     header.insert("outbox", outbox);
+    if (mode == "photos") items = PhotoGrid::rows(items);
     emit snapshot(generation, items, header, online, cacheError);
 }
 

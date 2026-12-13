@@ -61,6 +61,9 @@ public:
     Q_INVOKABLE QVariantList emojiPositions(QQuickTextDocument *document) const;
     Q_INVOKABLE void copySelection(QString text) const;
     Q_INVOKABLE int locate(QString id) const;
+    Q_INVOKABLE int photoIndex(QString key) const;
+    Q_INVOKABLE QVariantMap gridAlbum() const;
+    Q_INVOKABLE QVariantMap findNote(QString id) const;
 signals:
     void queued(QString id, bool saved);
     void changed();

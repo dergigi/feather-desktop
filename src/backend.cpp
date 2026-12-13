@@ -48,11 +48,48 @@ QVariant Backend::data(const QModelIndex &index, int role) const {
     return role == Qt::UserRole ? rows.value(index.row()) : QVariant{};
 }
 
-int Backend::locate(QString id) const {
-    for (int i = 0; i < rows.size(); ++i)
-        if (get(i)["id"] == id)
-            return i;
+int Backend::photoIndex(QString key) const {
+    if (key.isEmpty()) return -1;
+    int index = 0;
+    for (const auto &row : rows) {
+        const auto tiles = row.toMap().value("grid").toList();
+        for (const auto &tile : tiles) {
+            const auto entry = tile.toMap();
+            if (entry.value("key") == key || entry.value("note").toMap().value("id") == key) return index;
+            ++index;
+        }
+    }
     return -1;
+}
+
+QVariantMap Backend::gridAlbum() const {
+    QStringList photos, keys;
+    for (const auto &row : rows) {
+        const auto tiles = row.toMap().value("grid").toList();
+        for (const auto &tile : tiles) {
+            photos.append(tile.toMap().value("url").toString());
+            keys.append(tile.toMap().value("key").toString());
+        }
+    }
+    return {{"photos", photos}, {"keys", keys}};
+}
+
+int Backend::locate(QString id) const {
+    if (id.isEmpty()) return -1;
+    if (!rows.isEmpty() && get(0).contains("grid")) {
+        const int index = photoIndex(id);
+        return index < 0 ? -1 : index / 3;
+    }
+    for (int i = 0; i < rows.size(); ++i)
+        if (get(i)["id"] == id) return i;
+    return -1;
+}
+
+QVariantMap Backend::findNote(QString id) const {
+    if (rows.isEmpty() || !get(0).contains("grid")) return get(locate(id));
+    const auto index = photoIndex(id);
+    if (index < 0) return {};
+    return get(index / 3).value("grid").toList().value(index % 3).toMap().value("note").toMap();
 }
 
 void Backend::login(QString key) {
@@ -155,6 +192,8 @@ void Backend::inspectNote(QString id) {
 }
 
 void Backend::focusIndex(int index) {
+    const auto tiles = get(index).value("grid").toList();
+    if (!tiles.isEmpty()) index = tiles.first().toMap().value("post").toInt();
     if (!account.isEmpty() && index >= 0)
         QMetaObject::invokeMethod(reader, [worker = reader, index] { worker->focusIndex(index); });
 }
@@ -199,7 +238,7 @@ void Backend::bookmark(QString id) {
 
 void Backend::copy(QString id, bool profile) {
     if (!loggedIn() || !Nostr::isId(id)) return;
-    const auto note = get(locate(id));
+    const auto note = findNote(id);
     const auto hints = note.value("hints").toStringList();
     QString pointer = Nostr::encode(id, profile);
     if (!profile && !hints.isEmpty()) {

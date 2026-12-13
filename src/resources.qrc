@@ -24,6 +24,7 @@
         <file>NoteTimestamp.qml</file>
         <file>Notification.qml</file>
         <file>NotificationFilters.qml</file>
+        <file>PhotoRow.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
         <file>Poll.qml</file>

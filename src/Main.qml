@@ -43,7 +43,18 @@ ApplicationWindow {
     readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
-    readonly property var current: focusedCell?.note || ({})
+    property int gridColumn: 0
+    readonly property var tile: focusedCell?.note.grid?.[Math.min(gridColumn, focusedCell.note.grid.length - 1)]
+    readonly property var current: tile?.note || focusedCell?.note || ({})
+    function stepPhoto(direction) {
+        const index = list.currentIndex * 3 + Math.min(gridColumn, focusedCell.note.grid.length - 1) + direction
+        if (index < 0 || !backend.get(Math.floor(index / 3)).grid?.[index % 3]) return
+        gridColumn = index % 3
+        jump(Math.floor(index / 3))
+    }
+    function openGrid() {
+        if (tile) gallery.showGrid(tile.key)
+    }
     readonly property bool picked: reading && !!current.id && !current.gap && !current.tag
     readonly property color rail: theme.light ? "#b9cdd8" : "#425864"
     readonly property bool animate: Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
@@ -85,7 +96,7 @@ ApplicationWindow {
         if (backend.mode === "thread" && i >= 0 && ["missing", "earlier"].includes(backend.get(i).gap)
                 && list.itemAtIndex(i + 1)) ++i
         const first = list.itemAtIndex(i)
-        return {page: backend.mode, arg: backend.target, id: current.id || "", first: first ? backend.get(i).id || "" : "",
+        return {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "", first: first ? backend.get(i).id || "" : "",
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
     }
     function selectFeed(name) {
@@ -163,6 +174,7 @@ ApplicationWindow {
     Connections {
         target: backend
         function onChanged() {
+            if (gallery.visible && gallery.gridKeys.length) gallery.refreshGrid()
             if (postMenu.visible) {
                 const i = backend.locate(postMenu.row.id)
                 if (i < 0 || backend.get(i).gap) postMenu.close()
@@ -187,6 +199,7 @@ ApplicationWindow {
             const first = backend.locate(saved.first || "")
             const selected = backend.locate(saved.id || "")
             const i = selected >= 0 ? selected : Math.max(0, focus)
+            win.gridColumn = backend.mode === "photos" && selected >= 0 ? backend.photoIndex(saved.id) % 3 : 0
             list.currentIndex = list.count ? i : -1
             list.entryIndex = focus
             list.tailSpace = focus >= 0 ? list.height : 0
@@ -254,7 +267,7 @@ ApplicationWindow {
             function onChanged() {
                 if (!engagement.visible) return
                 const index = backend.locate(engagement.noteId)
-                if (index >= 0 && !backend.get(index).gap) engagement.refresh(backend.get(index))
+                if (index >= 0 && !backend.get(index).gap) engagement.refresh(backend.findNote(engagement.noteId))
                 else engagement.close()
             }
         }
@@ -313,7 +326,7 @@ ApplicationWindow {
     Key { sequence: "PgUp"; onActivated: scroll(-1) }
     Key { sequence: "Escape"; onActivated: back() }
     Key { sequence: "H"; onActivated: back() }
-    Key { sequence: "Left"; onActivated: back() }
+    Key { sequence: "Left"; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: search.show(true) }
     Key { sequence: "Ctrl+F"; onActivated: alerts.visible ? alerts.focusSearch() : search.show(true) }
@@ -375,8 +388,8 @@ ApplicationWindow {
     Key { sequence: "Ctrl+R"; onActivated: win.refreshFeed() }
     Key { sequence: "N"; onActivated: account.compose() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Return"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Return"; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
     Shortcut {
         sequence: "."
         enabled: win.reading && (!!win.current.moreBranch || ["earlier", "missing"].includes(win.current.gap))
@@ -394,11 +407,12 @@ ApplicationWindow {
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
     NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
-    ActionKey { sequence: "D"; onActivated: win.toggleDetails(current) }
+    ActionKey { sequence: "D"; onActivated: tile ? engagement.show(current, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
     ActionKey { sequence: "V"; onActivated: account.react(current) }
     ActionKey { sequence: "Z"; onActivated: account.zap(current) }
     NoteKey { sequence: "M"; onActivated: {
+        if (tile) { openGrid(); return }
         if (current.catalog) {
             const images = current.catalog.app ? current.catalog.screenshots : current.catalog.emojis.map(item => item.image)
             showAlbum({photos: images})
@@ -927,8 +941,26 @@ ApplicationWindow {
                     readonly property var directory: post?.directory || null
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
-                    sourceComponent: note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
+                    sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
                         : note.gap ? gapDelegate : postDelegate
+                    Component {
+                        id: gridDelegate
+                        PhotoRow {
+                            viewport: list
+                            delegateItem: threadDelegate
+                            tiles: threadDelegate.note.grid || []
+                            accent: win.blue
+                            wash: win.wash
+                            foreground: win.reading
+                            highlighted: win.keyboard && threadDelegate.ListView.isCurrentItem
+                                ? Math.min(win.gridColumn, tiles.length - 1) : -1
+                            onOpen: column => {
+                                list.currentIndex = threadDelegate.index
+                                win.gridColumn = column
+                                gallery.showGrid(tiles[column].key)
+                            }
+                        }
+                    }
                     Component {
                         id: topicDelegate
                         ItemDelegate {
@@ -987,7 +1019,7 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         color: win.blue
                         radius: 1
-                        visible: threadDelegate.ListView.isCurrentItem && win.keyboard
+                        visible: !threadDelegate.note.grid && threadDelegate.ListView.isCurrentItem && win.keyboard
                     }
                     Rectangle {
                         visible: !!threadDelegate.note.railAbove
@@ -1795,6 +1827,7 @@ ApplicationWindow {
                         ["[  /  ]", qsTr("Previous / next feed")],
                         ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
                         ["C", qsTr("Carousel / stacked photos")],
+                        ["← → / Enter / L", qsTr("Select photo / gallery / thread")],
                         ["← / →   + / −", qsTr("Gallery navigation / zoom")],
                         ["S / Y / D", qsTr("Save image / copy link / change background")],
                         ["Ctrl+Space", qsTr("Play or pause")],

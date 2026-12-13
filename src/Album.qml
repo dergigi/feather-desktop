@@ -12,6 +12,25 @@ Popup {
     padding: 0
     property var pictures: []
     property var note: ({})
+    property var gridKeys: []
+    function showGrid(key) {
+        const grid = backend.gridAlbum()
+        const at = grid.keys.indexOf(key)
+        if (at < 0) { close(); return }
+        gridKeys = grid.keys
+        pictures = grid.photos
+        index = at
+        note = backend.findNote(key)
+        if (!visible) {
+            zoom = 1
+            controls = false
+            open()
+        }
+    }
+    function refreshGrid() {
+        const key = gridKeys[index]
+        if (key) showGrid(key)
+    }
     property int index: 0
     property bool controls: false
     property bool light: false
@@ -21,6 +40,7 @@ Popup {
     readonly property string current: pictures[index] || ""
     signal action(string command, var note)
     function show(row, at) {
+        gridKeys = []
         note = row
         pictures = row.photos || []
         if (!pictures.length) return
@@ -32,11 +52,12 @@ Popup {
     function step(delta) {
         if (index + delta < 0 || index + delta >= pictures.length) return
         index += delta
+        if (gridKeys.length) note = backend.findNote(gridKeys[index])
         zoom = 1
         reveal()
     }
     function reveal() { controls = true; hide.restart() }
-    onClosed: { pictures = []; note = ({}); zoom = 1 }
+    onClosed: { gridKeys = []; pictures = []; note = ({}); zoom = 1 }
     onCoveredChanged: if (!covered) reveal()
     background: Rectangle { color: album.light ? "white" : "black" }
     Timer { id: hide; interval: 3000; onTriggered: if (!album.covered) album.controls = false }
