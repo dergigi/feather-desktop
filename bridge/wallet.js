@@ -92,7 +92,7 @@ function endpoint(raw) {
 }
 
 const lightningAddress = /^[a-z0-9._+-]{1,128}@[a-z0-9.-]+$/i
-function destination({ lud16, lud06 }) {
+export function destination({ lud16, lud06 }) {
   const address = lud16?.trim()
   if (address && lightningAddress.test(address)) {
     const [name, host] = address.split('@')
@@ -117,10 +117,10 @@ export function displayDestination(row) {
   }
 }
 
-async function json(url) {
+async function json(url, signal = AbortSignal.timeout(15000), limit = 131072) {
   // Never forward signed zap requests or LNURL tokens to a redirect target.
   const response = await new Promise((resolve, reject) => {
-    get(url, { agent: false, lookup: publicLookup, signal: AbortSignal.timeout(15000),
+    get(url, { agent: false, lookup: publicLookup, signal,
       headers: { Accept: 'application/json' } }, resolve).on('error', reject)
   })
   if (response.statusCode !== 200) {
@@ -131,7 +131,7 @@ async function json(url) {
   let length = 0
   for await (const chunk of response) {
     length += chunk.length
-    requireValid(length <= 131072)
+    requireValid(length <= limit)
     chunks.push(chunk)
   }
   const result = parse(Buffer.concat(chunks).toString())
@@ -139,13 +139,25 @@ async function json(url) {
   return result
 }
 
-function decodeInvoice(pr, requestHash, sats) {
+export async function providerKey(url, signal) {
+  const deadline = AbortSignal.timeout(8000)
+  const abort = signal ? AbortSignal.any([signal, deadline]) : deadline
+  abort.throwIfAborted()
+  const info = await json(endpoint(url), abort, 65536)
+  abort.throwIfAborted()
+  requireValid(info.allowsNostr === true && hex32(info.nostrPubkey))
+  return info.nostrPubkey.toLowerCase()
+}
+
+function signedInvoice(pr, requestHash) {
   requireValid(typeof pr === 'string' && pr.length <= 8192)
   const { prefix, words } = bech32.decode(pr, 8192)
   const hrp = /^lnbc([1-9][0-9]{0,19})([munp]?)$/.exec(prefix)
   // Compare integer pico-bitcoins to avoid rounding even sub-msat invoices.
   const factors = { '': 1000000000000n, m: 1000000000n, u: 1000000n, n: 1000n, p: 1n }
-  requireValid(hrp && BigInt(hrp[1]) * factors[hrp[2]] === msats(sats) * 10n && words.length >= 111)
+  requireValid(hrp && words.length >= 111)
+  const pico = BigInt(hrp[1]) * factors[hrp[2]]
+  requireValid(pico % 10n === 0n && pico <= 21000000000000000000n)
   const body = words.slice(0, -104)
   const signature = bech32.fromWords(words.slice(-104))
   const number = digits => digits.reduce((n, d) => n * 32 + d, 0)
@@ -172,7 +184,7 @@ function decodeInvoice(pr, requestHash, sats) {
   requireValid(!fields.has(13) && bytes(23, 32).toString('hex') === requestHash)
   const expiry = fields.has(6) ? number(fields.get(6)) : 3600
   const expiresAt = timestamp + expiry
-  requireValid(timestamp <= now() + 300 && expiry > 0 && Number.isSafeInteger(expiresAt) && expiresAt > now())
+  requireValid(timestamp <= now() + 300 && expiry > 0 && Number.isSafeInteger(expiresAt))
 
   // BOLT 11 signs the HRP and the 5-bit data padded to a whole byte. Noble
   // expects the recovery byte first, while invoices append it to r and s.
@@ -184,7 +196,19 @@ function decodeInvoice(pr, requestHash, sats) {
   const payee = fields.has(19) ? bytes(19, 33)
     : secp256k1.recoverPublicKey(Uint8Array.of(signature[64], ...compact), message, { prehash: true })
   requireValid(secp256k1.verify(compact, message, payee, { prehash: true, lowS: fields.has(19) }))
-  return { paymentHash, expiresAt }
+  return { paymentHash, expiresAt, msats: String(pico / 10n) }
+}
+
+// A historical receipt can outlive its invoice. Keep the amount and expiry
+// requirements for outgoing payments in a separate, mandatory check.
+export function receiptInvoice(pr, description) {
+  return signedInvoice(pr, hash(description))
+}
+
+function decodeInvoice(pr, requestHash, sats) {
+  const bill = signedInvoice(pr, requestHash)
+  requireValid(bill.msats === String(msats(sats)) && bill.expiresAt > now())
+  return bill
 }
 
 export function checkInvoice(pr, request, sats) {
