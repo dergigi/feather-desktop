@@ -49,7 +49,7 @@ struct ImageSource {
     }
 };
 
-// Only cached GIFs which have already passed the normal photo pipeline
+// Only cached GIFs and animated WebP files from the normal photo pipeline
 // are eligible. Keep the compressed bytes and decoder state, never a list
 // of decompressed frames. A frozen first frame is the fallback.
 struct Gif {
@@ -61,7 +61,7 @@ struct Gif {
     bool load(const QByteArray &data, qint64 budget) {
         bytes.setData(data);
         if (bytes.size() > maxDownload || !bytes.open(QIODevice::ReadOnly)) return false;
-        reader = std::make_unique<QImageReader>(&bytes, "gif");
+        reader = std::make_unique<QImageReader>(&bytes);
         const auto size = reader->size();
         pixels = qint64(size.width()) * size.height();
         if (size.isEmpty() || pixels > 4000000 || pixels > budget) return false;
@@ -76,7 +76,7 @@ struct Gif {
             index = 0;
             reader.reset();
             if (!bytes.seek(0)) return {};
-            reader = std::make_unique<QImageReader>(&bytes, "gif");
+            reader = std::make_unique<QImageReader>(&bytes);
         }
         ++index;
         return reader->read();
@@ -168,7 +168,13 @@ public:
         const ImageSource image(QString::fromUtf8(raw));
         QFile file(image.path(disk, key));
         if (file.fileName().isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
-            || file.size() > maxDownload || file.peek(3) != "GIF") return false;
+            || file.size() > maxDownload) return false;
+        // VP8X flag 1 identifies an animation. Avoid reading static WebP
+        // posters back from disk each time the viewport moves.
+        const auto header = file.peek(21);
+        const bool animatedWebp = header.size() == 21 && header.startsWith("RIFF")
+            && header.mid(8, 8) == "WEBPVP8X" && (header[20] & 0x02);
+        if (!header.startsWith("GIF") && !animatedWebp) return false;
         qint64 budget = 8000000;
         for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
         auto gif = std::make_shared<Gif>();
