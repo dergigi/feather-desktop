@@ -13,15 +13,52 @@ Item {
     property string target: ""
     property double draftRequest: 0
     property bool ready: false
+    // Keep receipts in memory across cut/paste and Undo. Only files still
+    // present in the draft are saved, previewed or sent.
+    property var localFiles: []
     property var attachments: []
+    property var failedCopies: ({})
+    readonly property var failedServers: {
+        const hosts = []
+        for (const file of attachments)
+            for (const host of failedCopies[file.source] || [])
+                if (!hosts.includes(host)) hosts.push(host)
+        return hosts
+    }
+    property int batchSize: 0
+    readonly property string mirrorWarning: failedServers.length
+        ? qsTr("Uploaded, but these servers didn’t confirm a copy: %1").arg(failedServers.join(", ")) : ""
+    onLocalFilesChanged: syncAttachments()
+    // Some Blossom URLs have no extension. Match whole links even when
+    // the general preview scanner cannot infer their media type.
+    function uploadPositions() {
+        const positions = new Map()
+        const pattern = /https?:\/\/[^\s<>"']+/gi
+        const body = field.text
+        let match
+        while ((match = pattern.exec(body)) !== null) {
+            const url = match[0].replace(/[.,)\]!?…]+$/, "")
+            for (const key of url === match[0] ? [url] : [url, match[0]]) {
+                if (!positions.has(key)) positions.set(key, [])
+                positions.get(key).push(match.index)
+            }
+        }
+        return positions
+    }
+    function syncAttachments() {
+        const positions = localFiles.some(file => file.inText) ? uploadPositions() : null
+        const active = localFiles.filter(file => !file.inText || positions.has(file.upload?.url))
+        if (active.length !== attachments.length || active.some((file, i) => file !== attachments[i]))
+            attachments = active
+    }
     property var gifs: []
     readonly property bool previewing: preview.visible
     readonly property bool pickingGif: gifPicker.visible
-    // Keep local upload indexes stable while editing URLs in the note.
     property var links: []
     readonly property var matches: ready && !picture && !sensitive && field.length <= 8000
         && field.text.toLowerCase().includes("https://")
-        ? attachmentPicker.links(field.text).filter(link => !gifs.some(gif => gif.url === link.source)) : []
+        ? attachmentPicker.links(field.text).filter(link => !gifs.some(gif => gif.url === link.source)
+            && !attachments.some(file => file.upload?.url === link.source)) : []
     onMatchesChanged: {
         // Editing text before a link moves its spans. Keep existing thumbnail
         // delegates alive until the displayed URLs or their order change.
@@ -78,7 +115,8 @@ Item {
         mentions.editedAt = -1
         field.clear()
         draft = ({})
-        attachments = []
+        localFiles = []
+        failedCopies = ({})
         gifs = []
         gifPicker.close()
         preview.close()
@@ -104,7 +142,7 @@ Item {
             if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
             fresh.push(file)
         }
-        attachments = fresh
+        localFiles = fresh
         save()
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
@@ -150,17 +188,7 @@ Item {
         const entry = media[index]
         if (!entry || !editable) return
         if (entry.linked) {
-            // Remove whole matches from the end, preserving mentions and
-            // punctuation even when two links share a common prefix.
-            const positions = matches.find(item => item.source === entry.source)?.positions || []
-            for (let i = positions.length - 1; i >= 0; --i) {
-                let start = positions[i]
-                const end = start + entry.source.length
-                if (field.getText(start, end) !== entry.source) continue
-                if (start > 0 && (end === field.length || /\s/.test(field.text[end])) &&
-                    /\s/.test(field.text[start - 1])) --start
-                field.remove(start, end)
-            }
+            removeLinks(entry.source, matches.find(item => item.source === entry.source)?.positions || [])
             save()
             field.forceActiveFocus()
             return
@@ -180,20 +208,61 @@ Item {
         }
         const list = attachments.slice()
         list.splice(index, 1)
-        attachments = list
+        localFiles = list
+        if (entry.inText) removeLinks(entry.upload.url, uploadPositions().get(entry.upload.url) || [])
         save()
         warning("")
         field.forceActiveFocus()
     }
+    function removeLinks(url, positions) {
+        // Work backwards to keep earlier offsets and mention spans intact.
+        for (let i = positions.length - 1; i >= 0; --i) {
+            let start = positions[i]
+            let end = start + url.length
+            if (field.getText(start, end) !== url) continue
+            if (start > 0 && (end === field.length || /\s/.test(field.text[end])) &&
+                /\s/.test(field.text[start - 1])) --start
+            else if (!start && /\s/.test(field.text[end])) ++end
+            field.remove(start, end)
+        }
+    }
+    function beginUpload() {
+        save()
+        progress = ({})
+        cancelling = false
+        failedCopies = ({})
+        batchSize = attachments.length
+    }
+    function appendUpload(url) {
+        if (uploadPositions().has(url)) return true
+        const emptyLine = !field.length || field.text.endsWith("\n")
+        const suffix = emptyLine ? url + "\n" : "\n" + url
+        if (text.length + suffix.length > 8000) {
+            warning(qsTr("Shorten the draft to make room for the uploaded links."))
+            return false
+        }
+        // A signer can answer while the author is typing halfway through a reply.
+        const cursor = field.cursorPosition
+        const start = field.selectionStart, end = field.selectionEnd
+        field.insert(field.length, suffix)
+        if (start !== end) field.select(cursor === start ? end : start, cursor)
+        else field.cursorPosition = emptyLine && cursor === field.length - suffix.length ? field.length : cursor
+        return true
+    }
     function updateUpload(info) {
         progress = info
-        if (info.media && attachments[info.index]) {
-            const list = attachments.slice()
-            list[info.index] = Object.assign({}, list[info.index], {upload: info.media})
-            attachments = list
+        if (info.index === undefined) return
+        const source = info.source || attachments[info.index]?.source
+        if (info.failedServers && source)
+            failedCopies = Object.assign({}, failedCopies, {[source]: info.failedServers})
+        if (info.media && source) {
+            const inText = uploadingDraft && !picture && appendUpload(info.media.url)
+            localFiles = localFiles.map(file => file.source === source
+                ? Object.assign({}, file, {upload: info.media, inText}) : file)
             save()
         }
-        if (info.index !== undefined) strip.positionViewAtIndex(info.index, ListView.Contain)
+        const index = attachments.findIndex(file => file.source === source)
+        if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
     function status() {
         if (cancelling) return qsTr("Cancelling…")
@@ -208,8 +277,8 @@ Item {
             "Mirroring": qsTr("Mirroring…")
         }
         const label = labels[progress.stage] || qsTr("Waiting for approval…")
-        if (attachments.length <= 1 || progress.index === undefined) return label
-        return qsTr("%1 of %2 · %3").arg(progress.index + 1).arg(attachments.length).arg(label)
+        if (batchSize <= 1 || progress.index === undefined) return label
+        return qsTr("%1 of %2 · %3").arg(progress.index + 1).arg(batchSize).arg(label)
     }
     function sizeLabel(bytes) {
         return bytes < 1048576 ? qsTr("%1 KB").arg(Math.ceil(bytes / 1024))
@@ -236,7 +305,7 @@ Item {
             field.text = draft.text || ""
             draftMentions.restore(field.textDocument, draft, self.blue)
             self.draft = draftMentions.snapshot(field.textDocument)
-            self.attachments = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
+            self.localFiles = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
             self.gifs = gifSearch.restored(draft.gifs || [])
             self.pruneGifs()
             self.ready = true
@@ -525,6 +594,7 @@ Item {
                         onTextChanged: {
                             if (!self.ready) return
                             self.draft = draftMentions.snapshot(textDocument)
+                            self.syncAttachments()
                             self.pruneGifs()
                             mentions.edited()
                             delay.restart()
@@ -559,8 +629,14 @@ Item {
                 color: self.ink
                 opacity: 0.8
                 wrapMode: Text.Wrap
-                text: self.pendingFiles ? qsTr("Files become public on Blossom when you upload or send.")
-                                        : qsTr("Files uploaded to Blossom. Your draft is still private.")
+                textFormat: Text.PlainText
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                ToolTip.visible: mirrorHover.hovered && !!self.mirrorWarning
+                ToolTip.text: self.mirrorWarning
+                HoverHandler { id: mirrorHover }
+                text: self.mirrorWarning || (self.pendingFiles ? qsTr("Files become public on Blossom when you upload or send.")
+                                        : qsTr("Files uploaded to Blossom. Your draft is still private."))
             }
             Button {
                 visible: self.pendingFiles

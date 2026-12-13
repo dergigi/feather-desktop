@@ -146,7 +146,10 @@ Item {
                     : qsTr("Couldn’t save to the delivery queue.")
                 return
             }
-            if (self.writing) editor.finish(true)
+            if (self.writing) {
+                if (editor.mirrorWarning) self.actionNotice(editor.mirrorWarning, true, editor.failedServers.join("\n"))
+                editor.finish(true)
+            }
             self.mode = "done"
             sheet.close()
         }
@@ -198,9 +201,7 @@ Item {
     }
     function uploadDraft() {
         if (!bridge || bridge.preview || busy || !writing || !editor.canUpload || editor.account !== pubkey) return
-        editor.save()
-        editor.progress = ({})
-        editor.cancelling = false
+        editor.beginUpload()
         message = ""
         uploadingDraft = true
         awaitingBridge = true
@@ -214,11 +215,7 @@ Item {
             return
         }
         preparingQr = action === "qr"
-        if (writing) {
-            editor.save()
-            editor.progress = ({})
-            editor.cancelling = false
-        }
+        if (writing) editor.beginUpload()
         message = ""
         const request = {action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
             gifs: writing ? editor.gifs : [],
