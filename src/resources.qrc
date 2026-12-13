@@ -65,6 +65,7 @@
         <file>QuoteCard.qml</file>
         <file>QuotePicker.qml</file>
         <file>ReaderStatus.qml</file>
+        <file>ReadingTime.qml</file>
         <file>RecipeDetails.qml</file>
         <file>ReplyContext.qml</file>
         <file>ReportSheet.qml</file>
@@ -154,6 +155,7 @@
         <file>icons/project.svg</file>
         <file>icons/proof-of-work.svg</file>
         <file>icons/qr-scan.svg</file>
+        <file>icons/reading-time.svg</file>
         <file>icons/recipe.svg</file>
         <file>icons/reply.svg</file>
         <file>icons/report-flag.svg</file>

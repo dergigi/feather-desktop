@@ -1362,6 +1362,60 @@ ApplicationWindow {
         tint: win.blue
     }
 
+    component ArticleHeader: Item {
+        id: byline
+        required property var note
+        required property string token
+        required property Item delegateItem
+        property bool translated: false
+        property bool embedded: false
+        property bool reader: false
+        // Absolute dates and moderation buttons can both be wider than
+        // the name. Keep the two times together below the author if needed.
+        readonly property bool wrap: width < 140 + times.implicitWidth + (strip.visible ? strip.width + 12 : 0)
+        implicitHeight: author.height + (wrap ? times.height + 4 : 0)
+        RowLayout {
+            id: author
+            width: Math.max(0, byline.width - (byline.wrap ? 0 : times.width + 8))
+            height: byline.reader ? 48 : 36
+            spacing: 12
+            Avatar {
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                person: byline.note
+                PersonTap { token: byline.token; person: byline.note; onOpen: win.go("profile", byline.note.author) }
+            }
+            PersonStrip { id: strip; token: byline.token; person: byline.note }
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: byline.note.name || ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pixelSize: win.unit * 0.94
+                font.weight: Font.DemiBold
+                color: win.ink
+                PersonTap { token: byline.token; person: byline.note; onOpen: win.go("profile", byline.note.author) }
+            }
+        }
+        RowLayout {
+            id: times
+            anchors.right: parent.right
+            y: byline.wrap ? author.height + 4 : (author.height - height) / 2
+            spacing: 8
+            LanguageButton { row: byline.note; showing: byline.translated; visible: active && !byline.embedded }
+            ReadingTime { minutes: byline.note.minutes || 0; tint: win.muted }
+            NoteTimestamp {
+                viewport: list
+                delegateItem: byline.delegateItem
+                foreground: win.reading
+                seconds: byline.note.time || 0
+                eventId: byline.note.id || ""
+                font.pixelSize: win.unit * 0.82
+            }
+        }
+    }
+
     component ReaderQuote: QuoteCard {
         accent: win.blue
         id: quote
@@ -1382,6 +1436,12 @@ ApplicationWindow {
         onLink: url => win.openTextLink(url)
         onOpenGallery: url => win.quoteAlbum(entry, ownerToken, url)
         onCopied: win.notify(qsTr("Copied"))
+        articleHeading: ArticleHeader {
+            note: quote.entry
+            token: quote.ownerToken + "/" + quote.entry.id
+            delegateItem: quote.delegateItem
+            embedded: true
+        }
         heading: RowLayout {
             id: quoteHeading
             readonly property string token: quote.ownerToken + "/" + quote.entry.id
@@ -1409,13 +1469,6 @@ ApplicationWindow {
                     person: quote.entry
                     onOpen: win.go("profile", quote.entry.author)
                 }
-            }
-            Text {
-                readonly property int minutes: quote.entry.minutes || 0
-                visible: minutes > 0 && quote.width >= 330
-                text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
-                                    : qsTr("%1m").arg(minutes)
-                color: win.muted
             }
             NoteTimestamp {
                 viewport: list
@@ -2865,7 +2918,7 @@ ApplicationWindow {
                         && (backend.mode === "thread" || !!note.railAbove || !!note.railBelow)
                     readonly property bool rootPost: threaded && !!note.conversationRoot
                     readonly property bool branch: threaded && !focusNote && !rootPost
-                    readonly property real avatarTop: content.y + authorRow.y + authorPicture.y
+                    readonly property real avatarTop: content.y + (articleDetail ? readerHeader.y + 6 : authorRow.y + authorPicture.y)
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
                     readonly property bool appCard: !!note.catalog?.app && backend.mode !== "thread"
@@ -2992,32 +3045,14 @@ ApplicationWindow {
                             width: tile.width - cell.avatarInset
                             people: cell.note.reposters || []
                         }
-                        RowLayout {
-                            width: parent.width - cell.avatarInset
-                            spacing: 10
-                            Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) } }
-                            PersonStrip { token: cell.note.id; person: cell.note; diameter: 26 }
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                text: cell.note.name; textFormat: Text.PlainText; elide: Text.ElideRight
-                                color: win.muted
-                                PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
-                            }
-                            Text {
-                                readonly property int minutes: cell.note.minutes || 0
-                                visible: minutes > 0
-                                color: win.muted
-                                text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
-                                                   : qsTr("%1m").arg(minutes)
-                            }
-                            LanguageButton { row: cell.note; showing: !!cell.translated }
-                            NoteTimestamp {
-                                viewport: list
+                        Loader {
+                            width: tile.width - cell.avatarInset
+                            active: cell.article
+                            sourceComponent: ArticleHeader {
+                                note: cell.note
+                                token: cell.note.id
                                 delegateItem: cell.host
-                                foreground: win.reading
-                                seconds: cell.note.time || 0
-                                eventId: cell.note.id
+                                translated: !!cell.translated
                             }
                         }
                         Loader {
@@ -3056,9 +3091,22 @@ ApplicationWindow {
                                 onProfile: key => win.go("profile", key)
                             }
                         }
+                        Loader {
+                            id: readerHeader
+                            width: parent.width - cell.avatarInset
+                            active: cell.articleDetail
+                            visible: active
+                            sourceComponent: ArticleHeader {
+                                note: cell.note
+                                token: cell.note.id
+                                delegateItem: cell.host
+                                translated: !!cell.translated
+                                reader: true
+                            }
+                        }
                         RowLayout {
                             id: authorRow
-                            visible: !cell.note.zap && !win.tracker && !cell.appCard
+                            visible: !cell.articleDetail && !cell.note.zap && !win.tracker && !cell.appCard
                             width: parent.width - cell.avatarInset
                             height: Math.max(48, implicitHeight)
                             spacing: 12

@@ -7,6 +7,7 @@ Rectangle {
     required property var entry
     required property color accent
     required property Component heading
+    required property Component articleHeading
     property Component footer: null
     property string translated: ""
     required property var controller
@@ -30,7 +31,7 @@ Rectangle {
     signal contextRequested(var row, var editor, string link)
     signal copied()
 
-    implicitHeight: excerpt.implicitHeight + 32
+    implicitHeight: excerpt.implicitHeight + 2 * excerpt.y
     radius: 20
     Accessible.role: Accessible.Button
     Accessible.description: entry.unresolved ? qsTr("Open referenced post") : ""
@@ -44,12 +45,13 @@ Rectangle {
     }
     Column {
         id: excerpt
-        x: 16; y: 16
-        width: parent.width - 32
+        x: article.active ? 24 : 16
+        y: article.active ? 20 : 16
+        width: parent.width - 2 * x
         spacing: 12
         Loader {
             width: parent.width
-            sourceComponent: card.entry.unresolved ? missing : card.heading
+            sourceComponent: card.entry.unresolved ? missing : article.active ? card.articleHeading : card.heading
             Component {
                 id: missing
                 PendingQuote {
