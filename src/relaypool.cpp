@@ -1,0 +1,126 @@
+#include "relaypool.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QHostInfo>
+#include <QTimer>
+#include <algorithm>
+#include <QWebSocket>
+
+namespace {
+void send(QWebSocket *socket, const QJsonArray &message) {
+    socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void sync(QWebSocket *socket, const RelayFilters::Filters &previous, const RelayFilters::Filters &next) {
+    for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+        if (next.value(it.key()) != it.value()) send(socket, {"CLOSE", it.key()});
+    for (auto it = next.cbegin(); it != next.cend(); ++it) {
+        if (previous.value(it.key()) == it.value()) continue;
+        QJsonArray request{"REQ", it.key()};
+        for (const auto &filter : it.value()) request.append(filter);
+        send(socket, request);
+    }
+}
+}
+
+RelayPool::RelayPool(QObject *parent) : QObject(parent) { clock.start(); }
+
+void RelayPool::reset() {
+    for (const auto &url : sockets.keys()) close(url);
+    requests.clear();
+    cooldown.clear();
+}
+
+QSet<QUrl> RelayPool::unavailable() {
+    const auto now = clock.elapsed();
+    cooldown.removeIf([now](const auto &pair) { return pair.second <= now; });
+    return QSet<QUrl>(cooldown.keyBegin(), cooldown.keyEnd());
+}
+
+bool RelayPool::online(const QList<QUrl> &urls) const {
+    for (const auto &url : urls)
+        if (auto *socket = sockets.value(url); socket && socket->state() == QAbstractSocket::ConnectedState)
+            return true;
+    return false;
+}
+
+void RelayPool::reconcile(const Routes &routes) {
+    for (const auto &url : sockets.keys()) {
+        if (!routes.contains(url)) close(url);
+        else if (auto *socket = sockets.value(url); socket->state() == QAbstractSocket::ConnectedState)
+            sync(socket, requests.value(url), routes.value(url));
+    }
+    requests = routes;
+    for (const auto &url : routes.keys())
+        if (!sockets.contains(url) && !cooldown.contains(url)) open(url);
+}
+
+void RelayPool::close(const QUrl &url) {
+    if (auto *socket = sockets.take(url)) {
+        socket->disconnect();
+        socket->abort();
+        socket->deleteLater();
+    }
+}
+
+void RelayPool::fail(const QUrl &url) {
+    close(url);
+    cooldown.insert(url, clock.elapsed() + 120000);
+    emit changed();
+}
+
+void RelayPool::open(const QUrl &url) {
+    auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    sockets.insert(url, socket);
+    socket->setMaxAllowedIncomingMessageSize(512 * 1024);
+    socket->setMaxAllowedIncomingFrameSize(512 * 1024);
+    auto *deadline = new QTimer(socket);
+    deadline->setSingleShot(true);
+    deadline->start(12000);
+    auto *heartbeat = new QTimer(socket);
+    connect(deadline, &QTimer::timeout, socket, [this, socket, url] {
+        if (sockets.value(url) == socket) fail(url);
+    });
+    connect(socket, &QWebSocket::disconnected, this, [this, url] { fail(url); });
+    connect(socket, &QWebSocket::connected, this, [this, socket, url, deadline, heartbeat] {
+        deadline->stop();
+        heartbeat->start(30000);
+        sync(socket, {}, requests.value(url));
+        emit changed();
+    });
+    connect(heartbeat, &QTimer::timeout, socket, [socket, deadline] {
+        socket->ping();
+        deadline->start(15000);
+    });
+    connect(socket, &QWebSocket::pong, socket, [deadline] { deadline->stop(); });
+    connect(socket, &QWebSocket::textMessageReceived, this,
+            [this, url](const QString &message) { receive(url, message); });
+    QHostInfo::lookupHost(url.host(), socket, [this, socket, url](const QHostInfo &host) {
+        if (sockets.value(url) != socket) return;
+        const auto addresses = host.addresses();
+        if (addresses.isEmpty() || !std::all_of(addresses.begin(), addresses.end(), [](const auto &ip) {
+            return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback();
+        })) {
+            fail(url);
+            return;
+        }
+        socket->open(url);
+    });
+}
+
+void RelayPool::receive(const QUrl &url, const QString &message) {
+    const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
+    const auto sub = wire.at(1).toString();
+    const auto filters = requests.value(url).value(sub);
+    if (filters.isEmpty()) return;
+    if (wire.at(0) == "CLOSED") {
+        // A refusal of a required route can be worked around by the planner.
+        // A relay imposing a limit on optional discovery queries can still carry the feed.
+        if (sub == "feed" || sub == "relays" || sub == "children" || sub == "notifications"
+            || requests.value(url).size() == 1) fail(url);
+        return;
+    }
+    if (wire.at(0) != "EVENT") return;
+    const auto raw = wire.at(2).toObject();
+    if (RelayFilters::matches(filters, raw)) emit received(url, sub, raw, filters);
+}
