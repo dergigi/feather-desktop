@@ -16,6 +16,7 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QHostAddress>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QUrl>
 
@@ -35,6 +36,24 @@ QString relayHint(const QUrl &url) {
         || host == "damus.io" || host.endsWith(".damus.io") || !QHostAddress(host).isNull()) return {};
     const auto value = url.toString(QUrl::FullyEncoded);
     return value.size() <= 240 ? value : QString();
+}
+
+QString profileWebsite(QString value) {
+    value = value.trimmed();
+    if (value.isEmpty() || value.size() > 2048 || value.contains('\\')) return {};
+    for (const auto c : value)
+        if (c.isSpace() || !c.isPrint()) return {};
+    if (!value.contains("://")) value.prepend("https://");
+    const QUrl url(value, QUrl::StrictMode);
+    if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http")
+        || url.host().isEmpty() || url.authority().contains('@') || !url.userInfo().isEmpty()) return {};
+    return url.toString(QUrl::FullyEncoded);
+}
+
+// Retain one overflow character so the verifier rejects overlong claims
+// instead of checking a different, truncated address.
+QString identityClaim(const QJsonObject &metadata) {
+    return metadata["nip05"].toString().trimmed().left(321);
 }
 
 QString safeImage(const QString &s) {
@@ -1402,6 +1421,7 @@ void Reader::update() {
                     if (profiles.contains(key)) {
                         const auto person = identity(key);
                         for (const auto *part : {"name", "avatar", "handle"}) entry.insert(part, person.value(part));
+                        if (collection.value("people").toBool()) entry["nip05"] = identityClaim(profiles.value(key));
                     }
                     if (entries.size() < 3 && people.size() < 160 && !people.contains(key)) people << key;
                 } else if (view.contains(id)) {
@@ -1535,6 +1555,14 @@ void Reader::update() {
         if (!batch->isActive()) batch->start(100);
     }
     auto header = identity(profile ? target : account);
+    if (profile) {
+        const auto metadata = profiles.value(target);
+        header["nip05"] = identityClaim(metadata);
+        header["website"] = profileWebsite(metadata["website"].toString());
+        const auto address = metadata["lud16"].toString().trimmed();
+        static const QRegularExpression lightning(R"(\A[a-zA-Z0-9._+-]{1,128}@[a-zA-Z0-9.-]{1,253}\z)");
+        if (lightning.match(address).hasMatch()) header["lightning"] = address;
+    }
     if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
         || (active && !pool->loadingFeed())) opening->stop();
     if (!repository.isEmpty()) {

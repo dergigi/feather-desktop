@@ -37,7 +37,7 @@ install(FILES LICENSE src/emoji/UNICODE-LICENSE.txt DESTINATION ${CMAKE_INSTALL_
 # Keep the helper and its locked runtime dependencies next to the development binary.
 file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bin/setup-translation" "${CMAKE_CURRENT_BINARY_DIR}/feather-setup-translation" SYMBOLIC)
 file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bridge" "${CMAKE_CURRENT_BINARY_DIR}/bridge" SYMBOLIC)
-install(FILES bridge/translate.py bridge/main.js bridge/actions.js bridge/relays.js bridge/settings.js bridge/pow.js bridge/lists.js bridge/polls.js bridge/blossom.js bridge/composer.js bridge/signer.js bridge/wallet.js bridge/payments.js bridge/receipts.js bridge/verify.js bridge/preview.js bridge/previews.js bridge/podcasts.js bridge/splits.js bridge/keyring.js bridge/package.json
+install(FILES bridge/identities.js bridge/translate.py bridge/main.js bridge/actions.js bridge/relays.js bridge/settings.js bridge/pow.js bridge/lists.js bridge/polls.js bridge/blossom.js bridge/composer.js bridge/signer.js bridge/wallet.js bridge/payments.js bridge/receipts.js bridge/verify.js bridge/preview.js bridge/previews.js bridge/podcasts.js bridge/splits.js bridge/keyring.js bridge/package.json
         DESTINATION ${CMAKE_INSTALL_DATADIR}/feather-desktop/bridge)
 install(DIRECTORY bridge/node_modules DESTINATION ${CMAKE_INSTALL_DATADIR}/feather-desktop/bridge)
 find_program(NODE_EXECUTABLE node REQUIRED)

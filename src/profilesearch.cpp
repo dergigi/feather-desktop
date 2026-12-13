@@ -153,7 +153,7 @@ void ProfileSearch::finish(QString error) {
             matches.rows[positions.value(event.author)] = QVariantMap{
                 {"author", event.author}, {"name", name}, {"handle", handle},
                 {"avatar", avatar(profile["picture"].toString())},
-                {"nip05", profile["nip05"].toString().trimmed().left(320)}, {"sensitive", event.sensitive}};
+                {"nip05", profile["nip05"].toString().trimmed().left(321)}, {"sensitive", event.sensitive}};
             matches.events.insert(event.author, raw);
             if (event.expires && (!matches.expires || event.expires < matches.expires))
                 matches.expires = event.expires;
