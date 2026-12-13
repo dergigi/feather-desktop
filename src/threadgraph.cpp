@@ -1,6 +1,8 @@
 #include "threadgraph.h"
 #include "content.h"
+#include <QJsonArray>
 #include <algorithm>
+#include <utility>
 
 namespace ThreadGraph {
 namespace {
@@ -11,6 +13,54 @@ bool chronological(const Event *a, const Event *b) {
     return a->time != b->time ? a->time < b->time : a->id < b->id;
 }
 
+bool concealed(const QString &reason) {
+    return reason == "muted" || reason == "spam";
+}
+
+// Adapted from Feather's ReplySpam.kt (MIT, Gigi). Desktop shares a cache
+// across threads. Start with this conversation's chain and direct replies,
+// then fill the bounded pool from root-scoped and parent-only replies.
+using Children = QHash<QString, QList<const Event *>>;
+QSet<QString> repeatedReplies(const Event &selected, const QHash<QString, Event> &cache,
+                              const QHash<QString, QString> &parents, const Children &children,
+                              const QList<const Event *> &orphans, const QSet<QString> &trusted) {
+    QList<const Event *> pool;
+    QSet<QString> seen;
+    const auto include = [&](const Event *event) {
+        if (pool.size() == MaxRows || seen.contains(event->id)) return false;
+        seen.insert(event->id);
+        pool.append(event);
+        return true;
+    };
+    for (auto *cursor = &selected; include(cursor); ) {
+        const auto parent = cache.constFind(parents.value(cursor->id));
+        if (parent == cache.cend()) break;
+        cursor = &parent.value();
+    }
+    for (const auto *event : children.value(selected.id)) include(event);
+    for (const auto *event : orphans) include(event);
+    for (const auto *event : children.value(parents.value(selected.id))) include(event);
+    for (int i = 0; i < pool.size() && pool.size() < MaxRows; ++i) {
+        for (const auto *event : children.value(pool.at(i)->id)) include(event);
+    }
+
+    // Equality covers every tag field and its order, including the parent.
+    // Repeated deliveries have the same ID and count only once.
+    QHash<QJsonArray, QStringList> groups;
+    for (const auto *event : std::as_const(pool)) {
+        if (trusted.contains(event->author) || parents.value(event->id).isEmpty()
+            || (event->kind != 1 && event->kind != 1111 && event->kind != 1244)) continue;
+        const auto text = event->raw["content"].toString();
+        if (text.size() < 60) continue;
+        if (text.size() < 180 && text.startsWith("nostr:") && !Nostr::incoming(text).key.isEmpty()) continue;
+        groups[QJsonArray{event->author, text, event->raw["tags"]}].append(event->id);
+    }
+    QSet<QString> ids;
+    for (const auto &group : std::as_const(groups))
+        if (group.size() >= 5) ids.unite(QSet<QString>(group.cbegin(), group.cend()));
+    return ids;
+}
+
 bool openGap(const QString &reason) {
     return reason == "earlier" || reason == "missing" || reason == "deleted";
 }
@@ -18,7 +68,8 @@ bool openGap(const QString &reason) {
 
 Projection build(const QString &selected, const QHash<QString, Event> &cache,
                  const QHash<QString, QString> &parents, const QSet<QString> &hidden,
-                 const QSet<QString> &deleted, const QSet<QString> &mutedRows, int ancestorLimit,
+                 const QSet<QString> &deleted, const QSet<QString> &mutedRows,
+                 const QSet<QString> &trusted, int ancestorLimit,
                  const QStringList &expanded, int focus) {
     Projection out;
     auto &rows = out.rows;
@@ -27,10 +78,38 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         auto i = cache.constFind(id);
         return i == cache.cend() ? nullptr : &i.value();
     };
+    const auto *note = lookup(selected);
+    Children children;
+    QList<const Event *> orphans;
+    for (const auto &event : cache) {
+        if (event.kind != 1 && event.kind != 1111 && event.kind != 1244) continue;
+        const auto parent = parents.value(event.id);
+        if (parent.isEmpty()) continue;
+        children[parent].append(&event);
+        if (event.root == selected || (note && !note->address.isEmpty() && event.rootAddress == note->address))
+            orphans.append(&event);
+    }
+    for (auto i = children.begin(); i != children.end(); ++i) {
+        const auto *parent = lookup(i.key());
+        if (!parent) {
+            std::sort(i->begin(), i->end(), chronological);
+            continue;
+        }
+        std::sort(i->begin(), i->end(), [&](const Event *a, const Event *b) {
+            const bool selfA = a->author == parent->author, selfB = b->author == parent->author;
+            return selfA != selfB ? selfA : chronological(a, b);
+        });
+    }
+    std::sort(orphans.begin(), orphans.end(), chronological);
+    const auto spam = note ? repeatedReplies(*note, cache, parents, children, orphans, trusted) : QSet<QString>{};
+    const auto quiet = [&](const QString &id) {
+        return mutedRows.contains(id) || (spam.contains(id) && !hidden.contains(id));
+    };
     const auto gap = [&](const QString &id, const Event *child = nullptr) -> QString {
         if (deleted.contains(id)) return "deleted";
         if (mutedRows.contains(id)) return "muted";
         if (hidden.contains(id)) return "hidden";
+        if (spam.contains(id)) return "spam";
         if (const auto *event = lookup(id))
             return Content::displayable(*event) ? QString{} : QStringLiteral("unsupported");
         bool known = false;
@@ -43,9 +122,8 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         if (out.discover.size() < 12 && Nostr::isId(id) && !out.discover.contains(id))
             out.discover.append(id);
     };
-    const auto *note = lookup(selected);
     const auto reason = gap(selected);
-    if (!reason.isEmpty() && reason != "deleted" && reason != "muted") {
+    if (!reason.isEmpty() && reason != "deleted" && !concealed(reason)) {
         rows.append(Row{selected, reason});
         if (reason == "missing") discover(selected);
         return out;
@@ -62,10 +140,10 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             chain.append(cursor);
             const auto id = parents.value(cursor->id);
             if (id.isEmpty() || used.contains(id)) return {};
-            if (mutedRows.contains(id) && parents.value(id) == selected && used.contains(selected)) return {};
+            if (quiet(id) && parents.value(id) == selected && used.contains(selected)) return {};
             if (seen.contains(id)) return {"cycle:" + cursor->id, "cycle"};
             const auto why = gap(id, cursor);
-            if (!why.isEmpty() && why != "muted" && why != "missing") return {id, why};
+            if (!why.isEmpty() && !concealed(why) && why != "missing") return {id, why};
             if (chain.size() > ancestorLimit) {
                 if (ancestorLimit == 255) return {};
                 return {"earlier:" + cursor->id, "earlier"};
@@ -90,29 +168,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         append({(*i)->id, gap((*i)->id)}, connect);
         connect = true;
     }
-    if (reason == "muted") return out;
     const int firstReply = rows.size();
-    QHash<QString, QList<const Event *>> children;
-    QList<const Event *> orphans;
-    for (const auto &event : cache) {
-        if (used.contains(event.id) || (event.kind != 1 && event.kind != 1111 && event.kind != 1244)) continue;
-        const auto parent = parents.value(event.id);
-        if (parent.isEmpty()) continue;
-        children[parent].append(&event);
-        if (event.root == selected || (note && !note->address.isEmpty() && event.rootAddress == note->address))
-            orphans.append(&event);
-    }
-    for (auto i = children.begin(); i != children.end(); ++i) {
-        const auto *parent = lookup(i.key());
-        if (!parent) {
-            std::sort(i->begin(), i->end(), chronological);
-            continue;
-        }
-        std::sort(i->begin(), i->end(), [&](const Event *a, const Event *b) {
-            const bool selfA = a->author == parent->author, selfB = b->author == parent->author;
-            return selfA != selfB ? selfA : chronological(a, b);
-        });
-    }
     const auto recent = expanded.mid(std::max<qsizetype>(0, expanded.size() - 64));
     const QSet<QString> opened(recent.cbegin(), recent.cend());
     auto unshown = [&](const QString &id) -> const Event * {
@@ -124,13 +180,14 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     // Row indices remain stable even when recursive appends reallocate the list.
     auto branch = [&](auto &&self, const Event *next, bool join, int depth) -> void {
         const int start = rows.size();
+        const bool collapsed = quiet(next->id) && !opened.contains(next->id);
         bool continuation = true;
         int extended = 0;
         while (next && rows.size() < MaxRows && !used.contains(next->id)) {
             continuation = continuation && note && next->author == note->author;
-            if (rows.size() - start >= std::max(extended, continuation ? 24 : 3)) break;
+            if (rows.size() - start >= std::max(extended, collapsed ? 1 : continuation ? 24 : 3)) break;
             const auto why = gap(next->id);
-            const bool connected = why.isEmpty() || why == "deleted" || why == "muted";
+            const bool connected = why.isEmpty() || why == "deleted" || concealed(why);
             append({next->id, why}, join && connected);
             if (!connected) break;
             if (opened.contains(next->id)) extended = rows.size() - start + 3;
@@ -139,7 +196,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         }
         const int end = rows.size();
         for (int i = start; i < end; ++i) {
-            if (!rows.at(i).gap.isEmpty() && rows.at(i).gap != "deleted") continue;
+            if (!rows.at(i).gap.isEmpty() && rows.at(i).gap != "deleted" && !concealed(rows.at(i).gap)) continue;
             const auto id = rows.at(i).id;
             if (opened.contains(id) && depth < 31) {
                 for (auto child : children.value(id)) {
@@ -154,10 +211,9 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     const auto direct = children.value(selected);
     for (auto child : direct) {
         if (rows.size() >= MaxRows) break;
-        if (!hidden.contains(child->id) || deleted.contains(child->id))
+        if ((!hidden.contains(child->id) && !spam.contains(child->id)) || deleted.contains(child->id))
             branch(branch, child, root && rows.size() == firstReply, 0);
     }
-    std::sort(orphans.begin(), orphans.end(), chronological);
     int remaining = 12;
     for (auto orphan : orphans) {
         if (!remaining || rows.size() + 2 > MaxRows) break;
@@ -171,14 +227,15 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     }
     for (auto child : direct) {
         if (rows.size() >= MaxRows) break;
-        if (!used.contains(child->id) && !mutedRows.contains(child->id)) branch(branch, child, false, 0);
+        if (!used.contains(child->id) && !quiet(child->id)) branch(branch, child, false, 0);
     }
-    // A direct muted reply stands alone, even if it had been expanded before muting.
+    // Keep concealed direct replies at the end. Descendants stay behind the dots until expanded.
     for (auto child : direct) {
         if (rows.size() >= MaxRows) break;
-        if (used.contains(child->id) || !mutedRows.contains(child->id)) continue;
-        append({child->id, "muted"}, false);
-        rows.last().mutedSection = true;
+        if (used.contains(child->id) || !quiet(child->id)) continue;
+        const int start = rows.size();
+        branch(branch, child, false, 0);
+        rows[start].mutedSection = true;
     }
 
     QSet<QString> replies;

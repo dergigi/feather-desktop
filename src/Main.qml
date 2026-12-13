@@ -671,7 +671,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "P"
-        enabled: win.reading && win.current.gap === "muted" && !!win.focusedCell?.item?.revealed
+        enabled: win.reading && ["muted", "spam"].includes(win.current.gap) && !!win.focusedCell?.item?.revealed
         onActivated: go("profile", current.mutedAuthor)
     }
     NoteKey {
@@ -1889,7 +1889,8 @@ ApplicationWindow {
                     required property var host
                     readonly property var note: host.note
                     readonly property bool earlier: ["earlier", "missing"].includes(note.gap)
-                    readonly property bool mutedGap: note.gap === "muted"
+                    readonly property bool spam: note.gap === "spam"
+                    readonly property bool mutedGap: note.gap === "muted" || spam
                     readonly property bool wordMatch: mutedGap && !!note.wordMatch
                     readonly property string identity: (wordMatch ? "word" : note.gap) + "/" + note.id
                     readonly property real expiry: (note.expires || 0) * 1000
@@ -1950,17 +1951,19 @@ ApplicationWindow {
                         id: reason
                         x: 19; y: mutedHeading.height + 6
                         glyph: gap.earlier ? "thread-more" : gap.note.gap === "deleted" ? "trash"
-                            : gap.wordMatch ? "muted-word"
+                            : gap.spam ? "spam" : gap.wordMatch ? "muted-word"
                             : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
                         hint: gap.note.loading ? qsTr("Loading earlier conversation")
                             : gap.earlier ? qsTr("Load earlier conversation")
+                            : gap.spam ? qsTr("Suspected duplicate spam")
                             : gap.wordMatch ? qsTr("Contains a muted word")
                             : gap.mutedGap ? qsTr("Muted account")
                             : gap.note.gap === "deleted" ? qsTr("Note deleted by its author")
                             : gap.note.gap === "unsupported" ? qsTr("Open parent in browser")
                             : gap.note.gap === "cycle" ? qsTr("Invalid reply chain") : qsTr("Parent note hidden")
                         enabled: !gap.note.loading
-                        tint: !enabled ? "transparent" : hovered ? win.blue : gap.earlier ? win.rail : gap.mutedGap ? win.moderation : win.muted
+                        tint: !enabled ? "transparent" : hovered ? win.blue : gap.earlier ? win.rail
+                            : gap.spam ? Qt.alpha(win.muted, 0.65) : gap.mutedGap ? win.moderation : win.muted
                         onClicked: gap.explain()
                         BusyIndicator {
                             anchors.centerIn: parent

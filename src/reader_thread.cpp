@@ -75,7 +75,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
         if (muted.contains(event->author) || matchesWord(*event, words)) mutedRows.insert(id);
     }
     const auto &state = visits[target];
-    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows,
+    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following,
                                                 state.depth, state.branches, focus);
     QStringList members, missing;
     bool firstMuted = true;
@@ -100,15 +100,16 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
                 const auto pointer = Nostr::isId(id) ? Nostr::encode(id, false) : Nostr::encodeAddress(id, true);
                 if (!pointer.isEmpty()) data["externalUrl"] = "https://njump.me/" + pointer;
             }
-            if (row.gap == "muted") {
+            const bool concealed = row.gap == "muted" || row.gap == "spam";
+            if (concealed) {
                 members << id;
-                if (row.mutedSection) {
+                if (row.mutedSection && row.gap == "muted") {
                     data["mutedSection"] = true;
                     data["mutedStart"] = firstMuted;
-                    firstMuted = false;
                 }
+                if (row.mutedSection) firstMuted = false;
             }
-            if (row.gap == "deleted" || row.gap == "muted") {
+            if (row.gap == "deleted" || concealed) {
                 const auto original = view.constFind(id);
                 if (row.gap == "muted" && original != view.cend() && !muted.contains(original->author))
                     data["wordMatch"] = true;
@@ -123,7 +124,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
                     else {
                         data["mutedAuthor"] = original->author;
                         data["mutedName"] = identity(original->author).value("name");
-                        data["mutedText"] = original->text;
+                        data["mutedText"] = row.gap == "spam" ? original->raw["content"].toString() : original->text;
                     }
                 }
             }

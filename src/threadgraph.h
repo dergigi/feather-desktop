@@ -19,6 +19,7 @@ struct Projection {
 
 Projection build(const QString &selected, const QHash<QString, Nostr::Event> &cache,
                  const QHash<QString, QString> &parents, const QSet<QString> &hidden,
-                 const QSet<QString> &deleted, const QSet<QString> &mutedRows, int ancestorLimit,
+                 const QSet<QString> &deleted, const QSet<QString> &mutedRows,
+                 const QSet<QString> &trusted, int ancestorLimit,
                  const QStringList &expanded, int focus);
 }
