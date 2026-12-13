@@ -29,24 +29,7 @@ ItemDelegate {
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color tint: !payment ? blue : note.kind === 9321 ? "#c084fc" : "#ffb300"
     readonly property string reaction: type === "reaction" ? note.reaction || "♥" : ""
-    readonly property string preview: {
-        let source = payment ? note.zap?.comment || note.excerpt
-            : type === "reaction" || type === "repost" ? note.excerpt : note.title || note.text || note.excerpt
-        if (!source) return ""
-        if (type === "reply" || type === "mention" || payment) {
-            for (const url of (note.photos || []).concat([note.clip, note.audio])) {
-                if (url) source = source.replace(url, "")
-            }
-        }
-        // Resolve long references before limiting the two-line preview.
-        return source.replace(/\uFFFC/g, "").replace(/nostr:(npub|nprofile|nevent|note|naddr)1[a-z0-9]+/gi, (token, kind) => {
-            const short = token.slice(6, 19) + "…"
-            if (/^(npub|nprofile)$/i.test(kind)) return "@" + (note.mentions?.[token] || short)
-            const quote = note.quotes?.find(entry => entry.token === token)
-            if (!quote) return "↗ " + short
-            return "↗ @" + quote.name + (quote.text ? " · " + quote.text.slice(0, 120) : "")
-        }).replace(/\s+/g, " ").trim().slice(0, 400)
-    }
+    readonly property string preview: note.notificationText || ""
 
     leftPadding: 24
     rightPadding: 24

@@ -23,6 +23,7 @@ struct Embeds {
     int pending = 0, assertions = 0;
 
     QVariantList project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets);
+    QString notificationText(const Nostr::Event &event, bool collect);
     bool allowed(const QString &key, const QString &author) const;
     QVariantMap preview(const Nostr::Event &event, const QString &key, bool nested);
     void request(const QString &key, bool assertion, const QString &hint);

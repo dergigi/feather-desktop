@@ -1202,6 +1202,12 @@ void Reader::update() {
     QString threadId;
     QHash<QString, QVariantMap> threadRows;
     QHash<QUrl, QSet<QString>> special;
+    QStringList people{account};
+    if (profile) people << target;
+    if (!topicAuthor.isEmpty()) people << topicAuthor;
+    Embeds embeds{view, versions, hidden, muted, filters, special, people,
+                  [this](const QString &key) { return identity(key); },
+                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError()};
     if (mode == "thread") {
         threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else if (mode == "lookup") {
@@ -1345,6 +1351,8 @@ void Reader::update() {
                     if (tag.at(0) == "p" && tag.at(1) == account) { addressed = true; break; }
                 }
                 if (!addressed || (!e.zap.isEmpty() && e.zap.value("recipient") != account)) continue;
+                const auto address = e.zap.value("address").toString();
+                if (!address.isEmpty() && !embeds.allowed(address, {})) continue;
                 if (!notificationQuery.isEmpty()) {
                     const auto actor = e.zap.isEmpty() ? e.author : e.zap.value("sender").toString();
                     const auto matches = [&](const QString &field) {
@@ -1357,7 +1365,8 @@ void Reader::update() {
                     const auto ref = view.value(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
                     const bool previewMatch = Content::readable(ref.kind) && !Content::collection(ref.kind)
                         && !hidden.contains(ref.id) && (matches(ref.tags.value("title")) || matches(ref.text));
-                    if (!identityMatch && !previewMatch && !matches(e.tags.value("title"))
+                    if (!identityMatch && !previewMatch && !matches(embeds.notificationText(e, false))
+                        && !matches(e.tags.value("title"))
                         && !matches(e.zap.value("comment").toString()) && !matches(e.zap.value("caption").toString())
                         && (e.kind == 6 || e.kind == 16 || !e.zap.isEmpty() || !matches(e.text))) continue;
                 }
@@ -1614,16 +1623,10 @@ void Reader::update() {
     }
     if (mode == "home" || mode == "profile" || mode == "reposts")
         resolveReposts(visible, first, 2 * activityStep, threadRows, filters);
-    QStringList people{account};
-    if (profile) people << target;
-    if (!topicAuthor.isEmpty()) people << topicAuthor;
     QSet<QString> publicDirectory;
     if (!document.source.id.isEmpty() && (document.source.id != threadId || hidden.contains(threadId)))
         document = {};
     QJsonArray reactionTargets, bookmarkTargets;
-    Embeds embeds{view, versions, hidden, muted, filters, special, people,
-                  [this](const QString &key) { return identity(key); },
-                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError()};
     auto mentionNames = [&](const Nostr::Event &source) {
         QVariantMap mentions;
         for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
@@ -1714,6 +1717,7 @@ void Reader::update() {
         if (mode == "notifications") {
             static const QMap<int, QString> names{{1,"reply"},{2,"reaction"},{4,"zap"},{8,"repost"},{16,"mention"}};
             item["notification"] = names.value(notificationType(e));
+            item["notificationText"] = embeds.notificationText(e, true);
             if (e.kind == 6 || e.kind == 16) item["text"] = "";
         }
         const Nostr::Event *cited = nullptr;
