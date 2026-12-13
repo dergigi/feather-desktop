@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-13
+
+### Changed
+
+- Keep the translation panel open during setup and Feather picks up where you left off. You can translate a passage without selecting it again.
+- If a translation model is unavailable, Feather names both languages.
+
 ## [0.99.0] - 2026-12-13
 
 ### Added
@@ -1054,7 +1061,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...HEAD
+[0.100.0]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...v0.97.0

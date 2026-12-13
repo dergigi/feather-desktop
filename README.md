@@ -236,7 +236,7 @@ Feather follows Omarchy’s language setting. Switch to Japanese and the menus, 
 
 Press `Ctrl+T` on a note, reply, article or issue. You can also translate the written text of a voice note. Feather translates the text into your desktop language. Press it again or click the [language icon beside the timestamp](docs/translation.png) to see the original. To translate just a passage, select it and press `Ctrl+T` or right-click and choose **Translate offline**. This also works on poll questions, attestation explanations and quoted notes, including quotes in expanded profile bios. The translation opens in a small panel over the original text.
 
-The first time you use this, choose **Download** to install the local translator. It needs Python 3, `uv` and `curl` on your PATH and about 550 MiB of disk space. Press `Ctrl+T` again to detect the language. Feather asks before downloading a missing model. Some language pairs need two models and translate through English.
+The first time you use this, choose **Download** to install the local translator. It needs Python 3, `uv` and `curl` on your PATH and about 550 MiB of disk space. Leave the panel open and Feather resumes the translation after each download. If you close it, the download continues and Feather drops the request. Feather asks before downloading a missing model. Some language pairs need two models and translate through English.
 
 To set up a pair from the source directory, run `bin/setup-translation es en` for Spanish to English. Run `bin/setup-translation --list` to see the direct pairs. The installer checks the SHA-256 digest of each [Argos model](https://github.com/argosopentech/argospm-index) before unpacking it.
 
