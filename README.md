@@ -136,6 +136,10 @@ A repost shares a card with the original note. Click the names above the card or
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
 
+In carousel mode, use `Shift+←` and `Shift+→` to change photos in the feed. Press `M` to open the selected photo. The carousel keeps your place when you open the thread or go back.
+
+In the gallery, press `A` to read the author’s image description if they wrote one. Use `Page Up` and `Page Down` to scroll long descriptions. Press `A` again to hide it.
+
 Press `Space` for gallery controls. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
 
 Press `S` to save the original to **Pictures/Feather**. `Shift+S` asks before saving the whole gallery. In Photos, this includes pictures from other posts. Feather fetches missing files one at a time. Press `Shift+S` again or close the gallery to stop. Files already saved stay in Pictures.

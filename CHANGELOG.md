@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-13
+
+### Added
+
+- Press `Shift+←` or `Shift+→` to change photos in a carousel. Open the conversation from the gallery or photo grid and the carousel shows the photo you picked.
+- Press `A` in the gallery to read the author’s image description. Screen readers can also use those descriptions in the feed, quoted posts and the photo grid.
+
+### Changed
+
+- Photos reserve space using the dimensions in the post until the image loads. Carousel dots and rounded corners now match Android more closely.
+
 ## [0.58.0] - 2026-12-13
 
 ### Changed
@@ -659,7 +670,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/dergigi/feather-desktop/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...v0.56.0
