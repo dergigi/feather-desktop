@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-13
+
+### Added
+
+- Feather keeps up to 1,000 recent notifications per account, along with the notes they refer to. Press `Ctrl+F` to search by name, address, public key or text.
+- Pull down to refresh Home or Notifications. You can also select Home again at the top of the feed.
+
+### Changed
+
+- Scrolling past a busy note no longer drops its cached replies, reactions, reposts or zap receipts from the counts. Mutes and deletions still apply.
+- Refreshing a feed keeps other relay requests open. When you open a hashtag, Feather asks for the selected tab first.
+
 ## [0.14.0] - 2026-12-13
 
 ### Added
@@ -192,7 +204,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...v0.12.0

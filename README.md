@@ -35,7 +35,7 @@ If the wallet doesn't answer, open `W` and choose **Check**. Feather asks for pr
 
 Feather keeps a payment record on this device for each account and wallet, even after logout. It includes note IDs, recipient keys, amounts, payment hashes and a hash of the message. It leaves out invoices, payment preimages and the message text.
 
-On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, local bookmarks and images stay on disk in separate caches for each account.
+On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, notifications, activity counts and their signed events, local bookmarks and images stay on disk in separate caches for each account.
 
 ## Where notes come from
 
@@ -101,13 +101,15 @@ Press `D` for [details under the note](docs/note-details.png). You can see the z
 
 Press `E` or click a count to see the people behind it. Use `1` through `4` for replies, reposts, reactions and zaps. Move with `J` and `K`. Press `Enter` to read a reply or `P` to visit a profile.
 
-Counts reflect the events Feather has found. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
+Counts reflect the events Feather has found. Feather keeps a separate cache of replies, reposts, reactions and zap receipts so a busy feed won’t push them out. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
 
 Press `V` to pick a reaction. Feather suggests recent and frequent choices, including custom emoji. Press `Alt+1` through `Alt+6` to select one and `Ctrl+Enter` to confirm. Choosing a checked emoji removes that reaction.
 
 ## Notifications and public lists
 
-Press `3` for notifications. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them. In this view, `Ctrl+F` searches notifications locally.
+Press `3` for notifications. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them.
+
+Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
 
 Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Feather reads the public references in each list. Press `Enter` to expand a list, then use the arrow keys and `Enter` to open an entry. Your own local saves are under `4`.
 
