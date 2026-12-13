@@ -8,6 +8,8 @@ import QtQuick.Effects
 Popup {
     id: sheet
     property bool sensitive: false
+    property var mutedAccounts: backend.profile.muted || []
+    property var pendingAccounts: []
     signal edit(int kind, string tag, string target, bool add, string label)
     signal unlock(var event)
     signal profile(string key)
@@ -38,6 +40,8 @@ Popup {
     property int index: 0
     readonly property var tab: tabs[index]
     readonly property bool accounts: tab.tag === "p"
+    readonly property bool muting: tab.key === "muted"
+    readonly property color moderation: theme.light ? "#a83838" : "#f1a4a4"
     readonly property bool hashtags: tab.tag === "t"
     readonly property var dataModel: visible ? backend.profile : ({})
     readonly property var locked: (dataModel.locked || []).find(event =>
@@ -47,7 +51,8 @@ Popup {
         if (accounts) {
             for (const person of dataModel.people || []) people[person.author] = person
         }
-        return (dataModel[tab.key] || []).map(key => {
+        if (!visible) return []
+        return (muting ? mutedAccounts : dataModel[tab.key] || []).map(key => {
             const person = people[key]
             const shortKey = key.slice(0, 8) + "…" + key.slice(-6)
             const label = accounts ? person?.name || shortKey : hashtags ? "#" + key : key
@@ -73,6 +78,17 @@ Popup {
         interval: 150
         onTriggered: {
             const index = Math.max(0, rows.indexAt(1, rows.contentY + 1))
+            if (sheet.visible && sheet.muting) {
+                // Reader can resolve cached mutes locally. Never send the private
+                // list as a relay filter, even for the window currently in view.
+                const end = rows.indexAt(1, rows.contentY + rows.height - 1)
+                const last = end < 0 ? rows.count : end + 1
+                const list = sheet.dataModel.lists?.["10000"] || sheet.dataModel.lists?.["30000"]
+                const publicKeys = new Set((list?.tags || []).filter(t => t[0] === "p").map(t => t[1]))
+                backend.requestContacts(sheet.filtered.slice(index, Math.min(last, index + 24))
+                    .map(entry => entry.key).filter(key => publicKeys.has(key) && sheet.dataModel.following?.includes(key)))
+                return
+            }
             const from = Math.max(0, Math.floor(index / 24) * 24 - 8)
             backend.requestContacts(sheet.visible && sheet.tab.key === "following"
                 ? sheet.filtered.slice(from, from + 48).map(entry => entry.key) : [])
@@ -100,7 +116,7 @@ Popup {
     }
     function change(target, add, label) {
         if (locked) return
-        close()
+        if (!muting) close()
         edit(tab.kind, tab.tag, target, add, label)
     }
     function addEntry() {
@@ -123,14 +139,14 @@ Popup {
         icon.source: "qrc:/icons/" + glyph + ".svg"
         icon.width: 22
         icon.height: 22
-        icon.color: hovered || checked || visualFocus ? sheet.blue : sheet.muted
+        icon.color: glyph === "muted-person" ? sheet.moderation : hovered || checked || visualFocus ? sheet.blue : sheet.muted
         Accessible.name: description
         ToolTip.text: label
         ToolTip.delay: 350
         ToolTip.visible: hovered || visualFocus
         background: Rectangle {
             radius: height / 2
-            color: sheet.blue
+            color: parent.glyph === "muted-person" ? sheet.moderation : sheet.blue
             opacity: parent.visualFocus ? 0.26 : parent.checked ? 0.17 : parent.hovered ? 0.09 : 0
         }
     }
@@ -207,12 +223,25 @@ Popup {
             }
             Keys.onReturnPressed: sheet.visit(sheet.filtered[currentIndex])
             Keys.onEnterPressed: sheet.visit(sheet.filtered[currentIndex])
-            Keys.onDeletePressed: {
-                const entry = sheet.filtered[currentIndex]
-                if (entry) sheet.change(entry.key, false, entry.label)
+            Keys.onPressed: event => {
+                if (sheet.muting && (event.key === Qt.Key_Delete || event.key === Qt.Key_Space)) {
+                    event.accepted = true
+                    if (!event.isAutoRepeat) currentItem?.unmute.begin(event.key)
+                } else if (event.key === Qt.Key_Delete) {
+                    event.accepted = true
+                    const entry = sheet.filtered[currentIndex]
+                    if (entry && !event.isAutoRepeat) sheet.change(entry.key, false, entry.label)
+                }
+            }
+            Keys.onReleased: event => {
+                if (sheet.muting && (event.key === Qt.Key_Delete || event.key === Qt.Key_Space)) {
+                    event.accepted = true
+                    if (!event.isAutoRepeat) currentItem?.unmute.release(event.key)
+                }
             }
             delegate: RowLayout {
                 id: row
+                property alias unmute: hold
                 readonly property var entry: sheet.filtered[index] || {key: "", label: "", detail: ""}
                 required property int index
                 width: rows.width - 8
@@ -291,8 +320,19 @@ Popup {
                         }
                     }
                 }
+                HoldAction {
+                    id: hold
+                    visible: sheet.muting && !sheet.locked
+                    enabled: sheet.visible && !rows.moving && !sheet.pendingAccounts.includes(row.entry.key)
+                    selected: rows.activeFocus && rows.currentIndex === row.index
+                    actionKey: row.entry.key
+                    label: qsTr("Hold to unmute %1").arg(row.entry.label)
+                    glyph: "muted-person"
+                    tint: sheet.moderation
+                    onConfirmed: sheet.change(row.entry.key, false, row.entry.label)
+                }
                 ActionIcon {
-                    visible: !sheet.locked
+                    visible: !sheet.locked && !sheet.muting
                     glyph: "close"
                     label: sheet.tab.kind === 10000 ? qsTr("Unmute") : qsTr("Unfollow")
                     description: sheet.tab.kind === 10000 ? qsTr("Unmute %1").arg(row.entry.label)

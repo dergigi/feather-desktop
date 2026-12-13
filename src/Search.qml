@@ -8,6 +8,7 @@ import QtQuick.Effects
 
 Popup {
     id: sheet
+    property var mutedAccounts: backend.profile.muted || []
     signal profile(string key)
     signal submit(string query)
 
@@ -237,7 +238,7 @@ Popup {
                 required property var modelData
                 required property int index
                 readonly property bool following: !!backend.profile.following?.includes(modelData.author)
-                readonly property bool muted: !!backend.profile.muted?.includes(modelData.author)
+                readonly property bool muted: sheet.mutedAccounts.includes(modelData.author)
                 width: rows.width - 8
                 height: Math.max(64, title.implicitHeight + 20)
                 padding: 12

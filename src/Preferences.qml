@@ -43,6 +43,7 @@ Popup {
         id: action
         required property string glyph
         required property string label
+        readonly property bool moderation: glyph === "muted-person"
         implicitWidth: 42
         implicitHeight: 42
         Accessible.name: label
@@ -51,12 +52,12 @@ Popup {
         icon.source: glyph === "feather" ? "qrc:/feather-desktop.svg" : "qrc:/icons/" + glyph + ".svg"
         icon.width: 22
         icon.height: 22
-        icon.color: glyph === "feather" ? "transparent" : sheet.blue
+        icon.color: glyph === "feather" ? "transparent" : moderation ? (theme.light ? "#a83838" : "#f1a4a4") : sheet.blue
         background: Rectangle {
             radius: height / 2
-            color: theme.light ? "#dceffb" : "#233e51"
+            color: action.moderation ? (theme.light ? "#ffdad6" : "#54282a") : theme.light ? "#dceffb" : "#233e51"
             opacity: action.hovered || action.visualFocus ? 1 : 0.72
-            border.color: sheet.blue
+            border.color: action.moderation ? action.icon.color : sheet.blue
             border.width: action.visualFocus ? 2 : 0
         }
     }
