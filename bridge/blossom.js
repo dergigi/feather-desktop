@@ -40,6 +40,10 @@ const imageLimit = 20 * mb
 const requireMedia = condition => {
   if (!condition) throw Error('Unsupported or damaged media')
 }
+function attachmentFailure(publicMessage) {
+  throw Object.assign(Error(publicMessage), { publicMessage, attachmentFailed: true })
+}
+
 export function fail(publicMessage) {
   throw Object.assign(Error(publicMessage), { publicMessage })
 }
@@ -372,10 +376,11 @@ export async function upload({ account, source, servers, picture, progress: repo
   try {
     report({ stage: 'Reading attachment' })
     const file = await prepare(source, dir, picture, signal, report).catch(error => {
-      if (error.publicMessage || signal?.aborted) throw error
+      if (signal?.aborted) throw error
+      if (error.publicMessage) attachmentFailure(error.publicMessage)
       if (error.code === 'ENOENT' && error.syscall?.startsWith('spawn'))
         fail('Install ImageMagick and FFmpeg to prepare attachments.')
-      fail('Cannot prepare this attachment safely. Choose another file.')
+      attachmentFailure('Cannot prepare this attachment safely. Choose another file.')
     })
     signal?.throwIfAborted()
     const { path, ...media } = file
@@ -418,7 +423,7 @@ export async function upload({ account, source, servers, picture, progress: repo
     if (!url) {
       const details = outstanding()
       const extra = details.length > 2 ? ' (+' + (details.length - 2) + ')' : ''
-      fail('Upload failed. ' + details.slice(0, 2).join(' · ') + extra)
+      attachmentFailure('Upload failed. ' + details.slice(0, 2).join(' · ') + extra)
     }
     return { ...media, url }
   } finally {

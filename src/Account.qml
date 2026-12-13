@@ -478,7 +478,7 @@ Item {
             self.awaitingBridge = false
             const wasUploading = self.uploadingDraft
             self.uploadingDraft = false
-            if (self.writing && wasUploading) editor.uploadComplete(!!data.uploaded)
+            if (self.writing && wasUploading) editor.uploadComplete(!!data.uploaded, !!data.attachmentFailed && !self.closingDraft)
             if (wasUploading && self.closingDraft) {
                 self.closingDraft = false
                 if (data.pubkey === undefined && editor.canSave && !editor.composing) {

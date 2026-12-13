@@ -96,10 +96,17 @@ Item {
         running: self.completed && self.visible && Application.state === Qt.ApplicationActive
         onTriggered: self.completed = false
     }
-    function uploadComplete(success) {
+    function uploadComplete(success, attachmentFailed) {
         // Only the final bridge acknowledgement ends the batch. Individual
         // servers can report 100% before the next mirror or file starts.
-        if (!success || cancelling) picked = []
+        // Later drops and pastes have their own approval. Never retry a
+        // failed batch or keep going after cancellation or signer refusal.
+        if (cancelling || (!success && !attachmentFailed)) {
+            picked = []
+            privatePastes = pasting
+        } else if (!success) {
+            picked = picked.filter(source => !batch.includes(source))
+        }
         completed = success && ready && !cancelling && attachments.some(file => file.source === progress.source && file.upload)
         cancelling = false
         if (picked.length) uploadPicked()

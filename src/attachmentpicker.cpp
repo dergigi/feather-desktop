@@ -369,7 +369,9 @@ void AttachmentPicker::pasteImage(uint request, const QString &account, const QS
     const auto image = data && data->hasFormat("image/png")
         ? QImage::fromData(data->data("image/png"), "PNG") : clipboard->image();
     if (path.isEmpty() || image.isNull() || image.sizeInBytes() > 128 * 1024 * 1024) {
-        emit imageReady(request, {}, false);
+        // Keep completions in paste order. A failed paste must never consume
+        // the private slot of an earlier screenshot still being encoded.
+        QMetaObject::invokeMethod(storage, [this, request] { emit imageReady(request, {}, false); });
         return;
     }
     QMetaObject::invokeMethod(storage, [this, image, path, request, upload] {

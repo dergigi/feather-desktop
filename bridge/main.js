@@ -569,7 +569,8 @@ input.on('line', async line => {
       : request.action === 'zap' ? 'Could not confirm the zap. Check your wallet.'
       : request.action === 'uploadDraft' ? 'Could not upload files. Check your signer and connection.'
       : 'Could not confirm publication. Check your signer and connection.')
-    output({ error, zapFailure: request.action === 'reviewZap' ? err.zapFailure : undefined,
+    const attachmentFailed = request.action === 'uploadDraft' && !upload?.signal.aborted && err.attachmentFailed === true
+    output({ error, attachmentFailed: attachmentFailed || undefined, zapFailure: request.action === 'reviewZap' ? err.zapFailure : undefined,
       history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
       ? history(account, wallet) : undefined })
   } finally { upload = null; working = false; changingSession = false }
