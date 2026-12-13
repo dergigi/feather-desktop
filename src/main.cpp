@@ -30,6 +30,7 @@
 #include "mediastorage.h"
 #include "theme.h"
 #include "translator.h"
+#include "translations.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
@@ -59,6 +60,11 @@ int main(int argc, char *argv[]) {
     // re-evaluated when the Omarchy language changes.
     Translator translator;
     app.installTranslator(&translator);
+    Translations translations;
+    translations.setLanguage(translator.language());
+    QObject::connect(&translator, &Translator::changed, &translations, [&] {
+        translations.setLanguage(translator.language());
+    });
 
     CrashNotice crashNotice;
     Theme theme;
@@ -100,6 +106,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
+    engine.rootContext()->setContextProperty("translations", &translations);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.load(QUrl("qrc:/Main.qml"));
