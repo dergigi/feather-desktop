@@ -273,6 +273,29 @@ private slots:
         QCOMPARE(explicitRequests, 0);
     }
 
+    void renderQuotedNotesWithoutTreatingThemAsReplies() {
+        QTemporaryDir dir;
+        Reader reader(dir.path(), {});
+        QSignalSpy snapshots(&reader, &Reader::snapshot);
+        const auto quoted = Fixture::event(2, 100, "Hello");
+        const auto author = quoted["pubkey"].toString();
+        const auto name = Fixture::event(2, 101, R"({"name":"Alex"})", {}, 0);
+        const auto mention = "nostr:" + Nostr::encode(author, true);
+        const auto pointer = "nostr:" + Nostr::encode(quoted["id"].toString(), false);
+        const auto own = Fixture::event(1, 120, mention + " " + pointer);
+        const auto key = own["pubkey"].toString();
+        QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{
+            {"events", QJsonArray{own, quoted, name}}}).toJson()));
+        reader.visit(1, key, "home", {});
+        const auto rows = snapshots.last()[1].toList();
+        QCOMPARE(rows.size(), 1);
+        const auto data = rows.first().toMap();
+        QCOMPARE(data["mentions"].toMap()[mention].toString(), "Alex");
+        QCOMPARE(data["quotes"].toList().size(), 1);
+        QCOMPARE(data["quotes"].toList().first().toMap()["text"].toString(), "Hello");
+        QCOMPARE(data["replies"].toInt(), 0);
+    }
+
     void repostMustContainAnIndependentlyVerifiedOriginal() {
         QTemporaryDir dir;
         Reader reader(dir.path(), {});

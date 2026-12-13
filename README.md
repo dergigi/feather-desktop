@@ -42,6 +42,7 @@ On Linux, **Remember in desktop keyring** stores the signer connection and walle
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `1` / `2` / `3` / `4` | Home / photos / mentions / saved |
 | `P` / `M` | Open the author's profile / photo |
+| `O` | Open the first quoted note |
 | `/` or `Ctrl+F` | Search cached notes, open a hashtag or paste a Nostr reference |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |

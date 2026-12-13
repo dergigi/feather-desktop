@@ -155,6 +155,7 @@ ApplicationWindow {
     NoteKey { sequence: "L"; onActivated: go("thread", current.id) }
     NoteKey { sequence: "Right"; onActivated: go("thread", current.id) }
     NoteKey { sequence: "Return"; onActivated: go("thread", current.id) }
+    NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
     NoteKey { sequence: "P"; onActivated: go("profile", current.author) }
     NoteKey { sequence: "R"; onActivated: account.reply(current) }
     NoteKey { sequence: "V"; onActivated: account.react(current) }
@@ -447,9 +448,49 @@ ApplicationWindow {
                                 let s = cell.note.text
                                 if (media.height > 0) s = s.replace(cell.note.photo, "").trim()
                                 if (!cell.focusNote && s.length > 720) s = s.slice(0,720) + "…"
-                                return backend.format(s, win.blue)
+                                for (const quote of cell.note.quotes || []) s = s.replace(quote.token, "").trim()
+                                return backend.format(s, win.blue, cell.note.mentions || {})
                             }
                             visible: !!text
+                        }
+                        Repeater {
+                            model: cell.note.quotes || []
+                            delegate: Rectangle {
+                                id: preview
+                                required property var modelData
+                                x: body.x
+                                width: body.width
+                                height: excerpt.implicitHeight + 28
+                                color: win.wash
+                                radius: 16
+                                Accessible.role: Accessible.Button
+                                Accessible.name: modelData.name + " " + modelData.text
+                                TapHandler { onTapped: win.go("thread", preview.modelData.id) }
+                                Column {
+                                    id: excerpt
+                                    x: 16; y: 14
+                                    width: parent.width - 32
+                                    spacing: 6
+                                    Text {
+                                        width: parent.width
+                                        textFormat: Text.PlainText
+                                        text: preview.modelData.name
+                                        color: win.muted
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        width: parent.width
+                                        textFormat: Text.PlainText
+                                        text: preview.modelData.text
+                                        wrapMode: Text.Wrap
+                                        color: win.ink
+                                        font.pixelSize: win.unit
+                                        maximumLineCount: 5
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
                         }
                         Image {
                             id: media
@@ -561,6 +602,7 @@ ApplicationWindow {
                         ["G / ⇧ G", qsTr("First / last note")],
                         ["L → Enter", qsTr("Open thread")],
                         ["H ← Esc ⌫", qsTr("Back")],
+                        ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, mentions, saved")],
                         ["/  Ctrl+F", qsTr("Search")],

@@ -93,6 +93,17 @@ Event verify(const QJsonObject &o) {
     e.bytes = QJsonDocument(o).toJson(QJsonDocument::Compact).size() + 1;
     e.raw = o;
     e.text = o["content"].toString();
+    if (e.kind == 1 || e.kind == 20 || e.kind == 1111) {
+        static const QRegularExpression pointer(R"(nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+)");
+        int scanned = 0;
+        for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned++ < 24;) {
+            const auto token = it.next().captured();
+            const auto ref = decode(token);
+            if (ref.key.isEmpty()) continue;
+            if (ref.profile) e.mentions.insert(token, ref.key);
+            else if (e.quotes.size() < 3) e.quotes.insert(token, ref.key);
+        }
+    }
     if (e.kind == 1) {
         static const QRegularExpression image(R"(https://[^\s<>"']+?\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>"']*)?(?=\s|$))",
                                               QRegularExpression::CaseInsensitiveOption);

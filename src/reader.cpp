@@ -452,6 +452,7 @@ void Reader::update() {
     }
     QVariantList items;
     QJsonArray activity;
+    int pendingQuotes = 0;
     QStringList people{account};
     if (mode == "profile")
         people << target;
@@ -463,6 +464,30 @@ void Reader::update() {
             item.insert("reposterKey", reposter);
             if (people.size() < 160 && !people.contains(reposter)) people.append(reposter);
         }
+        QVariantMap mentions;
+        for (auto it = e.mentions.cbegin(); it != e.mentions.cend(); ++it) {
+            if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
+            if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
+        }
+        item.insert("mentions", mentions);
+        QVariantList previews;
+        for (auto it = e.quotes.cbegin(); it != e.quotes.cend(); ++it) {
+            const auto id = it.value();
+            if (hidden.contains(id)) continue;
+            if (!cache.contains(id)) {
+                if (!cacheError && !filters.contains(id) && pendingQuotes < 24) {
+                    filters.insert(id, {QJsonObject{{"ids", QJsonArray{id}}}});
+                    ++pendingQuotes;
+                }
+                continue;
+            }
+            const auto cited = cache.value(id);
+            if (cited.kind != 1) continue;
+            if (people.size() < 160 && !people.contains(cited.author)) people.append(cited.author);
+            previews.append(QVariantMap{{"id", id}, {"token", it.key()},
+                {"name", identity(cited.author)["name"]}, {"text", cited.text.left(440)}});
+        }
+        item.insert("quotes", previews);
         item.insert("replies", replies.value(e.id).size());
         item.insert("reactions", hearts.value(e.id));
         if (activity.size() < 32) activity.append(e.id);

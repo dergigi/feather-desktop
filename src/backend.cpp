@@ -117,7 +117,7 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
     emit updated();
 }
 
-QString Backend::format(QString text, QColor linkColor) const {
+QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions) const {
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
     static const QRegularExpression link(
@@ -129,7 +129,8 @@ QString Backend::format(QString text, QColor linkColor) const {
         html += text.mid(last, match.capturedStart() - last).toHtmlEscaped();
         const auto url = match.captured();
         const auto ref = Nostr::decode(url);
-        const auto caption = ref.key.isEmpty() ? url : url.mid(6, 14) + "…";
+        const auto caption = mentions.contains(url) ? "@" + mentions.value(url).toString()
+                            : ref.key.isEmpty() ? url : url.mid(6, 14) + "…";
         html += "<a style=\"text-decoration:none;color:" + linkColor.name() + "\" href=\""
             + url.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
         last = match.capturedEnd();

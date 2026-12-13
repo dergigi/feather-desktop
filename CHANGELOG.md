@@ -17,3 +17,4 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Open photos with M. The reader keeps up to 128 MiB of images per account and limits downloads to 8 MiB each.
 - Reply to photos, see reaction counts and hide notes when their author requests deletion.
 - Show reposts at the time they were shared. Verify the original separately and keep replies and zaps attached to it.
+- Resolve profile mentions and preview up to three quoted notes. Press O to open the first quote.

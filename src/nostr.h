@@ -2,10 +2,12 @@
 
 #include <QJsonObject>
 #include <QString>
+#include <QMap>
 
 namespace Nostr {
 struct Event {
     QJsonObject raw;
+    QMap<QString, QString> mentions, quotes;
     QString id, author, text, parent, root, photo, rootAuthor, rootKind;
     qint64 time = 0, expires = 0, bytes = 0;
     int kind = -1;
