@@ -23,7 +23,7 @@ public:
     ~StreamCache() override;
     Q_INVOKABLE void prefetch(QString account, QStringList sources);
     Q_INVOKABLE bool attach(int token, QObject *player);
-    Q_INVOKABLE void seekRecording(int token, int position);
+    Q_INVOKABLE void seekRecording(int token, int position, bool nextBoundary = false);
     Q_INVOKABLE void waitForFile(int token);
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE int selectCaption(int token, int index, int position);

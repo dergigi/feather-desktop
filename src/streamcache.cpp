@@ -341,7 +341,7 @@ public:
         }
     }
 
-    void seekRecording(int id, int request, int position) {
+    void seekRecording(int id, int request, int position, bool nextBoundary) {
         discardSeek(id);
         const auto *source = leases.value(id);
         if (!source || source->complete || source->failed || !source->timeline()) return;
@@ -354,7 +354,7 @@ public:
         seeks.insert(id, job);
         job->output = std::make_unique<QTemporaryFile>(source->path + ".XXXXXX");
         job->hls = std::make_unique<Hls::Playback>();
-        if (!job->output->open() || !job->hls->startAt(*source->hls, position)) return discardSeek(id);
+        if (!job->output->open() || !job->hls->startAt(*source->hls, position, nextBoundary)) return discardSeek(id);
         job->seekOffset = int(job->hls->elapsedMs);
         if (source->audio && !splitAudio(job, source->audio.get())) return discardSeek(id);
         job->inputs = source->inputs;
@@ -1237,14 +1237,14 @@ bool StreamCache::attach(int id, QObject *object) {
     return true;
 }
 
-void StreamCache::seekRecording(int id, int position) {
+void StreamCache::seekRecording(int id, int position, bool nextBoundary) {
     if (!active.contains(id)) return;
     if (auto device = devices.take(id)) device->cancel();
     streams.remove(id);
     const int request = ++serial;
     seeks.insert(id, request);
-    QMetaObject::invokeMethod(worker, [this, id, request, position] {
-        worker->seekRecording(id, request, position);
+    QMetaObject::invokeMethod(worker, [this, id, request, position, nextBoundary] {
+        worker->seekRecording(id, request, position, nextBoundary);
     });
 }
 

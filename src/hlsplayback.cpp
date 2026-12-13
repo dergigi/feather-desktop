@@ -136,11 +136,15 @@ qint64 Playback::edgeMs() const {
 
 // Start a fresh decoder at a media boundary. Use the same validated playlist
 // and original sequence numbers for encrypted parts, never a shared key.
-bool Playback::startAt(const Playback &source, qint64 position) {
+bool Playback::startAt(const Playback &source, qint64 position, bool nextBoundary) {
     if (started || source.recording.isEmpty()) return false;
     queue = source.recording;
     if (queue.first().init) init = queue.takeFirst();
     while (queue.size() > 1 && elapsedMs + queue.first().durationMs <= position)
+        elapsedMs += queue.takeFirst().durationMs;
+    // A soundtrack switch can let the original player run up to the
+    // next cut. Ordinary seeks and audio alignment need the preceding cut.
+    if (nextBoundary && elapsedMs < position && !queue.isEmpty())
         elapsedMs += queue.takeFirst().durationMs;
     if (queue.isEmpty()) return false;
     if (init.init) queue.prepend(init);

@@ -22,7 +22,11 @@ Mux::Mux(bool streaming, int trim) : live(streaming), skipAudioMs(trim) {
     });
 }
 
-Mux::~Mux() { stop(); }
+Mux::~Mux() {
+    stop();
+    // Reap the terminated child on the media worker before QProcess dies.
+    if (process.state() != QProcess::NotRunning) process.waitForFinished(1000);
+}
 
 void Mux::stop() {
     stopped = true;

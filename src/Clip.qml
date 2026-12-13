@@ -28,7 +28,7 @@ Item {
         if (captionRequest && token) streamCache.captionPosition(token, position)
         if (pendingOffset >= 0 && position >= pendingOffset) Qt.callLater(adoptSegment)
     }
-    onPausedChanged: if (paused && pendingDuration) prepareSegment()
+    onPausedChanged: if (!paused && pendingDuration) prepareSegment()
     property var trackNames: []
     property int trackIndex: -1
     property int pendingTrack: -1
@@ -227,18 +227,19 @@ Item {
         trackPercent = 0
     }
     // Keep the current soundtrack playing while a replacement buffers.
-    // Aim a little ahead so we can cross at a segment boundary without
-    // skipping dialogue. Paused playback stays on its current segment.
+    // Wait for a boundary ahead of the playhead. A paused frame stays
+    // put until playback resumes or the complete, seekable file arrives.
     function prepareSegment() {
         pendingOffset = -1
-        const lead = paused ? 0 : Math.round(2000 * rate)
-        streamCache.seekRecording(pendingToken, Math.min(position + lead, pendingDuration - 1))
+        if (paused) return
+        const lead = Math.round(500 * rate)
+        streamCache.seekRecording(pendingToken, Math.min(position + lead, pendingDuration - 1), true)
     }
     function adoptSegment() {
-        if (!pendingToken || pendingOffset < 0 || position < pendingOffset) return
+        if (paused || !pendingToken || pendingOffset < 0 || position < pendingOffset) return
         // On a slow connection avoid replaying a long stretch. The complete
         // file will still arrive and can start at the exact playhead.
-        if (position - pendingOffset > 4000) {
+        if (position - pendingOffset > 1000) {
             pendingOffset = -1
             streamCache.waitForFile(pendingToken)
             return
