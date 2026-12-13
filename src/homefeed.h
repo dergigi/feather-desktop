@@ -1,0 +1,26 @@
+#pragma once
+
+#include "nostr.h"
+#include <QCache>
+#include <QElapsedTimer>
+
+class HomeFeed {
+public:
+    struct Group {
+        QString id;
+        qint64 activityTime;
+        QStringList reposters;
+    };
+
+    void begin(const QString &scope, bool refresh);
+    void clear();
+    QList<Group> compose(const QList<Nostr::Event> &posts, const QList<const Nostr::Event *> &shares,
+                         const QHash<QString, Nostr::Event> &cache, const QString &scope,
+                         bool postsPage, bool loading);
+
+private:
+    // Only keep IDs. Every projection reapplies the current content filters.
+    QCache<QString, QStringList> orders{24};
+    QElapsedTimer opening;
+    bool initial = false;
+};
