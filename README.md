@@ -184,7 +184,7 @@ Click a photo in a quoted post to browse the original author’s photos. If the 
 
 In the gallery, press `A` to read the author’s image description if they wrote one. Use `Page Up` and `Page Down` to scroll long descriptions. Press `A` again to hide it.
 
-Press `Space` for gallery controls. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
+Press `Space` for gallery controls. With a screen reader, use Press on the photo to toggle controls, Increase to zoom in and Decrease to fit the picture again. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
 
 If a photo fails to load, Feather tries again after one second and once more four seconds later. Click the missing photo to open the gallery and press `R` to retry.
 
