@@ -65,6 +65,17 @@ Item {
         createList = false
         open("editList", {kind: kind, tag: tag, target: target, add: add, label: label})
     }
+    signal muteStarted(string key, bool add, string previousId)
+    signal muteFinished(string key, string eventId)
+    function knownMutes() {
+        const lists = backend.profile.lists || {}
+        return lists["10000"] || lists["30000"]
+    }
+    function editMute(person, add) {
+        if (busy || !pubkey || !person?.author || person.author === pubkey) return
+        editList(10000, "p", person.author, add, person.name || person.author)
+        if (knownMutes()) submit()
+    }
     function unlockList(event) { open("unlockList", event) }
     function listTitle() {
         if (mode === "unlockList") return row.kind === 10015 ? qsTr("Unlock private hashtags?") : qsTr("Unlock private mutes?")
@@ -117,6 +128,8 @@ Item {
             return
         }
         busy = true
+        if (action === "editList" && value.kind === 10000 && value.tag === "p")
+            muteStarted(value.target, value.add, knownMutes()?.id || "")
         preparingQr = action === "qr"
         if (writing) {
             editor.save()
@@ -224,6 +237,8 @@ Item {
                 if (self.writing) editor.updateUpload(data.progress)
                 return
             }
+            if (self.busy && self.mode === "editList" && self.row.kind === 10000 && self.row.tag === "p")
+                self.muteFinished(self.row.target, data.event?.id || "")
             self.preparingQr = false
             self.busy = false
             if (data.missing) {
