@@ -15,8 +15,9 @@ Menu {
     signal reply(var note, string selection)
     signal quote(var note)
     signal translate(var note, string selection)
+    signal more(var note, string selection)
     signal copied()
-    width: 260
+    width: 306
     background: Rectangle { radius: 16; color: actions.panel }
     function show(note, field, url, replyAllowed, translationAllowed, centered = false) {
         row = note
@@ -79,5 +80,10 @@ Menu {
         text: qsTr("Quote post")
         icon.source: "qrc:/icons/compose.svg"
         onTriggered: actions.quote(actions.row)
+    }
+    Entry {
+        visible: !!actions.row?.original
+        text: qsTr("More actions")
+        onTriggered: actions.more(actions.row, actions.passage)
     }
 }

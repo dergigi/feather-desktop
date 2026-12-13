@@ -477,7 +477,14 @@ ApplicationWindow {
     Key { sequence: "Shift+Space"; onActivated: scroll(-1) }
     Key { sequence: "PgDown"; onActivated: scroll(1) }
     Key { sequence: "PgUp"; onActivated: scroll(-1) }
-    Key { sequence: "Escape"; onActivated: back() }
+    Key {
+        sequence: "Escape"
+        onActivated: {
+            const post = win.focusedCell?.post
+            if (post?.selection) post.selectedEditor.deselect()
+            else win.back()
+        }
+    }
     Key { sequence: "H"; onActivated: back() }
     Key { sequence: "Left"; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
@@ -660,7 +667,7 @@ ApplicationWindow {
     }
     NoteKey {
         sequence: "Ctrl+T"
-        onActivated: translation.request(current, focusedCell?.selection || "")
+        onActivated: translation.request(win.replyTarget, win.focusedCell?.selection || "")
     }
     readonly property var openDetails: focusedCell?.post?.detailsPanel || null
     component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
@@ -734,6 +741,7 @@ ApplicationWindow {
         id: passageMenu
         panel: win.panel
         blue: win.blue
+        onMore: (note, selection) => postMenu.openFor(note, true, selection)
         onReply: (note, selection) => account.reply(note, selection)
         onQuote: note => account.quote(note)
         onCopied: win.notify(qsTr("Copied"))

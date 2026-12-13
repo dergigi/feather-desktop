@@ -124,6 +124,13 @@ Item {
                                : qsTr("%1 MB").arg((bytes / 1048576).toFixed(1))
     }
 
+    function uploadSize(file) {
+        const after = sizeLabel(file.size)
+        if (!(file.originalSize > 0)) return after
+        const before = sizeLabel(file.originalSize)
+        return before === after ? after : qsTr("%1 → %2").arg(before).arg(after)
+    }
+
     Timer { id: delay; interval: 350; onTriggered: self.save() }
     Component.onDestruction: if (ready && typeof attachmentPicker !== "undefined" && attachmentPicker) save()
     Connections {
@@ -253,12 +260,15 @@ Item {
                             Label {
                                 anchors.bottom: parent.bottom
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.min(implicitWidth, parent.width)
+                                wrapMode: Text.Wrap
+                                horizontalAlignment: Text.AlignHCenter
                                 visible: !!tile.modelData.upload
                                 color: "white"
                                 padding: 3
                                 font.pixelSize: 11
                                 background: Rectangle { radius: 4; color: "#b0000000" }
-                                text: tile.modelData.upload ? "✓ " + self.sizeLabel(tile.modelData.upload.size) : ""
+                                text: tile.modelData.upload ? self.uploadSize(tile.modelData.upload) : ""
                             }
                             ToolButton {
                                 anchors.right: parent.right
@@ -318,7 +328,7 @@ Item {
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 visible: self.progress.size > 0 && tray.height >= 115
-                                text: visible ? qsTr("%1 → %2").arg(self.sizeLabel(self.progress.originalSize)).arg(self.sizeLabel(self.progress.size)) : ""
+                                text: visible ? self.uploadSize(self.progress) : ""
                                 font.pixelSize: 11
                                 color: self.ink
                             }
@@ -424,13 +434,18 @@ Item {
                 onClicked: self.cancelUpload()
             }
             ToolButton {
-                visible: self.picture || !self.busy
                 enabled: self.canSend
                 Accessible.name: qsTr("Send")
                 ToolTip.text: qsTr("Send (Ctrl+Enter)") + (self.picture && self.attachments.length
                     ? "\n" + qsTr("Files upload to your Blossom servers when you send.") : "")
                 ToolTip.visible: hovered
-                icon.source: "icons/send.svg"
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    width: 32
+                    height: 32
+                    running: self.busy
+                }
+                icon.source: self.busy ? "" : "icons/send.svg"
                 icon.color: theme.light ? "#ffffff" : "#18232b"
                 implicitWidth: self.target === "compose" ? 56 : 48
                 implicitHeight: implicitWidth
@@ -503,8 +518,7 @@ Item {
                 text: {
                     const upload = preview.file.upload
                     if (!upload) return preview.file.name || ""
-                    const sizes = qsTr("%1 · %2 → %3").arg(preview.file.name)
-                        .arg(self.sizeLabel(upload.originalSize)).arg(self.sizeLabel(upload.size))
+                    const sizes = qsTr("%1 · %2").arg(preview.file.name).arg(self.uploadSize(upload))
                     return upload.width > 0 && upload.height > 0
                         ? sizes + " · " + upload.width + " × " + upload.height : sizes
                 }
