@@ -101,6 +101,12 @@ ApplicationWindow {
     function openTopic(tag, author = "") {
         go("home", "#" + tag + (author ? " " + author : ""))
     }
+    function openQuote(quote) {
+        if (!quote) return
+        // Keep the original NIP-19 relay hints when a quoted card is opened.
+        if (quote.token && backend.isAddress(quote.token)) go("search", quote.token)
+        else openReference(quote.key || quote.id)
+    }
     function openReference(key) {
         if (!key) return
         if (!key.includes(":")) { go("thread", key); return }
@@ -515,7 +521,10 @@ ApplicationWindow {
     }
     NoteKey {
         sequence: "O"
-        onActivated: win.openReference(current.attestation?.subject || current.quotes?.[0]?.key || current.quotes?.[0]?.id)
+        onActivated: {
+            if (current.attestation?.subject) win.openReference(current.attestation.subject)
+            else win.openQuote(current.quotes?.[0])
+        }
     }
     Shortcut {
         sequence: "P"
@@ -2178,7 +2187,7 @@ ApplicationWindow {
                                             compact: true
                                             controller: playback
                                             unit: win.unit
-                                            onActivated: win.openReference(preview.modelData.key || preview.modelData.id)
+                                            onActivated: win.openQuote(preview.modelData)
                                             onNavigate: key => win.openReference(key)
                                             onProfile: key => win.go("profile", key)
                                             onLink: url => body.navigate(url)
@@ -2193,7 +2202,7 @@ ApplicationWindow {
                                         noteId: preview.modelData.id
                                         controller: playback
                                         selected: cell.host.ListView.isCurrentItem
-                                        onActivated: win.openReference(preview.modelData.key || preview.modelData.id)
+                                        onActivated: win.openQuote(preview.modelData)
                                         onGallery: url => body.gallery(url)
                                         onNavigate: link => body.navigate(link)
                                     }

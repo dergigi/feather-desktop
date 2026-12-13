@@ -83,12 +83,13 @@ Rectangle {
         id: subject
         required property string key
         visible: !!key
+        readonly property bool external: key.includes(":") && !backend.addressLink(key) && !!backend.addressLink(key, true)
         implicitHeight: caption.implicitHeight + 16
         Accessible.name: caption.text
         onClicked: card.navigate(key)
         contentItem: Label {
             id: caption
-            text: qsTr("View attested note")
+            text: subject.external ? qsTr("Open attested note in browser") : qsTr("View attested note")
             color: card.blue
             font.pixelSize: card.unit * 0.9
             font.weight: Font.Medium
@@ -136,7 +137,7 @@ Rectangle {
         Status {
             width: content.width
             dataMap: card.claim
-            TapHandler { onTapped: card.activated() }
+            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.activated() }
         }
         SubjectLink {
             width: content.width
@@ -165,7 +166,7 @@ Rectangle {
                             Layout.preferredWidth: 26
                             Layout.preferredHeight: 26
                             person: preview.entry
-                            TapHandler { onTapped: card.profile(preview.entry.author) }
+                            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.profile(preview.entry.author) }
                         }
                         Label {
                             Layout.fillWidth: true
@@ -175,7 +176,7 @@ Rectangle {
                             elide: Text.ElideRight
                             color: card.muted
                             font.weight: Font.DemiBold
-                            TapHandler { onTapped: card.profile(preview.entry.author) }
+                            TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.profile(preview.entry.author) }
                         }
                         ToolButton {
                             icon.source: "qrc:/icons/chat.svg"
@@ -194,7 +195,7 @@ Rectangle {
                         width: embedded.width
                         visible: !!preview.entry.attestation
                         dataMap: preview.entry.attestation || ({})
-                        TapHandler { onTapped: card.navigate(card.claim.subject) }
+                        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: card.navigate(card.claim.subject) }
                     }
                     SubjectLink {
                         width: embedded.width
