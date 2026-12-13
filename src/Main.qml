@@ -1198,12 +1198,12 @@ ApplicationWindow {
                 property bool pinHeader: true
                 function showBeginning() {
                     positionViewAtBeginning()
-                    // Qt positions a nonempty header flush with the viewport.
+                    // Qt may position the first row or header flush with the viewport.
                     // Restore the extra space occupied by the floating toolbar.
-                    if (headerItem?.visible) contentY = startY
+                    contentY = startY
                 }
                 function alignHeader() {
-                    if (pinHeader && !moving && headerItem?.visible) showBeginning()
+                    if (pinHeader && !moving) showBeginning()
                 }
                 // Short conversations need just enough room below the final
                 // reply for the entry note to sit at the top of the viewport.
