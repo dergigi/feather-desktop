@@ -19,7 +19,7 @@ bin/build
 
 To add Feather to the app launcher, run `cmake --install build --prefix ~/.local`.
 
-The reader uses C++ and Qt Quick. A local Node.js process handles signer and wallet requests. The current build targets Omarchy and Arch Linux.
+The reader uses C++ and Qt Quick. A local Node.js process (use Node 24 or newer) handles signer and wallet requests. The current build targets Omarchy and Arch Linux.
 
 ## Sign in
 
@@ -27,7 +27,13 @@ Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signe
 
 Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list.
 
-Press `A` and choose **Wallet** to paste a Nostr Wallet Connect link. Press `Z` on a note to review the recipient and confirm a 21-sat zap. If the result is unclear, check your wallet before trying again. Feather never retries a payment automatically.
+Press `W` to paste a Nostr Wallet Connect link. Choose **Refresh** to see the wallet name and balance if your connection allows it.
+
+Press `Z` on a note. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
+
+If the wallet doesn't answer, open `W` and choose **Check**. Feather asks for proof of payment and never retries a payment automatically. A wallet that can't provide proof can leave the zap unconfirmed and block another zap on that note. To finish a partial split, use the same total and message. Feather skips confirmed shares.
+
+Feather keeps a payment record on this device for each account and wallet, even after logout. It includes note IDs, recipient keys, amounts, payment hashes and a hash of the message. It leaves out invoices, payment preimages and the message text.
 
 On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, local bookmarks and images stay on disk in separate caches for each account.
 
@@ -95,12 +101,13 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Ctrl+Enter` | Ask the signer to sign and publish the draft |
 | `V` / `Z` | Choose or undo a reaction / zap |
 | `T` / `Delete` | Review a repost or undo it / review deletion of your post |
+| `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
 | `A` | Sign in, open your profile, manage your wallet or log out |
 | `?` / `Q` | Show shortcuts / quit |
 
 ## What still needs work
 
-Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally and zaps are fixed at 21 sats. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshot uses fictional accounts.
+Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshot uses fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

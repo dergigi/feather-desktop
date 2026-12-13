@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-13
+
+### Added
+
+- Press `W` to connect a wallet, check a pending payment or refresh your balance.
+- Choose a zap amount, reuse a recent amount and add a public message. Review each recipient’s share before sending a split zap.
+- Zap authors who publish a Lightning address or an encoded LNURL.
+
+### Changed
+
+- Feather records payments locally before sending them. If a split stops halfway, you can finish it without paying a confirmed share twice.
+- Feather checks the invoice signature, amount, expiry and description hash. It requires a matching payment preimage before marking a zap paid.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added
@@ -78,7 +91,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...v0.3.0
