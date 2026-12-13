@@ -44,14 +44,14 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: postDeletion.session(pubkey)
-    signal actionNotice(string message)
+    signal actionNotice(string message, bool warning, string details)
     readonly property bool paying: tasks.zaps.length > 0
     function pending(lane, id) { return tasks.pending(lane, id) }
     ActionTasks {
         id: tasks
         owner: self.pubkey
         bridge: self.bridge
-        onNotice: message => self.actionNotice(message)
+        onNotice: (message, warning, details) => self.actionNotice(message, warning, details)
         onVoted: event => self.published(event)
         onPayments: history => self.history = history
     }
@@ -157,7 +157,7 @@ Item {
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
             author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}}
         if (social || action === "zap" || action === "vote") {
-            if (tasks.submit(request, JSON.stringify([emoji, emojiImage]))) {
+            if (tasks.submit(request, JSON.stringify([emoji, emojiImage]), row, picker.sats)) {
                 mode = "done"
                 sheet.close()
             }
@@ -194,7 +194,7 @@ Item {
     function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
     function zap(target) {
-        if (pending("zap", target.id)) { actionNotice(qsTr("Zap in progress.")); return }
+        if (pending("zap", target.id)) { actionNotice(qsTr("Zap in progress."), false, ""); return }
         open(wallet ? "zap" : "wallet", target)
     }
     function reply(target, selected = "") { open("reply", target, selected) }
@@ -308,6 +308,10 @@ Item {
                 return
             }
             if (data.error) {
+                if (self.mode === "zap" && self.row.id && data.pubkey === undefined) {
+                    tasks.failure(tasks.context("reviewZap", self.row, picker.sats), data.error, data.zapFailure)
+                    return
+                }
                 if (self.mode === "review") { self.review = ({}); self.mode = "zap" }
                 if (self.writing && data.pubkey !== undefined) editor.finish(false)
                 if (data.pubkey !== undefined) { self.pubkey = data.pubkey; self.wallet = false; self.mode = "login" }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "NoticeContext.js" as NoticeContext
 
 // Hold the original target until the reader has persisted the signed event.
 // The user can open a different note or editor while Amber is responding.
@@ -7,7 +8,7 @@ Item {
     id: tasks
     required property string owner
     required property var bridge
-    signal notice(string message)
+    signal notice(string message, bool warning, string details)
     signal voted(var event)
     signal payments(var history)
     property int serial: 0
@@ -18,7 +19,38 @@ Item {
     function pending(lane, id) {
         return jobs.some(job => job.lane === lane && job.id === id)
     }
-    function submit(request, choice) {
+    // Capture only public source context before the sheet closes. A later
+    // response may arrive after the user has moved to another note.
+    function context(action, row, sats) {
+        const name = NoticeContext.profileName(row.author, row.name)
+        const snippet = NoticeContext.preview(row.text || row.title || row.original?.content)
+        const source = (action === "vote" ? qsTr("poll by %1") : qsTr("note by %1")).arg(name)
+            + (snippet ? " “" + snippet + "”" : " (" + NoticeContext.shortKey(row.id) + ")")
+        let operation
+        switch (action) {
+        case "zap":
+        case "reviewZap": operation = qsTr("%1-sat zap on %2").arg(sats).arg(source); break
+        case "vote": operation = qsTr("Vote on %1").arg(source); break
+        case "repost": operation = qsTr("Repost %1").arg(source); break
+        case "undoRepost": operation = qsTr("Remove repost of %1").arg(source); break
+        case "undoReaction": operation = qsTr("Remove reaction to %1").arg(source); break
+        default: operation = qsTr("React to %1").arg(source)
+        }
+        return {action, operation, id: row.id, author: row.author, name}
+    }
+    function failure(target, reason, zapFailure) {
+        const message = target.operation + ": " + reason
+        const recipient = zapFailure?.recipient
+        const step = zapFailure?.step || target.action
+        const details = message + "\n\nStep: " + step + "\nEvent: " + target.id
+            + "\nAuthor: " + target.author + (recipient ? "\nRecipient: " + recipient : "")
+        if (recipient && zapFailure.missingAddress) {
+            const name = NoticeContext.profileName(recipient,
+                zapFailure.name || (recipient === target.author ? target.name : ""))
+            notice(qsTr("Can't zap %1 (no Lightning address)").arg(name), true, details)
+        } else notice(message, true, details)
+    }
+    function submit(request, choice, row, sats) {
         const action = request.action
         const lane = ["react", "undoReaction"].includes(action) ? "reaction"
             : ["repost", "undoRepost"].includes(action) ? "repost" : action
@@ -27,13 +59,13 @@ Item {
         const key = lane === "reaction" ? choice : ""
         const queued = jobs.filter(job => job.lane === lane)
         if (!owner || !id || !limit) return false
+        const target = context(action, row, sats)
         if (queued.length >= limit || queued.some(job => job.id === id && job.key === key)) {
-            if (lane === "zap") notice(qsTr("Wait for pending zaps to finish."))
-            if (lane === "vote") notice(qsTr("Wait for pending votes to finish."))
+            failure(target, qsTr("Wait for pending actions to finish."))
             return false
         }
         const ticket = String(++serial)
-        jobs = jobs.concat([{ticket, lane, id, key, original: request.row.original}])
+        jobs = jobs.concat([{ticket, lane, id, key, target, original: request.row.original}])
         bridge.send(Object.assign(request, {ticket, owner, background: true}))
         return true
     }
@@ -54,14 +86,14 @@ Item {
             }
             tasks.finish(job.ticket)
             if (result.history) tasks.payments(result.history)
-            if (result.error) tasks.notice(result.error)
+            if (result.error) tasks.failure(job.target, result.error, result.zapFailure)
             else if (result.full) {
-                if (job.lane === "vote") tasks.notice(qsTr("Wait for pending votes to finish."))
+                tasks.failure(job.target, qsTr("Wait for pending actions to finish."))
             } else if (result.sent) {
                 if (job.lane === "vote" && result.event?.kind === 1018 && result.event.pubkey === tasks.owner)
                     tasks.voted(result.event)
-                tasks.notice(result.sent)
-            } else tasks.notice(qsTr("Couldn’t confirm the action."))
+                tasks.notice(result.sent, false, "")
+            } else tasks.failure(job.target, qsTr("Couldn’t confirm the action."))
         }
     }
     Connections {
@@ -70,7 +102,7 @@ Item {
             const job = tasks.jobs.find(item => item.delivery === id)
             if (!job) return
             tasks.finish(job.ticket)
-            if (!saved) tasks.notice(qsTr("Couldn’t save to the delivery queue."))
+            if (!saved) tasks.failure(job.target, qsTr("Couldn’t save to the delivery queue."))
         }
     }
 }
