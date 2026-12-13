@@ -70,6 +70,7 @@
         <file>RecipeDetails.qml</file>
         <file>ReplyContext.qml</file>
         <file>ReportSheet.qml</file>
+        <file>RightClick.qml</file>
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>
         <file>SignerFlight.qml</file>

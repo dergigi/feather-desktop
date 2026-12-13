@@ -82,7 +82,11 @@ Text {
         height: Math.max(30, stamp.height)
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: blockTime.cycle()
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton) backend.copy(stamp.eventId, false)
+            else blockTime.cycle()
+        }
         onPressAndHold: backend.copy(stamp.eventId, false)
     }
 }

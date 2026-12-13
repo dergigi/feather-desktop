@@ -110,7 +110,7 @@ Rectangle {
                         : distance < 1 ? 1 - distance * 0.58 : Math.max(0.16, 0.42 - (distance - 1) * 0.26)
                     Accessible.name: modelData[2]
                     Accessible.selected: index === Math.round(selector.progress)
-                    Accessible.description: selector.mainFeed ? qsTr("Hold or press Home to return to Posts") : ""
+                    Accessible.description: selector.mainFeed ? qsTr("Right-click or press Home to return to Posts") : ""
                     // Qt exposes a secondary toggle action, but no long-press action.
                     Accessible.onToggleAction: if (selector.mainFeed) selector.returnToPosts()
                     ToolTip.visible: hovered
@@ -135,6 +135,7 @@ Rectangle {
                         held = true
                         selector.returnToPosts()
                     }
+                    RightClick { enabled: selector.mainFeed; onTriggered: selector.returnToPosts() }
                     onClicked: if (!held) selector.navigate(modelData[0])
                 }
             }

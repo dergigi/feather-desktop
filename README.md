@@ -48,7 +48,7 @@ By default, `Z` opens the amount picker. Pick a recent amount with `Alt+1` throu
 
 For one-tap zaps, press `W` and turn on [Quick zaps for this session](docs/quick-zaps.png). **Pressing `Z` on a note with a blue bolt or clicking that bolt sends 21 sats to the author without a review screen.** This also works in the gallery. The option turns off when you quit, log out or disconnect the wallet.
 
-Hold the bolt or press `Ctrl+Shift+Z` to choose another amount or write a message. Feather opens the picker for your own notes, posts with zap splits and posts it knows you’ve already zapped.
+Right-click the bolt or press `Ctrl+Shift+Z` to choose another amount or write a message. Feather opens the picker for your own notes, posts with zap splits and posts it knows you’ve already zapped.
 
 If a post splits zaps, you’ll see each recipient’s avatar and percentage above the amounts. Click an avatar to open the profile, or press `Alt+S`, move with `←` and `→`, and press `Enter`. Press `↓` to return to the amount. Opening a profile closes the picker.
 
@@ -96,13 +96,13 @@ Feather asks for each post type separately so a busy timeline won’t bury a rar
 
 Photos and Videos always sit next to Posts. Other tabs appear as Feather finds matching notes. For example, Hashtags appears when the cache contains a visible tagged note from the past day. You can also press `0` to open Hashtags directly.
 
-Press `Home` or hold any tab on the main feed bar to pick up where you left off in Posts. If you’re already there, this brings back the bar without moving the feed. Press `G` to jump to the top.
+Press `Home` or right-click any tab on the main feed bar to pick up where you left off in Posts. If you’re already there, this brings back the bar without moving the feed. Press `G` to jump to the top.
 
 After sign-in, Feather checks the signatures and filters on recent cached posts first. You can start reading while it loads the rest of the cache and counts replies, reactions and zaps.
 
 ## Timestamps
 
-Click a post’s timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Hold the mouse button on a timestamp to copy the Nostr reference.
+Click a post’s timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Right-click a timestamp to copy the Nostr reference.
 
 In block mode, Feather sends visible timestamps to mempool.space. If that service is unavailable, it tries mempool.emzy.de. The date stays visible until a height arrives. Feather stores the results in a local SQLite database. The height is an estimate based on block timestamps. It doesn’t prove when the author published the note.
 
@@ -124,7 +124,7 @@ A gray trash icon means the author deleted a note. If you also see an eye, press
 
 ## Settings
 
-Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar at the top right to open your profile. On the main feed, hold it to open notifications or press `3`. A gold ring means your NWC wallet is connected.
+Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar at the top right to open your profile. On the main feed, right-click it to open notifications or press `3`. A gold ring means your NWC wallet is connected.
 
 Your signer can sync three preferences with Feather on Android. They cover sensitive content, proof of work and notification filters. Feather saves changes locally first. It asks your signer to encrypt them to your own key and sign the update. If sync fails, reopen Settings to retry.
 
@@ -358,11 +358,11 @@ Press `E` or click a count to see the people behind it. Use `1` through `4` for 
 
 Counts reflect the events Feather has found. Feather keeps a separate cache of replies, reposts, reactions and zap receipts so a busy feed won’t push them out. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
 
-Press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Hold the repost icon or press `Shift+Q` to quote the post instead.
+Press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Right-click the repost icon or press `Shift+Q` to quote the post instead.
 
 **Quick actions go straight to your signer.** If it approves automatically, the action can be public immediately. For a review first, press `Ctrl+Shift+V` for reactions or `Ctrl+Shift+T` for reposts. In the reaction sheet, `Alt+1` through `Alt+6` select a suggestion. Press `Ctrl+Enter` to confirm.
 
-Hold the heart or press `;` in the feed or gallery to see six choices. Click one or press `1` through `6` to send it. Choosing a checked emoji removes it. Click the plus or press `Ctrl+F` for the full picker.
+Right-click the heart or press `;` in the feed or gallery to see six choices. Click one or press `1` through `6` to send it. Choosing a checked emoji removes it. Click the plus or press `Ctrl+F` for the full picker.
 
 Press `Shift+V` to [browse all emoji](docs/emoji-picker.png) directly. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Use the arrows and `Enter` to choose an emoji. Review your choice and press `Ctrl+Enter` to ask your signer.
 

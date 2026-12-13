@@ -2018,11 +2018,12 @@ ApplicationWindow {
                         anchors.verticalCenter: parent.verticalCenter
                         Accessible.name: qsTr("My profile")
                         Accessible.description: account.wallet ? qsTr("Wallet connected") : qsTr("Wallet not connected")
-                        ToolTip.text: bar.floating ? qsTr("My profile · Hold for notifications (3)") : Accessible.name
+                        ToolTip.text: bar.floating ? qsTr("My profile · Right-click for notifications (3)") : Accessible.name
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: win.go("profile", account.pubkey)
                         onPressAndHold: if (bar.floating) win.selectFeed("notifications")
+                        RightClick { enabled: bar.floating; onTriggered: win.selectFeed("notifications") }
                         background: null
                         contentItem: Item {
                             Rectangle {
@@ -3719,9 +3720,10 @@ ApplicationWindow {
                                         id: repostButton
                                         readonly property string targetId: barActions.post.id || ""
                                         selected: account.repostPreview(barActions.post)
-                                        hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Hold to quote")
+                                        hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Right-click to quote")
                                         onClicked: account.quickRepost(barActions.post)
                                         onPressAndHold: account.quote(barActions.post)
+                                        RightClick { targetId: barActions.post.id || ""; onTriggered: account.quote(barActions.post) }
                                         onTargetIdChanged: { turn.stop(); contentItem.rotation = 0 }
                                         Connections {
                                             target: account
@@ -3777,10 +3779,11 @@ ApplicationWindow {
                                         id: heartButton
                                         glyph: "heart"
                                         selected: !!feedReaction.note.ownReaction
-                                        hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
+                                        hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
                                         icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                         onClicked: account.quickReaction(barActions.post)
                                         onPressAndHold: account.reactionMenu(barActions.post, heartButton)
+                                        RightClick { targetId: barActions.post.id || ""; onTriggered: account.reactionMenu(barActions.post, heartButton) }
                                         OwnReaction {
                                             id: feedReaction
                                             anchors.centerIn: parent
@@ -3800,6 +3803,7 @@ ApplicationWindow {
                                         onPressed: pressedNote = barActions.post.id
                                         onClicked: if (pressedNote === barActions.post.id) account.tapZap(barActions.post)
                                         onPressAndHold: if (pressedNote === barActions.post.id) account.zap(barActions.post)
+                                        RightClick { targetId: barActions.post.id || ""; onTriggered: account.zap(barActions.post) }
                                         ZapBolt {
                                             id: noteBolt
                                             visible: !gallery.visible

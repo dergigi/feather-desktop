@@ -118,7 +118,7 @@ ColumnLayout {
     CheckBox {
         Layout.fillWidth: true
         text: qsTr("Quick zaps for this session")
-        Accessible.description: qsTr("When enabled, Z or a click on the bolt sends 21 sats without a review. Hold the bolt or press Ctrl+Shift+Z to choose an amount.")
+        Accessible.description: qsTr("When enabled, Z or a click on the bolt sends 21 sats without a review. Right-click the bolt or press Ctrl+Shift+Z to choose an amount.")
         ToolTip.text: Accessible.description
         ToolTip.visible: hovered || visualFocus
         enabled: !!panel.activeOwner && !panel.changing && (!panel.history.unavailable || panel.quickZaps)

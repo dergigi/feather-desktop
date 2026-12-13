@@ -361,6 +361,7 @@ Popup {
                 onPressed: pressedNote = album.note.id
                 onClicked: if (pressedNote === album.note.id) album.action("zap", album.note)
                 onPressAndHold: if (pressedNote === album.note.id) album.action("chooseZap", album.note)
+                RightClick { targetId: album.note.id || ""; onTriggered: album.action("chooseZap", album.note) }
                 ZapBolt {
                     id: galleryBolt
                     anchors.centerIn: parent
@@ -375,9 +376,10 @@ Popup {
                 id: heartButton
                 symbol: "heart"
                 icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
-                hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
+                hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
                 onClicked: album.action("react", album.note)
                 onPressAndHold: album.session.reactionMenu(album.note, heartButton)
+                RightClick { targetId: album.note.id || ""; onTriggered: album.session.reactionMenu(album.note, heartButton) }
                 OwnReaction {
                     id: albumReaction
                     anchors.centerIn: parent
