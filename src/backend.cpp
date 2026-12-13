@@ -186,6 +186,13 @@ void Backend::searchNotifications(QString query) {
         QMetaObject::invokeMethod(reader, [worker = reader, query] { worker->searchNotifications(query); });
 }
 
+void Backend::focusVoters(QString poll, int first, int count) {
+    if (!loggedIn()) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, serial = generation, poll, first, count] {
+        worker->focusVoters(serial, poll, first, count);
+    });
+}
+
 void Backend::focusBookmarks(QString list, int first) {
     if (loggedIn())
         QMetaObject::invokeMethod(reader, [worker = reader, list, first] { worker->focusBookmarks(list, first); });

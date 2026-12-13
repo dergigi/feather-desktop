@@ -273,6 +273,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         if (active) discovery->start();
     }
     const bool refresh = mode == page && target == argument;
+    if (!refresh) voterPoll.clear();
     if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
     if (refresh) {
         if (argument.isEmpty() || page == "notifications") feedDiscovery->stop();
@@ -459,6 +460,7 @@ void Reader::stopReading() {
     mode.clear();
     target.clear();
     visibleContacts.clear();
+    voterPoll.clear();
     splitKeys.clear();
     discoveryPage = 0;
     saved.clear();
@@ -658,6 +660,17 @@ void Reader::searchNotifications(QString query) {
     if (query == notificationQuery) return;
     notificationQuery = query;
     if (mode == "notifications") update();
+}
+
+void Reader::focusVoters(int serial, QString poll, int first, int count) {
+    if (serial != generation || account.isEmpty() || !Nostr::isId(poll)
+        || first < 0 || first >= Polls::maxResponses || count < 0 || count > 24) return;
+    if (!count && voterPoll != poll) return;
+    if (voterPoll == poll && voterStart == first && voterCount == count) return;
+    voterPoll = count ? poll : QString();
+    voterStart = first;
+    voterCount = count;
+    if (!batch->isActive()) batch->start(100);
 }
 
 void Reader::focusBookmarks(QString list, int first) {
@@ -1916,10 +1929,11 @@ void Reader::update() {
             auto poll = Polls::tally(view.value(e.id), group.events, hidden, account, profiles, detectedMedia);
             if (group.partial && !poll.isEmpty()) poll["limited"] = true;
             item.insert("poll", poll);
-            if (qAbs(items.size() - focus) <= 2) {
-                for (const auto &vote : poll.value("ballots").toList().mid(0, 24)) {
+            if (e.id == voterPoll) {
+                // Use the same verified, filtered order as the open voter list.
+                for (const auto &vote : poll.value("ballots").toList().mid(voterStart, voterCount)) {
                     const auto key = vote.toMap().value("author").toString();
-                    if (people.size() < 160 && !people.contains(key)) people << key;
+                    if (people.size() < 160 && !muted.contains(key) && !people.contains(key)) people << key;
                 }
             }
         }

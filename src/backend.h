@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE QString npub(QString key) const;
     Q_INVOKABLE void searchNotifications(QString query);
     Q_INVOKABLE void requestContacts(QStringList keys);
+    Q_INVOKABLE void focusVoters(QString poll, int first, int count);
     Q_INVOKABLE void focusBookmarks(QString list, int first);
     Q_INVOKABLE void requestSplitProfiles(QStringList keys);
     Q_INVOKABLE void unlock(QString eventId, QVariantList tags);

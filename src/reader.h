@@ -38,6 +38,7 @@ public:
     void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
+    void focusVoters(int serial, QString poll, int first, int count);
     void focusBookmarks(QString list, int first);
     void requestSplitProfiles(const QString &owner, QStringList keys);
     void detected(QString owner, QString url, QString source, QString mime);
@@ -173,6 +174,8 @@ private:
     QString bookmarkList;
     int bookmarkStart = 0;
     QStringList recentProfiles, visibleContacts, splitKeys;
+    QString voterPoll;
+    int voterStart = 0, voterCount = 0;
     qint64 tagSince = 0;
     QHash<QString, int> pageLimits;
     QStringList recentPages;

@@ -125,7 +125,7 @@ Column {
                         wrapMode: Text.Wrap
                         color: root.ink
                     }
-                    Text { text: root.pending ? "…" : "✓"; color: root.blue; visible: option.chosen }
+                    Text { text: "✓"; color: root.blue; visible: option.chosen }
                     Text {
                         id: percent
                         color: root.muted
@@ -152,24 +152,29 @@ Column {
             }
         }
         Label { visible: root.closed; text: qsTr("Closed"); color: root.muted }
-        AbstractButton {
-            visible: !root.closed
+        BusyIndicator {
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
+            running: root.pending && !root.closed
+            visible: running
+            Accessible.name: qsTr("Submitting vote")
+        }
+        ToolButton {
+            visible: !root.closed && !root.pending
             enabled: root.canVote
-            implicitWidth: 40
-            implicitHeight: 40
-            Accessible.name: root.pending ? qsTr("Submitting vote") : qsTr("Vote")
-            ToolTip.visible: hovered
-            ToolTip.text: root.pending ? qsTr("Submitting vote") : qsTr("Vote")
+            implicitWidth: 48
+            implicitHeight: 48
+            Accessible.name: qsTr("Vote")
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.text: Accessible.name
             onClicked: root.submit()
-            contentItem: Text {
-                text: root.pending ? "…" : "✓"
-                font.pixelSize: 21
-                color: root.canVote ? (theme.light ? "#ffffff" : "#082f46") : root.muted
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
+            icon.source: "icons/check.svg"
+            icon.color: root.canVote ? (theme.light ? "#ffffff" : "#082f46") : root.muted
             background: Rectangle {
-                radius: width/2
+                anchors.centerIn: parent
+                width: 40
+                height: 40
+                radius: 20
                 color: root.canVote ? root.blue : root.surface
             }
         }
@@ -183,9 +188,15 @@ Column {
         height: Math.min(600, parent ? parent.height - 44 : 600, Math.max(156, voterList.contentHeight + 84))
         padding: 18
         modal: true
+        Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        onOpened: voterList.forceActiveFocus()
-        background: Rectangle { radius: 22; color: theme.light ? "#ffffff" : "#10171c" }
+        onOpened: {
+            voterList.forceActiveFocus()
+            voterList.report()
+        }
+        onClosed: voterList.release()
+        Component.onDestruction: if (visible) voterList.release()
+        background: Rectangle { radius: 22; color: theme.light ? "#f5fafd" : "#18232b" }
         contentItem: ColumnLayout {
             spacing: 8
             RowLayout {
@@ -197,7 +208,8 @@ Column {
                     color: root.ink
                 }
                 ToolButton {
-                    text: "×"
+                    icon.source: "icons/close.svg"
+                    icon.color: root.muted
                     Accessible.name: qsTr("Close")
                     onClicked: voters.close()
                 }
@@ -207,7 +219,33 @@ Column {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
-                model: voters.visible ? root.poll.ballots || [] : []
+                // Keep delegates and keyboard position when a profile arrives.
+                model: voters.visible ? root.poll.voters || 0 : 0
+                property string reportedPoll: ""
+                function release() {
+                    if (reportedPoll) backend.focusVoters(reportedPoll, 0, 0)
+                    reportedPoll = ""
+                }
+                function report() {
+                    if (!voters.visible || !count || !root.poll.id) { release(); return }
+                    const top = Math.max(originY, contentY)
+                    const first = indexAt(1, top + 0.5)
+                    if (first < 0) return
+                    let end = first
+                    while (end < count && end < first + 24) {
+                        const row = itemAtIndex(end)
+                        if (!row || row.y >= contentY + height) break
+                        ++end
+                    }
+                    if (end > first) {
+                        reportedPoll = root.poll.id
+                        backend.focusVoters(reportedPoll, first, end - first)
+                    }
+                }
+                onContentYChanged: Qt.callLater(report)
+                onHeightChanged: Qt.callLater(report)
+                onContentHeightChanged: Qt.callLater(report)
+                onCountChanged: Qt.callLater(report)
                 keyNavigationWraps: false
                 Keys.onReturnPressed: if (currentIndex >= 0) {
                     const author = root.poll.ballots[currentIndex].author
@@ -223,7 +261,8 @@ Column {
                 ScrollBar.vertical: ScrollBar {}
                 delegate: AbstractButton {
                     id: person
-                    required property var modelData
+                    required property int index
+                    readonly property var modelData: root.poll.ballots?.[index] || {name: "", choices: []}
                     width: voterList.width
                     padding: 10
                     Accessible.name: modelData.name
@@ -234,7 +273,7 @@ Column {
                     }
                     onClicked: openProfile()
                     background: Rectangle {
-                        color: person.ListView.isCurrentItem || person.hovered ? root.surface : "transparent"
+                        color: person.ListView.isCurrentItem || person.hovered ? Qt.alpha(root.blue, 0.13) : "transparent"
                         radius: 12
                     }
                     contentItem: RowLayout {
