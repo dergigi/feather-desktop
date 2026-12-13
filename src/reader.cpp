@@ -109,6 +109,9 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(pool, &RelayPool::changed, this, [this] {
         if (active && !batch->isActive()) batch->start(120);
     });
+    opening = new QTimer(this);
+    opening->setSingleShot(true);
+    connect(opening, &QTimer::timeout, this, &Reader::update);
     historyDeadline = new QTimer(this);
     historyDeadline->setSingleShot(true);
     connect(historyDeadline, &QTimer::timeout, this, [this] {
@@ -144,6 +147,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     }
     if (mode == page && target == argument) pool->clearRequests();
     historyDeadline->stop();
+    opening->start(12000);
     lastBoundary = visibleBoundary = 0;
     cachedPage = false;
     if (page == "home") ++discoveryPage;
@@ -185,6 +189,7 @@ void Reader::stop() {
     batch->stop();
     discovery->stop();
     historyDeadline->stop();
+    opening->stop();
     pool->reset();
     base.clear();
     seedOffset = authorOffset = 0;
@@ -1156,6 +1161,9 @@ void Reader::update() {
         if (!batch->isActive()) batch->start(100);
     }
     auto header = identity(profile ? target : account);
+    if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
+        || (active && !pool->loadingFeed())) opening->stop();
+    header["loadingFeed"] = opening->isActive();
     header["loadingHistory"] = until > 0;
     header["suggestions"] = ReactionChoices::suggestions(myReactions);
     header["recentReactions"] = ReactionChoices::recent(myReactions);

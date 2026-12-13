@@ -28,6 +28,7 @@ RelayPool::RelayPool(QObject *parent) : QObject(parent) { clock.start(); }
 void RelayPool::reset() {
     for (const auto &url : sockets.keys()) close(url);
     history.clear();
+    initial.clear();
     requests.clear();
     cooldown.clear();
 }
@@ -51,17 +52,24 @@ void RelayPool::reconcile(const Routes &routes) {
         else if (auto *socket = sockets.value(url); socket->state() == QAbstractSocket::ConnectedState)
             sync(socket, requests.value(url), routes.value(url));
     }
-    QSet<QPair<QUrl, QString>> pending;
+    QSet<QPair<QUrl, QString>> pending, loading;
     for (auto it = routes.cbegin(); it != routes.cend(); ++it) {
         const auto previous = requests.value(it.key());
         for (auto filter = it->cbegin(); filter != it->cend(); ++filter) {
-            if (!filter.key().startsWith("older")) continue;
-            const auto key = qMakePair(it.key(), filter.key());
-            if (previous.value(filter.key()) != filter.value() || history.contains(key))
-                pending.insert(key);
+            const auto &name = filter.key();
+            const auto key = qMakePair(it.key(), name);
+            const bool fresh = previous.value(name) != filter.value();
+            if (name.startsWith("older")) {
+                if (fresh || history.contains(key)) pending.insert(key);
+            } else if (name == "feed" || name == "contacts" || name == "address" ||
+                       name == "notifications" || name == "topics" || name.size() == 64 ||
+                       name.startsWith("podcast-") || name.startsWith("zaps-")) {
+                if (fresh || initial.contains(key)) loading.insert(key);
+            }
         }
     }
     history = pending;
+    initial = loading;
     requests = routes;
     for (const auto &url : routes.keys())
         if (!sockets.contains(url) && !cooldown.contains(url)) open(url);
@@ -125,8 +133,10 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     const auto sub = wire.at(1).toString();
     const auto filters = requests.value(url).value(sub);
     if (filters.isEmpty()) return;
-    if ((wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") && history.remove({url, sub}) && history.isEmpty())
-        emit changed();
+    if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
+        if (history.remove({url, sub}) && history.isEmpty()) emit changed();
+        if (initial.remove({url, sub}) && initial.isEmpty()) emit changed();
+    }
     if (wire.at(0) == "CLOSED") {
         // A refusal of a required route can be worked around by the planner.
         // A relay imposing a limit on optional discovery queries can still carry the feed.
@@ -160,4 +170,5 @@ void RelayPool::clearRequests() {
             sync(socket, it.value(), {});
     requests.clear();
     history.clear();
+    initial.clear();
 }

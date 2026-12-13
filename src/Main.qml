@@ -301,13 +301,11 @@ ApplicationWindow {
         preferences.carousel = !preferences.carousel
         notify(preferences.carousel ? qsTr("Carousel") : qsTr("Stacked photos"))
     } }
-    Key {
-        sequence: "Ctrl+R"
-        onActivated: {
-            if (backend.mode !== "thread") win.restore = {top: true}
-            backend.visit(backend.mode, backend.target)
-        }
+    function refreshFeed() {
+        if (backend.mode !== "thread") restore = {top: true}
+        backend.visit(backend.mode, backend.target)
     }
+    Key { sequence: "Ctrl+R"; onActivated: win.refreshFeed() }
     Key { sequence: "N"; onActivated: account.compose() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -1215,12 +1213,26 @@ ApplicationWindow {
                     }
                 }
             }
-            Text {
+            BusyIndicator {
+                id: loading
                 anchors.centerIn: parent
-                visible: list.count === 0
-                text: backend.cacheError ? qsTr("Couldn’t open the local cache") : backend.mode === "saved" ? qsTr("No saved notes")
-                      : backend.mode === "search" ? qsTr("No matches") : backend.online ? qsTr("No notes yet") : qsTr("Offline")
-                color: win.muted
+                width: 32
+                height: 32
+                visible: running
+                running: !list.count && !!backend.profile.loadingFeed && !backend.cacheError
+                Accessible.name: qsTr("Loading notes")
+            }
+            IconButton {
+                anchors.centerIn: parent
+                visible: !list.count && !loading.running && (backend.cacheError || backend.mode === "thread"
+                    || (!backend.online && backend.mode !== "saved" && backend.mode !== "search"))
+                glyph: backend.cacheError ? "storage" : "sync"
+                hint: backend.cacheError ? qsTr("Couldn’t open the local cache")
+                    : backend.mode === "thread" ? qsTr("Post unavailable") : qsTr("Offline")
+                onClicked: {
+                    win.notify(hint)
+                    if (!backend.cacheError) win.refreshFeed()
+                }
             }
             IconButton {
                 anchors.right: parent.right

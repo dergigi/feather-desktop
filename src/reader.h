@@ -55,7 +55,7 @@ private:
     QStringList pointerOrder;
     RelayBook relayBook;
     RelayPool *pool;
-    QTimer *discovery, *historyDeadline;
+    QTimer *discovery, *historyDeadline, *opening;
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;
     QList<QUrl> base;
