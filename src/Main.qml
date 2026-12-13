@@ -587,6 +587,11 @@ ApplicationWindow {
         Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
     }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
+    readonly property var openDetails: focusedCell?.post?.detailsPanel || null
+    component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
+    RelayKey { sequence: "Alt+Left"; onActivated: win.openDetails.stepRelay(-1) }
+    RelayKey { sequence: "Alt+Right"; onActivated: win.openDetails.stepRelay(1) }
+    RelayKey { sequence: "Alt+Y"; autoRepeat: false; onActivated: win.openDetails.copySelectedRelay() }
     ActionKey { sequence: "D"; onActivated: tile ? engagement.show(current, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
     ActionKey { sequence: "V"; onActivated: account.react(current) }
@@ -1682,6 +1687,7 @@ ApplicationWindow {
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     readonly property string selection: (claim.item as AttestationCard)?.selection || body.selectedText
                     readonly property var directory: collectionView.item
+                    readonly property NoteDetails detailsPanel: detailsLoader.item as NoteDetails
                     readonly property int photoIndex: pictures.currentIndex
                     function toggleText() { body.toggleText() }
                     function overCarousel(x, y) {
@@ -2277,6 +2283,7 @@ ApplicationWindow {
                             }
                         }
                         Loader {
+                            id: detailsLoader
                             x: body.x
                             width: body.width
                             active: win.expandedId === cell.note.id && win.canAct(cell.note)

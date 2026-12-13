@@ -11,6 +11,12 @@ Column {
     signal profile(string key)
     signal copyRelay(string relay)
     signal revealRelays()
+    readonly property bool canSelectRelay: relayStrip.ready
+    function stepRelay(direction) { relayStrip.step(direction) }
+    function copySelectedRelay() {
+        relayStrip.selectRelay(Math.max(0, relayStrip.cursor))
+        panel.copyRelay(relayStrip.chosen)
+    }
 
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -262,25 +268,6 @@ Column {
                 }
             }
             onCursorChanged: Qt.callLater(followChoice)
-            Shortcut {
-                sequence: "Alt+Left"
-                enabled: relayStrip.ready
-                onActivated: relayStrip.step(-1)
-            }
-            Shortcut {
-                sequence: "Alt+Right"
-                enabled: relayStrip.ready
-                onActivated: relayStrip.step(1)
-            }
-            Shortcut {
-                sequence: "Alt+Y"
-                enabled: relayStrip.ready
-                autoRepeat: false
-                onActivated: {
-                    relayStrip.selectRelay(Math.max(0, relayStrip.cursor))
-                    panel.copyRelay(relayStrip.chosen)
-                }
-            }
             delegate: ToolButton {
                 id: relay
                 required property int index
