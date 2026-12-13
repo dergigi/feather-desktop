@@ -190,11 +190,17 @@ Popup {
             }
             Tool {
                 symbol: "heart"
-                icon.source: album.note.ownReaction ? "" : "qrc:/icons/heart.svg"
-                hint: album.note.ownReaction ? qsTr("Undo reaction") : qsTr("React")
+                icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
+                hint: albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React")
                 onClicked: album.action("react", album.note)
                 onPressAndHold: album.action("emoji", album.note)
-                OwnReaction { anchors.centerIn: parent; note: album.note }
+                OwnReaction {
+                    id: albumReaction
+                    anchors.centerIn: parent
+                    session: album.session
+                    targetId: album.note.id || ""
+                    note: album.session.reactionPreview(album.note)
+                }
             }
             Tool { symbol: "chat"; hint: qsTr("Open thread"); onClicked: album.action("thread", album.note) }
         }

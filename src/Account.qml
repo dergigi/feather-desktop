@@ -52,6 +52,20 @@ Item {
     signal actionNotice(string message, bool warning, string details)
     readonly property bool paying: tasks.zaps.length > 0
     function pending(lane, id) { return tasks.pending(lane, id) }
+    signal reactionAdded(string id)
+    // Keep the preview separate from signed choices used for undo requests.
+    function reactionPreview(note) {
+        const queued = tasks.jobs.filter(job => job.lane === "reaction" && job.id === note.id)
+        if (!queued.length) return note
+        let choices = note.ownChoices || []
+        for (const job of queued) {
+            const [content, image] = JSON.parse(job.key)
+            choices = choices.filter(item => item.content !== content || (item.image || "") !== image)
+            if (job.target.action === "react") choices.unshift({content, image})
+        }
+        const first = choices[0]
+        return {ownReaction: !!first, ownEmoji: first?.content, ownEmojiImage: first?.image}
+    }
     ActionTasks {
         id: tasks
         owner: self.pubkey
@@ -170,6 +184,7 @@ Item {
             author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}}
         if (social || action === "zap" || action === "vote") {
             if (tasks.submit(request, JSON.stringify([emoji, emojiImage]), row, picker.sats)) {
+                if (action === "react") reactionAdded(row.id)
                 mode = "done"
                 sheet.close()
             }

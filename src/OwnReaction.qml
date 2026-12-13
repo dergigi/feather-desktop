@@ -4,6 +4,22 @@ import QtQuick
 Item {
     id: reaction
     required property var note
+    property Account session: null
+    property string targetId: ""
+    onTargetIdChanged: { pop.stop(); scale = 1 }
+    Connections {
+        target: reaction.session
+        function onReactionAdded(id) {
+            if (id === reaction.targetId) pop.restart()
+        }
+    }
+    SequentialAnimation on scale {
+        id: pop
+        running: false
+        NumberAnimation { from: 1; to: 1.2; duration: 90; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] }
+        NumberAnimation { to: 0.96; duration: 100; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] }
+        NumberAnimation { to: 1; duration: 70; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1] }
+    }
     width: 36
     height: 24
     visible: !!note.ownReaction

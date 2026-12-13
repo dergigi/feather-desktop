@@ -915,7 +915,7 @@ ApplicationWindow {
         required property string category
         required property string label
         readonly property string value: String(category === "zaps" ? note.zapSats || "" : note[category] || "")
-        visible: !!value && !(category === "reactions" && value === "1" && note.ownReaction)
+        visible: !!value && !(category === "reactions" && value === "1" && account.reactionPreview(note).ownReaction)
         text: value
         Layout.preferredWidth: Math.min(implicitWidth, category === "zaps" ? 90 : 42)
         Layout.minimumWidth: 14
@@ -2756,12 +2756,18 @@ ApplicationWindow {
                                 pending: !!progress || !!cell.note.pendingReaction
                                 publishing: !!cell.note.publishingReaction
                                 glyph: "heart"
-                                selected: !!cell.note.ownReaction
+                                selected: !!feedReaction.note.ownReaction
                                 hint: selected ? qsTr("Undo reaction") : qsTr("React")
                                 icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                 onClicked: account.react(cell.note)
                                 onPressAndHold: account.react(cell.note, true)
-                                OwnReaction { anchors.centerIn: parent; note: cell.note }
+                                OwnReaction {
+                                    id: feedReaction
+                                    anchors.centerIn: parent
+                                    session: account
+                                    targetId: cell.note.id || ""
+                                    note: account.reactionPreview(cell.note)
+                                }
                             }
                             ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
