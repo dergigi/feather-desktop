@@ -4,6 +4,7 @@
 #include <QHostInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QPointer>
 #include <QSet>
 #include <QTimer>
 #include <QWebSocket>
@@ -46,7 +47,9 @@ QString repostOriginal(const Nostr::Event &post, const QJsonObject &raw) {
 
 struct Publisher::Job : QObject {
     Job(QObject *parent, QString key) : QObject(parent), id(key) {}
-    QString id, message, original;
+    QString id, message;
+    Nostr::Event repost;
+    QJsonObject original;
     QHash<QWebSocket *, int> lookups;
     QSet<QWebSocket *> sent;
     bool done = false;
@@ -89,7 +92,10 @@ void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const 
             return;
         }
         job->message = frame(raw);
-        job->original = repostOriginal(post, original);
+        if (post.kind == 6 || post.kind == 16) {
+            job->repost = post;
+            job->original = original;
+        }
         QTimer::singleShot(15000, job, [this, job] { complete(job); });
         for (const auto &url : writers) open(job, url);
     });
@@ -144,17 +150,25 @@ void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
     job->done = true;
     const bool confirmed = !acceptedUrl.isEmpty();
     const auto id = job->id;
-    const bool propagate = confirmed && !job->original.isEmpty();
-    // A best-effort copy of the original uses open delivery connections only.
-    // Its outcome cannot affect confirmation or delay the next delivery.
-    if (propagate) {
+    // Let the journal commit before spending time on the original. Either
+    // callback may cancel this job, reset the publisher or start a new one.
+    const QPointer<Job> guard(job);
+    if (confirmed) {
+        emit accepted(id, acceptedUrl);
+        if (!guard || jobs.value(id) != job) return;
+    }
+    emit finished(id, confirmed);
+    if (!guard || jobs.value(id) != job) return;
+
+    const auto original = confirmed ? repostOriginal(job->repost, job->original) : QString();
+    if (!original.isEmpty()) {
         for (auto *socket : job->lookups.keys()) {
             if (!job->sent.contains(socket)) {
                 job->close(socket);
                 continue;
             }
             socket->disconnect(job);
-            socket->sendTextMessage(job->original);
+            socket->sendTextMessage(original);
             socket->close();
         }
         QTimer::singleShot(2000, job, [this, job] {
@@ -163,8 +177,6 @@ void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
     } else {
         cancel(id);
     }
-    if (confirmed) emit accepted(id, acceptedUrl);
-    emit finished(id, confirmed);
 }
 
 void Publisher::cancel(const QString &id) {
