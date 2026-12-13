@@ -1,6 +1,7 @@
 #include "linklayout.h"
 #include "nostr.h"
 #include "podcasts.h"
+#include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
@@ -24,9 +25,48 @@ bool media(const QString &url) {
         QRegularExpression::CaseInsensitiveOption);
     return extensions.match(QUrl(url).path()).hasMatch();
 }
+
+struct Emoji {
+    int start, end;
+    QString code, url;
+};
+
+// Match against this signed event only, before splitting prose at preview cards.
+// Tags and text in a quote never inherit definitions from the enclosing note.
+QList<Emoji> inlineEmoji(const QString &text, const Nostr::Event &event) {
+    if (!text.contains(':')) return {};
+    static const QRegularExpression name(R"(\A[A-Za-z0-9_-]{1,64}\z)");
+    QHash<QString, QString> definitions;
+    for (const auto &value : event.raw["tags"].toArray()) {
+        const auto row = value.toArray();
+        if (row.at(0) != "emoji") continue;
+        const auto key = row.at(1).toString(), image = row.at(2).toString();
+        if (definitions.contains(key) || !name.match(key).hasMatch() || image.size() > 2048) continue;
+        const QUrl url(image, QUrl::StrictMode);
+        if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()
+            || !url.userInfo().isEmpty() || url.port(443) != 443) continue;
+        definitions.insert(key, image);
+        if (definitions.size() == 32) break;
+    }
+    if (definitions.isEmpty()) return {};
+
+    // Consume links and literal code as whole spans, even across a card boundary.
+    static const QRegularExpression tokens(
+        R"((?i:https?://[^\s<>"']+)|```[\s\S]*?(?:```|\z)|`[^`\n]*`|:([A-Za-z0-9_-]{1,64}):)");
+    QList<Emoji> found;
+    for (auto it = tokens.globalMatch(text); it.hasNext() && found.size() < 64;) {
+        const auto match = it.next();
+        if (!match.hasCaptured(1)) continue;
+        const auto url = definitions.value(match.captured(1));
+        if (!url.isEmpty())
+            found.append({int(match.capturedStart()), int(match.capturedEnd()), match.captured(), url});
+    }
+    return found;
+}
 }
 
-void LinkLayout::prepare(QVariantMap &note, bool full, int budget) {
+void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view) {
+    const int budget = view == View::Quote ? 1 : 2;
     if (note.contains("rich")) {
         note["parts"] = QVariantList{QVariantMap{{"rich", note.value("rich")}}};
         return;
@@ -79,12 +119,39 @@ void LinkLayout::prepare(QVariantMap &note, bool full, int budget) {
         next = it->start;
     }
 
-    const int limit = full ? text.size() : qMin(text.size(), 720);
+    const auto emoji = inlineEmoji(text, event);
+    int limit = text.size();
+    if (view != View::Thread) {
+        const int room = view == View::Quote ? 440 : 720;
+        // Count each atomic shortcode as a 1.5 em box in the collapsed preview.
+        int saved = 0;
+        for (const auto &item : emoji) {
+            if (item.start - saved >= room) break;
+            if (item.start - saved + 2 > room) {
+                limit = item.start;
+                break;
+            }
+            saved += item.end - item.start - 2;
+        }
+        limit = qMin(limit, room + saved);
+        if (limit < text.size() && text.at(limit).isLowSurrogate()) --limit;
+    }
     auto clipped = text.left(limit);
     if (limit < text.size()) clipped += "…";
+    if (view == View::Quote) note["text"] = clipped;
     QVariantList parts;
-    auto appendText = [&](QString value) {
-        if (!value.trimmed().isEmpty()) parts << QVariantMap{{"text", value.trimmed()}};
+    auto appendText = [&](int start, int end) {
+        const auto trimmed = QStringView(clipped).sliced(start, end - start).trimmed();
+        if (trimmed.isEmpty()) return;
+        const int first = trimmed.data() - clipped.constData();
+        QVariantMap part{{"text", trimmed.toString()}};
+        QVariantList matches;
+        for (const auto &item : emoji) {
+            if (item.start < first || item.end > first + trimmed.size() || item.end > limit) continue;
+            matches << QVariantMap{{"start", item.start - first}, {"code", item.code}, {"url", item.url}};
+        }
+        if (!matches.isEmpty()) part.insert("emoji", matches);
+        parts << part;
     };
     QSet<QString> shown;
     int offset = 0;
@@ -94,12 +161,12 @@ void LinkLayout::prepare(QVariantMap &note, bool full, int budget) {
         auto ref = references.value(link.url);
         if (ref.isEmpty() && media(link.url)) continue;
         if (ref.isEmpty()) ref.insert("url", link.url);
-        appendText(text.mid(offset, link.start - offset));
+        appendText(offset, link.start);
         parts << QVariantMap{{"text", text.mid(link.start, link.end - link.start)}, {"reference", ref}};
         shown.insert(link.url);
         offset = link.end;
     }
-    appendText(clipped.mid(offset));
+    appendText(offset, clipped.size());
     for (const auto &podcast : podcasts) {
         if (shown.size() >= budget) break;
         const auto ref = podcast.toMap();

@@ -1173,7 +1173,7 @@ void Reader::update() {
                 if (people.size() < 160 && !people.contains(cited.author)) people << cited.author;
                 item["excerpt"] = cited.tags.value("title", cited.text).simplified().left(320);
                 previews.append(QVariantMap{{"id", cited.id}, {"token", ""},
-                    {"name", identity(cited.author)["name"]}, {"text", cited.tags.value("title", cited.text).left(440)}});
+                    {"name", identity(cited.author)["name"]}, {"text", cited.tags.value("title", cited.text)}});
             }
         }
         for (auto it = e.quotes.cbegin(); it != e.quotes.cend(); ++it) {
@@ -1190,18 +1190,19 @@ void Reader::update() {
             if (cited.kind != 1) continue;
             if (people.size() < 160 && !people.contains(cited.author)) people.append(cited.author);
             previews.append(QVariantMap{{"id", id}, {"token", it.key()},
-                {"name", identity(cited.author)["name"]}, {"text", cited.text.left(440)}});
+                {"name", identity(cited.author)["name"]}, {"text", cited.text}});
         }
         for (auto &value : previews) {
             auto quote = value.toMap();
             const auto cited = cache.value(quote.value("id").toString());
             if (cited.kind == 1) quote["podcast"] = Podcasts::presentation(cited);
-            LinkLayout::prepare(quote, true, 1);
+            LinkLayout::prepare(quote, cited, LinkLayout::View::Quote);
             value = quote;
         }
         item.insert("quotes", previews);
         if (e.zap.isEmpty() && mode != "notifications")
-            LinkLayout::prepare(item, mode == "thread" && e.id == threadId);
+            LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId
+                ? LinkLayout::View::Thread : LinkLayout::View::Feed);
         const bool inspect = expanded == e.id;
         const bool nearby = e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
         if (nearby) activity.append(e.id);
