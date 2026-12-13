@@ -6,8 +6,12 @@ import QtMultimedia
 Item {
     id: view
     property var ownerClip
-    readonly property real ratio: output.sourceRect.height > 0 && output.contentRect.height > 0
-        ? output.contentRect.width / output.contentRect.height : 0
+    // Let the frame settle before resizing the feed row that contains it.
+    property real ratio: 0
+    function measure() {
+        const rect = output.contentRect
+        if (output.sourceRect.height > 0 && rect.height > 0) ratio = rect.width / rect.height
+    }
     readonly property int duration: player.duration
     readonly property bool playing: player.playing
     readonly property bool seekable: player.seekable
@@ -38,6 +42,7 @@ Item {
     }
     VideoOutput {
         id: output
+        onContentRectChanged: Qt.callLater(view.measure)
         anchors.fill: parent
         fillMode: VideoOutput.PreserveAspectFit
     }
@@ -63,7 +68,7 @@ Item {
                 view.ownerClip.paused = true
             }
         }
-        onPositionChanged: {
+        onPositionChanged: position => {
             if (view.ownerClip && view.started && view.ownerClip.promoted && view.ownerClip.token && position > 0) {
                 view.ownerClip.position = position
                 view.ownerClip.watched = true

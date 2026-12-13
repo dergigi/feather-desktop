@@ -105,8 +105,9 @@ Rectangle {
                     ToolTip.delay: 350
                     ToolTip.text: modelData[2]
                     icon.source: "qrc:/icons/" + modelData[1] + ".svg"
-                    icon.width: Math.max(20, Math.round(24 - distance * 4))
-                    icon.height: icon.width
+                    readonly property int glyphSize: Math.max(20, Math.round(24 - distance * 4))
+                    icon.width: glyphSize
+                    icon.height: glyphSize
                     icon.color: distance < 0.5 || hovered ? selector.tint : selector.secondary
                     background: Rectangle {
                         radius: height / 2

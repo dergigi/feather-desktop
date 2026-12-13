@@ -102,8 +102,9 @@ Popup {
                     padding: 4
                     spacing: 5
                     icon.source: "qrc:/icons/" + modelData[1] + ".svg"
-                    icon.width: chosen ? 23 : 20
-                    icon.height: icon.width
+                    readonly property int glyphSize: chosen ? 23 : 20
+                    icon.width: glyphSize
+                    icon.height: glyphSize
                     icon.color: chosen || hovered ? sheet.blue : sheet.muted
                     Material.foreground: icon.color
                     text: String(sheet.details[modelData[0]]?.length || 0)

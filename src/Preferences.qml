@@ -168,8 +168,8 @@ Popup {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("%1 cached").arg(Qt.locale().formattedDataSize(mediaStorage.usedBytes, 1))
-                    color: mediaStorage.usedBytes > budget.limit * 1048576 ? "#d8874b" : sheet.muted
+                    text: qsTr("%1 cached").arg(Qt.locale().formattedDataSize(mediaStorage?.usedBytes ?? 0, 1))
+                    color: (mediaStorage?.usedBytes ?? 0) > budget.limit * 1048576 ? "#d8874b" : sheet.muted
                 }
                 Label { text: budget.limit >= 1024 ? (budget.limit / 1024) + " GB" : budget.limit + " MB"; font.pixelSize: 16 }
             }
@@ -182,17 +182,17 @@ Popup {
                 to: sheet.limits.length - 1
                 stepSize: 1
                 snapMode: Slider.SnapAlways
-                value: sheet.limits.indexOf(mediaStorage.budgetMiB)
+                value: mediaStorage ? sheet.limits.indexOf(mediaStorage.budgetMiB) : 0
                 onMoved: if (!pressed) mediaStorage.budgetMiB = limit
                 onPressedChanged: if (!pressed) mediaStorage.budgetMiB = limit
             }
             Button {
                 visible: sheet.clearing
                 text: qsTr("Clear cached media for all accounts")
-                enabled: !mediaStorage.busy
+                enabled: !!mediaStorage && !mediaStorage.busy
                 onClicked: { sheet.clearing = false; mediaStorage.clear() }
             }
-            Label { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap; text: mediaStorage.error; textFormat: Text.PlainText }
+            Label { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap; text: mediaStorage?.error || ""; textFormat: Text.PlainText }
             RowLayout {
                 visible: backend.loggedIn
                 Layout.fillWidth: true

@@ -11,7 +11,7 @@ ApplicationWindow {
     height: 840
     minimumWidth: 420
     minimumHeight: 420
-    visible: true
+    visibility: Window.Windowed
     title: "Feather"
     color: theme.light ? "#ffffff" : "#10171c"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
@@ -1390,13 +1390,10 @@ ApplicationWindow {
                 y: (fraction - 1) * height
                 z: win.profilePage ? 5 : 3
                 onFloatingChanged: if (!floating) categories.resetReveal()
-                Connections {
-                    target: backend
-                    property string route: backend.mode + "/" + backend.target
-                    onRouteChanged: {
-                        bar.fraction = win.restore?.toolbar ?? 1
-                        win.actionsFor = ""
-                    }
+                readonly property string route: backend.mode + "/" + backend.target
+                onRouteChanged: {
+                    bar.fraction = win.restore?.toolbar ?? 1
+                    win.actionsFor = ""
                 }
                 width: parent.width
                 height: win.hashtag || win.tracker ? 120 : 76

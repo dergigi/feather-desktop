@@ -387,6 +387,8 @@ Popup {
     }
     Dialog {
         id: confirm
+        implicitHeight: visible ? implicitHeaderHeight + topPadding + implicitContentHeight
+            + bottomPadding + implicitFooterHeight + 2 * spacing : 0
         property var urls: []
         anchors.centerIn: parent
         width: Math.min(380, album.width - 32)
