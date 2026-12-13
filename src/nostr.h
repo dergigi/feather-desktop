@@ -52,6 +52,7 @@ QString publicPointer(const Event &event, const QString &relayHint);
 QString encodeAddress(const QString &address, bool allowUnsupported = false);
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
+Reference tokenReference(const QString &token, const Event &source);
 // A desktop activation must contain exactly one public nostr: pointer.
 Reference incoming(QString raw);
 }

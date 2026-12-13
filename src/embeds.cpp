@@ -142,7 +142,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         shown.insert(key);
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
-            request(key, false, Nostr::decode(token).relays.value(0));
+            request(key, false, Nostr::tokenReference(token, event).relays.value(0));
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;

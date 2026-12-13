@@ -483,7 +483,7 @@ QVariantList Backend::translatedParts(const QVariantMap &row, const QString &tex
 }
 
 QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions,
-                        const QVariantList &emoji, int box) const {
+                        const QVariantList &emoji, int box, const QVariantMap &indexed) const {
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
     QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
@@ -510,7 +510,9 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
         const auto match = it.next();
         const auto token = LinkLayout::tokenText(match.captured());
         const bool web = token.startsWith("http", Qt::CaseInsensitive);
-        const auto ref = Nostr::decode(token);
+        const auto pointerText = token.startsWith("#[") ? indexed.value(token).toString() : token;
+        if (pointerText.isEmpty()) continue;
+        const auto ref = Nostr::decode(pointerText);
         if (!web && !token.startsWith('#') && ref.key.isEmpty() && ref.address.isEmpty()) continue;
         prose(match.capturedStart());
         auto href = token;
@@ -520,7 +522,7 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
             // must resolve the current version even if an old one was quoted.
             const auto key = ref.address.isEmpty() ? ref.key : ref.address;
             if (!web) {
-                auto pointer = token;
+                auto pointer = pointerText;
                 if (pointer.startsWith("nostr:", Qt::CaseInsensitive)) pointer.remove(0, 6);
                 href = "nostr:" + pointer;
             }

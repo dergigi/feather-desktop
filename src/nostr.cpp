@@ -27,11 +27,29 @@ QByteArray digest(const QJsonObject &o) {
                                     QCryptographicHash::Sha256);
 }
 
+Reference tokenReference(const QString &token, const Event &source) {
+    if (!token.startsWith("#[")) return decode(token);
+    // Legacy references index the original signed tags, including unrelated
+    // tags. Never borrow the enclosing post's tags for a quoted note.
+    if (!token.endsWith(']') || token.size() < 4 || token.size() > 7) return {};
+    bool ok = false;
+    const auto index = QStringView(token).sliced(2, token.size() - 3).toInt(&ok);
+    if (!ok || index < 0) return {};
+    const auto tag = source.raw["tags"].toArray().at(index).toArray();
+    const auto key = tag.at(1).toString().toLower();
+    if ((tag.at(0) != "p" && tag.at(0) != "e") || !isId(key)) return {};
+    Reference result;
+    result.key = key;
+    result.profile = tag.at(0) == "p";
+    if (tag.at(2).isString()) result.relays.append(tag.at(2).toString());
+    return result;
+}
+
 void scanReferences(Event &e) {
     // Match whole URLs first so a pointer in a path or query does not
     // trigger a separate Nostr lookup.
     static const QRegularExpression pointer(
-        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
+        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|#\[[0-9]{1,4}\])",
         QRegularExpression::CaseInsensitiveOption);
     int scanned = 0;
     for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
@@ -42,7 +60,7 @@ void scanReferences(Event &e) {
             while (QStringLiteral(".,)]!?").contains(token.back())) token.chop(1);
         }
         ++scanned;
-        const auto ref = decode(token);
+        const auto ref = tokenReference(token, e);
         const auto target = ref.address.startsWith("31871:") || ref.address.startsWith("30023:")
             || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
         if (target.isEmpty()) continue;

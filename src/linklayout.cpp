@@ -11,7 +11,7 @@
 const QRegularExpression &LinkLayout::tokens() {
     // Keep hashtag boundaries in sync with bridge/composer.js and Android NostrContent.
     static const QRegularExpression link(
-        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|)"
+        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|#\[[0-9]{1,4}\]|)"
         R"((?<![\p{L}\p{N}\p{M}\p{So}\p{Sk}_/])#[\p{L}\p{N}\p{So}_][\p{L}\p{N}\p{M}\p{So}\p{Sk}_\x{200D}\x{E0020}-\x{E007F}]*)",
         QRegularExpression::CaseInsensitiveOption);
     return link;
@@ -225,6 +225,16 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         if (trimmed.isEmpty()) return;
         const int first = trimmed.data() - text.constData();
         QVariantMap part{{"text", trimmed.toString()}};
+        if (trimmed.contains(u"#[")) {
+            QVariantMap indexed;
+            for (auto it = tokens().globalMatchView(trimmed); it.hasNext() && indexed.size() < 64;) {
+                const auto token = it.next().captured();
+                if (!token.startsWith("#[") || indexed.contains(token)) continue;
+                const auto ref = Nostr::tokenReference(token, event);
+                if (!ref.key.isEmpty()) indexed.insert(token, Nostr::encode(ref.key, ref.profile));
+            }
+            if (!indexed.isEmpty()) part["indexed"] = indexed;
+        }
         QVariantList matches;
         for (const auto &item : emoji) {
             if (item.start < first || item.end > first + trimmed.size()) continue;

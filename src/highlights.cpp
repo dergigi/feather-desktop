@@ -93,6 +93,7 @@ QString anchor(const QString &url, const QString &label) {
 
 QString linked(const QString &token, const QString &label, QStringList &profiles) {
     if (token.size() > 8192) return label;
+    if (token.startsWith("#[")) return label;
     if (token.startsWith('#')) return anchor(token, label);
     if (token.startsWith("https://", Qt::CaseInsensitive) || token.startsWith("http://", Qt::CaseInsensitive)) {
         const QUrl url(token, QUrl::StrictMode);

@@ -176,7 +176,7 @@ Column {
                     : segment.part.markdown
                     ? DocumentStyle.render(segment.part.rich, body.unit, body.blue, theme.light, figureWidth, heights)
                     : segment.part.rich || (segment.part.text ?
-                    backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")
+                    backend.format(segment.part.text, body.blue, body.mentions, matches, box, segment.part.indexed || ({})) : "")
                 readonly property string folded: body.previewLines && !segment.part.rich && original
                     ? backend.foldText(original, font, width, body.previewLines, body.expanded, body.interactiveFold, body.hasCards) : ""
                 readonly property bool hasButton: body.interactiveFold && !!folded
