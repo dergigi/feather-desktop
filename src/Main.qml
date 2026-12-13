@@ -389,7 +389,20 @@ ApplicationWindow {
         if (bar.floating && (!key || pageId === "notifications")) {
             win.pane.restore.toolbar = pageId === "lookup" ? 1 : here.toolbar ?? bar.fraction
             categories.reveal()
-        } else if (key === backend.target && (profilePage || hashtag)) {
+        } else if (key === backend.target && profilePage) {
+            // A new tab starts under the profile tabs if the bio has
+            // scrolled away. Keep a deeper reading position on a return.
+            if (!here.top && win.pane.restore.top)
+                win.pane.restore = {top: false, depth: win.pane.restore.depth}
+            // Account for the toolbar we are about to reveal. Otherwise it
+            // covers the first visible note when returning from another tab.
+            if (win.pane.restore.first) {
+                const shown = win.pane.restore.toolbar ?? 1
+                win.pane.restore.offset = Math.max(-list.fullCover,
+                    win.pane.restore.offset - (1 - shown) * list.fullCover)
+            }
+            win.pane.restore.toolbar = 1
+        } else if (key === backend.target && hashtag) {
             win.pane.restore.toolbar = here.toolbar ?? bar.fraction
         }
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
@@ -436,7 +449,14 @@ ApplicationWindow {
         actionsFor = ""
         if (feedHint.visible) preferences.feedHintSeen = true
         if (i <= 0) bar.fraction = 1
-        if (!list.count) return
+        if (!list.count) {
+            if (i <= 0 && profilePage) {
+                list.pinHeader = true
+                list.showBeginning()
+                if (win.pane.restore) win.pane.restore = {top: true, toolbar: 1}
+            }
+            return
+        }
         const before = list.contentY
         list.pinHeader = i <= 0
         win.pane.keyboard = true
@@ -2167,11 +2187,13 @@ ApplicationWindow {
                     list.setEntry(floor >= 0 ? floor : returning ? first : focus,
                                   floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
                     const reading = saved.live && lane.keyboard && first >= 0
-                    list.pinHeader = alerts.editing || (!thread && !!saved.top && !reading) || !list.count
+                    const atTabs = lane.profilePage && saved.top === false && !list.count
+                    list.pinHeader = alerts.editing || (!thread && !!saved.top && !reading) || (!list.count && !atTabs)
                     // ListView already follows inserts above a moving viewport.
                     // Repositioning during a flick cancels it on every relay burst.
                     if (saved.live && list.moving) list.pinHeader = false
                     else if (list.pinHeader) list.showBeginning()
+                    else if (atTabs) list.showProfileTabs()
                     else {
                         const anchor = first >= 0 ? first : focus >= 0 ? focus : i
                         list.alignRow(anchor, first >= 0 ? offset : -list.cover)
@@ -2344,7 +2366,7 @@ ApplicationWindow {
                     text: article ? lane.view.threadNote.title : lane.view.profile.name || ""
                     elide: Text.ElideRight
                     visible: article || (lane.profilePage && list.headerItem &&
-                        list.headerItem.y + list.profileHeader.identityBottom <= list.contentY)
+                        list.headerItem.y + list.profileHeader.identityBottom <= list.contentY + bar.height * bar.fraction)
                     TapHandler { enabled: parent.article; onTapped: win.jump(0) }
                 }
                 Row {
@@ -2705,8 +2727,13 @@ ApplicationWindow {
                     // Restore the extra space occupied by the floating toolbar.
                     contentY = startY
                 }
+                function showProfileTabs() {
+                    contentY = (headerItem?.y ?? originY) + (headerItem?.height ?? 0) - cover
+                }
                 function alignHeader() {
-                    if (pinHeader && !moving) showBeginning()
+                    if (moving) return
+                    if (lane.profilePage && lane.restore?.top === false && !count) showProfileTabs()
+                    else if (pinHeader) showBeginning()
                 }
                 // Short conversations need just enough room below the final
                 // reply for the entry note to sit at the top of the viewport.
@@ -2715,7 +2742,10 @@ ApplicationWindow {
                 property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
-                bottomMargin: bar.floating ? (lane.gutters || lane.multiple ? 76 : 8) : tailSpace
+                // Short profile tabs need a full viewport below the bio,
+                // including while the first relay results are pending.
+                bottomMargin: lane.profilePage ? Math.max(0, height - contentHeight + (headerItem?.height ?? 0))
+                    : bar.floating ? (lane.gutters || lane.multiple ? 76 : 8) : tailSpace
                 function setEntry(index, offset) {
                     entryIndex = index
                     entryId = index >= 0 ? lane.view.get(index).id : ""
