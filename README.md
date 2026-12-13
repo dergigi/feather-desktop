@@ -158,6 +158,12 @@ To set up a pair from the source directory, run `bin/setup-translation es en` fo
 
 Once the models are installed, translation works offline. Your signer never sees a translation request. Feather keeps up to 32 translated notes in memory, with a combined limit of 200,000 characters, and clears them when you sign out. Closing a passage discards its translation. For texts over 20,000 characters, select a shorter passage.
 
+## Highlights
+
+Press `7` to browse [highlights](docs/highlights.png). The reader’s comment appears above the line. Feather marks every matching passage in gold, even when the spacing differs. If the supplied context doesn’t contain the passage, Feather shows the excerpt on its own.
+
+Press `Enter` for the full context or `O` to open the source. When the highlight credits an author, `Alt+P` opens that profile. `P` opens the profile of the person who shared the highlight.
+
 ## Attestations
 
 Press `Ctrl+8` to see attestations from the people you follow and your own account. On a profile, the same shortcut shows claims issued by that person. Press `O` to open the note a claim refers to.
@@ -262,7 +268,9 @@ Feather queues up to 16 profile changes and 16 muted-word changes at a time. Mut
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. At least two relays must finish the refresh, and one must return the latest known list. Feather asks before creating your first public follow list. If another client changed the list, review the new version before trying again. Two simultaneous edits can still conflict.
 
-## Repository issues
+## Projects and repository issues
+
+Press `Ctrl+0` to browse projects. `Enter` opens the first web address listed by the maintainer. If there’s no usable web address, Feather opens the project’s Nostr address on njump.to. Press `I` to browse issues inside Feather.
 
 Press `Ctrl+I` to open [Feather’s Nostr issue tracker](docs/issues.png). On an issue or project, press `I` for that repository. Use `Alt+0` for all issues, `Alt+1` for open issues and drafts, or `Alt+2` for closed and resolved issues. `Ctrl+Down` loads another 100, up to 600. Press `Enter` to read the full text or `Y` to copy a GitWorkshop link.
 
@@ -322,6 +330,8 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `←` / `→`, `Enter`, `L` | In Photos, select an image, open the gallery or read the post |
 | `1` / `2` / `3` / `4` | Posts / photos / notifications / saved locally |
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
+| `O` / `Alt+P` on a highlight | Open the source / original author |
+| `Ctrl+0` | Projects |
 | `Ctrl+1` / `Ctrl+2` | Reactions / podcasts |
 | `Ctrl+3` / `Ctrl+4` | Public bookmarks / people |
 | `Alt+Z` / `Alt+W` / `Alt+G` | On a listing, open Zapstore / website / source |

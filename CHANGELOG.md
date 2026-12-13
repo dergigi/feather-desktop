@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-13
+
+### Added
+
+- Highlights show the reader’s comment, the passage in context and a linked credit. Press `O` to open the source or `Alt+P` to visit the original author.
+- Press `Ctrl+0` to browse project cards. Open the project website with `Enter` or read its issues with `I`.
+
+### Fixed
+
+- Feather now marks repeated passages and matches across Markdown formatting and differences in spacing. Long previews start near the first match. Unrelated context no longer hides the excerpt.
+
 ## [0.47.0] - 2026-12-13
 
 ### Added
@@ -548,7 +559,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...HEAD
+[0.48.0]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dergigi/feather-desktop/compare/v0.44.0...v0.45.0
