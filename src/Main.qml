@@ -2384,7 +2384,10 @@ ApplicationWindow {
                         selected: lane.tagFollowed
                         glyph: selected ? "check" : "plus"
                         hint: selected ? qsTr("Unfollow hashtag") : qsTr("Follow hashtag")
-                        onClicked: win.followHere()
+                        onClicked: {
+                            win.activateColumn(lane.slot)
+                            account.editList(10015, "t", lane.hashtag, !lane.tagFollowed, "#" + lane.hashtag)
+                        }
                     }
                     IconButton {
                         visible: !!lane.publicPointer
@@ -2939,7 +2942,10 @@ ApplicationWindow {
                                 hint: active ? qsTr("Unfollow") : qsTr("Follow")
                                 enabled: !listEdits.pendingFollows.includes(lane.view.target)
                                 glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
-                                onClicked: win.followHere()
+                                onClicked: {
+                                    win.activateColumn(lane.slot)
+                                    win.editPerson(lane.view.profile, false)
+                                }
                             }
                             ProfileAction {
                                 visible: lane.view.target === account.pubkey
