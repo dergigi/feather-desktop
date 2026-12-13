@@ -62,7 +62,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -111,7 +111,7 @@ ApplicationWindow {
         } else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
     }
     function position() {
-        let i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 1)
+        let i = list.indexAt(10, list.contentY + list.cover + 1)
         if (i < 0) i = list.currentIndex
         // The top gap can disappear or grow into a full parent. Anchor the
         // first visible post below it to keep its offset through that swap.
@@ -119,7 +119,7 @@ ApplicationWindow {
                 && list.itemAtIndex(i + 1)) ++i
         const first = list.itemAtIndex(i)
         return {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "", first: first ? backend.get(i).id || "" : "",
-                offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
+                offset: first ? list.contentY - first.y : 0, top: list.atYBeginning, toolbar: bar.fraction}
     }
     function selectFeed(name) {
         actionsFor = ""
@@ -140,8 +140,15 @@ ApplicationWindow {
         const keys = Object.keys(saved)
         if (keys.length > 64) delete saved[keys[0]]
         places = saved
-        restore = places[pageId + "/" + key] || {top: true}
-        bar.hidden = 0
+        // The home pages share one floating toolbar, even when their list
+        // anchors differ. Horizontal navigation only lifts the selector.
+        restore = Object.assign({}, places[pageId + "/" + key] || {top: true})
+        if (bar.floating && (!key || pageId === "notifications")) {
+            restore.toolbar = here.toolbar ?? bar.fraction
+            categories.reveal()
+        } else if (key === backend.target && (profilePage || hashtag)) {
+            restore.toolbar = here.toolbar ?? bar.fraction
+        }
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) history = history.slice(-23).concat([here])
         backend.visit(pageId, key)
     }
@@ -165,23 +172,31 @@ ApplicationWindow {
         backend.visit(restore.page, restore.page === "notifications" ? sync.filterArg : restore.arg)
     }
     function jump(i) {
+        if (i <= 0) bar.fraction = 1
         if (!list.count) return
-        bar.hidden = 0
-        list.pinHeader = i === 0
+        const before = list.contentY
+        list.pinHeader = i <= 0
         keyboard = true
         list.currentIndex = Math.max(0, Math.min(i, list.count-1))
         list.positionViewAtIndex(list.currentIndex, ListView.Contain)
-        if (profilePage && i > 0 && list.currentItem && list.currentItem.y < list.contentY + categories.height)
-            list.contentY = list.currentItem.y - categories.height
-        if (i === 0) list.positionViewAtBeginning()
+        if (i <= 0) list.showBeginning()
+        else {
+            // Moving up brings the full header back. Leave room for it above
+            // the selected row even if it was previously offscreen.
+            if (list.currentItem && list.currentItem.y < Math.max(before, list.contentY) + list.cover)
+                list.contentY = Math.max(list.startY, list.currentItem.y - list.fullCover)
+            list.followScroll(list.contentY - before)
+        }
         if (i >= list.count-6) backend.more()
     }
     function scroll(direction) {
         list.pinHeader = false
-        const y = list.contentY + direction * list.height * 0.85
-        list.contentY = Math.max(list.originY, Math.min(list.originY + list.contentHeight + list.bottomMargin - list.height, y))
+        const before = list.contentY
+        const y = before + direction * (list.height - list.cover) * 0.85
+        list.contentY = Math.max(list.startY, Math.min(list.originY + list.contentHeight + list.bottomMargin - list.height, y))
+        list.followScroll(list.contentY - before)
         list.forceLayout()
-        const i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 20)
+        const i = list.indexAt(10, list.contentY + list.cover + 20)
         if (i >= 0) list.currentIndex = i
     }
     function showAlbum(row, at = 0) {
@@ -227,7 +242,7 @@ ApplicationWindow {
         }
         function onUpdated() {
             const saved = win.restore || {}
-            win.restore = null
+            bar.fraction = saved.toolbar ?? 1
             list.forceLayout()
             const thread = backend.mode === "thread"
             const focus = thread ? backend.locate(backend.profile.threadId || "") : -1
@@ -239,16 +254,17 @@ ApplicationWindow {
             list.entryIndex = focus
             list.tailSpace = focus >= 0 ? list.height : 0
             list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
-            if (list.pinHeader) list.positionViewAtBeginning()
+            if (list.pinHeader) list.showBeginning()
             else {
                 const anchor = first >= 0 ? first : focus >= 0 ? focus : i
                 list.positionViewAtIndex(anchor, ListView.Beginning)
                 list.forceLayout()
                 const cell = list.itemAtIndex(anchor)
                 list.fitThread()
-                if (cell) list.contentY = cell.y + (first >= 0 ? saved.offset : 0)
+                if (cell) list.contentY = cell.y + (first >= 0 ? saved.offset : -list.cover)
                 list.returnToBounds()
             }
+            win.restore = null
             list.previousSummary = ""
         }
     }
@@ -266,7 +282,6 @@ ApplicationWindow {
         onPubkeyChanged: {
             issuePublisher.session(pubkey)
             win.actionsFor = ""
-            win.pendingMute = ""
             win.history = []
             win.restore = null
             gallery.close()
@@ -280,20 +295,13 @@ ApplicationWindow {
             postMenu.row = ({})
             alerts.query = ""
             win.places = ({})
+            bar.fraction = 1
+            categories.resetReveal()
             if (pubkey) backend.login(pubkey)
             else backend.logout()
             sync.session(pubkey)
         }
         onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
-        onMuteStarted: (key, add, previousId) => {
-            win.pendingMute = key
-            backend.previewMute(key, add ? 1 : 0)
-        }
-        onMuteFinished: (key, eventId) => {
-            if (win.pendingMute !== key) return
-            backend.previewMute(key, -1)
-            win.pendingMute = ""
-        }
         onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
@@ -343,13 +351,19 @@ ApplicationWindow {
         onFeather: win.go("search", "npub1r7u5wcxpv0fknn486uarrlset92caxntmwn22nvw2fjan630m03stxw3t3")
     }
 
+    ListEdits {
+        id: listEdits
+        owner: account.pubkey
+        bridge: account.bridge
+        paused: account.busy || account.active || issueForm.visible
+    }
     Lists {
         id: lists
+        edits: listEdits
         sensitive: backend.sensitive
         onToggleSensitive: show => sync.edit({showSensitive: show})
-        pendingAccounts: win.pendingMute ? [win.pendingMute] : []
         onEdit: (kind, tag, target, add, label) => {
-            if (kind === 10000 && tag === "p") account.editMute({author: target, name: label}, add)
+            if (kind === 10000) listEdits.enqueue(kind, tag, target, add, label)
             else account.editList(kind, tag, target, add, label)
         }
         onUnlock: event => account.unlockList(event)
@@ -394,8 +408,9 @@ ApplicationWindow {
         onActivated: {
             if (!alerts.visible) { search.show(true); return }
             list.pinHeader = true
+            bar.fraction = 1
             if (list.count) list.currentIndex = 0
-            list.positionViewAtBeginning()
+            list.showBeginning()
             alerts.focusSearch()
         }
     }
@@ -544,7 +559,6 @@ ApplicationWindow {
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
     property string actionsFor: ""
-    property string pendingMute: ""
     readonly property color moderation: theme.light ? "#a83838" : "#f1a4a4"
     readonly property string profileToken: "profile/" + backend.target
     readonly property string actionToken: profilePage ? profileToken : current.id || ""
@@ -560,15 +574,14 @@ ApplicationWindow {
         actionsFor = ""
         account.report({author: person.author, name: person.name || person.author, avatar: person.avatar || ""})
     }
-    function following(key) { return !!backend.profile.following?.includes(key) }
+    function following(key) { return listEdits.following.includes(key) }
     function isMuted(key) { return !!backend.profile.muted?.includes(key) }
     function editPerson(person, mute) {
         const key = person.author
         if (!key || key === account.pubkey) return
         if (mute) {
-            if (pendingMute || account.busy) return
-            account.editMute(person, !isMuted(key))
-        } else account.editList(3, "p", key, !following(key), person.name || key)
+            listEdits.enqueue(10000, "p", key, !isMuted(key), person.name || key)
+        } else listEdits.enqueue(3, "p", key, !following(key), person.name || key)
     }
     function followHere() {
         if (hashtag) account.editList(10015, "t", hashtag, !tagFollowed, "#" + hashtag)
@@ -578,7 +591,7 @@ ApplicationWindow {
     function muteHere() {
         const phrase = focusedCell?.selection?.trim().toLowerCase() || ""
         if (phrase.length > 256) { notify(qsTr("Select up to 256 characters")); return }
-        if (phrase) account.editList(10000, "word", phrase, true, phrase)
+        if (phrase) listEdits.enqueue(10000, "word", phrase, true, phrase)
         else if (profilePage) editPerson(backend.profile, true)
         else if (picked) editPerson(current, true)
     }
@@ -608,6 +621,7 @@ ApplicationWindow {
         MenuItem {
             visible: !!postMenu.row.author && postMenu.row.author !== account.pubkey
             height: visible ? implicitHeight : 0
+            enabled: !listEdits.pendingFollows.includes(postMenu.row.author)
             text: win.following(postMenu.row.author) ? qsTr("Unfollow author") : qsTr("Follow author")
             onTriggered: win.editPerson(postMenu.row, false)
         }
@@ -759,7 +773,8 @@ ApplicationWindow {
         Compact {
             visible: !strip.own && !strip.alert
             readonly property bool active: win.following(strip.person.author)
-            glyph: active ? "person-check" : "plus"
+            enabled: !listEdits.pendingFollows.includes(strip.person.author)
+            glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
             hint: active ? qsTr("Unfollow") : qsTr("Follow")
             tint: win.blue
             onClicked: {
@@ -773,7 +788,7 @@ ApplicationWindow {
             readonly property bool active: win.isMuted(strip.person.author)
             glyph: "muted-person"
             hint: active ? qsTr("Unmute") : qsTr("Mute")
-            enabled: win.pendingMute !== strip.person.author
+            enabled: !listEdits.pendingMutes.includes(strip.person.author)
             tint: win.moderation
             background: Rectangle {
                 radius: height / 2
@@ -851,14 +866,20 @@ ApplicationWindow {
             height: parent.height
             Rectangle {
                 id: bar
-                property real hidden: 0
-                color: win.profilePage ? win.color : "transparent"
-                y: -hidden
-                z: win.profilePage ? 3 : 1
+                property real fraction: 1
+                readonly property bool floating: !win.profilePage && !win.hashtag && !win.tracker
+                    && backend.mode !== "thread" && backend.mode !== "search"
+                color: floating ? "transparent" : win.color
+                y: (fraction - 1) * height
+                z: win.profilePage ? 5 : 3
+                onFloatingChanged: if (!floating) categories.resetReveal()
                 Connections {
                     target: backend
                     property string route: backend.mode + "/" + backend.target
-                    onRouteChanged: { bar.hidden = 0; win.actionsFor = "" }
+                    onRouteChanged: {
+                        bar.fraction = win.restore?.toolbar ?? 1
+                        win.actionsFor = ""
+                    }
                 }
                 width: parent.width
                 height: win.hashtag || win.tracker ? 120 : 76
@@ -957,6 +978,16 @@ ApplicationWindow {
                     anchors.leftMargin: 8
                     source: "qrc:/feather-desktop.svg"
                     sourceSize: Qt.size(42,42)
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: width / 2
+                        color: win.panel
+                        z: -1
+                    }
+                    Accessible.role: Accessible.Button
+                    Accessible.name: qsTr("Scroll to top")
+                    Accessible.onPressAction: win.jump(0)
+                    TapHandler { onTapped: win.jump(0) }
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
@@ -1017,23 +1048,82 @@ ApplicationWindow {
                 id: categories
                 width: parent.width
                 height: win.profilePage ? 64 : 76
-                z: 2
+                z: 4
                 visible: backend.mode !== "thread" && !win.tracker
+                property real lift: 0
+                function resetReveal() {
+                    grace.stop()
+                    lower.stop()
+                    lift = 0
+                }
+                function reveal() {
+                    if (!bar.floating) return
+                    lower.stop()
+                    lift = 1
+                    grace.restart()
+                }
+                Timer {
+                    id: grace
+                    interval: 2200
+                    onTriggered: lower.restart()
+                }
+                NumberAnimation {
+                    id: lower
+                    target: categories
+                    property: "lift"
+                    to: 0
+                    duration: win.animate ? 240 : 0
+                    easing.type: Easing.InOutCubic
+                }
                 color: win.profilePage ? win.color : "transparent"
                 readonly property real natural: list.headerItem
                     ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
-                y: win.profilePage ? Math.max(bar.height - bar.hidden, list.y + natural) : bar.y
+                y: win.profilePage ? Math.max(list.cover - height, natural)
+                    : bar.floating ? (Math.max(bar.fraction, lift) - 1) * height : bar.y
                 FeedSelector {
                     id: selector
                     anchors.centerIn: parent
-                    color: win.panel
+                    color: Qt.alpha(win.panel, 0.96)
                     tint: win.blue
                     secondary: win.muted
                     page: backend.mode
                     topic: !!win.hashtag
                     profile: win.profilePage
                     discovered: backend.profile.categories || []
+                    onProgressChanged: if (progress !== index) categories.reveal()
                     onNavigate: page => win.selectFeed(page)
+                }
+            }
+
+            // A horizontal touchpad stroke changes one page. Leave diagonal
+            // scrolling and gestures over inline carousels to their list.
+            WheelHandler {
+                enabled: win.reading && categories.visible
+                orientation: Qt.Horizontal
+                target: null
+                property real distance: 0
+                property bool switched: false
+                onActiveChanged: if (!active) {
+                    distance = 0
+                    switched = false
+                }
+                function overCarousel(row, x, y) {
+                    return row?.post?.overCarousel(x, y)
+                }
+                onWheel: event => {
+                    const d = event.pixelDelta.x ? event.pixelDelta : event.angleDelta
+                    const row = list.itemAt(event.x, event.y + list.contentY)
+                    if (Math.abs(d.x) < 2 * Math.abs(d.y) || !d.x || event.y < list.cover
+                            || overCarousel(row, event.x, event.y)) {
+                        event.accepted = false
+                        return
+                    }
+                    if (switched) return
+                    distance += d.x
+                    if (Math.abs(distance) < 80) return
+                    switched = true
+                    categories.reveal()
+                    selector.move((distance > 0 ? 1 : -1) * (win.rtl ? -1 : 1))
                 }
             }
 
@@ -1056,7 +1146,9 @@ ApplicationWindow {
                 id: alerts
                 visible: backend.mode === "notifications" && backend.loggedIn
                 width: parent.width
-                y: bar.height
+                y: bar.fraction * bar.height
+                z: 2
+                Rectangle { anchors.fill: parent; color: win.color; z: -1 }
                 mask: visible ? Number(backend.target) || 0 : 0
                 searchHost: searchSlot
                 onChange: mask => {
@@ -1071,7 +1163,14 @@ ApplicationWindow {
                 anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
-                anchors.topMargin: Math.max(0, bar.height - bar.hidden) + (alerts.visible ? alerts.height : 0)
+                // Keep the viewport fixed. The scrollable inset lets a reader
+                // bar and the first row travel together, without charging the
+                // scroll distance twice or interrupting a flick on resize.
+                topMargin: bar.height + (alerts.visible ? alerts.height : 0)
+                readonly property real startY: (headerItem?.y ?? originY) - topMargin
+                readonly property real travel: bar.height + (win.profilePage ? categories.height : 0)
+                readonly property real fullCover: travel + (alerts.visible ? alerts.height : 0)
+                readonly property real cover: travel * bar.fraction + (alerts.visible ? alerts.height : 0)
                 clip: true
                 model: backend
                 cacheBuffer: 0
@@ -1081,7 +1180,10 @@ ApplicationWindow {
                 property bool releaseToRefresh: false
                 boundsBehavior: canPull ? Flickable.DragOverBounds : Flickable.StopAtBounds
                 boundsMovement: Flickable.StopAtBounds
-                onVerticalOvershootChanged: if (dragging) releaseToRefresh = verticalOvershoot <= -64
+                onVerticalOvershootChanged: if (dragging) {
+                    if (verticalOvershoot < 0) bar.fraction = 1
+                    releaseToRefresh = verticalOvershoot <= -64
+                }
                 onDragEnded: {
                     if (canPull && releaseToRefresh) win.refreshFeed()
                     releaseToRefresh = false
@@ -1090,8 +1192,14 @@ ApplicationWindow {
                 onCurrentIndexChanged: if (currentIndex >= 0) backend.focusIndex(currentIndex)
                 // Keep a newly opened profile at its banner while image sizes settle.
                 property bool pinHeader: true
+                function showBeginning() {
+                    positionViewAtBeginning()
+                    // Qt positions a nonempty header flush with the viewport.
+                    // Restore the extra space occupied by the floating toolbar.
+                    if (headerItem?.visible) contentY = startY
+                }
                 function alignHeader() {
-                    if (pinHeader && !moving && headerItem?.visible) positionViewAtBeginning()
+                    if (pinHeader && !moving && headerItem?.visible) showBeginning()
                 }
                 // Short conversations need just enough room below the final
                 // reply for the entry note to sit at the top of the viewport.
@@ -1120,18 +1228,19 @@ ApplicationWindow {
                     win.keyboard = false
                     previousY = contentY
                 }
+                function followScroll(delta) {
+                    if (win.restore || !travel) return
+                    bar.fraction = atYBeginning ? 1 : Math.max(0, Math.min(1, bar.fraction - delta / travel))
+                }
                 onContentYChanged: {
                     const delta = contentY - previousY
                     previousY = contentY
-                    if (atYBeginning) bar.hidden = 0
-                    if (!moving) return
+                    if (!moving || win.restore) return
+                    followScroll(delta)
                     if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
-                    if (alerts.visible || win.tracker || backend.mode === "thread" || atYBeginning || Math.abs(delta) > height) return
-                    const limit = bar.height + (win.profilePage && categories.natural <= 0 ? categories.height : 0)
-                    bar.hidden = Math.min(limit, Math.max(0, bar.hidden + delta))
                 }
                 onMovementEnded: {
-                    const i = indexAt(10, contentY + (win.profilePage ? categories.height : 0) + 40)
+                    const i = indexAt(10, contentY + cover + 40)
                     if (i >= 0) currentIndex = i
                     if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
                 }
@@ -1217,7 +1326,8 @@ ApplicationWindow {
                             visible: backend.target !== account.pubkey
                             readonly property bool active: win.following(backend.target)
                             hint: active ? qsTr("Unfollow") : qsTr("Follow")
-                            glyph: active ? "person-check" : "plus"
+                            enabled: !listEdits.pendingFollows.includes(backend.target)
+                            glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
                             tint: win.blue
                             onClicked: win.followHere()
                         }
@@ -1380,7 +1490,8 @@ ApplicationWindow {
                     readonly property var note: host.note
                     readonly property bool earlier: ["earlier", "missing"].includes(note.gap)
                     readonly property bool mutedGap: note.gap === "muted"
-                    readonly property string identity: note.gap + "/" + note.id
+                    readonly property bool wordMatch: mutedGap && !!note.wordMatch
+                    readonly property string identity: (wordMatch ? "word" : note.gap) + "/" + note.id
                     readonly property real expiry: (note.expires || 0) * 1000
                     property bool expired: false
                     readonly property bool cached: !expired && (mutedGap ? !!note.mutedText : note.gap === "deleted" && !!note.deletedText)
@@ -1401,15 +1512,22 @@ ApplicationWindow {
                         color: win.moderation
                         opacity: gap.note.mutedSection ? 0.045 : 0
                     }
-                    Rectangle {
-                        width: parent.width
-                        height: 1
+                    Text {
+                        id: mutedHeading
+                        x: 24
+                        width: parent.width - 2 * x
                         visible: !!gap.note.mutedStart
-                        color: win.rail
+                        height: visible ? implicitHeight : 0
+                        topPadding: 20
+                        bottomPadding: 4
+                        text: qsTr("Muted replies")
+                        color: win.muted
+                        font.pixelSize: win.unit * 0.84
+                        elide: Text.ElideRight
                     }
                     property bool revealed: false
                     onCachedChanged: if (!cached) revealed = false
-                    implicitHeight: 56 + preview.height
+                    implicitHeight: preview.y + preview.height
                     function activate() {
                         list.currentIndex = host.index
                         checkExpiry()
@@ -1423,18 +1541,20 @@ ApplicationWindow {
                     }
                     Rectangle {
                         visible: !!gap.note.railBelow
-                        x: 40; y: 50
+                        x: 40; y: mutedHeading.height + 50
                         width: 2
                         height: parent.height - y
                         color: win.rail
                     }
                     IconButton {
                         id: reason
-                        x: 19; y: 6
+                        x: 19; y: mutedHeading.height + 6
                         glyph: gap.earlier ? "thread-more" : gap.note.gap === "deleted" ? "trash"
+                            : gap.wordMatch ? "muted-word"
                             : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
                         hint: gap.note.loading ? qsTr("Loading earlier conversation")
                             : gap.earlier ? qsTr("Load earlier conversation")
+                            : gap.wordMatch ? qsTr("Contains a muted word")
                             : gap.mutedGap ? qsTr("Muted account")
                             : gap.note.gap === "deleted" ? qsTr("Note deleted by its author")
                             : gap.note.gap === "unsupported" ? qsTr("Open parent in browser")
@@ -1450,16 +1570,17 @@ ApplicationWindow {
                         }
                     }
                     IconButton {
-                        x: 67; y: 6
+                        x: 67; y: reason.y
                         visible: gap.cached
                         glyph: "eye"
                         selected: gap.revealed
-                        hint: selected ? qsTr("Hide cached version") : qsTr("Show cached version")
+                        hint: gap.mutedGap ? (selected ? qsTr("Hide this reply") : qsTr("Show this reply"))
+                            : selected ? qsTr("Hide cached version") : qsTr("Show cached version")
                         onClicked: gap.activate()
                     }
                     IconButton {
                         x: gap.cached ? 115 : 67
-                        y: 6
+                        y: reason.y
                         visible: !!gap.note.moreBranch
                         glyph: "thread-more"
                         hint: qsTr("Load more replies")
@@ -1468,7 +1589,7 @@ ApplicationWindow {
                     }
                     Item {
                         id: preview
-                        x: 72; y: 56
+                        x: 72; y: mutedHeading.height + 56
                         width: parent.width - x - 22
                         height: gap.revealed && gap.cached ? cachedText.implicitHeight + 16 : 0
                         visible: height > 0
@@ -1490,7 +1611,8 @@ ApplicationWindow {
                                 font.pixelSize: win.unit * 0.84
                                 wrapMode: Text.Wrap
                                 textFormat: Text.PlainText
-                                text: gap.mutedGap ? gap.note.mutedName || qsTr("Muted account") : qsTr("Cached version · Deleted by author")
+                                text: gap.mutedGap ? (gap.revealed && gap.cached ? gap.note.mutedName || gap.note.mutedAuthor : "")
+                                    : qsTr("Cached version · Deleted by author")
                                 TapHandler {
                                     enabled: gap.mutedGap && gap.revealed
                                     onTapped: win.go("profile", gap.note.mutedAuthor)
@@ -1520,6 +1642,9 @@ ApplicationWindow {
                     readonly property string selection: body.selectedText
                     readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
+                    function overCarousel(x, y) {
+                        return pictures.paging && pictures.contains(pictures.mapFromItem(page, x, y))
+                    }
                     implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 32 : content.height + 32
                     Loader {
                         id: alertRow
@@ -2176,7 +2301,7 @@ ApplicationWindow {
             Label {
                 anchors.horizontalCenter: list.horizontalCenter
                 anchors.top: list.top
-                anchors.topMargin: 8
+                anchors.topMargin: list.cover + 8
                 visible: list.canPull && list.dragging && list.verticalOvershoot < -12
                 text: list.releaseToRefresh ? qsTr("Release to refresh") : qsTr("Pull to refresh")
                 color: list.releaseToRefresh ? win.blue : win.muted
@@ -2237,6 +2362,27 @@ ApplicationWindow {
         }
     }
 
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: win.reading && !!listEdits.undo
+        onActivated: listEdits.reverse()
+    }
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 12
+        width: Math.min(win.width - 148, 420)
+        height: listStatus.implicitHeight + 16
+        color: win.panel
+        radius: 16
+        visible: win.reading && !!listEdits.status && !copied.running
+        ListStatus {
+            id: listStatus
+            anchors.centerIn: parent
+            width: parent.width - 24
+            edits: listEdits
+        }
+    }
     Timer { id: copied; interval: 1200 }
     Label {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -2258,6 +2404,36 @@ ApplicationWindow {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         background: Rectangle { color: win.panel; radius: 20 }
+    }
+    Sheet {
+        id: firstFollow
+        readonly property bool ready: listEdits.confirmCreate && !account.active && !issueForm.visible && !settingsSheet.visible
+        onReadyChanged: if (ready) open()
+        onClosed: if (listEdits.confirmCreate) listEdits.decide(false)
+        Connections {
+            target: listEdits
+            function onConfirmCreateChanged() { if (!listEdits.confirmCreate) firstFollow.close() }
+        }
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: qsTr("Create a public follow list with %1 as the first entry?").arg(listEdits.head?.label || "")
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WrapAnywhere
+                textFormat: Text.PlainText
+                color: win.muted
+                text: listEdits.head?.target || ""
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button { text: qsTr("Cancel"); onClicked: firstFollow.close() }
+                Button { text: qsTr("Create list"); onClicked: listEdits.decide(true) }
+            }
+        }
     }
     Sheet {
         id: previousCrash
@@ -2372,6 +2548,7 @@ ApplicationWindow {
                         ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
+                        ["Ctrl+Z", qsTr("Undo a recent unfollow")],
                         ["Ctrl+I / I", qsTr("Feather tracker / current repository")],
                         ["Ctrl+Shift+I", qsTr("Draft a bug report")],
                         ["Alt+0 / 1 / 2", qsTr("All / open / closed issues")],
