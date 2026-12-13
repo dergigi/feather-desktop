@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.112.1] - 2026-12-13
+
+### Fixed
+
+- Notifications show a filled orange heart for a plain like and an outline for an unrecognized reaction. Emoji keep their own appearance.
+- A broken custom emoji link no longer hides a valid link for the same shortcode.
+- Zap icons stay inside the feed as you scroll.
+
 ## [0.112.0] - 2026-12-13
 
 ### Added
@@ -1261,7 +1269,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...HEAD
+[0.112.1]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...v0.112.1
 [0.112.0]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...v0.112.0
 [0.111.12]: https://github.com/dergigi/feather-desktop/compare/v0.111.11...v0.111.12
 [0.111.11]: https://github.com/dergigi/feather-desktop/compare/v0.111.10...v0.111.11
