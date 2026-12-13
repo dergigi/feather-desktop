@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-13
+
+### Added
+
+- Choose **Until sent** under **Delivery after quit** to keep retrying signed posts when your connection returns. If you previously chose two minutes, that limit stays in place. Background delivery remains off by default.
+
 ## [0.113.0] - 2026-12-13
 
 ### Added
@@ -1298,7 +1304,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.113.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.114.0...HEAD
+[0.114.0]: https://github.com/dergigi/feather-desktop/compare/v0.113.0...v0.114.0
 [0.113.0]: https://github.com/dergigi/feather-desktop/compare/v0.112.4...v0.113.0
 [0.112.4]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...v0.112.4
 [0.112.3]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...v0.112.3
