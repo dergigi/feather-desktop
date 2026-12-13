@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-13
+
+### Added
+
+- Press `Shift+Home` anywhere in a conversation to return to the post you opened.
+
+### Fixed
+
+- Going back to a thread keeps your place even if you made the window taller while reading a profile.
+- When a missing parent arrives, Feather keeps the next visible reply in place. It now waits up to 15 seconds for missing posts, as on Android.
+
 ## [0.49.0] - 2026-12-13
 
 ### Added
@@ -570,7 +581,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...HEAD
+[0.50.0]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...v0.47.0

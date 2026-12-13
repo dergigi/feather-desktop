@@ -86,6 +86,8 @@ In block mode, Feather sends visible timestamps to mempool.space. If that servic
 
 In Posts, you’ll see up to three notes together when someone continues their own story. Feather uses replies it already has. Press `Enter` on any note to see what came before it and who replied.
 
+Press `Shift+Home` to bring the post you opened back to the top of the window. If you visit a profile or another conversation, press `Backspace` to pick up where you left off.
+
 Follow the [line between avatars](docs/conversation.png) to read one exchange. A break in the line marks another branch. Press `.` on three dots to see more replies or load earlier notes. Feather remembers the last eight conversations on this device so you can reopen them while the relays catch up. Some replies may still be missing.
 
 A crossed-out person marks a muted account. A crossed-out speech bubble marks a muted phrase. Direct replies that match either filter appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. Revealing one reply leaves your filters in place.
@@ -315,6 +317,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `J` / `K` or `↓` / `↑` | Next / previous note |
 | `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
 | `Home` | Return to your place in Posts from another main tab |
+| `Shift+Home` | Return to the post that opened the thread |
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
 | `.` | Expand a branch or load earlier notes at the dots |
