@@ -69,7 +69,7 @@ bool IncomingMedia::pasteShared() {
 
 QString IncomingMedia::imageMime(const QStringList &formats) {
     // Apps can offer both an animation and a still PNG of its first frame.
-    for (const auto *mime : {"image/apng", "image/gif", "image/webp", "image/png", "image/avif", "image/jpeg"})
+    for (const auto *mime : {"image/apng", "image/gif", "image/webp", "image/png", "image/avif", "image/heic", "image/heif", "image/jpeg"})
         if (formats.contains(mime)) return mime;
     return {};
 }

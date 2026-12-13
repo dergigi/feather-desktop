@@ -232,11 +232,11 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
     '-limit', 'thread', '2', '-limit', 'time', '90', '-limit', 'list-length', '10000']
   const options = { timeout: 95000, signal, maxBuffer: 65536 }
   let image = format + ':' + input + '[0]'
-  if (format === 'avif') {
+  if (format === 'heif') {
     // Use the reader's decoder even when ImageMagick lacks its HEIC delegate.
     // It rejects sequences and applies the same crop, rotation and reflection.
     const decoded = join(dir, 'decoded.png')
-    await run(process.env.FEATHER_EXECUTABLE, ['--prepare-avif', input, decoded], options)
+    await run(process.env.FEATHER_EXECUTABLE, ['--prepare-heif', input, decoded], options)
     image = 'png:' + decoded
   }
   const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %z %[channels]', image], options)
@@ -276,7 +276,7 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
     }
   }
   // Larger animation containers must not silently collapse to one frame.
-  if (!stripped && format !== 'jpeg' && format !== 'avif') {
+  if (!stripped && format !== 'jpeg' && format !== 'heif') {
     if (format === 'gif') fail('Animated pictures must be at most 20 MB.')
     const { stdout: frames } = await run('magick', ['identify', ...limits, '-ping', '-format', '%n ', format + ':' + input], options)
     requireMedia(frames.trim() === '1')
@@ -362,9 +362,7 @@ async function prepare(source, dir, picture, signal, report) {
   else if (head.toString('hex', 0, 8) === '89504e470d0a1a0a') format = 'png'
   else if (head.toString('latin1', 0, 4) === 'RIFF' && brand === 'WEBP') format = 'webp'
   else if (/^GIF8[79]a$/.test(head.toString('latin1', 0, 6))) format = 'gif'
-  else if (type === 'ftyp' && (brand === 'avif' || (brand === 'mif1' &&
-    [16, 20, 24, 28].some(i => i + 4 <= magic && head.toString('latin1', i, i + 4) === 'avif')))) format = 'avif'
-  else if (type === 'ftyp' && ['heic', 'heix', 'mif1'].includes(brand)) format = 'heic'
+  else if (type === 'ftyp' && ['avif', 'heic', 'heix', 'mif1'].includes(brand)) format = 'heif'
   const screenshot = /screen[ _-]?(?:shot|capture)/i.test(path)
   if (!format && picture) fail('Photo posts require pictures.')
   if (!format && type !== 'ftyp' && magic !== 0x1a45dfa3) fail('Choose JPEG, PNG, GIF, WebP, HEIC, AVIF, MP4, MOV or WebM.')

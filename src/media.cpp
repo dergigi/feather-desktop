@@ -178,7 +178,8 @@ public:
         buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer);
         const auto format = reader.format();
-        if (format != "jpeg" && format != "png" && format != "webp" && format != "gif" && format != "avif")
+        if (format != "jpeg" && format != "png" && format != "webp" && format != "gif"
+            && format != "avif" && format != "heic" && format != "heif")
             return false;
         const QSize pixels = reader.size();
         if (pixels.isEmpty()) return false;
@@ -396,7 +397,7 @@ public:
             // Keep fresh copies for a day, even when the cache is full.
             if (!QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)
                 || !lock.tryLock()) return {};
-            static const QRegularExpression owned(R"(^Feather-[a-f0-9]{32}\.(?:jpg|png|gif|webp|avif)$)");
+            static const QRegularExpression owned(R"(^Feather-[a-f0-9]{32}\.(?:jpg|png|gif|webp|avif|heic|heif)$)");
             const auto cutoff = QDateTime::currentDateTimeUtc().addDays(-1);
             qint64 left = 128 * 1024 * 1024;
             const auto files = QDir(folder).entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Unsorted);

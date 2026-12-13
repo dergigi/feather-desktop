@@ -28,7 +28,7 @@
 #include "media.h"
 #include "mpris.h"
 #include "accountbridge.h"
-#include "avifupload.h"
+#include "heifupload.h"
 #include "walletqr.h"
 #include "attachmentpicker.h"
 #include "gifsearch.h"
@@ -78,9 +78,9 @@ int main(int argc, char *argv[]) {
     // Keep all external activation arguments out of Qt's option parser.
     int qtArgc = 1;
     char *qtArgv[] = {argv[0], nullptr};
-    if (argc == 4 && QByteArrayView(argv[1]) == "--prepare-avif") {
+    if (argc == 4 && QByteArrayView(argv[1]) == "--prepare-heif") {
         QCoreApplication worker(qtArgc, qtArgv);
-        return decodeAvifUpload(QFile::decodeName(argv[2]), QFile::decodeName(argv[3])) ? 0 : 1;
+        return decodeHeifUpload(QFile::decodeName(argv[2]), QFile::decodeName(argv[3])) ? 0 : 1;
     }
     if (argc == 4 && QByteArrayView(argv[1]) == "--deliver") {
         QCoreApplication worker(qtArgc, qtArgv);

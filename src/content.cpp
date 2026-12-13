@@ -390,7 +390,7 @@ void parse(Nostr::Event &e) {
         Media item{Media::Unknown, url, {}, posters.value(url), descriptions.value(url), ratios.value(url)};
         if (audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
             item.kind = Media::Audio;
-        } else if (image || (inferred && QStringList{"png","apng","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
+        } else if (image || (inferred && QStringList{"png","apng","webp","gif","jpg","jpeg","avif","heic","heif"}.contains(ext))) {
             item.kind = Media::Photo;
         } else if (movie || QStringList{"mp4","m4v","mov","webm","m3u8"}.contains(ext)
                    || (video(e.kind) && (types.contains(url) || url == legacyVideo))) {

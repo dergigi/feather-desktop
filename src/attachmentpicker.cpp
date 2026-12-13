@@ -437,7 +437,9 @@ void AttachmentPicker::pasteImage(uint request, const QString &account, const QS
             reader.setAutoDetectImageFormat(false);
             reader.setAutoTransform(true);
             const auto size = reader.size();
-            if (!size.isEmpty() && qint64(size.width()) * size.height() <= limit / 4)
+            const bool heif = format == "avif" || format == "heic" || format == "heif";
+            if (!size.isEmpty() && qint64(size.width()) * size.height() <= limit / 4
+                && (!heif || reader.imageCount() == 1))
                 image = reader.read();
         }
         if (path.isEmpty() || image.isNull() || image.sizeInBytes() > limit) {
