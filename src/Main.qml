@@ -382,6 +382,7 @@ ApplicationWindow {
     }
     function scroll(direction) {
         scrollTo(list.contentY + direction * (list.height - list.cover) * 0.85)
+        if (direction > 0) list.loadMoreIfNeeded()
     }
     function scrollTo(y) {
         actionsFor = ""
@@ -2533,6 +2534,10 @@ ApplicationWindow {
                     lane.keyboard = false
                     previousY = contentY
                 }
+                function loadMoreIfNeeded() {
+                    if (!lane.selected || !count || requesting || releaseToRefresh || lane.view.profile.loadingHistory) return
+                    if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
+                }
                 function followScroll(delta) {
                     if (lane.restore || !travel) return
                     bar.fraction = atYBeginning ? 1 : Math.max(0, Math.min(1, bar.fraction - delta / travel))
@@ -2543,12 +2548,12 @@ ApplicationWindow {
                     if (alerts.visible && !lane.restore) Qt.callLater(reportFocus)
                     if (!moving || lane.restore) return
                     followScroll(delta)
-                    if (lane.selected && !requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
+                    loadMoreIfNeeded()
                 }
                 onMovementEnded: {
                     const i = indexAt(10, contentY + cover + 40)
                     if (i >= 0) currentIndex = i
-                    if (lane.selected && !requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
+                    loadMoreIfNeeded()
                 }
                 header: Item {
                     width: list.width
