@@ -1,5 +1,6 @@
 // Feather Desktop, a keyboard-driven Nostr reader.
 
+#include <algorithm>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -86,9 +87,12 @@ int main(int argc, char *argv[]) {
         for (int i = 0; i < keys.size(); ++i) {
             QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
                 for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
-                    if (shortcut->inherits("QQuickShortcut")
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
+                    if (!shortcut->inherits("QQuickShortcut") || !shortcut->property("enabled").toBool()) continue;
+                    auto sequences = shortcut->property("sequences").toList();
+                    sequences.append(shortcut->property("sequence"));
+                    if (!key.isEmpty() && std::any_of(sequences.cbegin(), sequences.cend(), [&key](const auto &value) {
+                        return QKeySequence(value.toString()) == key;
+                    })) {
                         QMetaObject::invokeMethod(shortcut, "activated");
                         break;
                     }
