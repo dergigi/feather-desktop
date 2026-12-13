@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-12-13
+
+### Changed
+
+- You can open and save photos up to 50 MiB, up from 8 MiB. Larger downloads use temporary files while they arrive.
+- Feather can now display JPEGs up to 64 megapixels on systems that support scaled decoding. Saving keeps the full original.
+
 ## [0.143.0] - 2026-12-13
 
 ### Added
@@ -1634,7 +1641,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.143.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.144.0...HEAD
+[0.144.0]: https://github.com/dergigi/feather-desktop/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/dergigi/feather-desktop/compare/v0.142.1...v0.143.0
 [0.142.1]: https://github.com/dergigi/feather-desktop/compare/v0.142.0...v0.142.1
 [0.142.0]: https://github.com/dergigi/feather-desktop/compare/v0.141.2...v0.142.0
