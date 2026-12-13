@@ -226,6 +226,8 @@ Pasting an image into Search or the notification filter opens the draft and keep
 
 You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
 
+For screenshots and transparent pictures over 2 MiB, Feather tries lossless WebP at the original resolution. Higher bit depths stay in PNG when Feather re-encodes them. For large photos, including lossy WebP, Feather tries a JPEG up to 2,560 pixels on its longest side. If the original fits after metadata removal and is smaller, Feather uses that copy.
+
 Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
 If your profile lists two or more usable servers, open Settings with `Ctrl+,` and choose **Preferred upload server**. Feather tries that server first and mirrors the file to the others. Choose **Use profile order** to restore the default. The choice stays on this computer for this account.

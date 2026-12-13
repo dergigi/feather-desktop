@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-13
+
+### Changed
+
+- Like Android, Feather tries lossless WebP for large screenshots and transparent images. It can also shrink large, opaque WebP photos before upload. Animated PNGs and WebP files keep their frames.
+
 ## [0.148.0] - 2026-12-13
 
 ### Changed
@@ -1677,7 +1683,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...HEAD
+[0.149.0]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/dergigi/feather-desktop/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/dergigi/feather-desktop/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/dergigi/feather-desktop/compare/v0.145.0...v0.146.0
