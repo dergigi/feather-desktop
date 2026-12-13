@@ -234,9 +234,13 @@ After you approve a post, Feather saves the signed event on this computer before
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
-By default, quitting pauses delivery. To give queued posts more time, press `Ctrl+,` and enable **Background delivery after quit (2 min)**. This setting applies to the current account on this computer.
+Press `Ctrl+,` and choose **Delivery after quit** for this account on this computer.
 
-The window closes immediately. Feather closes the signer and wallet connections and keeps trying the signed events until the queue empties or two minutes pass. If you reopen Feather with the same account, the new window takes over. Signing out always pauses delivery. Any remaining events stay on disk until you sign in again.
+- **Off** pauses delivery when you quit. This is the default.
+- **2 minutes** gives queued posts up to two more minutes.
+- **Until sent** keeps a small background process running while signed posts are waiting. It waits for a connection and retries in two-minute windows with longer breaks between attempts, up to 15 minutes. A post that relays keep rejecting can keep the process running.
+
+Quitting closes the signer and wallet connections. The background process can only retry posts and actions you already signed. It never retries a wallet payment. Reopen Feather with the same account to take over the queue. Signing out pauses delivery. If you restart your computer, any remaining posts wait until you sign back in.
 
 The feed and photo viewer show your reaction or undo while your signer responds. If your signer declines, the previous emoji returns. An hourglass marks pending reactions and reposts. Hover over the button to see whether Feather is waiting for approval or delivering the signed event. Amber gets one request at a time. Quitting discards requests that still need approval.
 
