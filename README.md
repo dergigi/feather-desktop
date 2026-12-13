@@ -2,9 +2,11 @@
 
 Nostr with nothing in the way.
 
-![Feather on a dark desktop, with a photograph selected in the home feed](docs/feed.png)
+![Posts, notifications and an open article side by side in Feather Desktop](docs/columns.png)
 
 [Feather](https://github.com/dergigi/feather) for the keyboard. The [blue border](docs/keyboard-focus.png) marks the selected note or photo. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
+
+Widen the window to see more feeds side by side. Open a thread in one column and keep reading in another. Click a column or press `Ctrl+←` or `Ctrl+→` to move between them. The thin blue line at the top marks the active column.
 
 ## Build on Omarchy
 
@@ -138,11 +140,13 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 ## Reading and posting
 
-The feed selector sits at the bottom of the window. Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad or touchscreen. A swipe inside a photo carousel stays there, even at the last photo.
+Feather starts with [one feed](docs/feed.png) and adds a column for every 460 pixels of window width, up to six. If you narrow the window, the active column stays in view. Widen it again to pick up where you left off in the others.
+
+Each column has its own feed selector at the bottom. Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad or touchscreen. A swipe inside a photo carousel stays there, even at the last photo.
 
 Press `Ctrl+R` or pull down from the top of a feed, profile or thread to refresh. Feeds jump to the newest notes. Threads keep your place and leave expanded replies open. You can pull down even when the feed is empty.
 
-Drag the selector to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top. In wide windows you can also click the feather at the upper left.
+Drag the selector to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top.
 
 Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
 
