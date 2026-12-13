@@ -35,6 +35,8 @@ Item {
     readonly property int audioTrack: trackNames.length ? trackIndex : player?.audioTrack ?? -1
     readonly property bool transferring: exporting || !!pendingToken
     property bool segmented: false
+    property int recordingDuration: 0
+    property int recordingBase: 0
     property bool live: false
     property bool promoted: false
     property bool restoreSound: false
@@ -85,6 +87,7 @@ Item {
         error = ""
         fraction = 0
         live = segmented = false
+        recordingBase = recordingDuration = 0
         restoreSound = !!history?.audible
         leasedUrl = sourceUrl
         token = streamCache.acquire(controller.identity, leasedUrl)
@@ -187,14 +190,17 @@ Item {
         indicator(level ? "volume" : "mute", Math.round(level * 100) + "%")
     }
     function seekTo(ms) {
-        if (!player?.seekable) return
-        position = Math.round(Math.max(0, Math.min(ms, player.duration)))
-        player.seek(position)
+        if (!token || (!recordingDuration && !player?.seekable)) return
+        position = Math.round(Math.max(0, Math.min(ms, recordingDuration || player.duration)))
+        if (recordingDuration) {
+            streamCache.seekRecording(token, position)
+            movie.active = false
+        } else player.seek(position)
         if (controller.sessionClip === self) controller.session?.seeked(position)
         reveal()
     }
     function seek(ms) {
-        if (!player?.seekable) return
+        if (!recordingDuration && !player?.seekable) return
         seekTo(position + ms)
         indicator("seek", (ms > 0 ? "+" : "−") + Math.abs(ms) / 1000 + " s")
     }
@@ -305,12 +311,19 @@ Item {
             self.trackNames = names
             self.trackIndex = selected
         }
-        function onSegmented(id, live) {
+        function onSegmented(id, live, duration) {
             if (id === self.pendingToken) self.pendingLive = live
             if (id !== self.token) return
             self.segmented = true
             self.live = live
+            self.recordingDuration = duration
             if (live) self.position = 0
+        }
+        function onRecordingStart(id, offset) {
+            if (id !== self.token) return
+            self.recordingBase = offset
+            self.position = offset
+            if (self.controller.sessionClip === self) self.controller.session?.seeked(offset)
         }
         function onAvailable(id, local, message) {
             if (id === self.pendingToken) {
@@ -327,6 +340,7 @@ Item {
                 self.token = id
                 self.pendingToken = 0
                 self.trackIndex = self.pendingTrack
+                self.recordingBase = self.recordingDuration = 0
                 self.live = self.segmented = self.pendingLive
                 if (self.live) self.position = 0
                 self.fraction = self.live ? 0 : 1
@@ -341,11 +355,18 @@ Item {
             if (id !== self.token) return
             self.error = message
             if (message) return
+            // A recycled delegate can rejoin a recording before the download
+            // finishes. Resume from its saved segment instead of frame zero.
+            if (self.recordingDuration && !local.toString() && self.position > 0 && !self.recordingBase) {
+                self.seekTo(self.position)
+                return
+            }
             // The final cache file is seekable. Reopen at the position we
             // reached while playing the first segments over a sequential device.
             if (self.segmented && local.toString()) {
                 movie.active = false
                 self.segmented = false
+                self.recordingBase = self.recordingDuration = 0
             }
             self.file = local
             movie.active = true
@@ -657,7 +678,7 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                visible: self.transport.ready && self.transport.segmented && !self.transport.error
+                visible: self.transport.ready && self.transport.segmented && !self.transport.recordingDuration && !self.transport.error
                 text: self.transport.live ? qsTr("Live") : self.time(self.transport.position)
                 color: surface.ink
                 font.pixelSize: 13
@@ -667,21 +688,22 @@ Item {
                 id: timeline
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
-                visible: (self.audioOnly || self.transport.ready) && !self.transport.error && !self.transport.segmented
+                visible: (self.audioOnly || self.transport.ready) && !self.transport.error && (!self.transport.segmented || self.transport.recordingDuration > 0)
                 enabled: self.transport.ready && !!self.transport.player?.seekable
                 Material.accent: waveformView.ink
                 from: 0
                 to: self.transport.player?.duration || self.durationMs || 1
                 value: Math.min(to, self.transport.position)
-                live: !self.audioOnly
-                onMoved: if (!self.audioOnly || !pressed) self.transport.seekTo(value)
-                onPressedChanged: if (!pressed && self.audioOnly && enabled) self.transport.seekTo(value)
+                live: !self.audioOnly && !self.transport.recordingDuration
+                onMoved: if (live || !pressed) self.transport.seekTo(value)
+                onPressedChanged: if (!pressed && !live && enabled) self.transport.seekTo(value)
                 Accessible.name: qsTr("Seek")
             }
             Text {
                 color: surface.ink
-                visible: !self.audioOnly && !self.title && !self.transport.segmented && self.transport.ready && !self.transport.error && surface.width > 330
-                text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
+                visible: !self.audioOnly && !self.title && (!self.transport.segmented || self.transport.recordingDuration > 0) && self.transport.ready && !self.transport.error && surface.width > 330
+                text: self.time(timeline.pressed ? timeline.position * timeline.to : self.transport.position)
+                    + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }
             Action {

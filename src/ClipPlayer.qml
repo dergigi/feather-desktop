@@ -12,9 +12,9 @@ Item {
         const rect = output.contentRect
         if (output.sourceRect.height > 0 && rect.height > 0) ratio = rect.width / rect.height
     }
-    readonly property int duration: player.duration
+    readonly property int duration: ownerClip?.recordingDuration || player.duration
     readonly property bool playing: player.playing
-    readonly property bool seekable: player.seekable
+    readonly property bool seekable: !!ownerClip?.recordingDuration || player.seekable
     readonly property var videoSink: output.videoSink
     readonly property bool buffering: player.mediaStatus === MediaPlayer.StalledMedia
         || player.mediaStatus === MediaPlayer.BufferingMedia
@@ -72,19 +72,19 @@ Item {
         onMediaStatusChanged: {
             if (!view.ownerClip) return
             if (mediaStatus === MediaPlayer.LoadedMedia && !view.started) {
-                if (seekable && view.ownerClip.position > 0 && view.ownerClip.position < duration)
+                if (player.seekable && view.ownerClip.position > 0 && view.ownerClip.position < duration)
                     position = view.ownerClip.position
                 view.started = true
                 if (view.ownerClip.promoted && !view.ownerClip.paused) play()
                 else pause()
             } else if (mediaStatus === MediaPlayer.EndOfMedia && view.ownerClip.audioOnly) {
-                view.ownerClip.position = player.duration
+                view.ownerClip.position = view.duration
                 view.ownerClip.paused = true
             }
         }
         onPositionChanged: position => {
             if (view.ownerClip && view.started && view.ownerClip.promoted && view.ownerClip.token && position > 0) {
-                view.ownerClip.position = position
+                view.ownerClip.position = view.ownerClip.recordingBase + position
                 view.ownerClip.watched = true
             }
         }
