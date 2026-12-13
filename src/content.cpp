@@ -1,4 +1,7 @@
 #include "content.h"
+#include "catalog.h"
+#include "collections.h"
+#include "podcasts.h"
 
 #include <QRegularExpression>
 #include <QUrl>
@@ -9,6 +12,8 @@ const QMap<QString, QJsonArray> feeds{
     {"home", {1, 6, 16}}, {"hashtags", {1}}, {"photos", {1, 20}}, {"videos", {1, 21, 22, 34235, 34236}},
     {"polls", {1068}}, {"voice", {1222, 1244}}, {"replies", {1, 1111, 1244}}, {"reposts", {6, 16}},
     {"articles", {30023}}, {"recipes", {30023}}, {"highlights", {9802}},
+    {"people", {3, 30000}}, {"bookmarks", {10003, 30003}}, {"reactions", {7}},
+    {"apps", {32267}}, {"emoji", {30030}}, {"podcasts", Podcasts::kinds()},
     {"issues", {1621}}, {"projects", {30617}}, {"attestations", {31871}},
     {"notifications", {1, 20, 1111, 1244}}, {"profile", {1, 6, 16, 20, 1111}},
     {"search", {1, 20, 21, 22, 30023, 1111}}
@@ -49,6 +54,7 @@ bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind 
 bool readable(int kind) {
     switch (kind) {
     case 1: case 20: case 1068: case 1111: case 1222: case 1244: case 9802: case 30023:
+    case 17: case 32267: case 30030: case 30003: case 30000: case 3: case 10003:
     case 1621: case 30617: case 31871: return true;
     default: return video(kind);
     }
@@ -56,6 +62,21 @@ bool readable(int kind) {
 
 bool accountList(int kind) {
     return kind == 3 || kind == 10002 || kind == 10000 || kind == 10015 || kind == 30000;
+}
+
+bool accountList(const Nostr::Event &e) {
+    return accountList(e.kind) && (e.kind != 30000 || e.tags.value("d") == "mute");
+}
+
+bool collection(int kind) {
+    return kind == 3 || kind == 30000 || kind == 10003 || kind == 30003;
+}
+
+bool displayable(const Nostr::Event &e) {
+    if (collection(e.kind)) return Collections::matches(e);
+    if (e.kind == 32267 || e.kind == 30030) return Catalog::matches(e);
+    if (e.kind == 17) return Podcasts::matches(e);
+    return readable(e.kind);
 }
 
 bool supported(int kind) {
@@ -67,6 +88,16 @@ QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 2
 
 bool matches(const Nostr::Event &e, const QString &feed) {
     if (!feeds.value(feed).contains(e.kind)) return false;
+    if (feed == "podcasts") return Podcasts::matches(e);
+    if (feed == "apps" || feed == "emoji") return Catalog::matches(e);
+    if (feed == "people" || feed == "bookmarks") return Collections::matches(e);
+    if (feed == "hashtags") {
+        for (const auto &value : e.raw["tags"].toArray()) {
+            const auto tag = value.toArray();
+            if (tag.at(0) == "t" && !tag.at(1).toString().trimmed().isEmpty()) return true;
+        }
+        return false;
+    }
     if (feed == "home") return e.kind == 1 && e.parent.isEmpty();
     if (feed == "photos") return !e.photos.isEmpty();
     if (feed == "videos") return !e.video.isEmpty();
@@ -150,6 +181,39 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
         {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
     const auto &tags = e.tags;
     auto title = tags.value("title", tags.value("name", tags.value("subject")));
+    if (collection(e.kind)) {
+        data["collection"] = Collections::presentation(e);
+        data["text"] = "";
+        return data;
+    }
+    if (e.kind == 32267 || e.kind == 30030) {
+        data["catalog"] = Catalog::presentation(e);
+        data["text"] = "";
+        if (detail && e.kind == 32267) data["rich"] = markdown(e.text);
+        return data;
+    }
+    if (e.kind == 7) {
+        const auto reaction = e.text.trimmed();
+        data["reaction"] = reaction.isEmpty() || reaction == "+" ? QString("♥")
+                         : reaction == "-" ? QString("−") : reaction.left(80);
+        data["text"] = "";
+        if (reaction.startsWith(':') && reaction.endsWith(':') && reaction.size() > 2) {
+            for (const auto &item : e.raw["tags"].toArray()) {
+                const auto tag = item.toArray();
+                if (tag.at(0) == "emoji" && tag.at(1).toString() == reaction.mid(1, reaction.size() - 2)) {
+                    data["reactionImage"] = https(tag.at(2).toString());
+                    break;
+                }
+            }
+        }
+        return data;
+    }
+    if ((e.kind == 1 || e.kind == 1111 || e.kind == 17) && Podcasts::matches(e)) {
+        const auto podcast = Podcasts::presentation(e);
+        data["podcast"] = podcast;
+        if (e.audio.isEmpty()) data["audio"] = podcast.value("audio");
+        if (e.kind == 17) data["text"] = "";
+    }
     if (e.kind == 30023) {
         if (title.isEmpty()) title = e.text.section('\n', 0, 0).remove(QRegularExpression("^#+ *")).left(160);
         const auto summary = tags.value("summary").trimmed();

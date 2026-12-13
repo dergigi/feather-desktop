@@ -6,6 +6,9 @@
 namespace Content {
 bool supported(int kind);
 bool accountList(int kind);
+bool accountList(const Nostr::Event &event);
+bool collection(int kind);
+bool displayable(const Nostr::Event &event);
 bool readable(int kind);
 bool video(int kind);
 void parse(Nostr::Event &event);
