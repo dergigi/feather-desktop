@@ -773,8 +773,13 @@ ApplicationWindow {
     }
     Shortcut {
         sequences: ["O", "Right", "L"]
-        enabled: win.reading && win.current.gap === "repost"
-        onActivated: win.openQuote(win.current.reference)
+        enabled: win.reading && (win.current.gap === "repost" || !!win.current.listId)
+        onActivated: win.focusedCell.item.activate()
+    }
+    Shortcut {
+        sequences: ["Shift+Return", "Shift+Enter"]
+        enabled: win.reading && !!win.current.listId
+        onActivated: win.go("thread", win.current.listId)
     }
     QuotePicker {
         id: quotePicker
@@ -2389,7 +2394,8 @@ ApplicationWindow {
                     readonly property var directory: post?.directory || null
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
-                    sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
+                    sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate
+                        : note.directory ? personDelegate : note.gap === "repost" || note.gap === "bookmarks" ? referenceDelegate
                         : note.gap && list.count === 1 && backend.mode === "thread" && ["missing", "hidden"].includes(note.gap)
                             ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
                             && win.actionsFor !== note.id ? projectDelegate : postDelegate
@@ -2456,12 +2462,47 @@ ApplicationWindow {
                         }
                     }
                     Component {
-                        id: repostDelegate
+                        id: personDelegate
                         Column {
-                            topPadding: 16
-                            bottomPadding: 16
-                            spacing: 8
-                            function activate() { win.openQuote(threadDelegate.note.reference) }
+                            topPadding: 8
+                            bottomPadding: 8
+                            function activate() { win.go("profile", threadDelegate.note.person) }
+                            Collection {
+                                x: 16
+                                width: parent.width - 32
+                                collection: threadDelegate.note.directory || ({})
+                                identityDetails: verification
+                                foreground: win.reading
+                                outerTop: threadDelegate.y + y - list.contentY
+                                outerHeight: list.height
+                                covered: list.cover
+                                expanded: false
+                                onProfile: key => {
+                                    list.currentIndex = threadDelegate.index
+                                    win.go("profile", key)
+                                }
+                            }
+                        }
+                    }
+                    Component {
+                        id: referenceDelegate
+                        Column {
+                            readonly property bool bookmark: threadDelegate.note.gap === "bookmarks"
+                            topPadding: bookmark ? 24 : 16
+                            bottomPadding: topPadding
+                            spacing: bookmark ? 12 : 8
+                            function activate() { win.openQuote(referenceCard.entry) }
+                            Text {
+                                x: 24
+                                width: parent.width - 48
+                                visible: !!text
+                                text: threadDelegate.note.title || ""
+                                textFormat: Text.PlainText
+                                color: win.ink
+                                font.weight: Font.DemiBold
+                                font.pixelSize: 13
+                                wrapMode: Text.Wrap
+                            }
                             Attribution {
                                 x: 22
                                 width: parent.width - 44
@@ -2472,7 +2513,8 @@ ApplicationWindow {
                                 width: parent.width - 48
                                 delegateItem: threadDelegate
                                 ownerToken: threadDelegate.note.id
-                                entry: threadDelegate.note.reference || ({})
+                                id: referenceCard
+                                entry: threadDelegate.note.reference || threadDelegate.note.quotes?.[0] || ({})
                                 selected: threadDelegate.ListView.isCurrentItem
                                 Accessible.description: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
                             }

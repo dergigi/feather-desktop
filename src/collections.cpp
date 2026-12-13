@@ -56,7 +56,9 @@ bool readList(const Nostr::Event &event, QVariantMap *result) {
             const auto &id = author.isEmpty() ? key : author;
             label = id.left(8) + "…" + id.right(6);
         }
-        entries << QVariantMap{{"key", key}, {"type", type}, {"author", author}, {"label", label}};
+        QVariantMap item{{"key", key}, {"type", type}, {"author", author}, {"label", label}};
+        if (!people && tag.at(2).isString()) item["hint"] = tag.at(2).toString();
+        entries << item;
         if (entries.size() == 5000) break;
     }
     if (entries.isEmpty()) return false;

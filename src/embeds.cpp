@@ -140,6 +140,28 @@ QVariantMap Embeds::missing(const QString &key, const QString &author, int kind,
     return {{"key", key}, {"unresolved", true}, {"articleHint", article}, {"name", name}, {"token", token}};
 }
 
+QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
+    const auto key = entry.value("key").toString();
+    const auto author = entry.value("author").toString();
+    if (!allowed(key, author)) return {};
+    const auto post = view.constFind(versions.value(key, key));
+    if (post != view.cend()) {
+        if (muted.contains(post->author) || !Content::readable(post->kind) || Content::collection(post->kind)) return {};
+        if (nearby) return preview(*post, key, false);
+        // Keep distant rows cheap and reserve profile lookups for the viewport.
+        return {{"key", key}, {"id", post->id}, {"author", post->author},
+                {"name", identity(post->author).value("name")}, {"time", post->time},
+                {"text", post->tags.value("title", post->text).left(200)}};
+    }
+    const int kind = author.isEmpty() ? -1 : key.section(':', 0, 0).toInt();
+    if (!nearby) return {{"key", key}, {"unresolved", true}, {"articleHint", kind == 30023}, {"name", entry.value("label")}};
+    QStringList hints;
+    const auto hint = RelayPlan::canonical(QUrl(entry.value("hint").toString()));
+    if (!hint.isEmpty()) hints << hint.toString();
+    request(key, false, hints);
+    return missing(key, author, kind, {}, hints);
+}
+
 QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &key) {
     QString author;
     int kind = -1;

@@ -29,6 +29,7 @@ struct Embeds {
     QString notificationText(const Nostr::Event &event, bool collect);
     bool allowed(const QString &key, const QString &author) const;
     QVariantMap preview(const Nostr::Event &event, const QString &key, bool nested);
+    QVariantMap bookmark(const QVariantMap &entry, bool nearby);
     QVariantMap missingActivity(const Nostr::Event &event, const QString &key);
     void request(const QString &key, bool assertion, const QStringList &hints);
 private:

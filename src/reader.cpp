@@ -9,6 +9,7 @@
 #include "reportdelivery.h"
 #include "linklayout.h"
 #include "embeds.h"
+#include "collections.h"
 #include "engagement.h"
 #include "content.h"
 #include "polls.h"
@@ -1696,7 +1697,46 @@ void Reader::update() {
         header["bioQuotes"] = bioQuotes;
         header["bioParts"] = parts;
     }
+    const int referenceStart = qMax(0, focus / activityStep * activityStep - 4);
+    int remainingReferences = 5000;
     for (const auto &e : std::as_const(visible)) {
+        if (mode == "bookmarks" || mode == "people") {
+            if (!remainingReferences) break;
+            const auto group = Collections::presentation(e);
+            const auto entries = group.value("entries").toList();
+            bool heading = true;
+            for (const auto &link : entries) {
+                if (!remainingReferences) break;
+                --remainingReferences;
+                auto entry = link.toMap();
+                const auto key = entry.value("key").toString();
+                const bool nearby = items.size() >= referenceStart && items.size() < referenceStart + 24;
+                // The same reference can belong to multiple lists. Keep the
+                // cursor on the pair, separate from the signed target ID.
+                QVariantMap item{{"id", e.id + ":" + key}, {"gap", mode}, {"listId", e.id},
+                                 {"historyTime", visibleBoundary}};
+                if (mode == "people") {
+                    if (muted.contains(key)) continue;
+                    if (nearby && people.size() < 160 && !people.contains(key)) people.append(key);
+                    if (profiles.contains(key)) {
+                        const auto person = identity(key);
+                        for (const auto *part : {"name", "avatar", "handle"}) entry.insert(part, person.value(part));
+                        entry["nip05"] = identityClaim(profiles.value(key));
+                    }
+                    item["person"] = key;
+                    item["directory"] = QVariantMap{{"people", true}, {"entries", QVariantList{entry}},
+                                                    {"title", heading ? group.value("title") : QVariant()}};
+                    heading = false;
+                } else {
+                    const auto card = embeds.bookmark(entry, nearby);
+                    if (card.isEmpty()) continue;
+                    item["title"] = group.value("title");
+                    item["quotes"] = QVariantList{card};
+                }
+                items.append(item);
+            }
+            continue;
+        }
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);
         if (!reposters.isEmpty()) {
@@ -1907,7 +1947,7 @@ void Reader::update() {
     }
     for (int i = first; i < items.size() && i < first + 2 * activityStep; ++i) {
         const auto item = items.at(i).toMap();
-        watch(item.value("id").toString());
+        watch(item.value("listId", item.value("id")).toString());
         auto watchAssertion = [&](const QVariantMap &entry) {
             watch(entry.value("attestation").toMap().value("preview").toMap().value("id").toString());
         };
