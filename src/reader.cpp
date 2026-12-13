@@ -341,7 +341,7 @@ void Reader::foreground(bool enabled) {
     if (!enabled) {
         verifier->pause();
         discovery->stop();
-        profileSweep->reset();
+        profileSweep->pause();
         pool->pauseDiscovery();
         suspend->start(15000);
     } else if (!account.isEmpty()) {

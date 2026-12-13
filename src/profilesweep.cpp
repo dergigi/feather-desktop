@@ -44,14 +44,23 @@ QJsonArray requests(const QString &author, const QString &tab, qint64 until) {
 }
 }
 
-void ProfileSweep::cancel(Page &page) {
-    for (auto *socket : jobs.keys(&page)) {
-        jobs.remove(socket);
+void ProfileSweep::cancel(Page &page, bool resume) {
+    for (auto *socket : jobs.keys()) {
+        if (jobs.value(socket).page != &page) continue;
+        const auto job = jobs.take(socket);
+        if (resume) page.queue.prepend(job.relay);
         socket->disconnect();
         socket->abort();
         socket->deleteLater();
     }
-    page = {};
+    if (resume) page.running = 0;
+    else page = {};
+}
+
+void ProfileSweep::pause() {
+    // Switching windows should not re-query the relays that finished.
+    cancel(recent, true);
+    cancel(older, true);
 }
 
 void ProfileSweep::reset() {
@@ -82,7 +91,7 @@ void ProfileSweep::read(const QString &author, const QString &tab, const QList<Q
 }
 
 void ProfileSweep::finish(QWebSocket *socket) {
-    auto *page = jobs.take(socket);
+    auto *page = jobs.take(socket).page;
     if (!page) return;
     socket->disconnect();
     socket->abort();
@@ -98,7 +107,7 @@ void ProfileSweep::pump() {
         if (page->queue.isEmpty()) return;
         const auto url = page->queue.takeFirst();
         auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
-        jobs.insert(socket, page);
+        jobs.insert(socket, Job{page, url});
         ++page->running;
         socket->setMaxAllowedIncomingMessageSize(512 * 1024);
         socket->setMaxAllowedIncomingFrameSize(512 * 1024);
@@ -126,7 +135,7 @@ void ProfileSweep::pump() {
                 const auto raw = frame.at(2).toObject();
                 const auto filters = pending.value(id);
                 if (RelayFilters::matches(filters, raw))
-                    emit received(url, jobs.value(socket) == &older ? "older" : "feed", raw, filters);
+                    emit received(url, jobs.value(socket).page == &older ? "older" : "feed", raw, filters);
             });
             for (auto it = pending.cbegin(); it != pending.cend(); ++it) {
                 QJsonArray message{"REQ", it.key()};

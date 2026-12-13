@@ -16,6 +16,7 @@ public:
     using QObject::QObject;
     void read(const QString &author, const QString &tab, const QList<QUrl> &writers, qint64 until);
     void reset();
+    void pause();
     bool loadingHistory() const { return older.pending(); }
     bool loadingFeed() const { return recent.pending(); }
 
@@ -32,8 +33,12 @@ private:
     } recent, older;
     QList<QUrl> destinations;
     qint64 boundary = 0;
-    QHash<QWebSocket *, Page *> jobs;
+    struct Job {
+        Page *page = nullptr;
+        QUrl relay;
+    };
+    QHash<QWebSocket *, Job> jobs;
     void pump();
     void finish(QWebSocket *socket);
-    void cancel(Page &page);
+    void cancel(Page &page, bool resume = false);
 };
