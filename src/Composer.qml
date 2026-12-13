@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
-import QtQuick.Controls.Material
+import QtQuick.Controls.Material as Style
 
 Item {
     id: self
@@ -25,7 +25,13 @@ Item {
                 if (!hosts.includes(host)) hosts.push(host)
         return hosts
     }
-    property int batchSize: 0
+    property var batch: []
+    readonly property int batchSize: batch.length
+    // Once handed to Blossom, removing a thumbnail cannot stop that file
+    // from going public. Keep it in the draft until the batch settles.
+    function removable(file) {
+        return canWrite && (!uploadingDraft || !batch.includes(file.source))
+    }
     readonly property string mirrorWarning: failedServers.length
         ? qsTr("Uploaded, but these servers didn’t confirm a copy: %1").arg(failedServers.join(", ")) : ""
     onLocalFilesChanged: syncAttachments()
@@ -87,7 +93,7 @@ Item {
     property bool completed: false
     Timer {
         interval: 4000
-        running: self.completed && self.visible && Qt.application.state === Qt.ApplicationActive
+        running: self.completed && self.visible && Application.state === Qt.ApplicationActive
         onTriggered: self.completed = false
     }
     function uploadComplete(success) {
@@ -144,6 +150,7 @@ Item {
         attachmentPicker.save(account, target, text || media.length ? {text, attachments, gifs, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {
+        batch = []
         incoming = []
         picked = []
         pickWhenReady = false
@@ -201,12 +208,12 @@ Item {
             queuePicked(files)
             if (!uploadingDraft && picked.length) uploadPicked()
         }
-        if (!preview.visible) field.forceActiveFocus()
+        if (!preview.visible && !gifPicker.visible) field.forceActiveFocus()
         strip.positionViewAtEnd()
         return true
     }
     function attachGif(gif) {
-        if (!editable || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
+        if (!canWrite || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
         if (attachments.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
         if (!picture) {
             const suffix = (text.trim() ? "\n" : "") + gif.url
@@ -230,20 +237,20 @@ Item {
         if (!picture && gifs.some(item => !text.includes(item.url)))
             gifs = gifs.filter(item => text.includes(item.url))
     }
+    function previewFile(file) {
+        const upload = file.upload
+        if (!upload) return file
+        let details = uploadSize(upload)
+        if (upload.width > 0 && upload.height > 0) details += " · " + upload.width + " × " + upload.height
+        return Object.assign({}, file, {details})
+    }
     function inspect(index) {
-        if (!editable || !media[index]) return
-        const files = media.map(file => {
-            const upload = file.upload
-            if (!upload) return file
-            let details = uploadSize(upload)
-            if (upload.width > 0 && upload.height > 0) details += " · " + upload.width + " × " + upload.height
-            return Object.assign({}, file, {details})
-        })
-        preview.show(files, index)
+        if (!canWrite || !media[index]) return
+        preview.show(media.map(file => previewFile(file)), index)
     }
     function remove(index) {
         const entry = media[index]
-        if (!entry || !editable) return
+        if (!entry || !removable(entry)) return
         if (entry.linked) {
             removeLinks(entry.source, matches.find(item => item.source === entry.source)?.positions || [])
             save()
@@ -255,6 +262,7 @@ Item {
             gifs = gifs.filter(gif => gif.url !== url)
             if (!picture) removeLinks(url, uploadPositions().get(url) || [])
         } else {
+            picked = picked.filter(source => source !== entry.source)
             localFiles = localFiles.filter(file => file.source !== entry.source)
             if (entry.inText) removeLinks(entry.upload.url, uploadPositions().get(entry.upload.url) || [])
         }
@@ -274,12 +282,12 @@ Item {
             field.remove(start, end)
         }
     }
-    function beginUpload(count = attachments.length) {
+    function beginUpload(files = attachments) {
         completed = false
         save()
         progress = ({})
         cancelling = false
-        batchSize = count
+        batch = files.map(file => file.source)
     }
     function appendUpload(url) {
         if (uploadPositions().has(url)) return true
@@ -300,7 +308,7 @@ Item {
     function updateUpload(info) {
         progress = info
         if (info.index === undefined) return
-        const source = info.source || attachments[info.index]?.source
+        const source = info.source || batch[info.index]
         if (source && (info.media || info.failedServers)) {
             const patch = {failedServers: info.failedServers || []}
             if (info.media) {
@@ -308,6 +316,10 @@ Item {
                 patch.inText = uploadingDraft && !picture && appendUpload(info.media.url)
             }
             localFiles = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
+            if (preview.visible && info.media) {
+                preview.files = preview.files.map(file => file.source === source
+                    ? previewFile(Object.assign({}, file, patch)) : file)
+            }
             save()
         }
         const index = media.findIndex(file => file.source === source)
@@ -384,17 +396,17 @@ Item {
         id: gifPicker
         onPicked: gif => self.attachGif(gif)
         onChooseFile: attachmentPicker.open(true, backend.uploadOnPick)
-        onClosed: if (self.visible && self.editable) field.forceActiveFocus()
+        onClosed: if (self.visible && self.canWrite) field.forceActiveFocus()
     }
     Shortcut {
         sequence: "Ctrl+M"
-        enabled: self.visible && self.editable && self.media.length > 0 && !preview.visible && !gifPicker.visible
+        enabled: self.visible && self.canWrite && self.media.length > 0 && !preview.visible && !gifPicker.visible
         onActivated: self.inspect(Math.max(0, Math.min(preview.index, self.media.length - 1)))
     }
     Shortcut {
         sequence: "Ctrl+G"
         autoRepeat: false
-        enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
+        enabled: self.visible && self.canWrite && !preview.visible && !gifPicker.visible
         onActivated: gifPicker.open()
     }
     Shortcut {
@@ -418,6 +430,7 @@ Item {
         sequence: "Escape"
         autoRepeat: false
         enabled: self.visible && (self.uploading || self.mining) && !self.cancelling
+            && !preview.visible && !gifPicker.visible
         onActivated: self.cancelUpload()
     }
     ColumnLayout {
@@ -451,7 +464,7 @@ Item {
                         height: tray.height
                         width: self.picture ? Math.min(Math.max(0, tray.width - addPhoto.width - spacing),
                             Math.max(0, count * (height + spacing) - spacing)) : tray.width
-                        enabled: self.editable
+                        enabled: self.canWrite
                         clip: true
                         spacing: 8
                         orientation: ListView.Horizontal
@@ -524,6 +537,7 @@ Item {
                                 anchors.margins: 3
                                 implicitHeight: 28
                                 implicitWidth: 28
+                                visible: self.removable(tile.modelData)
                                 Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
                                 icon.source: "icons/close.svg"
                                 icon.color: "white"
@@ -593,7 +607,7 @@ Item {
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         color: self.ink
-                        font.pixelSize: Math.max(14, Qt.application.font.pixelSize)
+                        font.pixelSize: Math.max(14, Application.font.pixelSize)
                         background: Item {}
                         Keys.onPressed: event => {
                             // A second compose shortcut must leave the current draft and caret alone.
@@ -665,8 +679,8 @@ Item {
             Layout.fillWidth: true
             spacing: 12
             ToolButton {
-                visible: !self.busy && !self.picture
-                enabled: self.editable
+                visible: !self.picture && (!self.busy || self.uploadingDraft)
+                enabled: self.canWrite
                 Accessible.name: qsTr("Add a GIF")
                 ToolTip.text: Accessible.name + " (Ctrl+G)"
                 ToolTip.visible: hovered
@@ -730,6 +744,7 @@ Item {
                 onClicked: attachmentPicker.open(false, backend.uploadOnPick)
             }
             ToolButton {
+                id: cancelButton
                 visible: !self.picture && self.uploading
                 enabled: !self.cancelling
                 Accessible.name: qsTr("Cancel")
@@ -741,7 +756,7 @@ Item {
                 background: Rectangle {
                     radius: width / 2
                     color: theme.light ? "#e1f2fc" : "#203846"
-                    border.color: parent.visualFocus ? self.blue : "transparent"
+                    border.color: cancelButton.visualFocus ? self.blue : "transparent"
                 }
                 UploadRing {
                     anchors.centerIn: parent
@@ -760,7 +775,7 @@ Item {
                     width: 24
                     height: 24
                     running: self.busy && !self.uploading
-                    Material.accent: self.mining ? "#ff8a00" : self.ink
+                    Style.Material.accent: self.mining ? "#ff8a00" : self.ink
                     Accessible.name: self.status()
                     RotationAnimator on rotation {
                         running: self.mining && Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
@@ -782,7 +797,8 @@ Item {
     AttachmentPreview {
         id: preview
         account: self.account
-        onClosed: if (self.visible && self.editable) field.forceActiveFocus()
+        removable: self.removable(preview.file)
+        onClosed: if (self.visible && self.canWrite) field.forceActiveFocus()
         onRemoveRequested: entry => {
             const index = self.media.findIndex(item => entry.gif ? item.gif?.url === entry.gif.url
                 : item.source === entry.source)

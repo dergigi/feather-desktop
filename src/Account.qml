@@ -259,7 +259,7 @@ Item {
     }
     function uploadDraft(files) {
         if (!bridge || bridge.preview || busy || !writing || !editor.canUpload || editor.account !== pubkey) return
-        editor.beginUpload(files.length)
+        editor.beginUpload(files)
         message = ""
         uploadingDraft = true
         awaitingBridge = true

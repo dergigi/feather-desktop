@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Popup {
     id: preview
     required property string account
+    required property bool removable
     property int index: 0
     property var files: []
     readonly property var file: files[index] || ({})
@@ -51,6 +52,7 @@ Popup {
         serverCopy = !serverCopy
     }
     function removeCurrent() {
+        if (!removable) return
         const entry = file
         close()
         removeRequested(entry)
@@ -171,7 +173,7 @@ Popup {
             Label { text: (preview.index + 1) + " / " + preview.files.length; color: "white"; visible: preview.files.length > 1 }
             Tool { hint: qsTr("Next attachment"); symbol: "next"; visible: preview.files.length > 1
                 enabled: preview.index + 1 < preview.files.length; onClicked: preview.step(1) }
-            Tool { hint: qsTr("Remove from draft"); symbol: "trash"; onClicked: preview.removeCurrent() }
+            Tool { visible: preview.removable; hint: qsTr("Remove from draft"); symbol: "trash"; onClicked: preview.removeCurrent() }
         }
     }
 }
