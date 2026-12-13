@@ -9,6 +9,7 @@
 #include <QUrl>
 
 namespace {
+constexpr int activityStep = 16;
 constexpr auto maxPolls = 12;
 constexpr auto maxBallotBytes = 2 * 1024 * 1024;
 constexpr auto maxEvent = 512 * 1024;
@@ -353,6 +354,12 @@ QVariantMap Reader::identity(QString key) const {
 QVariantMap Reader::row(const Nostr::Event &event) const {
     auto result = identity(event.author);
     result.insert("id", event.id);
+    // Relay-added properties have no signature coverage. Forward only the
+    // verified event fields when the user explicitly chooses to repost.
+    QJsonObject original;
+    for (const auto *key : {"id", "pubkey", "created_at", "kind", "tags", "content", "sig"})
+        original.insert(key, event.raw.value(key));
+    result.insert("original", original);
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
@@ -376,7 +383,7 @@ void Reader::update() {
     following = {account};
     QHash<QString, QList<Nostr::Event>> replies;
     QSet<QString> hidden;
-    QHash<QString, int> hearts;
+    QHash<QString, QList<const Nostr::Event *>> engagement;
     for (const auto &deletion : std::as_const(cache)) {
         if (deletion.kind != 5) continue;
         for (const auto &item : deletion.raw["tags"].toArray()) {
@@ -411,7 +418,7 @@ void Reader::update() {
     QStringList outbox;
     for (const auto &e : std::as_const(cache)) {
         if (hidden.contains(e.id)) continue;
-        if (e.kind == 7 && !e.parent.isEmpty()) ++hearts[e.parent];
+        if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
         if (e.kind == 10002 && e.author == account && !relays.isEmpty()) {
             for (const auto &entry : e.raw["tags"].toArray()) {
                 const auto tag = entry.toArray();
@@ -636,6 +643,8 @@ void Reader::update() {
     }
     QVariantList items;
     QJsonArray activity;
+    QStringList ownIds, otherIds;
+    const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
     int pendingQuotes = 0;
     QStringList people{account};
     if (profile) people << target;
@@ -684,14 +693,55 @@ void Reader::update() {
         }
         item.insert("quotes", previews);
         item.insert("replies", replies.value(e.id).size());
-        item.insert("reactions", hearts.value(e.id));
-        if (activity.size() < 32) activity.append(e.id);
+        const bool nearby = items.size() >= first && activity.size() < 2 * activityStep;
+        if (nearby) activity.append(e.id);
+        QSet<QString> repostAuthors;
+        QSet<QPair<QString, QString>> reactions;
+        auto events = engagement.value(e.id);
+        std::sort(events.begin(), events.end(), [](const auto *a, const auto *b) { return newer(*a, *b); });
+        QStringList repostIds, reactionIds;
+        QString emoji;
+        int repostKind = 0;
+        for (const auto *event : std::as_const(events)) {
+            const bool own = event->author == account;
+            if (nearby) (own ? ownIds : otherIds).append(event->id);
+            if (event->kind == 7) {
+                reactions.insert({event->author, event->text});
+                if (!own) continue;
+                if (reactionIds.isEmpty()) emoji = event->text;
+                if (emoji == event->text) reactionIds.append(event->id);
+            } else {
+                repostAuthors.insert(event->author);
+                if (!own) continue;
+                if (repostIds.isEmpty()) repostKind = event->kind;
+                repostIds.append(event->id);
+            }
+        }
+        item.insert("reactions", reactions.size());
+        item.insert("reposts", repostAuthors.size());
+        item.insert("ownRepost", repostIds.value(0));
+        item.insert("ownRepostKind", repostKind);
+        item.insert("ownRepostIds", repostIds);
+        item.insert("ownReaction", reactionIds.value(0));
+        item.insert("ownReactionIds", reactionIds);
+        item.insert("ownEmoji", emoji);
         items.append(item);
         if (people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
-    if (!activity.isEmpty())
-        filters.insert("activity", {QJsonObject{{"kinds", QJsonArray{5, 7}}, {"#e", activity}, {"limit", 160}}});
+    if (!activity.isEmpty()) {
+        // Keep the signed-in user's activity visible even on busy notes.
+        filters.insert("activity", {
+            QJsonObject{{"kinds", QJsonArray{5, 6, 7, 16}}, {"#e", activity}, {"limit", 160}},
+            QJsonObject{{"kinds", QJsonArray{6, 7, 16}}, {"authors", QJsonArray{account}},
+                        {"#e", activity}, {"limit", 128}}
+        });
+        // Undo events reference the engagement ID, not the original note.
+        const auto ids = (ownIds + otherIds).mid(0, 256);
+        if (!ids.isEmpty())
+            filters.insert("undos", {QJsonObject{{"kinds", QJsonArray{5}},
+                {"#e", QJsonArray::fromStringList(ids)}, {"limit", 128}}});
+    }
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
     route(routes, restricted);
@@ -708,8 +758,9 @@ void Reader::update() {
 
 void Reader::focusIndex(int index) {
     if (index < 0 || index == focus) return;
+    const bool newWindow = index / activityStep != focus / activityStep;
     focus = index;
-    if (trackingPolls && !batch->isActive()) batch->start(100);
+    if ((trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
 }
 
 void Reader::more(qint64 oldest) {

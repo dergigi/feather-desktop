@@ -62,7 +62,16 @@ Event verify(const QJsonObject &o) {
             if (k == "e" && isId(value)) e.parent = value;
             continue;
         }
-        if (e.kind != 1 && e.kind != 6 && e.kind != 7 && e.kind != 16) continue;
+        // Reposts name the first event. Reactions can copy thread tags, then
+        // append the actual target last, regardless of earlier reply markers.
+        if (e.kind == 6 || e.kind == 16 || e.kind == 7) {
+            if (k == "e" && parts.size() >= 2 && (e.kind == 7 || e.parent.isEmpty())) {
+                if (e.kind != 7 && !isId(value)) return {};
+                e.parent = value;
+            }
+            continue;
+        }
+        if (e.kind != 1) continue;
         if (k != "e" || !isId(value))
             continue;
         const auto marker = parts.at(3).toString();
@@ -81,7 +90,7 @@ Event verify(const QJsonObject &o) {
     if (e.root.isEmpty())
         e.root = first;
 
-    if (e.kind == 1018 && e.parent.isEmpty()) return {};
+    if ((e.kind == 1018 || e.kind == 6 || e.kind == 16 || e.kind == 7) && !isId(e.parent)) return {};
     const auto hash = digest(o);
     if (hash.toHex() != e.id.toLatin1())
         return {};
