@@ -208,6 +208,7 @@ QString Backend::login(QString key, bool resume) {
         search.session(key);
         if (media) media->session(key);
         QSettings settings("dergigi", "feather-desktop");
+        autoUpload = settings.value("uploadOnPick/" + key, false).toBool();
         const int previous = settings.value("finishDelivery/" + key, false).toBool() ? 1 : 0;
         afterQuit = settings.value("deliveryMode/" + key, previous).toInt();
         if (afterQuit < 0 || afterQuit > 2) afterQuit = 0;
@@ -231,6 +232,13 @@ void Backend::saveReader(QString value) const {
         && file.write(bytes) == bytes.size()) file.commit();
 }
 
+void Backend::setUploadOnPick(bool enabled) {
+    if (!loggedIn() || enabled == autoUpload) return;
+    autoUpload = enabled;
+    QSettings("dergigi", "feather-desktop").setValue("uploadOnPick/" + account, enabled);
+    emit changed();
+}
+
 void Backend::setDeliveryMode(int mode) {
     if (!loggedIn() || mode == afterQuit || mode < 0 || mode > 2) return;
     afterQuit = mode;
@@ -250,6 +258,7 @@ void Backend::logout() {
     account.clear();
     closingOwner.clear();
     afterQuit = 0;
+    autoUpload = false;
     const bool interrupted = exporting();
     photoExport = {};
     mentions.setProfiles({});

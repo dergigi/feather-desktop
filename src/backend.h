@@ -59,6 +59,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
     Q_PROPERTY(int albumPosition READ albumPosition NOTIFY exportingChanged)
+    Q_PROPERTY(bool uploadOnPick READ uploadOnPick WRITE setUploadOnPick NOTIFY changed)
     Q_PROPERTY(int deliveryMode READ deliveryMode WRITE setDeliveryMode NOTIFY changed)
     Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
@@ -81,6 +82,8 @@ public:
     QString mode() const { return currentColumn()->mode(); }
     QString target() const { return currentColumn()->target(); }
     bool loggedIn() const { return !account.isEmpty(); }
+    bool uploadOnPick() const { return autoUpload; }
+    void setUploadOnPick(bool enabled);
     int deliveryMode() const { return afterQuit; }
     void setDeliveryMode(int mode);
     void windowClosed() { if (afterQuit) closingOwner = account; }
@@ -183,6 +186,7 @@ private:
     QString notificationFilter;
     QString account;
     QString closingOwner;
+    bool autoUpload = false;
     int afterQuit = 0;
     bool allowSensitive = false, connected = false, failed = false;
     quint64 reportSession = 0;

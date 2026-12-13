@@ -145,6 +145,13 @@ Popup {
                 selected: sheet.state.proofOfWork
                 onChange: value => sheet.state.edit({proofOfWork: value})
             }
+            Toggle {
+                visible: backend.loggedIn
+                glyph: "upload"
+                label: qsTr("Auto-upload picked files to Blossom (public)")
+                selected: backend.uploadOnPick
+                onChange: value => backend.uploadOnPick = value
+            }
             RowLayout {
                 visible: backend.loggedIn
                 Layout.fillWidth: true
