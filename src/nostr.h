@@ -28,6 +28,7 @@ struct Reference {
     bool profile = false;
     QString author;
     QString address;
+    QStringList relays;
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
 QString encodeAddress(const QString &address);

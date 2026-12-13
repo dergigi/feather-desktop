@@ -124,7 +124,7 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(batch, &QTimer::timeout, this, &Reader::update);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument) {
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref) {
     generation = serial;
     if (account != key)
         stop();
@@ -140,6 +140,12 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
     expanded.clear();
     mode = page;
     target = argument;
+    if (!ref.relays.isEmpty() || !ref.author.isEmpty()) {
+        pointerOrder.removeOne(target);
+        pointerOrder.append(target);
+        pointers.insert(target, ref);
+        if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
+    }
     focus = 0;
     limit = 80;
     until = 0;
@@ -179,6 +185,8 @@ void Reader::stop() {
     account.clear();
     cache.clear();
     relayBook = {};
+    pointers.clear();
+    pointerOrder.clear();
     sources.clear();
     ballots.clear();
     pollOrder.clear();
@@ -470,7 +478,17 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
-    result.insert("relays", sources.value(event.id));
+    auto hints = sources.value(event.id);
+    result.insert("relays", hints);
+    // Keep actual provenance separate from advertised fallback hints.
+    if (hints.isEmpty()) {
+        for (const auto &url : relayBook.lists().value(event.author).write) {
+            const auto hint = relayHint(url);
+            if (!hint.isEmpty()) hints << hint;
+            if (hints.size() == 2) break;
+        }
+    }
+    result.insert("hints", hints);
     QString rootHint = sources.value(event.root).value(0);
     for (const auto &tag : event.raw["tags"].toArray()) {
         const auto parts = tag.toArray();
@@ -1117,7 +1135,7 @@ void Reader::update() {
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
     const auto threadAuthor = mode != "thread" ? QString()
         : cache.contains(threadId) ? cache.value(threadId).author
-        : target.contains(':') ? target.section(':', 1, 1) : QString();
+        : target.contains(':') ? target.section(':', 1, 1) : pointers.value(target).author;
     const bool online = route(filters, special, authors, profile ? target : QString(), threadAuthor, personal);
     auto header = identity(profile ? target : account);
     header["suggestions"] = ReactionChoices::suggestions(myReactions);

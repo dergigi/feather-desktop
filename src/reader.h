@@ -16,7 +16,7 @@ class Reader : public QObject {
     Q_OBJECT
 public:
     Reader(QString directory, QList<QUrl> relays);
-    void visit(int generation, QString key, QString mode, QString target);
+    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref);
     void unlock(QString eventId, QJsonArray privateTags);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
@@ -51,6 +51,8 @@ private:
 
     QString directory, fileName, account, mode, target;
     QList<QUrl> relays;
+    QHash<QString, Nostr::Reference> pointers;
+    QStringList pointerOrder;
     RelayBook relayBook;
     RelayPool *pool;
     QTimer *discovery;

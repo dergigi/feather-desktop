@@ -245,6 +245,7 @@ Reference decode(QString text) {
     if (sum != 1 || bits >= 5 || (acc & ((1u << bits) - 1)))
         return {};
     QString author;
+    QStringList relays;
     if (hrp.size() > 4) {
         QByteArray key;
         bool hasKey = false;
@@ -261,6 +262,9 @@ Reference decode(QString text) {
                     return {};
                 hasKey = true;
                 key = data.mid(i, size);
+            } else if (type == 1 && relays.size() < 8 && size > 0) {
+                const auto hint = data.mid(i, size);
+                if (hint.isValidUtf8()) relays.append(QString::fromUtf8(hint));
             } else if (type == 2 && !profile) {
                 if (address && (size != 32 || !author.isEmpty()))
                     return {};
@@ -278,10 +282,10 @@ Reference decode(QString text) {
         if (address) {
             if (!hasKey || !key.isValidUtf8() || author.isEmpty() || !kind)
                 return {};
-            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key)};
+            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key), relays};
         }
         data = key;
     }
-    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}} : Reference{};
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}, relays} : Reference{};
 }
 }

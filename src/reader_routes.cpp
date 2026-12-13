@@ -22,6 +22,24 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
             if (filters.contains(name)) routes[it.key()].insert(name, filters.value(name));
     }
 
+    // A pointer grants its hinted relays only the public lookup requested
+    // by the reader. Never add a hint to the general discovery pool.
+    const auto pointer = pointers.value(target);
+    if (!pointer.relays.isEmpty() && (mode == "thread" || !profile.isEmpty())) {
+        QJsonArray tags;
+        for (const auto &hint : pointer.relays) tags.append(QJsonArray{"r", hint});
+        for (const auto &url : RelayPlan::parse(tags).read.mid(0, 2)) {
+            if (unavailable.contains(url)) continue;
+            if (!profile.isEmpty()) {
+                const auto scoped = RelayFilters::scoped(filters, {profile}, false);
+                if (!scoped.isEmpty()) routes[url].insert(scoped);
+            } else {
+                const auto name = pointer.address.isEmpty() ? target : QStringLiteral("address");
+                if (filters.contains(name)) routes[url].insert(name, filters.value(name));
+            }
+        }
+    }
+
     // Only the base receives a batch of follows. Other authors' relays see
     // just the public requests for their own writers or the selected thread.
     auto sample = following.values();
@@ -58,6 +76,8 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
     for (auto it = plan.authors.cbegin(); it != plan.authors.cend(); ++it) {
         const auto &url = it.key();
         auto requests = RelayFilters::scoped(filters, it.value(), plan.replies.contains(url));
+        if (mode == "thread" && filters.contains(target) && it.value().contains(threadAuthor))
+            requests.insert(target, filters.value(target));
         if (base.contains(url)) {
             requests.insert(shared);
         } else if (personal.read.contains(url) || personal.write.contains(url)) {

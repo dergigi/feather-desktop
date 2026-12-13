@@ -100,32 +100,31 @@ void Backend::unlock(QString eventId, QVariantList tags) {
 void Backend::visit(QString view, QString target) {
     if (account.isEmpty())
         return;
-    QString address;
+    Nostr::Reference ref;
     if (view == "search") {
         target = target.trimmed().left(8192);
         if (target.isEmpty() || target.contains("nsec1", Qt::CaseInsensitive))
             return;
-        const auto ref = Nostr::decode(target);
+        ref = Nostr::decode(target);
         if (!ref.key.isEmpty()) {
             view = ref.profile ? "profile" : "thread";
             target = ref.key;
         } else if (!ref.address.isEmpty()) {
             view = "thread";
-            address = ref.address;
         }
     }
     if (view == "profile" && !Nostr::isId(target)) return;
     if (view == "thread" && !Nostr::isId(target)) {
         // Keep the original NIP-19 link in history for Back and refresh.
-        if (address.isEmpty()) address = Nostr::decode(target).address;
-        if (address.isEmpty()) return;
+        if (ref.address.isEmpty()) ref = Nostr::decode(target);
+        if (ref.address.isEmpty()) return;
     }
     page = view;
     argument = target;
-    if (!address.isEmpty()) target = address;
+    if (!ref.address.isEmpty()) target = ref.address;
     const auto serial = ++generation;
-    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target] {
-        worker->visit(serial, key, view, target);
+    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref] {
+        worker->visit(serial, key, view, target, ref);
     });
     emit changed();
 }
@@ -164,7 +163,7 @@ void Backend::bookmark(QString id) {
 void Backend::copy(QString id, bool profile) {
     if (!loggedIn() || !Nostr::isId(id)) return;
     const auto note = get(locate(id));
-    const auto hints = note.value("relays").toStringList();
+    const auto hints = note.value("hints").toStringList();
     QString pointer = Nostr::encode(id, profile);
     if (!profile && !hints.isEmpty()) {
         QByteArray data;
