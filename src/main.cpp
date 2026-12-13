@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "mpris.h"
 #include "accountbridge.h"
 #include "attachmentpicker.h"
 #include "streamcache.h"
@@ -38,6 +39,7 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    Mpris mediaSession;
     AccountBridge accountBridge;
     AttachmentPicker attachmentPicker;
     StreamCache streamCache;
@@ -46,6 +48,7 @@ int main(int argc, char *argv[]) {
     backend.setupMedia(engine);
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
+    engine.rootContext()->setContextProperty("mediaSession", &mediaSession);
     engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);

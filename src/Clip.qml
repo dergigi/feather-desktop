@@ -309,7 +309,7 @@ Item {
             }
             Text {
                 color: surface.ink
-                visible: self.transport.ready && !self.transport.error && surface.width > 330
+                visible: !self.title && self.transport.ready && !self.transport.error && surface.width > 330
                 text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }

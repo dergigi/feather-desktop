@@ -238,9 +238,10 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
