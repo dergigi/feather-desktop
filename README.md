@@ -84,6 +84,8 @@ Press `Alt+L` to copy a web link directly. Issues use GitWorkshop. Other posts a
 
 The toolbar follows the post that opened the conversation. If you’ve moved down to a reply, `Y` copies that reply’s link. Press `Alt+M` to see the actions for the opening post.
 
+Choose **Rebroadcast** to send the original signed note to up to four of your write relays. The author, timestamp and signature stay intact. Feather waits up to 15 seconds for the first relay to accept it. This doesn’t create a repost or ask your signer for a new signature.
+
 Press `Alt+O` to open the thread or profile in another Nostr app. On Linux, Feather lists installed apps that handle `nostr:` links and leaves itself out. Pick one with `J` or `K` and press `Enter`, or press `Esc` to cancel.
 
 ## Where notes come from
@@ -219,6 +221,8 @@ Pasting an image into Search or the notification filter opens the draft and keep
 You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
 
 Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
+
+If your profile lists two or more usable servers, open Settings with `Ctrl+,` and choose **Preferred upload server**. Feather tries that server first and mirrors the file to the others. Choose **Use profile order** to restore the default. The choice stays on this computer for this account.
 
 Add more files during an upload and they go next. To upload just one file already in the draft, pick it again with `Ctrl+O` and choose **Upload publicly**.
 
@@ -448,7 +452,7 @@ A warning triangle marks a problem. The copy button appears when there’s more 
 
 ## Follows and mutes
 
-Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. An hourglass marks a pending change on a profile. Each unfollow gets its own undo arrow. Press `Ctrl+Z` to undo the most recent one still on screen. Feather checks your current list before adding them back.
+Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. When you follow someone, Feather shows their name while the request is pending and confirms when your list updates. Each unfollow gets its own undo arrow. Press `Ctrl+Z` to undo the most recent one still on screen. Feather checks your current list before adding them back.
 
 Click a hashtag like `#⭕` or `#山⛰️` to open its feed. When you write a post, Feather keeps the emoji as part of the tag.
 

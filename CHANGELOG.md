@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-13
+
+### Added
+
+- Choose which Blossom server gets your uploads first. The setting appears when your profile lists at least two usable servers.
+- Open a note, press `Alt+M` and choose **Rebroadcast** to send the original signed note to your write relays.
+- When you follow someone, Feather shows “Following…” with their name, then “Followed” once your list updates.
+
 ## [0.138.1] - 2026-12-13
 
 ### Fixed
@@ -1575,7 +1583,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...HEAD
+[0.139.0]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...v0.139.0
 [0.138.1]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...v0.138.1
 [0.138.0]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...v0.138.0
 [0.137.1]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...v0.137.1
