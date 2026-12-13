@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-13
+
+### Added
+
+- Public bookmarks can now link to events Feather can’t display. Rows marked **Open in browser** open on njump.to when you select them and press `Enter`.
+- A bookmark pointing to another public list shows the list title. Open it to see its public entries.
+
+### Fixed
+
+- Opening a bookmark from the source list now keeps its relay hint. Feather ignores Damus and invalid hints.
+
 ## [0.87.0] - 2026-12-13
 
 ### Changed
@@ -935,7 +946,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...HEAD
+[0.88.0]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...v0.85.0

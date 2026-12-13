@@ -334,6 +334,8 @@ Press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Both shortcuts
 
 Feather reads up to 5,000 public entries per tab. Your local saves are under `4`.
 
+When a bookmark says **Open in browser**, pressing `Enter` sends its public Nostr address to [njump.to](https://njump.to/). The address can include a relay hint from the bookmark. If Feather finds the post while you’re browsing, the preview replaces the link and opens inside Feather. Zapstore apps always open inside Feather.
+
 ## Zap activity
 
 Press `Ctrl+7` for [zap activity](docs/zap-activity.png). Photos and GIFs appear with the comment. Press `C` to group them in a carousel or `M` to open the gallery.
