@@ -58,6 +58,10 @@ struct Transfer : QObject {
     std::unique_ptr<Hls::Playback> hls;
     std::unique_ptr<Hls::Playback> audio;
     std::unique_ptr<Hls::Mux> mux;
+    bool encrypted = false;
+    QString playbackPath() const {
+        return encrypted && output ? output->fileName() : path;
+    }
     bool fetchingAudio = false;
     Hls::Playback &track() { return fetchingAudio ? *audio : *hls; }
     bool started = false;
@@ -115,8 +119,8 @@ struct ClipExport {
     }
 
     bool begin(const Transfer &job, const ExportRequest &request) {
-        if (QFileInfo(job.path).isSymLink()) return false;
-        input.setFileName(job.path);
+        if (QFileInfo(job.playbackPath()).isSymLink()) return false;
+        input.setFileName(job.playbackPath());
         if (!input.open(QIODevice::ReadOnly) || extension(input.peek(564)) != job.suffix) return false;
         bytes = input.size();
         if (bytes <= 0 || bytes > fileLimit || (job.blob.size && bytes != job.blob.size)) return false;
@@ -194,7 +198,7 @@ public:
         if (job) {
             leases.insert(id, job);
             job->tokens.insert(id);
-            if (job->complete) emit available(id, QUrl::fromLocalFile(path), {});
+            if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
             else if (job->growing && (!job->hls || job->started)) {
                 if (job->hls) emit segmented(id, job->hls->live);
@@ -245,7 +249,7 @@ public:
     void waitForFile(int id) {
         auto *job = leases.value(id);
         if (!job || job->failed) return;
-        if (job->complete) emit available(id, QUrl::fromLocalFile(job->path), {});
+        if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
         else if (job->hls && job->hls->live) emit available(id, {}, tr("Cannot play this live stream"));
         else job->localOnly.insert(id);
     }
@@ -335,6 +339,9 @@ private:
     void cancel(Transfer *job) {
         job->connecting.stop();
         if (job->mux) job->mux->stop();
+        if (job->hls) job->hls->clearKey();
+        if (job->audio) job->audio->clearKey();
+        job->block.clear();
         if (job->lookupId >= 0) {
             QHostInfo::abortHostLookup(job->lookupId);
             job->lookupId = -1;
@@ -463,7 +470,7 @@ private:
         QNetworkRequest query(url);
         query.setTransferTimeout(job->blob.valid() ? 8000 : 15000);
         query.setRawHeader("Accept-Encoding", "identity");
-        job->ranged = !job->prefix.data.isEmpty() && (job->blob.valid() ||
+        job->ranged = !job->hls && !job->prefix.data.isEmpty() && (job->blob.valid() ||
             (job->prefix.url == url && !job->prefix.etag.isEmpty()));
         if (job->ranged) {
             query.setRawHeader("Range", "bytes=" + QByteArray::number(job->prefix.data.size()) + "-");
@@ -552,25 +559,35 @@ private:
     void commit(Transfer *job) {
         if (!job->output->flush() || !disk.prepare(job->path))
             return fail(job, tr("Cannot write media cache"));
-        // An existing file here failed the cache validation in acquire().
-        if (QFileInfo::exists(job->path) && !QFile::remove(job->path))
-            return fail(job, tr("Cannot write media cache"));
-        if (!job->output->rename(job->path))
-            return fail(job, tr("Cannot write media cache"));
-        job->output->setAutoRemove(false);
-        job->output.reset();
+        if (job->encrypted) {
+            // Keep a seekable, auto-removed file only until the last player
+            // releases it. A later request must obtain the keys anew.
+            if (job->output->fileName().isEmpty()) return fail(job, tr("Cannot write media cache"));
+        } else {
+            // An existing file here failed the cache validation in acquire().
+            if (QFileInfo::exists(job->path) && !QFile::remove(job->path))
+                return fail(job, tr("Cannot write media cache"));
+            if (!job->output->rename(job->path))
+                return fail(job, tr("Cannot write media cache"));
+            job->output->setAutoRemove(false);
+            job->output.reset();
+        }
         job->complete = true;
         for (int id : std::as_const(job->tokens)) {
             if (job->hls || !job->growing || job->localOnly.contains(id))
-                emit available(id, QUrl::fromLocalFile(job->path), {});
+                emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             if (waiting.contains(id)) enqueue(waiting.take(id));
         }
-        disk.stored(job->path, job->bytes);
+        if (!job->encrypted) disk.stored(job->path, job->bytes);
     }
 
     void fetchPart(Transfer *job, QNetworkRequest query) {
         const auto &hls = job->track();
-        const auto part = hls.readingList() ? Hls::Part{} : hls.part();
+        const auto part = hls.readingList() || hls.needsKey() ? Hls::Part{} : hls.part();
+        if (hls.needsKey()) {
+            query.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+            query.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
+        }
         if (part.length > hls.limit()) return fail(job, tr("Video segment too large"));
         if (part.length) query.setRawHeader("Range", "bytes=" + QByteArray::number(part.offset)
             + "-" + QByteArray::number(part.offset + part.length - 1));
@@ -657,6 +674,12 @@ private:
         auto &track = job->track();
         auto &video = *job->hls;
         auto bytes = std::exchange(job->block, {});
+        if (track.needsKey()) {
+            if (!track.receiveKey(bytes)) return fail(job, tr("Invalid HLS key"));
+            job->encrypted = true;
+            job->redirects = 0;
+            return lookup(job, track.part().url);
+        }
         if (track.readingList()) {
             const auto error = track.load(bytes, base);
             if (!error.isEmpty()) return fail(job, error);
@@ -703,7 +726,8 @@ private:
         }
         const auto &cursor = job->track();
         job->redirects = 0;
-        const auto next = cursor.readingList() ? cursor.playlist : cursor.part().url;
+        const auto next = cursor.readingList() ? cursor.playlist
+            : cursor.needsKey() ? cursor.part().encryption.key : cursor.part().url;
         QTimer::singleShot(cursor.readingList() ? int(cursor.refresh.remainingTime()) : 0, job, [this, job, next] {
             if (!job->failed && !job->tokens.isEmpty()) lookup(job, next);
         });

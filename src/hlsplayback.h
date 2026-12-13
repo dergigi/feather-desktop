@@ -8,8 +8,14 @@
 namespace Hls {
 class Playback {
 public:
+    ~Playback();
+    Playback() = default;
+    Q_DISABLE_COPY_MOVE(Playback)
     QString load(const QByteArray &manifest, const QUrl &base);
     QString validate(QByteArray &data) const;
+    bool needsKey() const { return !readingList() && !part().encryption.key.isEmpty() && key.isEmpty(); }
+    bool receiveKey(QByteArray &bytes);
+    void clearKey();
     bool readingList() const { return queue.isEmpty(); }
     const Part &part() const { return queue.first(); }
     qint64 limit() const;
@@ -24,6 +30,7 @@ public:
     int total = 0;
     int remaining() const { return queue.size(); }
 private:
+    QByteArray key;
     QList<Part> queue;
     Part init;
     qint64 last = -1;

@@ -3,10 +3,36 @@
 
 #include <QCoreApplication>
 #include <QtEndian>
+#include <memory>
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
 
 namespace Hls {
 namespace {
 QString tr(const char *text) { return QCoreApplication::translate("Hls", text); }
+
+// RFC 8216 section 5.2. The implicit IV is the unsigned media sequence
+// number in big-endian order, left padded with zeros to 128 bits.
+bool decrypt(const Part &part, const QByteArray &key, QByteArray &bytes) {
+    if (key.size() != 16 || bytes.size() % 16) return false;
+    auto iv = part.encryption.iv;
+    if (iv.isEmpty()) {
+        iv = QByteArray(16, 0);
+        qToBigEndian<quint64>(part.sequence, iv.data() + 8);
+    }
+    if (iv.size() != 16) return false;
+    std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx(
+        EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    if (!ctx || EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_cbc(), nullptr,
+            reinterpret_cast<const uchar *>(key.constData()),
+            reinterpret_cast<const uchar *>(iv.constData())) != 1) return false;
+    auto *data = reinterpret_cast<uchar *>(bytes.data());
+    int written = 0, tail = 0;
+    if (EVP_DecryptUpdate(ctx.get(), data, &written, data, int(bytes.size())) != 1 ||
+        EVP_DecryptFinal_ex(ctx.get(), data + written, &tail) != 1) return false;
+    bytes.truncate(written + tail);
+    return !bytes.isEmpty();
+}
 
 // Accept complete fragmented MP4 boxes. Do not concatenate an arbitrary
 // response onto a valid initialization header.
@@ -34,6 +60,19 @@ bool fragment(QByteArrayView data, bool init) {
     }
     return movie && (init || payload);
 }
+}
+
+Playback::~Playback() { clearKey(); }
+
+void Playback::clearKey() {
+    if (!key.isEmpty()) OPENSSL_cleanse(key.data(), key.size());
+    key.clear();
+}
+
+bool Playback::receiveKey(QByteArray &bytes) {
+    if (!needsKey() || bytes.size() != 16) return false;
+    key.swap(bytes);
+    return true;
 }
 
 QString Playback::load(const QByteArray &manifest, const QUrl &base) {
@@ -70,7 +109,8 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
         if (!started && queue.isEmpty() && !map.url.isEmpty()) {
             init = map;
             queue.append(init);
-        } else if (map.url != init.url || map.offset != init.offset || map.length != init.length) {
+        } else if (map.url != init.url || map.offset != init.offset || map.length != init.length
+                   || map.encryption.key != init.encryption.key || map.encryption.iv != init.encryption.iv) {
             return tr("Video format changed during playback");
         }
         queue.append(next);
@@ -85,12 +125,15 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
 
 qint64 Playback::limit() const {
     if (readingList()) return 512 * 1024;
+    if (needsKey()) return 16;
     return (part().init ? 2 : 32) * 1024 * 1024;
 }
 
 QString Playback::validate(QByteArray &data) const {
     const auto bad = tr("Unsupported video segment");
     if (data.isEmpty() || data.size() > limit()) return bad;
+    if (!part().encryption.key.isEmpty() && !decrypt(part(), key, data))
+        return tr("Couldn’t decrypt this video segment");
     if (!init.url.isEmpty()) return fragment(data, part().init) ? QString{} : bad;
 
     // Some TS encoders prefix timed ID3 metadata. Strip only complete tags.
@@ -126,6 +169,8 @@ void Playback::consumed() {
         last = part().sequence;
         elapsedMs += part().durationMs;
     }
+    const auto previous = part().encryption.key;
     queue.removeFirst();
+    if (readingList() || part().encryption.key != previous) clearKey();
 }
 }
