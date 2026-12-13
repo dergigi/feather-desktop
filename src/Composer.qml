@@ -408,6 +408,7 @@ Item {
         const labels = {
             "Looking up servers": qsTr("Finding your Blossom servers…"),
             "Reading attachment": qsTr("Reading attachment…"),
+            "Checking media format": qsTr("Checking media format…"),
             "Compressing image": qsTr("Compressing image…"),
             "Waiting for server": qsTr("Waiting for server…"),
             "Removing metadata": qsTr("Removing metadata…"),

@@ -327,9 +327,25 @@ async function prepare(source, dir, picture, signal, report) {
     const info = await handle.stat()
     if (!info.isFile() || !info.size || info.size > stagingLimit) fail('Choose a non-empty local file up to 250 MB.')
     originalSize = info.size
-    report({ stage: 'Reading attachment', size: originalSize })
-    await handle.read(head, 0, head.length, 0)
-    await pipeline(handle.createReadStream({ start: 0, end: info.size - 1 }), createWriteStream(input, { flags: 'wx' }), { signal })
+    // Inspect exactly the bytes staged for upload. A recording may still
+    // be growing, or a file manager may be replacing a copy in place.
+    let copied = 0, lastUpdate = Date.now()
+    const stream = handle.createReadStream({ start: 0, end: info.size - 1, autoClose: false })
+    await pipeline(stream, async function* (chunks) {
+      for await (const chunk of chunks) {
+        if (copied < head.length) chunk.copy(head, copied)
+        copied += chunk.length
+        if (Date.now() - lastUpdate >= 150) {
+          report({ stage: 'Reading attachment', size: copied })
+          lastUpdate = Date.now()
+        }
+        yield chunk
+      }
+    }, createWriteStream(input, { flags: 'wx' }), { signal })
+    const after = await handle.stat()
+    if (copied !== originalSize || after.size !== originalSize || after.mtimeMs !== info.mtimeMs)
+      fail('The attachment changed while Feather was reading it. Choose it again.')
+    report({ stage: 'Checking media format', size: copied })
   } finally { await handle.close() }
   const type = head.toString('latin1', 4, 8)
   const brand = head.toString('latin1', 8, 12)
