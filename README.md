@@ -125,6 +125,16 @@ Feather opens `blossom:` photos, audio and video in the feed. A clip has to fini
 
 Feather tries servers named in the link first. If the link includes an author key, Feather can ask relays for that author’s signed server list. As a last resort it tries blossom.primal.net and cdn.satellite.earth. Each media server you contact can see your IP address and the file hash.
 
+## Video
+
+Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
+
+Press `F` for [fullscreen](docs/video.png). Drag horizontally to preview a new position, then release to seek. Drag up or down on the left to dim or brighten the picture, or on the right to adjust the clip’s volume. These controls leave your desktop settings alone.
+
+Fullscreen and unmuted videos stay available in Linux media controls when you switch windows. Other apps on the session bus can see the artist and a temporary copy of the artwork. Feather tries a cached thumbnail first, then a video frame, the author’s avatar and finally the Feather icon.
+
+Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save or copy a video. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder. Stay in fullscreen until the copy finishes.
+
 ## Links and podcasts
 
 Feather shows [a preview](docs/previews.png) where a link sits on its own line or ends a paragraph. If the site doesn’t supply a preview, the link stays clickable.
@@ -249,6 +259,10 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
+| `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
+| `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |
+| `C` / `X` in fullscreen | Cycle subtitles or playback speed |
+| `S` / `Ctrl+C` / `Y` in fullscreen | Save video / copy video file / copy URL |
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `Shift+I` | Inspect the profile’s NIP-05 address |

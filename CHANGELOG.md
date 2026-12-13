@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-13
+
+### Added
+
+- In fullscreen, `C` cycles through embedded subtitles and `X` changes the playback speed. Drag to seek or adjust picture brightness and volume.
+- `Ctrl+C` copies the video file from fullscreen. You can paste it into a file manager or another app.
+- Linux media controls show artwork for fullscreen and unmuted videos. Playback continues when you switch windows.
+
+### Changed
+
+- The clip nearest the middle of the feed starts first. Neighboring clips wait on their first frame until you scroll to them or press play.
+
 ## [0.29.0] - 2026-12-13
 
 ### Added
@@ -359,7 +371,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...v0.27.0
