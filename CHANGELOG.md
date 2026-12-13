@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.7] - 2026-12-13
+
+### Changed
+
+- Right-click the heart to pick an emoji in the feed or gallery. Right-click the bolt to choose a zap amount or the repost icon to quote a post.
+- Right-click a timestamp to copy its link. On the main feed, right-click your avatar to open notifications or any tab to return to Posts.
+
 ## [0.111.6] - 2026-12-13
 
 ### Fixed
@@ -1215,7 +1222,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.7...HEAD
+[0.111.7]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...v0.111.7
 [0.111.6]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...v0.111.6
 [0.111.5]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...v0.111.5
 [0.111.4]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...v0.111.4
