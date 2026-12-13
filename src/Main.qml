@@ -150,7 +150,26 @@ ApplicationWindow {
         return {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "", first: first ? backend.get(i).id || "" : "",
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning, toolbar: bar.fraction}
     }
-    function selectFeed(name) {
+    function returnToPosts() {
+        if (!bar.floating) return
+        // Unlike tapping the selected tab, holding any tab never refreshes
+        // or scrolls to the top. Notifications and Saved can also be opened
+        // directly, in which case the most recent anchor lives in history.
+        if (backend.mode !== "home") {
+            let previous = null
+            for (let i = history.length - 1; i >= 0; --i) {
+                if (history[i].page === "home" && !history[i].arg) {
+                    previous = history[i]
+                    history = history.slice(0, i)
+                    break
+                }
+            }
+            selectFeed("home", previous)
+        }
+        if (restore) restore.toolbar = 1
+        bar.fraction = 1
+    }
+    function selectFeed(name, anchor = null) {
         actionsFor = ""
         if (name === "search") { search.show(true); return }
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
@@ -171,7 +190,7 @@ ApplicationWindow {
         places = saved
         // The home pages share one floating toolbar, even when their list
         // anchors differ. Horizontal navigation only lifts the selector.
-        restore = Object.assign({}, places[pageId + "/" + key] || {top: true})
+        restore = Object.assign({}, anchor || places[pageId + "/" + key] || {top: true})
         if (bar.floating && (!key || pageId === "notifications")) {
             restore.toolbar = here.toolbar ?? bar.fraction
             categories.reveal()
@@ -562,6 +581,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+4"; onActivated: selectFeed("people") }
     Key { sequence: "Ctrl+5"; onActivated: selectFeed("apps") }
     Key { sequence: "Ctrl+6"; onActivated: selectFeed("emoji") }
+    Shortcut { sequence: "Home"; enabled: win.reading && bar.floating; onActivated: win.returnToPosts() }
     Key { sequence: "1"; onActivated: selectFeed("home") }
     Key { sequence: "2"; onActivated: selectFeed("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
@@ -1367,19 +1387,23 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     color: Qt.alpha(win.panel, 0.96)
                     tint: win.blue
-                    secondary: win.muted
+                    secondary: bar.floating ? win.ink : win.muted
                     page: backend.mode
+                    mainFeed: bar.floating
+                    swiping: feedSwipe.active
                     topic: !!win.hashtag
                     profile: win.profilePage
                     discovered: backend.profile.categories || []
                     onProgressChanged: if (progress !== index) categories.reveal()
                     onNavigate: page => win.selectFeed(page)
+                    onReturnToPosts: win.returnToPosts()
                 }
             }
 
             // A horizontal touchpad stroke changes one page. Leave diagonal
             // scrolling and gestures over inline carousels to their list.
             WheelHandler {
+                id: feedSwipe
                 enabled: win.reading && categories.visible
                 orientation: Qt.Horizontal
                 target: null
@@ -2937,6 +2961,7 @@ ApplicationWindow {
                         ["⇧ I", qsTr("Profile verification details")],
                         ["Alt+I", qsTr("Inspect a selected identity")],
                         ["⇧ W / ⇧ Z", qsTr("Profile website / copy Lightning address")],
+                        ["Home", qsTr("Return to Posts at your reading position")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],
