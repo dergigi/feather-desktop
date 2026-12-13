@@ -18,6 +18,9 @@ public:
     void open(const QString &directory, const QString &account);
     void close();
     void finishAfterClose();
+    bool handOff(const QString &directory);
+    static int runWorker(const QString &ticket, const QString &nonce);
+    static QString wakePath(const QString &directory, const QString &owner);
     bool enqueue(const Nostr::Event &event, const QJsonObject &context);
     void reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan::List> &lists,
                    const QSet<QString> &deleted, bool online);
@@ -50,6 +53,7 @@ private:
     QString owner;
     QList<QUrl> fallback;
     QHash<QString, RelayPlan::List> relays;
+    QHash<QString, QList<QUrl>> workerRoutes;
     QSet<QString> running, settled, protectedIds;
     QHash<QString, QStringList> reactions, reposts;
     QHash<QString, int> failures;

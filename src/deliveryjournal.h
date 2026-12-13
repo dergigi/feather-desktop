@@ -8,7 +8,7 @@
 // belong to the caller, never to the timeline cache.
 class DeliveryJournal {
 public:
-    bool open(QString directory, QString account);
+    bool open(QString directory, QString account, bool worker = false);
     void close();
     bool enqueue(const Nostr::Event &event, const QJsonObject &context = {});
     bool confirm(const QString &id);

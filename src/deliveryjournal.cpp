@@ -80,7 +80,7 @@ bool readFile(const QString &path, QByteArray &bytes) {
 }
 }
 
-bool DeliveryJournal::open(QString directory, QString account) {
+bool DeliveryJournal::open(QString directory, QString account, bool worker) {
     close();
     if (directory.isEmpty() || !Nostr::isId(account)) return false;
     const auto folder = QDir(directory).filePath("outbox");
@@ -88,18 +88,19 @@ bool DeliveryJournal::open(QString directory, QString account) {
         !QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) return false;
     owner = std::move(account);
     path = QDir(folder).filePath(owner + ".json");
-    // An open window owns both locks. During the exit grace period it
-    // releases the first one so a returning reader can ask for the journal.
-    foreground = std::make_unique<QLockFile>(path + ".foreground");
-    foreground->setStaleLockTime(0);
-    // Allow a closing reader to finish its cache flush before yielding.
-    if (!foreground->tryLock(1500)) {
-        close();
-        return false;
+    // A worker never requests ownership from a visible reader. A reader
+    // claims the foreground lock first so a worker can yield the journal.
+    if (!worker) {
+        foreground = std::make_unique<QLockFile>(path + ".foreground");
+        foreground->setStaleLockTime(0);
+        if (!foreground->tryLock(1500)) {
+            close();
+            return false;
+        }
     }
     lock = std::make_unique<QLockFile>(path + ".lock");
     lock->setStaleLockTime(0); // Keep a live session's lock regardless of its age.
-    if (lock->tryLock(2000) && load()) return true;
+    if (lock->tryLock(2000) && !foregroundWaiting() && load()) return true;
     close();
     return false;
 }

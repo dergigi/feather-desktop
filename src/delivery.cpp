@@ -2,6 +2,7 @@
 #include "publisher.h"
 #include <QDateTime>
 #include <QEventLoop>
+#include <QFile>
 #include <algorithm>
 
 Delivery::Delivery(QObject *parent)
@@ -26,6 +27,7 @@ Delivery::Delivery(QObject *parent)
 void Delivery::open(const QString &directory, const QString &account) {
     close();
     if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    QFile::remove(wakePath(directory, account));
     if (!journal.open(directory, account)) return;
     owner = account;
     refresh();
@@ -66,6 +68,7 @@ void Delivery::close() {
     owner.clear();
     fallback.clear();
     relays.clear();
+    workerRoutes.clear();
     running.clear();
     settled.clear();
     failures.clear();
@@ -213,7 +216,7 @@ QList<QUrl> Delivery::destinations(const QJsonObject &target) const {
 
 void Delivery::drain() {
     retry->stop();
-    if (owner.isEmpty()) return;
+    if (owner.isEmpty() || journal.foregroundWaiting()) return;
     if (!network || (!active && !background->isActive())) {
         // While the app is open, space out successive background windows.
         if (network && !resume->isActive() && !protectedIds.isEmpty()) {
@@ -247,7 +250,7 @@ void Delivery::drain() {
         }
         if (running.size() >= 2) continue;
         running.insert(id);
-        publisher->start(event, destinations(target), target);
+        publisher->start(event, workerRoutes.isEmpty() ? destinations(target) : workerRoutes.value(id), target);
         changedState = true;
     }
     if (next >= 0) retry->start(int(qMax<qint64>(1, next - now)));
