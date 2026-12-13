@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-13
+
+### Added
+
+- Open a photo in a quoted post to browse the whole set. Press `M` to do this from the keyboard when the selected note has no photos of its own.
+
+### Changed
+
+- Open a conversation to read the full quotes in the selected post. Photos, videos and audio appear in the order the author shared them. Press `C` to group the photos in a carousel.
+
 ## [0.95.0] - 2026-12-13
 
 ### Changed
@@ -1007,7 +1017,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...HEAD
+[0.96.0]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/dergigi/feather-desktop/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/dergigi/feather-desktop/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/dergigi/feather-desktop/compare/v0.92.0...v0.93.0

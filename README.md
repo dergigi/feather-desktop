@@ -160,6 +160,8 @@ Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open 
 
 In carousel mode, use `Shift+←` and `Shift+→` to change photos in the feed. Press `M` to open the selected photo. The carousel keeps your place when you open the thread or go back.
 
+Click a photo in a quoted post to browse the original author’s photos. If the selected note has no photos of its own, `M` opens the first quoted photo set. In that gallery, `Enter` opens the quoted post and `P` opens its author’s profile. Reactions and zaps go to the quoted post.
+
 In the gallery, press `A` to read the author’s image description if they wrote one. Use `Page Up` and `Page Down` to scroll long descriptions. Press `A` again to hide it.
 
 Press `Space` for gallery controls. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
