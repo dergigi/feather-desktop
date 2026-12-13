@@ -2,6 +2,7 @@
 
 #include <QQuickAsyncImageProvider>
 #include <QThread>
+#include <QQuickItem>
 
 class MediaDisk;
 class MediaLoader;
@@ -17,10 +18,17 @@ public:
     MediaDisk *disk() const;
     void watchPreview(int token, QVariantMap reference);
     void cancelPreview(int token);
+    Q_INVOKABLE QObject *gifLayer(QQuickItem *host);
 signals:
+    void gifFrame(quint64 token, const QImage &frame, int delay);
     void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
 private:
+    friend class GifLayer;
+    quint64 startGif(const QUrl &source);
+    void nextGif(quint64 token);
+    void stopGif(quint64 token);
+    quint64 serial = 0;
     MediaLoader *loader;
     QThread thread;
 };

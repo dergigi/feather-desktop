@@ -1,4 +1,5 @@
 #include "media.h"
+#include "giflayer.h"
 #include "previewcache.h"
 #include "nostr.h"
 #include "mediastorage.h"
@@ -17,9 +18,44 @@
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QUuid>
+#include <memory>
 
 namespace {
 constexpr qint64 maxDownload = 8 * 1024 * 1024;
+
+// Only cached GIFs which have already passed the normal photo pipeline
+// are eligible. Keep the compressed bytes and decoder state, never a list
+// of decompressed frames. A frozen first frame is the fallback.
+struct Gif {
+    QBuffer bytes;
+    std::unique_ptr<QImageReader> reader;
+    int frames = 0, index = 0, repeats = 0;
+    qint64 pixels = 0;
+
+    bool load(QFile &file, qint64 budget) {
+        bytes.setData(file.read(maxDownload + 1));
+        if (bytes.size() > maxDownload || !bytes.open(QIODevice::ReadOnly)) return false;
+        reader = std::make_unique<QImageReader>(&bytes, "gif");
+        const auto size = reader->size();
+        pixels = qint64(size.width()) * size.height();
+        if (size.isEmpty() || pixels > 4000000 || pixels > budget) return false;
+        frames = reader->imageCount();
+        repeats = reader->loopCount();
+        return frames > 1;
+    }
+
+    QImage next() {
+        if (index == frames) {
+            if (repeats > 0) --repeats;
+            index = 0;
+            reader.reset();
+            if (!bytes.seek(0)) return {};
+            reader = std::make_unique<QImageReader>(&bytes, "gif");
+        }
+        ++index;
+        return reader->read();
+    }
+};
 
 class Request : public QQuickImageResponse {
 public:
@@ -73,7 +109,28 @@ public:
     QHash<Request *, QNetworkReply *> active;
     QNetworkAccessManager *network = nullptr;
 
+    QHash<quint64, std::shared_ptr<Gif>> playing;
+
+    bool openGif(quint64 token, const QUrl &source) {
+        if (playing.size() >= 6 || key.isEmpty() || source.scheme() != "image" || source.host() != "media")
+            return false;
+        const auto path = source.path();
+        if (path.section('/', 1, 1) != key) return false;
+        const auto url = QUrl::fromEncoded(QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding));
+        if (!url.isValid() || url.scheme() != "https") return false;
+        QFile file(disk.path(key, url));
+        if (file.fileName().isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
+            || file.size() > maxDownload || file.peek(3) != "GIF") return false;
+        qint64 budget = 8000000;
+        for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
+        auto gif = std::make_shared<Gif>();
+        if (!gif->load(file, budget)) return false;
+        playing.insert(token, gif);
+        return true;
+    }
+
     void session(QString account) {
+        playing.clear();
         previews.session(account);
         key.clear();
         while (!queue.isEmpty())
@@ -237,4 +294,32 @@ void MediaProvider::watchPreview(int token, QVariantMap ref) {
 
 void MediaProvider::cancelPreview(int token) {
     QMetaObject::invokeMethod(loader, [this, token] { loader->previews.cancel(token); });
+}
+
+QObject *MediaProvider::gifLayer(QQuickItem *host) {
+    return host ? new GifLayer(host, this) : nullptr;
+}
+
+quint64 MediaProvider::startGif(const QUrl &source) {
+    const auto token = ++serial;
+    QMetaObject::invokeMethod(loader, [this, token, source] { loader->openGif(token, source); });
+    nextGif(token);
+    return token;
+}
+
+void MediaProvider::nextGif(quint64 token) {
+    QMetaObject::invokeMethod(loader, [this, token] {
+        const auto gif = loader->playing.value(token);
+        if (!gif) return;
+        const auto frame = gif->next();
+        const bool finished = frame.isNull() || (gif->index == gif->frames && gif->repeats == 0);
+        if (finished) loader->playing.remove(token);
+        if (frame.isNull()) return;
+        const int delay = finished ? 0 : qMax(30, gif->reader->nextImageDelay());
+        emit gifFrame(token, frame, delay);
+    });
+}
+
+void MediaProvider::stopGif(quint64 token) {
+    QMetaObject::invokeMethod(loader, [this, token] { loader->playing.remove(token); });
 }
