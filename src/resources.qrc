@@ -12,6 +12,7 @@
         <file>ClipPlayer.qml</file>
         <file>Collection.qml</file>
         <file>Composer.qml</file>
+        <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>

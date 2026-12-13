@@ -154,10 +154,13 @@
   "No existing list was found. Create a new public list with %1 as its first entry?": "No existing list was found. Create a new public list with %1 as its first entry?",
   "No list found. Nothing was changed.": "No list found. Nothing was changed.",
   "No matches": "No matches",
+  "No note details": "No note details",
   "No notes yet": "No notes yet",
   "No saved notes": "No saved notes",
   "No votes": "No votes",
   "Nostr Wallet Connect": "Nostr Wallet Connect",
+  "Note activity": "Note activity",
+  "Note activity · 1–4 to switch tabs": "Note activity · 1–4 to switch tabs",
   "Notifications": "Notifications",
   "Nutzap": "Nutzap",
   "Offline": "Offline",
@@ -205,6 +208,7 @@
   "Reaction": "Reaction",
   "Reactions": "Reactions",
   "Reactions / podcasts": "Reactions / podcasts",
+  "Recent reactions": "Recent reactions",
   "Recipes": "Recipes",
   "Refresh": "Refresh",
   "Refresh to check your balance.": "Refresh to check your balance.",
@@ -315,8 +319,10 @@
   "Zap activity": "Zap activity",
   "Zap amount in sats": "Zap amount in sats",
   "Zapped": "Zapped",
+  "Zaps": "Zaps",
   "Zaps and nutzaps": "Zaps and nutzaps",
   "Zapstore ↗": "Zapstore ↗",
   "now": "now",
-  "sats": "sats"
+  "sats": "sats",
+  "sats in verified receipts": "sats in verified receipts"
 }

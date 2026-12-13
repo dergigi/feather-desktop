@@ -36,7 +36,7 @@ ApplicationWindow {
     readonly property string hashtag: backend.mode === "search" && /^#[^\s#]{1,128}$/.test(backend.target)
                                       ? backend.target.slice(1).toLowerCase() : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
@@ -174,6 +174,7 @@ ApplicationWindow {
             win.restore = null
             gallery.close()
             search.close()
+            engagement.close()
             settingsSheet.close()
             lists.close()
             postMenu.close()
@@ -186,6 +187,21 @@ ApplicationWindow {
         }
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
+    }
+    Engagement {
+        id: engagement
+        onProfile: key => win.go("profile", key)
+        onThread: id => win.go("thread", id)
+        onVisibleChanged: backend.inspectNote(visible ? noteId : "")
+        Connections {
+            target: backend
+            function onChanged() {
+                if (!engagement.visible) return
+                const index = backend.locate(engagement.noteId)
+                if (index >= 0) engagement.refresh(backend.get(index))
+                else engagement.close()
+            }
+        }
     }
     Preferences {
         id: settingsSheet
@@ -214,7 +230,7 @@ ApplicationWindow {
         id: playback
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -223,7 +239,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
@@ -286,6 +302,7 @@ ApplicationWindow {
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
     NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
+    ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
     ActionKey { sequence: "V"; onActivated: account.react(current) }
     ActionKey { sequence: "Z"; onActivated: account.zap(current) }
     NoteKey { sequence: "M"; onActivated: {
@@ -330,6 +347,7 @@ ApplicationWindow {
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
         }
+        MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Note activity"); onTriggered: engagement.show(postMenu.row, "") }
         MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
         MenuItem { enabled: win.canAct(postMenu.row); text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
         MenuItem { text: qsTr("Copy note link"); onTriggered: win.copy(postMenu.row.id, false) }
@@ -356,6 +374,32 @@ ApplicationWindow {
             text: qsTr("Delete post")
             onTriggered: account.removePost(postMenu.row)
         }
+    }
+
+    component ActivityCount: ToolButton {
+        id: counter
+        required property var note
+        required property string category
+        required property string label
+        readonly property string value: String(category === "zaps" ? note.zapSats || "" : note[category] || "")
+        visible: !!value
+        text: value
+        Layout.preferredWidth: Math.min(implicitWidth, category === "zaps" ? 90 : 42)
+        Layout.minimumWidth: 14
+        padding: 2
+        focusPolicy: Qt.NoFocus
+        Accessible.name: value + " " + label
+        ToolTip.text: Accessible.name + " (E)"
+        ToolTip.visible: hovered
+        ToolTip.delay: 350
+        contentItem: Text {
+            text: counter.value
+            color: counter.hovered ? win.blue : win.muted
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+        }
+        onClicked: engagement.show(note, category)
     }
 
     component IconButton: ToolButton {
@@ -1069,15 +1113,15 @@ ApplicationWindow {
                             width: body.width + 24
                             spacing: 2
                             IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
-                            Text { text: cell.note.replies || ""; color: win.muted }
-                            Item { Layout.preferredWidth: 18 }
+                            ActivityCount { note: cell.note; category: "replies"; label: qsTr("Replies") }
+                            Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
                             IconButton {
                                 glyph: "repost"
                                 selected: !!cell.note.ownRepost
                                 hint: selected ? qsTr("Undo repost") : qsTr("Repost")
                                 onClicked: account.repost(cell.note)
                             }
-                            Text { text: cell.note.reposts || ""; color: win.muted }
+                            ActivityCount { note: cell.note; category: "reposts"; label: qsTr("Reposts") }
                             Item { Layout.fillWidth: true }
                             IconButton {
                                 glyph: "heart"
@@ -1085,9 +1129,16 @@ ApplicationWindow {
                                 hint: selected ? qsTr("Undo reaction") : qsTr("React")
                                 onClicked: account.react(cell.note)
                             }
-                            Text { text: cell.note.reactions || ""; color: win.muted }
-                            Item { Layout.preferredWidth: 18 }
-                            IconButton { glyph: "bolt"; selected: (account.history.paid || []).includes(cell.note.id); hint: selected ? qsTr("Zapped") : qsTr("Zap"); onClicked: account.zap(cell.note) }
+                            ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
+                            Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
+                            IconButton {
+                                glyph: "bolt"
+                                selected: !!cell.note.zapped || (account.history.paid || []).includes(cell.note.id)
+                                tint: selected ? (theme.light ? "#966200" : "#ffb300") : hovered ? win.blue : win.muted
+                                hint: selected ? qsTr("Zapped") : qsTr("Zap")
+                                onClicked: account.zap(cell.note)
+                            }
+                            ActivityCount { note: cell.note; category: "zaps"; label: qsTr("sats in verified receipts") }
                         }
                     }
                 }
@@ -1185,6 +1236,7 @@ ApplicationWindow {
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],
+                        ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Review deletion of your post")],
