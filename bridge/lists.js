@@ -31,18 +31,22 @@ function latest(a, b) {
   return b.created_at > a.created_at || (b.created_at === a.created_at && b.id < a.id) ? b : a
 }
 
-function routes(event) {
+// Keep contact discovery in sync with RelayPlan::seeds(). The remaining
+// advertised relay set comes exclusively from the owner's signed NIP-65 list.
+const contactSeeds = ['wss://relay.snort.social', 'wss://nos.lol', 'wss://relay.primal.net']
+function routes(event, seeds) {
   const reads = new Set(), writes = new Set()
   for (const [name, raw, marker] of event?.tags || []) {
     if (name !== 'r' || !raw || raw.length > 2048) continue
     const url = URL.parse(raw)
     if (url?.protocol !== 'wss:' || !url.hostname || url.username || url.password || url.hash || url.port === '0') continue
+    url.hostname = url.hostname.replace(/\.+$/, '')
     const relay = normalizeURL(url.href)
     if (!signerRoutes([relay]).length) continue
     if (marker === undefined || marker === 'write') writes.add(relay)
     if (marker === undefined || marker === 'read') reads.add(relay)
   }
-  const publish = [...new Set([...writes, ...defaults.slice(0, 3).map(normalizeURL)])]
+  const publish = [...new Set([...writes, ...seeds.map(normalizeURL)])]
   const read = [...new Set([...publish, ...[...reads].slice(0, 4)])]
   if (read.length > 32) fail('Too many relays to refresh your list safely.')
   return { publish, read }
@@ -51,37 +55,59 @@ function routes(event) {
 // SimplePool.querySync folds disconnects and timeouts into successful empty
 // results. Count only real EOSEs. Still remember newer events seen before a
 // disconnect so an older version on a different relay cannot replace them.
-async function query(pool, url, owner, kind) {
-  let relay
-  try { relay = await pool.ensureRelay(url, { connectionTimeout: 10000 }) }
-  catch { return {} }
+const relayDeadline = 5000
+function query(pool, url, owner, kind, signal) {
   const filter = { kinds: [kind], authors: [owner], limit: 1 }
   if (kind === 30000) filter['#d'] = ['mute']
   return new Promise(resolve => {
-    let sub, event, done = false
-    const deadline = setTimeout(() => finish(false), 12000)
+    let sub, event, done = false, count = 0
+    // Connection and subscription share a deadline. An existing pool connection
+    // may already be waiting on a different operation's longer timeout.
+    const stop = () => finish(false)
+    const deadline = setTimeout(stop, relayDeadline)
+    signal?.addEventListener('abort', stop, { once: true })
     function finish(completed, closed = false, invalid = false) {
       if (done) return
       done = true
       clearTimeout(deadline)
-      resolve({ completed, event, invalid })
+      signal?.removeEventListener('abort', stop)
+      resolve({ url, completed, event, invalid })
       if (!closed && sub && !sub.closed) sub.close()
     }
-    try {
+    pool.ensureRelay(url, { connectionTimeout: relayDeadline }).then(relay => {
+      if (done) return
       sub = relay.subscribe([filter], {
         // The library synthesizes EOSE on timeout. Our own timer fires first.
         eoseTimeout: 60000,
         onevent(candidate) {
           if (done) return
           if (!valid(candidate, owner, kind)) return finish(false, false, true)
+          if (++count > 1024) return finish(false, false, true)
           event = latest(event, candidate)
         },
         oninvalidevent() { finish(false) },
         oneose() { finish(true) },
         onclose() { finish(false, true) }
       })
-    } catch { finish(false) }
+    }).catch(stop)
   })
+}
+
+async function refresh(pool, relays, owner, kind, signal, observe) {
+  let next = 0
+  const results = []
+  async function worker() {
+    while (next < relays.length) {
+      signal?.throwIfAborted()
+      const index = next++
+      const result = await query(pool, relays[index], owner, kind, signal)
+      signal?.throwIfAborted()
+      results[index] = result
+      if (result.event) observe(result.event)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, relays.length) }, worker))
+  return results
 }
 
 export async function unlockList({ account, event }) {
@@ -144,10 +170,11 @@ export function privateInterests(tags) {
   return [...names].map(name => ['t', name])
 }
 
-async function edit(account, base, kind, tag, target, add) {
+async function edit(account, base, kind, tag, target, add, signal) {
   let content = base?.content || ''
   let tags = base?.tags || []
   let privateTags = kind !== 3 && content.trim() ? await unlockList({ account, event: base }) : undefined
+  signal?.throwIfAborted()
   const matches = entry => entry[0] === tag && normalize(tag, entry[1]) === target
   const privateMatch = !!privateTags?.some(matches)
   if ((privateMatch || tags.some(matches)) === add) return { unchanged: true, privateTags }
@@ -173,8 +200,15 @@ async function edit(account, base, kind, tag, target, add) {
 // The parent serializes signer requests and updates known in place as the
 // reader discovers changes. Retain the newest verified observations for this
 // edit, even when a later query reaches a different subset of the relays.
-export async function editList({ pool, account, kind, tag, target, add, allowCreate = false, known = {} }) {
+export async function editList({ pool, account, kind, tag, target, add, allowCreate = false,
+                                 known = {}, signal, onDiscovered }) {
   const owner = account.pubkey
+  function active() {
+    signal?.throwIfAborted()
+    if (account.pubkey !== owner) fail(changed)
+  }
+  active()
+  const seeds = kind === 3 ? contactSeeds : defaults
   const supported = (kind === 3 && tag === 'p') || (kind === 10015 && tag === 't')
     || (kind === 10000 && ['word', 'p'].includes(tag))
   if (!supported || typeof add !== 'boolean' || !target || normalize(tag, target) !== target
@@ -190,39 +224,53 @@ export async function editList({ pool, account, kind, tag, target, add, allowCre
   }
 
   async function discover(type, relays) {
-    const results = await Promise.all(relays.map(url => query(pool, url, owner, type)))
-    if (results.some(result => result.invalid)) fail('A relay returned an unsupported list. No update sent.')
-    const event = results.reduce((best, result) => latest(best, result.event), current(type))
-    if (event) observed.set(type, event)
+    active()
+    // Surface verified winners as each slot finishes. A relay that disconnects
+    // can still reveal a newer version, but cannot supply completion evidence.
+    const results = await refresh(pool, relays, owner, type, signal, candidate => {
+      active()
+      const prior = current(type)
+      if (latest(prior, candidate) === prior) return
+      observed.set(type, candidate)
+      onDiscovered?.(candidate)
+    })
+    active()
+    const event = current(type)
     const completed = results.filter(result => result.completed)
-    if (completed.length < 2)
-      fail('Could not refresh your account. Only ' + completed.length + ' of ' + relays.length + ' relays finished.')
+    function insufficient(reason) {
+      const urls = entries => entries.map(result => result.url.split('?')[0]).join(', ') || 'none'
+      fail(reason + '\nCompleted ' + completed.length + '/' + relays.length + ': ' + urls(completed) +
+        '\nIncomplete: ' + urls(results.filter(result => !result.completed)))
+    }
+    if (results.some(result => result.invalid)) insufficient('A relay returned an unsupported list. No update sent.')
+    if (completed.length < 2) insufficient('At least two relays must finish the refresh.')
     if (type !== 10002) {
       if (!event && completed.length !== relays.length)
-        fail('Some relays did not answer. Feather cannot confirm that your list is empty.')
+        insufficient('Some relays did not answer. Feather cannot confirm that your list is empty.')
       if (event && !completed.some(result => result.event?.id === event.id))
-        fail('No relay confirmed the latest known list. Refresh before editing.')
+        insufficient('No completed relay confirmed the latest known list. Refresh before editing.')
     }
     return event
   }
 
-  const relayList = await discover(10002, routes(current(10002)).read)
-  const { read, publish } = routes(relayList)
+  const relayList = await discover(10002, routes(current(10002), seeds).read)
+  const { read, publish } = routes(relayList, seeds)
   async function fresh() {
     const event = await discover(kind, read)
     if (kind === 10000 && !event) return discover(30000, read)
     return event
   }
   const base = await fresh()
-  function checkCurrent() {
+  function checkCurrent(expected = base) {
+    active()
     const list = current(kind) || (kind === 10000 ? current(30000) : undefined)
-    if (account.pubkey !== owner || current(10002)?.id !== relayList?.id || list?.id !== base?.id) fail(changed)
+    if (current(10002)?.id !== relayList?.id || list?.id !== expected?.id) fail(changed)
   }
   checkCurrent()
   // A new mute is already confirmed as a private operation. New public
   // follow and interest lists need a separate creation confirmation.
   if (!base && (!add || (kind !== 10000 && allowCreate !== true))) return { missing: true }
-  const { tags, content, privateTags, unchanged } = await edit(account, base, kind, tag, target, add)
+  const { tags, content, privateTags, unchanged } = await edit(account, base, kind, tag, target, add, signal)
   checkCurrent()
   if (unchanged) return { event: base, privateTags }
   const created_at = Math.max(now(), (base?.created_at || 0) + 1)
@@ -231,15 +279,33 @@ export async function editList({ pool, account, kind, tag, target, add, allowCre
     .catch(() => fail('Your signer did not approve this list change.'))
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await delay(attempt * 1000)
-    const [routing, list] = await Promise.all([discover(10002, read), fresh()])
-    if (list?.id === event.id) return { event, privateTags }
-    if (routing?.id !== relayList?.id || list?.id !== base?.id) fail(changed)
-    checkCurrent()
-    try {
-      await Promise.any(pool.publish(publish, event, { maxWait: 15000 }))
+    active()
+    if (attempt) await delay(attempt * 1000, undefined, { signal })
+    // Sequential passes share four slots. Don't query or publish the list on
+    // obsolete routes if the signer prompt outlived a relay settings change.
+    const routing = await discover(10002, read)
+    if (routing?.id !== relayList?.id) fail(changed)
+    const list = await fresh()
+    if (list?.id === event.id) {
+      checkCurrent(event)
       return { event, privateTags }
-    } catch { /* Recheck the baseline before retrying this exact signature. */ }
+    }
+    if (list?.id !== base?.id) fail(changed)
+    checkCurrent()
+    // SimplePool.publish connects asynchronously and may send after a logout
+    // or a newer snapshot. Finish connecting before the final version check.
+    const connections = await Promise.allSettled(publish.map(url =>
+      pool.ensureRelay(url, { connectionTimeout: relayDeadline })))
+    checkCurrent()
+    const ready = connections.filter(result => result.status === 'fulfilled')
+    try {
+      await Promise.any(ready.map(result => result.value.publish(event)))
+    } catch {
+      active() // Rediscover before retransmitting the same signature.
+      continue
+    }
+    active()
+    return { event, privateTags }
   }
   fail('No relay confirmed your list change. Refresh before trying again.')
 }
