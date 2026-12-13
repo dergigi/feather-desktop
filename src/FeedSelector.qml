@@ -33,12 +33,19 @@ Rectangle {
         ["emoji", "emoji", qsTr("Emoji packs")]
     ]
     readonly property string selectedPage: page === "profile" || (topic && page === "search") ? "home" : page
+    function mainTabs(names) {
+        return all.filter(f => ["search", "notifications", "home", "photos", "videos", "saved"].includes(f[0])
+                          || names.includes(f[0])).map(f => f[0])
+    }
     readonly property var availableFeeds: {
+        if (!profile && !topic) {
+            const names = mainTabs(discovered.concat(selectedPage))
+            return all.filter(f => names.includes(f[0]))
+        }
         const available = all.filter(f => {
             const name = f[0]
-            if (["search", "notifications", "saved"].includes(name)) return !profile && !topic
-            if (name === "home" || name === selectedPage || discovered.includes(name)) return true
-            return !profile && !topic && ["photos", "videos"].includes(name)
+            if (["search", "notifications", "saved"].includes(name)) return false
+            return name === "home" || name === selectedPage || discovered.includes(name)
         })
         if (profile) {
             const replies = available.findIndex(f => f[0] === "replies")

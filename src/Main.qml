@@ -45,45 +45,78 @@ ApplicationWindow {
         target: Qt.application
         function onAboutToQuit() { win.saveReader() }
     }
-    // A resize can hide a column, but never the one being read. Keep the
-    // other views alive so widening restores their history and scroll offsets.
+    // Slots belong to feeds for the whole session. Their screen positions
+    // can change as new kinds arrive without moving a thread to another feed.
+    property var columnFeeds: ["home"]
+    property var discoveredFeeds: []
     property int columnIndex: 0
-    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(6, Math.floor(width / 460))) : 1
     property int firstColumn: 0
-    property int createdColumns: 1
+    readonly property var order: primary.item ? primary.item.tabs.mainTabs(discoveredFeeds) : []
+    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / 460))) : 1
+    readonly property int lastStart: Math.max(0, order.length - columnCount)
+    readonly property var pane: paneAt(columnIndex)
     function paneAt(index) {
         const loader = index ? neighbors.itemAt(index - 1) : primary
         return (loader as Loader)?.item
     }
-    readonly property var pane: paneAt(columnIndex)
+    function discover(names) {
+        if (!backend.loggedIn || !names?.length) return
+        const fresh = names.filter(name => !discoveredFeeds.includes(name))
+        if (!fresh.length) return
+        const left = order[firstColumn]
+        discoveredFeeds = discoveredFeeds.concat(fresh)
+        firstColumn = Math.max(0, order.indexOf(left))
+        Qt.callLater(layoutColumns)
+    }
+    function ensureColumn(name) {
+        const existing = columnFeeds.indexOf(name)
+        if (existing >= 0) return existing
+        const index = columnFeeds.length
+        columnFeeds = columnFeeds.concat(name)
+        backend.visit(name === "search" ? "lookup" : name, name === "notifications" ? sync.filterArg : "", 0, index)
+        return index
+    }
     function layoutColumns() {
-        if (!backend.loggedIn) { createdColumns = 1; firstColumn = 0; return }
-        firstColumn = Math.max(0, Math.min(firstColumn, createdColumns - columnCount, columnIndex),
-                               columnIndex + 1 - columnCount)
-        createdColumns = Math.max(createdColumns, firstColumn + columnCount)
-        const columns = []
-        for (let i = 0; i < columnCount; ++i) columns.push(firstColumn + i)
+        if (!backend.loggedIn || !order.length) return
+        const at = order.indexOf(columnFeeds[columnIndex])
+        firstColumn = Math.max(0, Math.min(lastStart, at, Math.max(firstColumn, at + 1 - columnCount)))
+        const columns = order.slice(firstColumn, firstColumn + columnCount).map(ensureColumn)
         backend.setColumns(columns, columnIndex)
     }
     onColumnCountChanged: Qt.callLater(layoutColumns)
     function activateColumn(index) {
-        if (index === columnIndex || !backend.loggedIn || !readerAvailable) return
-        if (alerts.editing) alerts.finishSearch()
-        actionsFor = ""
-        expandedId = ""
-        columnIndex = index
+        if (!backend.loggedIn) return
+        const changed = index !== columnIndex
+        if (changed) {
+            if (alerts.editing) alerts.finishSearch()
+            actionsFor = ""
+            expandedId = ""
+            columnIndex = index
+        }
         layoutColumns()
+        if (!changed) return
         list.reportFocus()
         if (lookup) searchPage.focusQuery()
         else list.forceActiveFocus()
     }
-    function stepColumn(direction) {
-        const next = columnIndex - firstColumn + (rtl ? -direction : direction)
-        activateColumn(firstColumn + (next + columnCount) % columnCount)
+    function showFeed(name) {
+        discover([name])
+        activateColumn(ensureColumn(name))
     }
-    ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(-1) }
-    ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(1) }
-
+    function stepColumn(direction, wrap = false) {
+        const next = order.indexOf(columnFeeds[columnIndex]) + direction
+        if (!wrap && (next < 0 || next >= order.length)) return
+        showFeed(order[(next + order.length) % order.length])
+    }
+    function scrollDeck(start) {
+        if (columnCount < 2 || !readerAvailable) return
+        firstColumn = Math.max(0, Math.min(lastStart, Math.round(start)))
+        const at = order.indexOf(columnFeeds[columnIndex])
+        const next = Math.max(firstColumn, Math.min(firstColumn + columnCount - 1, at))
+        activateColumn(ensureColumn(order[next]))
+    }
+    ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(win.rtl ? 1 : -1) }
+    ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(win.rtl ? -1 : 1) }
     readonly property var list: pane.feed
     readonly property var bar: pane.toolbar
     readonly property var categories: pane.footer
@@ -249,6 +282,7 @@ ApplicationWindow {
         // Unlike tapping the selected tab, holding any tab never refreshes
         // or scrolls to the top. Notifications and Saved can also be opened
         // directly, in which case the most recent anchor lives in history.
+        if (win.columnFeeds[columnIndex] !== "home") { showFeed("home"); return }
         if (backend.mode !== "home") {
             let previous = null
             for (let i = win.pane.history.length - 1; i >= 0; --i) {
@@ -268,6 +302,10 @@ ApplicationWindow {
         actionsFor = ""
         if (name === "search" && !bar.floating) { search.show(true); return }
         if (name === "search" && lookup) { searchPage.switchMode(true); return }
+        if (!profilePage && !hashtag && columnFeeds[columnIndex] !== name) {
+            showFeed(name)
+            return
+        }
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
             : profilePage || hashtag ? backend.target : ""
         const pageId = name === "search" ? "lookup" : profilePage && name === "home" ? "profile" : name
@@ -298,7 +336,7 @@ ApplicationWindow {
     }
     function go(page, arg = "") {
         actionsFor = ""
-        if (page === "notifications") arg = sync.filterArg
+        if (page === "notifications" || page === "saved") { showFeed(page); return }
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
         if (page === backend.mode && arg === backend.target) {
             if (page === "thread") focusThread()
@@ -531,11 +569,15 @@ ApplicationWindow {
             win.columnIndex = 0
             win.firstColumn = 0
             win.pane.reset()
-            win.createdColumns = 1
+            win.columnFeeds = ["home"]
+            win.discoveredFeeds = []
             if (pubkey && !win.introducing) preferences.welcomed = true
             if (pubkey) {
                 const session = backend.login(pubkey, remembered && resuming)
-                if (!ReadingSession.restore(win, pubkey, backend, session)) backend.visit("home")
+                if (!ReadingSession.restore(win, pubkey, backend, session)) {
+                    backend.visit("home")
+                    win.firstColumn = Math.max(0, win.order.indexOf("home") - Math.floor(win.columnCount / 2))
+                }
             } else backend.logout()
             sync.session(pubkey)
             win.layoutColumns()
@@ -744,6 +786,7 @@ ApplicationWindow {
     component CycleTab: ReaderCommand {
         required property int direction
         onActivated: {
+            if (win.columnCount > 1 && !win.profilePage && !win.hashtag) { win.stepColumn(direction, true); return }
             if (!categories.visible) return
             if (alerts.editing) alerts.finishSearch()
             selector.cycle(direction)
@@ -802,8 +845,8 @@ ApplicationWindow {
     Key { sequence: "2"; onActivated: selectFeed("photos") }
     Key { sequence: "3"; onActivated: bar.floating ? selectFeed("notifications") : go("notifications") }
     Key { sequence: "4"; onActivated: go("saved") }
-    Key { sequence: "["; onActivated: selector.move(-1) }
-    Key { sequence: "]"; onActivated: selector.move(1) }
+    Key { sequence: "["; onActivated: win.columnCount > 1 && !profilePage && !hashtag ? win.stepColumn(-1) : selector.move(-1) }
+    Key { sequence: "]"; onActivated: win.columnCount > 1 && !profilePage && !hashtag ? win.stepColumn(1) : selector.move(1) }
     Key { sequence: "5"; onActivated: selectFeed("videos") }
     Key { sequence: "6"; onActivated: selectFeed("articles") }
     Key { sequence: "7"; onActivated: selectFeed("highlights") }
@@ -1814,11 +1857,11 @@ ApplicationWindow {
         Loader { id: primary; readonly property int slot: 0; sourceComponent: readerPane }
         Repeater {
             id: neighbors
-            model: 5
+            model: 23
             Loader {
                 required property int index
                 readonly property int slot: index + 1
-                active: slot < win.createdColumns
+                active: slot < win.columnFeeds.length
                 sourceComponent: readerPane
             }
         }
@@ -1834,7 +1877,9 @@ ApplicationWindow {
             readonly property bool selected: win.columnIndex === slot
             readonly property bool multiple: win.columnCount > 1
             readonly property bool gutters: !multiple && win.width >= width + 140
-            readonly property int offset: slot - win.firstColumn
+            readonly property string baseFeed: win.columnFeeds[slot] || "home"
+            readonly property int offset: win.order.indexOf(baseFeed) - win.firstColumn
+            onVisibleChanged: if (visible) Qt.callLater(list.reportFocus)
             readonly property real available: win.width / win.columnCount
             visible: backend.loggedIn && offset >= 0 && offset < win.columnCount
             width: Math.floor(Math.min(available - 16, 704))
@@ -1945,6 +1990,7 @@ ApplicationWindow {
             }
             Connections {
                 target: lane.view
+                function onChanged() { win.discover(lane.view.profile.mainCategories) }
                 function onBeforeUpdate() {
                     if (!lane.restore) {
                         lane.restore = lane.position()
@@ -2234,7 +2280,7 @@ ApplicationWindow {
                 z: 6
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: categories.y + 8 - height
-                readonly property bool eligible: lane.selected && !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
+                readonly property bool eligible: !lane.multiple && lane.selected && !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
                 visible: eligible && !hintDelay.running
                 Timer { id: hintDelay; interval: 700; running: feedHint.eligible }
                 text: qsTr("Switch feeds with [ and ].")
@@ -2248,7 +2294,7 @@ ApplicationWindow {
             Rectangle {
                 id: categories
                 width: parent.width
-                height: lane.profilePage || bar.floating ? 64 : 76
+                height: lane.multiple && bar.floating ? 0 : lane.profilePage || bar.floating ? 64 : 76
                 z: 4
                 visible: lane.view.mode !== "thread" && !lane.tracker
                 property real lift: 0
@@ -2285,7 +2331,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: lane.gutters ? -54 : 8
-                    visible: lane.selected && bar.floating && (lane.gutters || !lane.history.length)
+                    visible: !lane.multiple && lane.selected && bar.floating && (lane.gutters || !lane.history.length)
                     glyph: "help"; hint: qsTr("Keyboard shortcuts")
                     onClicked: help.open()
                 }
@@ -2293,13 +2339,14 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 8
-                    visible: bar.floating && !lane.gutters && !!lane.history.length
+                    visible: !lane.multiple && bar.floating && !lane.gutters && !!lane.history.length
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     background: Rectangle { radius: height / 2; color: win.panel }
                     onClicked: win.back()
                 }
                 FeedSelector {
                     id: selector
+                    visible: !lane.multiple || !bar.floating
                     anchors.centerIn: parent
                     color: Qt.alpha(win.panel, bar.floating ? 0.82 : 0.96)
                     tint: win.blue
@@ -2311,7 +2358,7 @@ ApplicationWindow {
                     swipeOffset: touchSwipe.offset
                     topic: !!lane.hashtag
                     profile: lane.profilePage
-                    discovered: lane.view.profile.categories || []
+                    discovered: bar.floating ? win.discoveredFeeds : lane.view.profile.categories || []
                     onProgressChanged: if (progress !== index) categories.reveal()
                     onNavigate: page => win.selectFeed(page)
                     onReturnToPosts: win.returnToPosts()
@@ -2437,7 +2484,7 @@ ApplicationWindow {
                 readonly property int railX: 24 + 18
                 readonly property int actionHeight: 48
                 visible: !lane.lookup
-                anchors.bottomMargin: lane.gutters ? 0 : 68
+                anchors.bottomMargin: lane.gutters || lane.multiple ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
                 // Keep the viewport fixed. The scrollable inset lets a reader
@@ -2509,7 +2556,7 @@ ApplicationWindow {
                 property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
-                bottomMargin: bar.floating ? (lane.gutters ? 76 : 8) : tailSpace
+                bottomMargin: bar.floating ? (lane.gutters || lane.multiple ? 76 : 8) : tailSpace
                 function setEntry(index, offset) {
                     entryIndex = index
                     entryId = index >= 0 ? lane.view.get(index).id : ""
@@ -4173,7 +4220,7 @@ ApplicationWindow {
                 id: composeFab
                 anchors.rightMargin: lane.gutters ? -62 : 12
                 // Dock beside the selector in narrow windows, clear of the bolt.
-                anchors.bottomMargin: !bar.floating ? 16 : lane.gutters ? 80 : 6
+                anchors.bottomMargin: !bar.floating || lane.multiple ? 16 : lane.gutters ? 80 : 6
                 visible: lane.selected && !lane.tracker
                 picture: lane.view.mode === "photos"
                 opacity: list.moving || selector.interacting ? (bar.floating || lane.profilePage ? 0.4 : 0) : 1

@@ -16,10 +16,6 @@
 #include <QDir>
 #include <QUrl>
 
-namespace {
-const QStringList initialFeeds{"home", "notifications", "photos", "articles", "videos", "replies"};
-}
-
 Backend::Backend(QObject *parent)
     : Backend(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
               RelayPlan::seeds()) {
@@ -28,7 +24,7 @@ Backend::Backend(QObject *parent)
 
 Backend::Backend(QString path, QList<QUrl> urls)
     : sessionPath(QDir(path).filePath("reading-session.json")), reader(new Reader(path, urls)) {
-    for (int i = 0; i < initialFeeds.size(); ++i) {
+    for (int i = 0; i < Reader::MaxColumns; ++i) {
         auto *model = new FeedColumn(this);
         columns.append(model);
         connect(model, &FeedColumn::changed, this, [this, i] {
@@ -168,21 +164,9 @@ void Backend::setColumns(QList<int> visible, int selected) {
     QMetaObject::invokeMethod(reader, [worker = reader, visible, selected] {
         worker->setColumns(visible, selected);
     });
-    // A user may already be reading Photos or Notifications in the first
-    // column when the window grows. Only choose defaults for new columns.
-    auto unused = initialFeeds;
     for (int index : visible) {
         const auto *model = column(index);
-        if (model->generation && (model->target().isEmpty() || model->mode() == "notifications"))
-            unused.removeOne(model->mode());
-    }
-    for (int index : visible) {
-        const auto *model = column(index);
-        if (!model->generation) {
-            const auto preferred = initialFeeds.at(index);
-            const auto view = unused.removeOne(preferred) ? preferred : unused.takeFirst();
-            navigate(index, view, view == "notifications" ? notificationFilter : QString());
-        } else if (model->mode() == "notifications" && model->target() != notificationFilter) {
+        if (model->mode() == "notifications" && model->target() != notificationFilter) {
             navigate(index, "notifications", notificationFilter);
         }
     }

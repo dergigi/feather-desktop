@@ -41,15 +41,15 @@ function column(source, feeds, backend) {
 function capture(win, owner, backend) {
     const feeds = win.selector.all.map(item => item[0]).concat("lookup")
     const columns = []
-    for (let i = 0; i < win.createdColumns; i++) {
+    for (let i = 0; i < win.columnFeeds.length; i++) {
         const lane = win.paneAt(i)
         if (!lane) return ""
         const current = lane.restore ? Object.assign({}, lane.restore, {page: lane.view.mode, arg: lane.view.target})
                                      : lane.position()
-        columns.push(column({current, history: lane.history, places: Object.values(lane.places),
-                             keyboard: lane.keyboard}, feeds, backend))
+        columns.push(Object.assign({feed: win.columnFeeds[i]}, column({current, history: lane.history,
+                      places: Object.values(lane.places), keyboard: lane.keyboard}, feeds, backend)))
     }
-    const value = JSON.stringify({version: 1, owner, columns, selected: win.columnIndex, first: win.firstColumn})
+    const value = JSON.stringify({version: 2, owner, columns, selected: win.columnIndex, first: win.order[win.firstColumn]})
     return value.length <= 524288 ? value : ""
 }
 
@@ -57,14 +57,28 @@ function restore(win, owner, backend, value) {
     if (typeof value !== "string" || !value || value.length > 524288) return
     let saved
     try { saved = JSON.parse(value) } catch (_) { return }
-    if (saved?.version !== 1 || saved.owner !== owner || !Array.isArray(saved.columns)
-        || !saved.columns.length || saved.columns.length > 6 || saved.columns.some(item => !item)) return
-    const feeds = win.selector.all.map(item => item[0]).concat("lookup")
-    const columns = saved.columns.map(item => column(item, feeds, backend))
-    win.createdColumns = columns.length
-    for (let i = 0; i < columns.length; ++i) {
+    if (![1, 2].includes(saved?.version) || saved.owner !== owner || !Array.isArray(saved.columns)
+        || !saved.columns.length || saved.columns.length > win.selector.all.length || saved.columns.some(item => !item)) return
+    const names = win.selector.all.map(item => item[0])
+    const feeds = names.concat("lookup")
+    // Older layouts allowed duplicate feeds. Keep the active copy, and
+    // infer the parent feed of an open thread from its navigation history.
+    const states = new Map([["home", null]])
+    let selected = "home"
+    saved.columns.forEach((item, i) => {
+        const state = column(item, feeds, backend)
+        const root = [state.current].concat(state.history.slice().reverse()).find(entry =>
+            (names.includes(entry.page) || entry.page === "lookup") && !entry.arg)
+        const name = names.includes(item.feed) ? item.feed : root?.page === "lookup" ? "search" : root?.page || "home"
+        if (!states.get(name) || i === saved.selected) states.set(name, state)
+        if (i === saved.selected) selected = name
+    })
+    win.columnFeeds = Array.from(states.keys())
+    win.discover(win.columnFeeds)
+    for (let i = 0; i < win.columnFeeds.length; ++i) {
         const lane = win.paneAt(i)
-        const state = columns[i]
+        const state = states.get(win.columnFeeds[i])
+        if (!state) { backend.visit("home", "", 0, i); continue }
         const places = {}
         for (const entry of state.places) places[entry.page + "/" + entry.arg] = entry
         lane.places = places
@@ -73,8 +87,7 @@ function restore(win, owner, backend, value) {
         lane.restore = state.current
         backend.visit(state.current.page, state.current.arg, state.current.depth || 0, i)
     }
-    const valid = i => Number.isInteger(i) && i >= 0 && i < columns.length
-    win.firstColumn = valid(saved.first) ? saved.first : 0
-    win.columnIndex = valid(saved.selected) ? saved.selected : 0
+    win.columnIndex = win.columnFeeds.indexOf(selected)
+    win.firstColumn = Math.max(0, win.order.indexOf(saved.first || selected))
     return true
 }

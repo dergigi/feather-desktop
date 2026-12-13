@@ -239,7 +239,7 @@ Reader::Column::Column(int id, Reader *reader) : id(id) {
 }
 
 void Reader::setColumns(QList<int> visible, int focused) {
-    visible.removeIf([](int id) { return id < 0 || id >= 6; });
+    visible.removeIf([](int id) { return id < 0 || id >= MaxColumns; });
     std::sort(visible.begin(), visible.end());
     visible.erase(std::unique(visible.begin(), visible.end()), visible.end());
     if (!visible.contains(focused) || (visible == visibleColumns && focused == focusedColumn)) return;
@@ -251,7 +251,7 @@ void Reader::setColumns(QList<int> visible, int focused) {
 }
 
 void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth) {
-    if (id < 0 || id >= 6 || !Nostr::isId(key)) return;
+    if (id < 0 || id >= MaxColumns || !Nostr::isId(key)) return;
     if (!account.isEmpty() && account != key) stop();
     if (id == focusedColumn) profileSweep->reset();
     auto &pane = column(id);
@@ -2180,6 +2180,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
     header["people"] = directoryEntries;
     if (!splitPeople.isEmpty()) header["splitPeople"] = splitPeople;
     header["categories"] = discovered;
+    header["mainCategories"] = categories.value(QString{});
     header["pageLimit"] = pane.limit;
     header["isProfile"] = profile;
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
