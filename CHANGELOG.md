@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-13
+
+### Added
+
+- The gallery follows reactions and zaps for the post behind each photo as you move through the album.
+
+### Fixed
+
+- New posts no longer shift photos around or reset your zoom in an open gallery. Hidden and deleted photos drop out of the album. If you’re looking at one when it disappears, Feather returns to the grid.
+
 ## [0.145.0] - 2026-12-13
 
 ### Added
@@ -1651,7 +1661,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.145.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.146.0...HEAD
+[0.146.0]: https://github.com/dergigi/feather-desktop/compare/v0.145.0...v0.146.0
 [0.145.0]: https://github.com/dergigi/feather-desktop/compare/v0.144.0...v0.145.0
 [0.144.0]: https://github.com/dergigi/feather-desktop/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/dergigi/feather-desktop/compare/v0.142.1...v0.143.0
