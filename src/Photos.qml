@@ -1,0 +1,212 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Effects
+
+Item {
+    id: album
+    required property var photos
+    required property string noteId
+    required property bool carousel
+    property string galleryNote: ""
+    property string galleryUrl: ""
+    property int currentIndex: 0
+    signal open(int index)
+    readonly property int count: photos?.length || 0
+    readonly property bool paging: carousel && count > 1
+    readonly property string currentUrl: photos[currentIndex] || ""
+    property string selectedUrl: ""
+    property string lastId: ""
+    visible: count > 0
+    implicitHeight: paging ? pages.height + dots.height : stack.implicitHeight
+    height: implicitHeight
+
+    function choose(index) {
+        if (index < 0 || index >= count) return
+        selectedUrl = photos[index]
+        currentIndex = index
+        if (paging) pages.currentIndex = index
+    }
+    function sync() {
+        if (!count) return
+        const url = noteId && noteId === galleryNote && galleryUrl ? galleryUrl
+                  : noteId === lastId ? selectedUrl : ""
+        const index = url ? photos.indexOf(url) : -1
+        lastId = noteId
+        choose(index >= 0 ? index : 0)
+    }
+    Component.onCompleted: Qt.callLater(sync)
+    onPhotosChanged: Qt.callLater(sync)
+    onNoteIdChanged: Qt.callLater(sync)
+    onGalleryUrlChanged: if (galleryUrl && galleryNote === noteId) Qt.callLater(sync)
+    onGalleryNoteChanged: if (galleryNote && galleryNote === noteId) Qt.callLater(sync)
+    onPagingChanged: Qt.callLater(sync)
+    onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < count) {
+        selectedUrl = currentUrl
+        if (paging && !pages.moving) pages.currentIndex = currentIndex
+    }
+
+    component Photo: Item {
+        id: photo
+        required property int index
+        required property string modelData
+        readonly property bool ready: picture.status === Image.Ready && picture.implicitWidth > 1
+        readonly property bool unavailable: picture.status === Image.Error
+            || (picture.status === Image.Ready && picture.implicitWidth <= 1)
+        readonly property real naturalHeight: ready ? width * picture.implicitHeight / picture.implicitWidth
+            : unavailable ? 56 : width * 9 / 16
+        width: album.width
+        height: album.paging ? pages.height : naturalHeight
+        Accessible.role: Accessible.Button
+        Accessible.name: qsTr("Photo %1 of %2").arg(index + 1).arg(album.count)
+        Accessible.onPressAction: view()
+        function view() {
+            album.choose(index)
+            album.open(index)
+        }
+        Rectangle {
+            id: outline
+            anchors.fill: parent
+            visible: !photo.ready
+            color: theme.light ? "#f0f9ff" : "#172d3a"
+            radius: 16
+        }
+        Image {
+            id: picture
+            anchors.fill: parent
+            source: backend.imageSource(photo.modelData)
+            sourceSize: Qt.size(1440, 1920)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            visible: photo.ready
+            layer.enabled: visible && height < 2400
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: mask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1
+            }
+        }
+        Rectangle {
+            id: mask
+            anchors.fill: parent
+            radius: 16
+            visible: false
+            layer.enabled: picture.layer.enabled
+        }
+        BusyIndicator {
+            anchors.centerIn: parent
+            width: 28
+            height: width
+            running: picture.status === Image.Loading
+        }
+        Text {
+            anchors.centerIn: parent
+            width: parent.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideMiddle
+            font.pixelSize: 13
+            color: theme.light ? "#2479a9" : "#79c4f2"
+            visible: photo.unavailable
+            textFormat: Text.PlainText
+            text: photo.modelData
+        }
+        TapHandler {
+            onTapped: {
+                if (photo.unavailable) Qt.openUrlExternally(photo.modelData)
+                else photo.view()
+            }
+        }
+    }
+
+    Column {
+        id: stack
+        width: parent.width
+        spacing: 8
+        visible: !album.paging
+        Repeater {
+            model: album.paging ? [] : album.photos
+            delegate: Photo {}
+        }
+    }
+
+    ListView {
+        id: pages
+        property real targetHeight: album.width * 9 / 16
+        readonly property var pageItem: currentItem
+        readonly property real naturalHeight: pageItem ? pageItem.naturalHeight : album.width * 9 / 16
+        function fit() {
+            if (!moving && !dragging && currentItem) targetHeight = naturalHeight
+        }
+        width: album.width
+        height: visible ? targetHeight : 0
+        Behavior on height { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        visible: album.paging
+        orientation: ListView.Horizontal
+        snapMode: ListView.SnapOneItem
+        highlightRangeMode: ListView.StrictlyEnforceRange
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: width
+        highlightMoveDuration: 170
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalFlick
+        clip: true
+        cacheBuffer: width
+        model: album.paging ? album.photos : []
+        delegate: Photo {}
+        onNaturalHeightChanged: fit()
+        onMovementEnded: {
+            album.choose(currentIndex)
+            fit()
+        }
+        onCurrentItemChanged: fit()
+    }
+    component Step: ToolButton {
+        required property int direction
+        readonly property string hint: direction > 0 ? qsTr("Next image") : qsTr("Previous image")
+        anchors.verticalCenter: pages.verticalCenter
+        width: 38
+        height: width
+        visible: album.paging && album.currentIndex + direction >= 0 && album.currentIndex + direction < album.count
+        icon.source: direction > 0 ? "qrc:/icons/next.svg" : "qrc:/icons/previous.svg"
+        icon.color: "white"
+        icon.width: 18
+        icon.height: 18
+        hoverEnabled: true
+        Accessible.name: hint
+        ToolTip.text: hint
+        ToolTip.visible: hovered
+        ToolTip.delay: 450
+        background: Rectangle { radius: width / 2; color: "#9810171c" }
+        onClicked: album.choose(album.currentIndex + direction)
+    }
+    Step { direction: -1; anchors.left: parent.left; anchors.leftMargin: 12 }
+    Step { direction: 1; anchors.right: parent.right; anchors.rightMargin: 12 }
+    Row {
+        id: dots
+        anchors.top: pages.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        height: 22
+        visible: album.paging
+        readonly property int start: Math.max(0, Math.min(album.currentIndex - 3, album.count - 7))
+        Repeater {
+            model: album.paging ? Math.min(7, album.count) : 0
+            delegate: Item {
+                required property int index
+                readonly property int page: dots.start + index
+                readonly property bool active: page === album.currentIndex
+                readonly property bool edge: (index === 0 && dots.start > 0) || (index === 6 && page < album.count - 1)
+                width: 14
+                height: dots.height
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: parent.active ? 8 : parent.edge ? 3 : 5
+                    height: width
+                    radius: width / 2
+                    color: theme.light ? "#46525a" : "#d0d6da"
+                    opacity: parent.active ? 0.9 : 0.45
+                }
+                TapHandler { onTapped: album.choose(parent.page) }
+            }
+        }
+    }
+}
