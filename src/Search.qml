@@ -32,7 +32,7 @@ Popup {
     property string onlineDraft: ""
     readonly property string query: field.text.trim()
     onQueryChanged: if (visible) schedule()
-    readonly property bool direct: /^(#|https:\/\/attestr\.xyz(?::443)?\/attestations\/naddr1|nostr:|(?:npub|nprofile|note|nevent|naddr|nrelay)1)/i.test(query)
+    readonly property bool direct: /^(#|https:\/\/gitworkshop\.dev\/(?:nevent|note)1|https:\/\/attestr\.xyz(?::443)?\/attestations\/naddr1|nostr:|(?:npub|nprofile|note|nevent|naddr|nrelay)1)/i.test(query)
     readonly property bool secret: /nsec1|ncryptsec1|nostrconnect:|bunker:|nostr\+walletconnect:|nostrwalletconnect:|\b[0-9a-f]{64}\b|\b(?:xprv|tprv|lnbc|lnurl1)|private key/i.test(query)
     // Only send name searches. Keep references, links and opaque tokens off Vertex.
     readonly property bool online: people && !direct && !secret && query.length >= 2 && query.length <= 100

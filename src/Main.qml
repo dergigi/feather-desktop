@@ -33,6 +33,10 @@ ApplicationWindow {
         property bool linkPreviews: true
     }
     onClosing: issueForm.flush()
+    Connections {
+        target: Qt.application
+        function onAboutToQuit() { issueForm.flush() }
+    }
     readonly property bool tracker: backend.mode === "repository"
     readonly property string repository: tracker ? backend.target.split("/").slice(2).join("/") : ""
     readonly property string issueFilter: tracker ? backend.target.split("/")[0] : "all"

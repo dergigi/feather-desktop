@@ -44,7 +44,10 @@ public:
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
     Q_INVOKABLE QString addressLink(QString value) const { return Nostr::encodeAddress(value); }
-    Q_INVOKABLE bool isAddress(QString link) const { return !Nostr::decode(link).address.isEmpty(); }
+    Q_INVOKABLE bool isAddress(QString link) const {
+        const auto ref = Nostr::decode(link);
+        return !ref.address.isEmpty() || !ref.key.isEmpty();
+    }
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
     Q_INVOKABLE void inspectNote(QString id);
