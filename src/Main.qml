@@ -318,6 +318,7 @@ ApplicationWindow {
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
             notices.clear()
+            playback.videoRatios = ({})
             issuePublisher.session(pubkey)
             win.actionsFor = ""
             win.unfolded = []
@@ -436,6 +437,18 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        // Only decoded sizes are shared across posts. An author's imeta
+        // dimensions are hints for that post, not other uses of the URL.
+        property var videoRatios: ({})
+        function rememberRatio(url, ratio) {
+            if (!identity || !url || !(ratio >= 1 / 16 && ratio <= 16) || videoRatios[url] === ratio) return
+            const next = Object.assign({}, videoRatios)
+            delete next[url]
+            const keys = Object.keys(next)
+            if (keys.length >= 256) delete next[keys[0]]
+            next[url] = ratio
+            videoRatios = next
+        }
         cover: list.cover
         onOpenSource: id => win.go("thread", id)
         viewport: list
@@ -2431,6 +2444,7 @@ ApplicationWindow {
                                 noteId: cell.note.id
                                 audioOnly: !cell.note.clip || index === 1
                                 sourceUrl: (audioOnly ? cell.note.audio : cell.note.clip) || ""
+                                declaredRatio: cell.note.videoRatio || 0
                                 artist: cell.note.name || ""
                                 avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
                                 poster: index === 0 ? backend.imageSource(cell.note.poster || "") : ""

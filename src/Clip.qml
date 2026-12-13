@@ -37,7 +37,8 @@ Item {
     property bool paused: false
     property bool watched: false
     property bool controls: true
-    property real ratio: 16 / 9
+    property real declaredRatio: 0
+    readonly property real ratio: controller?.videoRatios?.[sourceUrl] || declaredRatio || 16 / 9
     property bool initialized: false
     visible: !!sourceUrl
     height: visible ? (audioOnly ? 64 : width / ratio) : 0
@@ -176,7 +177,6 @@ Item {
     onSourceUrlChanged: {
         if (!initialized || persistent) return
         controller.forget(self)
-        ratio = 16 / 9
         if (sourceUrl) controller.registerClip(self)
     }
     onErrorChanged: if (error && initialized && controller) controller.failed(self)
@@ -240,8 +240,8 @@ Item {
             target: self.player
             ignoreUnknownSignals: true
             function onRatioChanged() {
-                if (self.player && self.player.ratio > 0)
-                    self.ratio = Math.max(0.2, Math.min(4, self.player.ratio))
+                if (!self.audioOnly && self.player && self.leasedUrl === self.sourceUrl)
+                    self.controller?.rememberRatio(self.leasedUrl, self.player.ratio)
             }
         }
         Loader {

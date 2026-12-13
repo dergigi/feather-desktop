@@ -37,6 +37,17 @@ QString mediaSource(const QString &source) {
     return https(source);
 }
 
+double videoRatio(const QString &dim) {
+    static const QRegularExpression dimensions(R"(^([0-9]{1,5})[xX]([0-9]{1,5})$)");
+    const auto match = dimensions.match(dim);
+    if (!match.hasMatch()) return 0;
+    const auto width = match.capturedView(1).toInt(), height = match.capturedView(2).toInt();
+    if (!width || !height || width > 65535 || height > 65535) return 0;
+    // Reject pathological layout sizes while retaining portrait aspect ratios.
+    const double ratio = double(width) / height;
+    return ratio >= 1. / 16 && ratio <= 16 ? ratio : 0;
+}
+
 QString assertionAuthor(QString key) {
     key = key.trimmed().toLower();
     if (key.startsWith("nostr:")) key.remove(0, 6);
@@ -182,6 +193,7 @@ void parse(Nostr::Event &e) {
     if (!readable(e.kind)) return;
     QStringList urls;
     QHash<QString, QString> types, posters;
+    QHash<QString, double> ratios;
     const bool native = e.kind == 20 || video(e.kind);
     const bool voice = e.kind == 1222 || e.kind == 1244;
     for (const auto &value : e.raw["tags"].toArray()) {
@@ -193,17 +205,19 @@ void parse(Nostr::Event &e) {
             continue;
         }
         if (key == "imeta" && types.size() < 32) {
-            QString url, mime, image, thumb;
+            QString url, mime, image, thumb, dim;
             for (const auto &part : tag) {
                 const auto field = part.toString();
                 if (field.startsWith("url ")) url = mediaSource(field.mid(4));
                 if (field.startsWith("m ")) mime = field.mid(2).section(';', 0, 0).trimmed().toLower();
                 if (field.startsWith("thumb ")) thumb = mediaSource(field.mid(6));
                 if (field.startsWith("image ")) image = mediaSource(field.mid(6));
+                if (field.startsWith("dim ") && field.size() <= 20) dim = field.mid(4).trimmed();
             }
             if (!url.isEmpty()) {
                 types.insert(url, mime);
                 posters.insert(url, image.isEmpty() ? thumb : image);
+                if (!dim.isEmpty()) ratios.insert(url, videoRatio(dim));
                 if (native) urls << url;
             }
         }
@@ -272,6 +286,7 @@ void parse(Nostr::Event &e) {
             e.photos << url;
         }
     }
+    e.videoRatio = ratios.value(e.video);
     e.poster = posters.value(e.video.isEmpty() ? e.audio : e.video);
     if (e.poster.isEmpty()) e.poster = mediaSource(e.tags.value("image"));
     e.photo = e.photos.value(0);
@@ -280,6 +295,7 @@ void parse(Nostr::Event &e) {
 QVariantMap presentation(const Nostr::Event &e, bool detail) {
     QVariantMap data{{"photos", e.photos}, {"clip", e.video}, {"audio", e.audio}, {"poster", e.poster},
         {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
+    if (e.videoRatio > 0) data.insert("videoRatio", e.videoRatio);
     const auto &tags = e.tags;
     auto title = tags.value("title", tags.value("name", tags.value("subject")));
     if (e.kind == 31871) {
