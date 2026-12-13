@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.140.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+M` in a draft to watch local GIFs and animated WebP files before uploading. The preview uses the same animation limits and reduced-motion setting as the gallery.
+- Draft pictures now have the gallery’s navigation arrows and counter at the bottom. Press `D` to change the background or `Shift+↑` and `Shift+↓` to adjust brightness.
+
 ## [0.139.0] - 2026-12-13
 
 ### Added
@@ -1583,7 +1590,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...HEAD
+[0.140.0]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...v0.139.0
 [0.138.1]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...v0.138.1
 [0.138.0]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...v0.138.0

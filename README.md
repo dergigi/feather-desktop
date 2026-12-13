@@ -202,7 +202,9 @@ Press `R` to reply. Above the editor, you’ll see the author and a line from th
 
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
-Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
+Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. On a picture, press `D` to switch backgrounds or `Shift+↑` and `Shift+↓` to adjust brightness. Local GIFs and animated WebP files can play before you upload them.
+
+Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
 
 In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. When you paste an image link, Feather shows a thumbnail if the image is already cached. Opening a linked image or video in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy. You can remove a queued file before its upload starts. For files in the current batch, wait for the upload to finish or cancel it first.
 
