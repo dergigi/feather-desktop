@@ -99,6 +99,12 @@ The [card](docs/attestation.png) shows what the issuer said, including any dates
 
 An `naddr` or Attestr link follows the latest version Feather can find. An exact event link opens that version even if the issuer later revoked it.
 
+## Blossom media
+
+Feather opens `blossom:` photos, audio and video in the feed. A clip has to finish downloading before it plays. Feather checks the file against the SHA-256 hash and any size in the link, even when it reads a cached copy.
+
+Feather tries servers named in the link first. If the link includes an author key, Feather can ask relays for that author’s signed server list. As a last resort it tries blossom.primal.net and cdn.satellite.earth. Each media server you contact can see your IP address and the file hash.
+
 ## Links and podcasts
 
 Feather shows [a preview](docs/previews.png) where a link sits on its own line or ends a paragraph. If the site doesn’t supply a preview, the link stays clickable.
