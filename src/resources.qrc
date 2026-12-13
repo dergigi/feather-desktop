@@ -39,6 +39,7 @@
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>MentionPicker.qml</file>
+        <file>NostrAppPicker.qml</file>
         <file>NoteDetails.qml</file>
         <file>NoteTimestamp.qml</file>
         <file>NoticeStack.qml</file>
@@ -122,6 +123,7 @@
         <file>icons/muted-person.svg</file>
         <file>icons/muted-word.svg</file>
         <file>icons/next.svg</file>
+        <file>icons/overflow.svg</file>
         <file>icons/pause.svg</file>
         <file>icons/people.svg</file>
         <file>icons/person-check.svg</file>

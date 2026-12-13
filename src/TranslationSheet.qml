@@ -19,7 +19,7 @@ Popup {
 
     function eligible(row) {
         return !!row?.original?.content?.trim() && row.id === row.original.id && !row.gap
-            && !row.notification && [1, 1111, 30023, 1621].includes(row.kind)
+            && !row.notification && [1, 1111, 1222, 1244, 30023, 1621].includes(row.kind)
     }
     function request(row, selection = "") {
         if (!eligible(row)) return

@@ -68,7 +68,7 @@ ApplicationWindow {
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
     readonly property bool quiet: !introducing && unobstructed
-    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -553,7 +553,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || appPicker.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -562,7 +562,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -870,6 +870,74 @@ ApplicationWindow {
         onQuote: note => account.quote(note)
         onCopied: win.notify(qsTr("Copied"))
         onTranslate: (note, selection) => translation.request(note, selection)
+    }
+    // Reference actions belong to the page, even when J/K selects a reply.
+    readonly property var detailNote: backend.threadNote
+    readonly property string publicPointer: profilePage ? backend.npub(backend.target) : detailNote.pointer || ""
+    function copyReference(web) {
+        if (!publicPointer) return
+        if (profilePage) backend.copyNpub(backend.target, web)
+        else {
+            const prefix = detailNote.kind === 1621 ? "https://gitworkshop.dev/" : "https://njump.to/"
+            backend.copySelection((web ? prefix : "nostr:") + publicPointer)
+        }
+        notify(web ? qsTr("Share link copied") : qsTr("Copied"))
+    }
+    function referenceActions() {
+        if (!publicPointer) return
+        bar.fraction = 1
+        referenceMenu.open()
+    }
+    onPublicPointerChanged: if (referenceMenu?.visible) referenceMenu.close()
+    component ReferenceKey: Shortcut { enabled: win.reading && !!win.publicPointer; autoRepeat: false }
+    ReferenceKey { sequence: "Alt+M"; onActivated: win.referenceActions() }
+    ReferenceKey { sequence: "Alt+L"; onActivated: win.copyReference(true) }
+    ReferenceKey { sequence: "Ctrl+Shift+Y"; onActivated: win.copyReference(false) }
+    ReferenceKey { sequence: "Alt+O"; onActivated: appPicker.show() }
+    NostrAppPicker {
+        id: appPicker
+        uri: win.publicPointer ? "nostr:" + win.publicPointer : ""
+        panel: win.panel
+        ink: win.ink
+        accent: win.blue
+        onNotice: message => win.notify(message)
+    }
+    component ReferenceItem: MenuItem {
+        id: actionItem
+        background: Rectangle {
+            radius: 12
+            color: win.blue
+            opacity: actionItem.highlighted ? 0.16 : actionItem.hovered ? 0.08 : 0
+        }
+    }
+    Menu {
+        id: referenceMenu
+        parent: moreReference
+        x: win.rtl ? 0 : moreReference.width - width
+        y: moreReference.height
+        width: Math.min(310, win.width - 24)
+        modal: true
+        dim: false
+        background: Rectangle { radius: 16; color: win.panel; border.color: win.wash }
+        ReferenceItem {
+            visible: translation.eligible(win.detailNote)
+            height: visible ? implicitHeight : 0
+            icon.source: "qrc:/icons/translate.svg"
+            enabled: visible && (!translations.pending || translations.pending === win.detailNote.id)
+            text: translations.pending && translations.pending === win.detailNote.id ? qsTr("Cancel translation")
+                : translations.revision && translations.text(win.detailNote.id || "") ? qsTr("Show original") : qsTr("Translate offline")
+            onTriggered: translation.request(win.detailNote)
+        }
+        ReferenceItem {
+            icon.source: "qrc:/icons/copy.svg"
+            text: win.profilePage ? qsTr("Copy npub") : qsTr("Copy Nostr reference")
+            onTriggered: win.copyReference(false)
+        }
+        ReferenceItem {
+            icon.source: "qrc:/icons/external.svg"
+            text: qsTr("Open in another Nostr app")
+            onTriggered: appPicker.show()
+        }
     }
     Menu {
         id: postMenu
@@ -1390,10 +1458,12 @@ ApplicationWindow {
                     font.pixelSize: win.unit * 1.15
                     font.weight: Font.DemiBold
                     textFormat: Text.PlainText
-                    text: backend.profile.name || ""
+                    readonly property bool article: win.detailNote.kind === 30023 && !!win.detailNote.title
+                    text: article ? win.detailNote.title : backend.profile.name || ""
                     elide: Text.ElideRight
-                    visible: win.profilePage && list.headerItem &&
-                        list.headerItem.y + list.profileHeader.identityBottom <= list.contentY
+                    visible: article || (win.profilePage && list.headerItem &&
+                        list.headerItem.y + list.profileHeader.identityBottom <= list.contentY)
+                    TapHandler { enabled: parent.article; onTapped: win.jump(0) }
                 }
                 Row {
                     id: toolbarActions
@@ -1403,20 +1473,18 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     spacing: 6
-                    Row {
-                        visible: win.profilePage
-                        IconButton {
-                            glyph: "copy"; hint: qsTr("Copy npub")
-                            onClicked: { backend.copyNpub(backend.target, false); win.notify(qsTr("Copied")) }
-                        }
-                        IconButton {
-                            glyph: "external"; hint: qsTr("Open in another Nostr app")
-                            onClicked: incomingMedia.chooseProfileApp(backend.target)
-                        }
-                        IconButton {
-                            glyph: "link"; hint: qsTr("Copy share link")
-                            onClicked: { backend.copyNpub(backend.target, true); win.notify(qsTr("Copied")) }
-                        }
+                    IconButton {
+                        visible: !!win.publicPointer
+                        glyph: "link"
+                        hint: qsTr("Copy share link (Alt+L)")
+                        onClicked: win.copyReference(true)
+                    }
+                    IconButton {
+                        id: moreReference
+                        visible: !!win.publicPointer
+                        glyph: "overflow"
+                        hint: qsTr("More reference actions (Alt+M)")
+                        onClicked: win.referenceActions()
                     }
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > (bar.floating ? 510 : 488); onClicked: help.open() }
                     IconButton {
@@ -3232,6 +3300,10 @@ ApplicationWindow {
                         ["Y / ⇧ Y", qsTr("Copy note / author link")],
                         ["Ctrl+R", qsTr("Refresh")],
                         ["Alt+D", qsTr("Reader status and connection details")],
+                        ["Alt+M", qsTr("Thread or profile actions")],
+                        ["Alt+L", qsTr("Copy share link")],
+                        ["Ctrl+Shift+Y", qsTr("Copy thread reference or npub")],
+                        ["Alt+O", qsTr("Open in another Nostr app")],
                         ["N / R", qsTr("New note / reply")],
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
