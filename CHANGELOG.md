@@ -4,6 +4,21 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-13
+
+### Added
+
+- In fullscreen video, press `A` to choose an audio track, `Shift+C` for subtitles or `Shift+X` for playback speed. Press `Enter` to apply the choice.
+
+### Changed
+
+- Play, pause and ten-second skips sit in the center of the video. Close is at the top left. Click the picture or press `H` to hide the controls, even while paused.
+- Keyboard and pointer controls now show the same feedback for volume and seeking.
+
+### Fixed
+
+- A stationary pointer could keep the controls on screen while the video played.
+
 ## [0.90.0] - 2026-12-13
 
 ### Added
@@ -960,7 +975,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.90.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.91.0...HEAD
+[0.91.0]: https://github.com/dergigi/feather-desktop/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...v0.89.0
 [0.88.0]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...v0.88.0

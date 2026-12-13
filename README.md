@@ -268,7 +268,11 @@ For video, Feather looks twelve notes ahead and two behind, including clips in q
 
 Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
-Press `F` for [fullscreen](docs/video.png). Drag horizontally to preview a new position, then release to seek. Drag up or down on the left to dim or brighten the picture, or on the right to adjust the clip’s volume. These controls leave your desktop settings alone.
+Press `F` for [fullscreen](docs/video.png). Click the picture or press `H` to hide or show the controls. Press `Space` to pause. Double-click the left or right side of the picture to skip back or ahead ten seconds. The arrow keys do the same.
+
+Press `A` for the audio tracks in the file, `Shift+C` for [subtitles](docs/video-subtitles.png) or `Shift+X` for playback speed. Move with `J` and `K`, then press `Enter` to choose or `Esc` to go back. Switching audio tracks keeps a muted clip muted. Press `U` to hear it. You can still cycle subtitles with `C` and speed with `X`.
+
+Drag horizontally to preview a new position, then release to seek. Drag up or down on the left to dim or brighten the picture, or on the right to adjust the clip’s volume. These controls leave your desktop settings alone.
 
 While a fullscreen video is playing in the active window, Feather asks the desktop to keep the screen awake. This can delay automatic locking. Pausing, switching windows or leaving fullscreen releases the request. Inline video and audio leave the idle timer alone.
 
@@ -471,6 +475,8 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
 | `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |
 | `C` / `X` in fullscreen | Cycle subtitles or playback speed |
+| `A` / `Shift+C` / `Shift+X` in fullscreen | Choose audio track / subtitles / speed |
+| `H` in fullscreen | Show or hide controls |
 | `S` / `Ctrl+C` / `Y` in fullscreen | Save video / copy video file / copy URL |
 | `Shift+S` in fullscreen video | Cancel the pending save or copy |
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
