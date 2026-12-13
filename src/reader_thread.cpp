@@ -148,7 +148,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             missingSince.remove(id);
             exhausted.insert(id);
         }
-        if (exhausted.contains(id) || cacheError || !active || relays.isEmpty()
+        if (exhausted.contains(id) || cacheError() || !active || relays.isEmpty()
             || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") || (id != selected && budget-- <= 0)) {
             missingSince.remove(id);
             continue;

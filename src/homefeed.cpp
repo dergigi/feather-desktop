@@ -117,7 +117,7 @@ void Reader::resolveReposts(const QList<Nostr::Event> &visible, int first, int c
     constexpr int timeout = 12000;
     lookupDeadline->stop();
     const auto now = lookupClock.elapsed();
-    const bool online = active && !cacheError && !relays.isEmpty()
+    const bool online = active && !cacheError() && !relays.isEmpty()
         && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     QSet<QString> wanted;
     for (int i = first; online && i < visible.size() && i < first + count && wanted.size() < 12; ++i) {

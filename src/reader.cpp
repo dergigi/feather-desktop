@@ -405,20 +405,24 @@ void Reader::stop() {
     discoveryPage = 0;
     saved.clear();
     order.clear();
-    cacheError = false;
+    cacheProblem.clear();
 }
 
 void Reader::read(bool home) {
     QFile file(fileName);
     if (!file.exists())
         return;
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + RelayBook::maxBytes + maxSources + maxEvent + maxPolls * maxBallotBytes) {
-        cacheError = true;
+    if (!file.open(QIODevice::ReadOnly)) {
+        cacheProblem = tr("Feather couldn’t open the local timeline cache.");
+        return;
+    }
+    if (file.size() > maxCache + RelayBook::maxBytes + maxSources + maxEvent + maxPolls * maxBallotBytes) {
+        cacheProblem = tr("The local timeline cache exceeds the size limit.");
         return;
     }
     const auto o = QJsonDocument::fromJson(file.readAll()).object();
     if (!o["events"].isArray()) {
-        cacheError = true;
+        cacheProblem = tr("Feather couldn’t read the local timeline cache.");
         return;
     }
     const auto records = o["events"].toArray();
@@ -463,7 +467,7 @@ void Reader::save() {
     activityStore.flush();
     sources.flush();
     deletions.save();
-    if (cacheError)
+    if (cacheError())
         return;
     QJsonArray events;
     // A large outbox must never make the separate timeline cache unreadable.
@@ -489,7 +493,7 @@ void Reader::save() {
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
         || file.write(bytes) != bytes.size() || !file.commit()) {
-        cacheError = true;
+        cacheProblem = tr("Feather couldn’t save the local timeline cache. Check disk space and write permissions.");
         update();
     }
 }
@@ -978,6 +982,7 @@ void Reader::update() {
     const auto scope = audience(view, hidden);
     const auto &[own, contacts, muted, words, hashtags, lists, locked] = scope;
     following.unite(contacts);
+    const auto unavailableEvents = hidden;
     applyVisibility(view, scope, hidden);
     for (const auto &group : std::as_const(ballots))
         for (const auto &vote : group.events)
@@ -1114,6 +1119,13 @@ void Reader::update() {
     QList<Nostr::Event> issuePage;
     bool moreIssues = false;
     QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
+    // Only count filtered candidates from this view. A deletion, a different
+    // profile or an unrelated muted note must not explain an empty timeline.
+    bool filtered = (profile && muted.contains(target)) || muted.contains(topicAuthor);
+    const auto consider = [&](const Nostr::Event &event) {
+        if (hidden.contains(event.id)) filtered = true;
+        else visible << event;
+    };
     QString threadId;
     QHash<QString, QVariantMap> threadRows;
     QHash<QUrl, QSet<QString>> special;
@@ -1232,7 +1244,9 @@ void Reader::update() {
         }
         for (const auto &e : std::as_const(view)) {
             if (mode == "hashtags") break;
-            if (hidden.contains(e.id) || (!topic.isEmpty() && !belongs(e))) continue;
+            if (hidden.contains(e.id) && (filtered || unavailableEvents.contains(e.id)
+                || mode == "search" || (mode == "notifications" && !notificationQuery.isEmpty()) || !repository.isEmpty())) continue;
+            if (!topic.isEmpty() && !belongs(e)) continue;
             if (mode == "notifications") {
                 if (!Content::kinds(mode).contains(e.kind) || e.author == account || e.zap.value("sender") == account) continue;
                 const int mask = target.toInt();
@@ -1259,22 +1273,22 @@ void Reader::update() {
                         && !matches(e.zap.value("comment").toString()) && !matches(e.zap.value("caption").toString())
                         && (e.kind == 6 || e.kind == 16 || !e.zap.isEmpty() || !matches(e.text))) continue;
                 }
-                visible << e;
+                consider(e);
                 continue;
             }
             if (!e.zap.isEmpty()) {
-                if (mode == "zaps" && belongs(e)) visible << e;
+                if (mode == "zaps" && belongs(e)) consider(e);
                 continue;
             }
             if (e.kind == 7) {
                 if (mode == "reactions" && belongs(e))
-                    visible << e;
+                    consider(e);
                 continue;
             }
             if (!Content::readable(e.kind)) continue;
             if (Content::collection(e.kind) && mode != "people" && mode != "bookmarks"
                 && !(mode == "saved" && saved.contains(e.id) && Content::displayable(e))) continue;
-            if (mode != "saved" && !e.address.isEmpty() && latestVersion.value(e.address) != e.id) continue;
+            if (mode != "saved" && !e.address.isEmpty() && versions.value(e.address) != e.id) continue;
             bool include = false;
             if (!repository.isEmpty())
                 include = e.kind == 1621 && Issues::repositories(e).contains(repository);
@@ -1292,14 +1306,15 @@ void Reader::update() {
             else if (profile ? target == e.author : (mode == "recipes" || following.contains(e.author)))
                 include = Content::matches(e, mode);
             if (include)
-                visible << e;
+                consider(e);
         }
         if (mode == "home" || mode == "profile" || mode == "reposts") {
             QList<const Nostr::Event *> shares;
             for (const auto &event : std::as_const(view)) {
-                if ((event.kind == 6 || event.kind == 16) && !hidden.contains(event.id)
-                    && !hidden.contains(event.parent) && belongs(event))
-                    shares.append(&event);
+                if ((event.kind != 6 && event.kind != 16) || !belongs(event)) continue;
+                if (!hidden.contains(event.id) && !hidden.contains(event.parent)) shares.append(&event);
+                else if (!unavailableEvents.contains(event.id) && !unavailableEvents.contains(event.parent))
+                    filtered = true;
             }
             const auto groups = homeFeed.compose(visible, shares, view, target, mode != "reposts",
                                                  pool->awaiting("feed") || pool->awaiting("topics"));
@@ -1400,6 +1415,8 @@ void Reader::update() {
     if (mode == "hashtags") {
         const auto author = profile ? target : topicAuthor;
         const auto ranked = Hashtags::ranked(view, hidden, topic, author);
+        if (ranked.isEmpty() && !filtered && hidden.size() > unavailableEvents.size())
+            filtered = !Hashtags::ranked(view, unavailableEvents, topic, author).isEmpty();
         for (const auto &tag : ranked)
             items.append(QVariantMap{{"id", "#" + tag}, {"tag", tag}, {"tagAuthor", author}});
     }
@@ -1487,7 +1504,7 @@ void Reader::update() {
     QJsonArray reactionTargets, bookmarkTargets;
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
                   [this](const QString &key) { return identity(key); },
-                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError};
+                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError()};
     for (const auto &e : std::as_const(visible)) {
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);
@@ -1735,6 +1752,20 @@ void Reader::update() {
         header["moreIssues"] = moreIssues;
     }
     header["loadingFeed"] = opening->isActive();
+    header["cacheProblem"] = cacheProblem;
+    header["connectedRelays"] = pool->connectedCount();
+    header["filteredPage"] = items.isEmpty() && filtered;
+    if (mode == "thread" && items.size() == 1) {
+        const auto row = threadRows.value(threadId);
+        header["statusGap"] = row.value("gap");
+        header["statusPending"] = row.value("loading");
+    }
+    // Status snapshots only identify public targets. Never include a local
+    // search query, account settings, bearer tokens or relay hints.
+    if (profile) header["statusTarget"] = target;
+    else if (mode == "thread") header["statusTarget"] = target;
+    else if (!repository.isEmpty()) header["statusTarget"] = repository;
+    else if (!topic.isEmpty()) header["statusTarget"] = "#" + topic;
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     header["loadingHistory"] = until > 0;
     const auto options = ReactionChoices::options(myReactions, emojiCollection.choices);
@@ -1765,7 +1796,7 @@ void Reader::update() {
     // resolved version of a replaceable post, without exposing them to QML.
     for (auto it = versions.cbegin(); it != versions.cend(); ++it)
         if (hidden.contains(it.value())) hidden.insert(it.key());
-    emit snapshot(generation, items, header, online, cacheError, hidden);
+    emit snapshot(generation, items, header, online, cacheError(), hidden);
 }
 
 void Reader::focusIndex(int index) {

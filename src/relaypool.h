@@ -20,6 +20,7 @@ public:
     bool loadingFeed() const { return !initial.isEmpty(); }
     bool loadingHistory() const { return !history.isEmpty(); }
     QSet<QUrl> unavailable();
+    int connectedCount() const;
     bool online(const QList<QUrl> &urls) const;
 
 signals:

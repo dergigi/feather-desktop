@@ -167,5 +167,6 @@ private:
     QTimer *flush, *batch;
     int generation = 0, limit = 80;
     qint64 until = 0, bytesHeld = 0;
-    bool cacheError = false;
+    QString cacheProblem;
+    bool cacheError() const { return !cacheProblem.isEmpty(); }
 };

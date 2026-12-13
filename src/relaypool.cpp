@@ -61,6 +61,12 @@ QSet<QUrl> RelayPool::unavailable() {
     return QSet<QUrl>(cooldown.keyBegin(), cooldown.keyEnd());
 }
 
+int RelayPool::connectedCount() const {
+    return std::count_if(sockets.cbegin(), sockets.cend(), [](const QWebSocket *socket) {
+        return socket->state() == QAbstractSocket::ConnectedState;
+    });
+}
+
 bool RelayPool::online(const QList<QUrl> &urls) const {
     for (const auto &url : urls)
         if (auto *socket = sockets.value(url); socket && socket->state() == QAbstractSocket::ConnectedState)
