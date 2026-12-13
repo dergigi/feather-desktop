@@ -3,7 +3,7 @@
 #include <QJsonObject>
 
 void TopicFilters::add(RelayFilters::Filters &filters, const QString &mode, const QString &tag,
-                       const QString &author, qint64 until) {
+                       const QString &author, qint64 until, bool discover) {
     // All constraints belong on the same filter. Separate filters are an OR.
     const auto request = [&](QJsonArray kinds, int limit) {
         QJsonObject filter{{"kinds", kinds}, {"#t", QJsonArray{tag}}, {"limit", limit}};
@@ -16,6 +16,7 @@ void TopicFilters::add(RelayFilters::Filters &filters, const QString &mode, cons
         feed["until"] = until;
         filters.insert("older", {feed});
     }
+    if (!discover) return;
     // A busy text relay shouldn't crowd every other kind out of discovery.
     QJsonArray group;
     int index = 0;

@@ -110,6 +110,9 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     lookupDeadline = new QTimer(this);
     lookupDeadline->setSingleShot(true);
     connect(lookupDeadline, &QTimer::timeout, this, &Reader::update);
+    topicDiscovery = new QTimer(this);
+    topicDiscovery->setSingleShot(true);
+    connect(topicDiscovery, &QTimer::timeout, this, &Reader::update);
     opening = new QTimer(this);
     opening->setSingleShot(true);
     connect(opening, &QTimer::timeout, this, &Reader::update);
@@ -168,7 +171,12 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     }
     const bool refresh = mode == page && target == argument;
     if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
-    if (refresh) pool->clearRequests();
+    if (refresh) {
+        if (page == "thread") pool->clearRequests();
+        else pool->refreshFeed();
+    }
+    topicDiscovery->stop();
+    if (!refresh && argument.startsWith('#') && page != "search") topicDiscovery->start(250);
     if (!mode.isEmpty() && limit > 80) {
         const auto key = mode + "/" + target;
         recentPages.removeOne(key);
@@ -181,7 +189,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     opening->start(12000);
     lastBoundary = visibleBoundary = 0;
     cachedPage = false;
-    if (page == "home") ++discoveryPage;
+    if (!refresh && page == "home") ++discoveryPage;
     expanded.clear();
     gapActions.clear();
     requestedGap.clear();
@@ -235,6 +243,7 @@ void Reader::stop() {
     expanded.clear();
     verifier->reset();
     batch->stop();
+    topicDiscovery->stop();
     discovery->stop();
     historyDeadline->stop();
     suspend->stop();
@@ -415,8 +424,10 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
     rememberRelay(event.id, url);
     if (!flush->isActive())
         flush->start(1800);
-    if (!batch->isActive())
-        batch->start(180);
+    const bool scoped = (sub == "feed" || sub.startsWith("older"))
+        && (target.startsWith('#') || Nostr::isId(target));
+    const int delay = scoped ? 45 : 180;
+    if (!batch->isActive() || batch->remainingTime() > delay) batch->start(delay);
 }
 
 void Reader::unlock(QString eventId, QJsonArray privateTags) {
@@ -835,7 +846,7 @@ void Reader::update() {
         if (profile) authors = {target};
         if (!topic.isEmpty()) {
             authors = topicAuthor.isEmpty() ? QStringList{} : QStringList{topicAuthor};
-            TopicFilters::add(filters, mode, topic, topicAuthor, until);
+            TopicFilters::add(filters, mode, topic, topicAuthor, until, !topicDiscovery->isActive());
         } else if (mode == "hashtags") {
             QJsonObject sample{{"kinds", QJsonArray{1}}, {"limit", 200}};
             if (profile) sample["authors"] = QJsonArray{target};

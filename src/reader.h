@@ -86,7 +86,7 @@ private:
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;
     Delivery *delivery;
-    QTimer *discovery, *historyDeadline, *opening, *suspend;
+    QTimer *discovery, *topicDiscovery, *historyDeadline, *opening, *suspend;
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;
     QList<QUrl> base;
