@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+### Added
+
+- Search for people by name with `/`. Feather uses a separate connection to Vertex and checks each profile signature. Press `Ctrl+F` to search cached notes locally.
+- Open `naddr` links and attestr.xyz attestation links in Feather. Refresh to see the latest version of an article and its comments.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
@@ -57,7 +64,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/dergigi/feather-desktop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/dergigi/feather-desktop/tree/v0.1.0

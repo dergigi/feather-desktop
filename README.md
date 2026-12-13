@@ -49,6 +49,12 @@ Your signer encrypts new mutes. A blue dot on your avatar means a list has priva
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
 
+## Search
+
+Press `/` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
+
+Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
+
 ## Keys
 
 | Key | Action |
@@ -69,7 +75,7 @@ Before changing a list, Feather checks the latest version on your relays. It che
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `O` | Open the first quoted note |
-| `/` or `Ctrl+F` | Search cached notes, open a hashtag or paste a Nostr reference |
+| `/` / `Ctrl+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |
 | `Ctrl+R` | Refresh |
@@ -83,7 +89,7 @@ Before changing a list, Feather checks the latest version on your relays. It che
 
 ## What still needs work
 
-Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Search covers cached notes, bookmarks stay local and zaps are fixed at 21 sats. The screenshot uses fictional accounts.
+Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. Bookmarks stay on this device and zaps are fixed at 21 sats. The screenshot uses fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
