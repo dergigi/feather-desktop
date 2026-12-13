@@ -839,6 +839,9 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
     if (Content::readable(event.kind) && !Content::collection(event.kind)) {
         result.insert("muteBody", event.text);
         result.insert("muteTitle", muteTitle(event));
+        const auto preview = Embeds::replyPreview(event.kind, &event);
+        result.insert("replyIcon", preview.icon);
+        result.insert("replyExcerpt", preview.excerpt);
     }
     result.insert("root", event.root);
     const auto observed = sources.value(event.id);

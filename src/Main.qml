@@ -2839,46 +2839,22 @@ ApplicationWindow {
                             }
                             x: cell.focusNote ? 0 : 50
                             width: parent.width - x
-                            height: Math.max(48, summaryText.implicitHeight) * shown
+                            height: parentRow.implicitHeight * shown
                             visible: shown > 0
                             opacity: shown
                             clip: true
-                            Accessible.role: Accessible.Link
-                            Accessible.name: summary
-                            Accessible.onPressAction: win.openParent(cell.note)
-                            MouseArea {
+                            ReplyContext {
+                                id: parentRow
                                 anchors.fill: parent
-                                enabled: !!parentHint.summary
-                                cursorShape: Qt.PointingHandCursor
-                                hoverEnabled: true
-                                ToolTip.visible: containsMouse && !!cell.note.parentUrl
-                                ToolTip.text: cell.note.parentUrl || ""
-                                onClicked: win.openParent(cell.note)
-                            }
-                            ControlsImpl.IconImage {
-                                visible: !cell.note.parentPending
-                                source: "qrc:/icons/" + (cell.note.parentIcon || "reply") + ".svg"
-                                sourceSize: Qt.size(18, 18)
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: win.blue
-                            }
-                            BusyIndicator {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 18; height: 18
-                                running: !!cell.note.parentPending && parentHint.visible
-                                visible: running
-                                Accessible.name: qsTr("Loading earlier conversation")
-                            }
-                            Text {
-                                id: summaryText
-                                x: 28
-                                width: parent.width - x
-                                anchors.verticalCenter: parent.verticalCenter
-                                color: win.muted
-                                font.pixelSize: win.unit * 0.88
-                                text: parentHint.last.replace(/[\r\n]+/g, " ")
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
+                                summary: parentHint.last
+                                navigable: !!parentHint.summary
+                                glyph: cell.note.parentIcon || "reply"
+                                url: cell.note.parentUrl || ""
+                                loading: !!cell.note.parentPending
+                                accent: win.blue
+                                muted: win.muted
+                                textSize: win.unit * 0.88
+                                onActivated: win.openParent(cell.note)
                             }
                         }
                         Loader {

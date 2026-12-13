@@ -62,6 +62,7 @@
         <file>QuotePicker.qml</file>
         <file>ReaderStatus.qml</file>
         <file>RecipeDetails.qml</file>
+        <file>ReplyContext.qml</file>
         <file>ReportSheet.qml</file>
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>

@@ -252,22 +252,32 @@ void Embeds::parentSummary(QVariantMap &item, const Nostr::Event &event, bool th
     }
     if (!author.isEmpty() && people.size() < 160 && !people.contains(author)) people.append(author);
     QString summary = author.isEmpty() ? key.left(8) + "…" + key.right(4) : identity(author).value("name").toString();
+    const auto context = replyPreview(kind, parent == view.cend() ? nullptr : &parent.value());
+    if (!context.excerpt.isEmpty()) summary += " · " + context.excerpt;
+    item["parentSummary"] = summary;
+    item["parentIcon"] = context.icon;
+}
+
+// Build from the original event, before compact cards remove media or
+// replace the text. The composer and the published reply use the same label.
+Embeds::ReplyPreview Embeds::replyPreview(int kind, const Nostr::Event *post) {
+    ReplyPreview result;
     bool audio = Content::voice(kind), video = Content::video(kind), photo = kind == 20;
-    if (parent != view.cend() && Content::readable(kind) && !Content::collection(kind)) {
-        QString text = parent->tags.value("title").trimmed();
+    if (post && Content::readable(kind) && !Content::collection(kind)) {
+        auto text = post->tags.value("title").left(4096).trimmed();
         if (text.isEmpty() && !Content::voice(kind)) {
-            text = parent->text.left(4096);
-            for (const auto &media : parent->attachments)
+            text = post->text.left(4096);
+            for (const auto &media : post->attachments)
                 if (media.kind != Nostr::Event::Attachment::Unknown && !media.url.isEmpty()) text.remove(media.url);
         }
         text.remove(QChar::ObjectReplacementCharacter);
-        text = text.simplified().left(240);
-        if (!text.isEmpty()) summary += " · " + text;
-        audio |= !parent->audio.isEmpty();
-        video |= !parent->video.isEmpty();
-        photo |= !parent->photos.isEmpty();
+        result.excerpt = text.simplified().left(240);
+        if (!result.excerpt.isEmpty() && result.excerpt.back().isHighSurrogate()) result.excerpt.chop(1);
+        audio |= !post->audio.isEmpty();
+        video |= !post->video.isEmpty();
+        photo |= !post->photos.isEmpty();
     }
-    item["parentSummary"] = summary;
-    item["parentIcon"] = audio ? "voice" : video ? "play" : kind == 30023 ? "article"
+    result.icon = audio ? "voice" : video ? "play" : kind == 30023 ? "article"
         : kind == 9802 ? "highlight" : photo ? "photo" : "reply";
+    return result;
 }

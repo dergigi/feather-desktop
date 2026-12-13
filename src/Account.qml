@@ -664,12 +664,12 @@ Item {
         width: standalone ? (parent?.width || 640) : Math.min(reply ? 640 : 456, parent ? parent.width - 24 : 456)
         readonly property bool compactReaction: self.mode === "react" && !!parent && parent.height < 450
         height: standalone ? (parent?.height || 580)
-            : Math.min(reply ? 440 : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
+            : Math.min(reply ? 440 + (editor.media.length ? 116 : 0) : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
         horizontalPadding: standalone ? Math.max(22, (width - 704) / 2) : padding
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        padding: compactReaction ? 12 : 22
+        padding: compactReaction || (reply && height < 400) ? 12 : reply ? 24 : 22
         closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
@@ -689,6 +689,7 @@ Item {
                 self.draftClosed({mode: self.mode, target: editor.target, row: {
                     id: row.id, name: row.name, root: row.root, address: row.address, rootAddress: row.rootAddress,
                     hints: row.hints, rootHint: row.rootHint, rootAuthor: row.rootAuthor, rootKind: row.rootKind,
+                    replyIcon: row.replyIcon, replyExcerpt: NoticeContext.preview(row.replyExcerpt),
                     text: NoticeContext.preview(row.title || row.text), author: row.author, kind: row.kind}})
             }
             if (!self.busy) self.row = ({})
@@ -731,27 +732,16 @@ Item {
                     HoverHandler { id: authorHover }
                 }
             }
-            RowLayout {
+            ReplyContext {
                 Layout.fillWidth: true
                 visible: sheet.reply
-                spacing: 8
-                Label {
-                    Layout.maximumWidth: body.width * 0.45
-                    text: qsTr("Reply to %1").arg(self.row.name || NoticeContext.shortKey(self.row.author))
-                    textFormat: Text.PlainText
-                    font.weight: Font.DemiBold
-                    color: self.blue
-                    elide: Text.ElideRight
-                }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    text: (self.row.title || self.row.text || self.row.photo || "").slice(0, 512).replace(/\s+/g, " ").trim()
-                    textFormat: Text.PlainText
-                    color: self.ink
-                    opacity: 0.75
-                    elide: Text.ElideRight
-                }
+                readonly property string authorName: self.row.name || NoticeContext.shortKey(self.row.author)
+                readonly property string excerpt: self.row.replyExcerpt ?? NoticeContext.preview(self.row.title || self.row.text)
+                summary: excerpt ? authorName + " · " + excerpt : authorName
+                glyph: self.row.replyIcon || "reply"
+                accent: self.blue
+                muted: theme.light ? "#647582" : "#a8bac6"
+                Accessible.name: qsTr("Reply to %1").arg(summary)
             }
             Label {
                 Layout.fillWidth: true

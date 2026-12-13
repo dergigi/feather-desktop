@@ -23,6 +23,8 @@ struct Embeds {
     int pending = 0, assertions = 0;
 
     QVariantList project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets);
+    struct ReplyPreview { QString icon, excerpt; };
+    static ReplyPreview replyPreview(int kind, const Nostr::Event *post);
     void parentSummary(QVariantMap &item, const Nostr::Event &event, bool thread);
     QString notificationText(const Nostr::Event &event, bool collect);
     bool allowed(const QString &key, const QString &author) const;
