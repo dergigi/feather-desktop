@@ -462,7 +462,8 @@ QStringList Backend::videoWindow(int first, int last) const {
     last = qBound(first, last, qMin(first + 64, rowCount() - 1));
     auto append = [&](int i) {
         const auto row = get(i);
-        if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")) return;
+        if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")
+            || row.value("hls").toBool()) return;
         const auto url = row.value("clip").toString();
         if (!url.isEmpty() && !sources.contains(url)) sources.append(url);
     };

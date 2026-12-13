@@ -219,7 +219,7 @@ Item {
         if (available && !pinned && viewport?.visible && viewport.count) {
             const first = Math.max(0, viewport.indexAt(10, viewport.contentY + cover + 1))
             const last = viewport.indexAt(10, viewport.contentY + viewport.height - 1)
-            const visible = clips.filter(c => c && !c.audioOnly && distance(c) >= 0)
+            const visible = clips.filter(c => c && !c.audioOnly && !c.hls && distance(c) >= 0)
             const active = clips.filter(c => c?.token).map(c => c.leasedUrl)
             const candidates = visible.map(c => c.sourceUrl).concat(backend.videoWindow(first, last))
             for (const url of candidates) {

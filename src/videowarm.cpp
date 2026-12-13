@@ -1,5 +1,6 @@
 #include "videowarm.h"
 #include "blossom.h"
+#include "content.h"
 #include "mediastorage.h"
 #include "streamformat.h"
 
@@ -18,6 +19,12 @@
 namespace {
 constexpr qint64 limit = 4 * 1024 * 1024;
 constexpr qint64 maxFile = 256 * 1024 * 1024;
+
+// A playlist prefix cannot prime a decoder and a live manifest can go
+// stale before the clip enters the viewport. Check redirects here too.
+bool progressiveUrl(const QUrl &url) {
+    return StreamFormat::mediaUrl(url) && !url.path().endsWith(".m3u8", Qt::CaseInsensitive);
+}
 
 QString identity(const QString &source) {
     return source.startsWith("blossom:") ? source : QString::fromLatin1(QUrl(source, QUrl::StrictMode).toEncoded());
@@ -38,7 +45,7 @@ bool strong(const QByteArray &tag) {
 
 bool usable(const VideoWarm::Prefix &p, const Blossom::Source &blob) {
     return p.data.size() >= 12 && p.data.size() <= limit && p.total > p.data.size() && p.total <= maxFile
-        && StreamFormat::mediaUrl(p.url) && !StreamFormat::extension(p.data).isEmpty()
+        && progressiveUrl(p.url) && !StreamFormat::extension(p.data).isEmpty()
         && (!blob.size || p.total == blob.size) && (p.etag.isEmpty() ? blob.valid() : strong(p.etag));
 }
 }
@@ -69,6 +76,8 @@ struct VideoWarm::Job final : QObject {
 
     bool headers() {
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const auto mime = reply->header(QNetworkRequest::ContentTypeHeader).toString().section(';', 0, 0).trimmed().toLower();
+        if (Content::hlsMime(mime)) return false;
         const auto encoding = reply->rawHeader("Content-Encoding").trimmed().toLower();
         if (!encoding.isEmpty() && encoding != "identity") return false;
         bool known = false;
@@ -141,7 +150,8 @@ void VideoWarm::update(QString owner, QStringList sources) {
         for (const auto &source : sources) {
             if (source.isEmpty() || source.size() > 8192 || keys.contains(identity(source))) continue;
             const Blossom::Source blob(source);
-            if (blob.size > maxFile || (!blob.valid() && !StreamFormat::mediaUrl(QUrl(source, QUrl::StrictMode)))) continue;
+            if (blob.size > maxFile || blob.extension == "m3u8"
+                || (!blob.valid() && !progressiveUrl(QUrl(source, QUrl::StrictMode)))) continue;
             keys.insert(identity(source));
             wanted.append(source);
             if (wanted.size() == 3) break;
@@ -203,7 +213,7 @@ void VideoWarm::next(Job *job) {
 }
 
 void VideoWarm::lookup(Job *job, const QUrl &url) {
-    if (!StreamFormat::mediaUrl(url)) return next(job);
+    if (!progressiveUrl(url)) return next(job);
     job->connecting.start(4000);
     job->lookupId = QHostInfo::lookupHost(url.host(), job, [this, job, url](const QHostInfo &host) {
         if (job->done || host.lookupId() != job->lookupId) return;
