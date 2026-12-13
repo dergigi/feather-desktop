@@ -94,6 +94,15 @@ int Backend::locate(QString id) const {
     return -1;
 }
 
+QVariantMap Backend::threadNote() const {
+    // Navigation changes the target before the worker returns the new
+    // rows. Never expose a previous thread or a hidden placeholder here.
+    if (!loggedIn() || page != "thread" || displayedGeneration != generation) return {};
+    const auto row = findNote(metadata.value("threadId").toString());
+    if (row.contains("gap") || row.value("pointer").toString().isEmpty()) return {};
+    return row;
+}
+
 QVariantMap Backend::findNote(QString id) const {
     if (rows.isEmpty() || !get(0).contains("grid")) return get(locate(id));
     const auto index = photoIndex(id);

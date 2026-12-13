@@ -252,18 +252,42 @@ QString encode(const QString &hex, bool profile) {
     return encodeBech32(profile ? "npub" : "note", QByteArray::fromHex(hex.toLatin1()));
 }
 
+static QString pointer(bool address, const QByteArray &key, const QString &author, quint32 kind,
+                       const QByteArray &relay = {}) {
+    QByteArray data;
+    data.append(char(0)).append(char(key.size())).append(key);
+    if (!relay.isEmpty() && relay.size() <= 255)
+        data.append(char(1)).append(char(relay.size())).append(relay);
+    data.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
+    const auto number = qToBigEndian(kind);
+    data.append(char(3)).append(char(4)).append(reinterpret_cast<const char *>(&number), 4);
+    return encodeBech32(address ? "naddr" : "nevent", data);
+}
+
+QString publicPointer(const Event &event, const QString &relayHint) {
+    if (!isId(event.id) || !isId(event.author) || event.kind < 0 || event.kind > 65535) return {};
+    // A missing d tag differs from a present, empty identifier. Never
+    // truncate a long identifier to fit the single-byte TLV length.
+    if (event.kind >= 30000 && event.kind < 40000) {
+        for (const auto &entry : event.raw["tags"].toArray()) {
+            const auto tag = entry.toArray();
+            if (tag.at(0) != "d") continue;
+            const auto identifier = tag.at(1).toString().toUtf8();
+            if (tag.at(1).isString() && identifier.size() <= 255)
+                return pointer(true, identifier, event.author, event.kind, relayHint.toUtf8());
+            break;
+        }
+    }
+    return pointer(false, QByteArray::fromHex(event.id.toLatin1()), event.author, event.kind, relayHint.toUtf8());
+}
+
 QString encodeAddress(const QString &address, bool allowUnsupported) {
     const auto kind = address.section(':', 0, 0).toUInt();
     const auto author = address.section(':', 1, 1);
     const auto identifier = address.section(':', 2).toUtf8();
     if (kind < 30000 || kind > 39999 || (!allowUnsupported && !Content::readable(kind)) || !isId(author)
         || address.count(':') < 2 || identifier.size() > 255) return {};
-    QByteArray data;
-    data.append(char(0)).append(char(identifier.size())).append(identifier);
-    data.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
-    const auto number = qToBigEndian(quint32(kind));
-    data.append(char(3)).append(char(4)).append(reinterpret_cast<const char *>(&number), 4);
-    return encodeBech32("naddr", data);
+    return pointer(true, identifier, author, kind);
 }
 
 QString encodeBech32(QByteArray result, const QByteArray &data) {

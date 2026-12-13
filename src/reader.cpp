@@ -849,6 +849,10 @@ QVariantMap Reader::row(const Nostr::Event &event) {
     result.insert("text", Content::collection(event.kind) ? QString() : event.text);
     result.insert("photo", safeImage(event.photo));
     const bool detail = mode == "thread" && (target == event.id || target == event.address);
+    if (detail) {
+        const auto hint = result.value("hints").toStringList().value(0);
+        result.insert("pointer", Nostr::publicPointer(event, hint));
+    }
     if (detail && (event.kind == 30023 || event.kind == 32267 || event.kind == 1621)) {
         if (document.source.id != event.id) {
             document = {};

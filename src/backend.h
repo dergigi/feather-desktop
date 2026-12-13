@@ -10,6 +10,7 @@
 
 class Backend : public QAbstractListModel {
     Q_OBJECT
+    Q_PROPERTY(QVariantMap threadNote READ threadNote NOTIFY changed)
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
@@ -28,6 +29,7 @@ public:
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "note"}}; }
+    QVariantMap threadNote() const;
     QString mode() const { return page; }
     QString target() const { return argument; }
     bool loggedIn() const { return !account.isEmpty(); }
