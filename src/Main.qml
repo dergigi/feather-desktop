@@ -616,7 +616,12 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.unobstructed; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
-    Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
+    Shortcut {
+        sequences: ["Return", "Enter", "N", "Ctrl+N"]
+        autoRepeat: false
+        enabled: win.quiet && !backend.loggedIn
+        onActivated: account.showAccount()
+    }
     Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
@@ -1453,62 +1458,130 @@ ApplicationWindow {
         enabled: !win.introducing
         LayoutMirroring.enabled: win.rtl
         LayoutMirroring.childrenInherit: true
-        Column {
-            anchors.centerIn: parent
+        // A signed-out tab only changes the local prompt. It never visits a
+        // reader route, starts profile search or reads a previous account.
+        Item {
+            id: signedOut
             visible: !backend.loggedIn && !win.introducing
-            spacing: 28
-            Image {
-                anchors.horizontalCenter: parent.horizontalCenter
-                source: "qrc:/feather-desktop.svg"
-                sourceSize: Qt.size(104,104)
-            }
-            Button {
-                objectName: "signin"
-                anchors.horizontalCenter: parent.horizontalCenter
-                icon.source: "qrc:/icons/login.svg"
-                icon.color: win.blue
-                text: qsTr("Connect your signer")
-                flat: true
-                Material.foreground: win.blue
-                font.capitalization: Font.MixedCase
+            width: Math.min(parent.width - 16, 704)
+            anchors.horizontalCenter: parent.horizontalCenter
+            height: parent.height
+            property string tab: "home"
+            readonly property bool gutters: win.width >= width + 140
+            readonly property bool ready: visible && win.quiet
+            onVisibleChanged: tab = "home"
+            Shortcut { enabled: signedOut.ready; sequences: ["1", "Home", "Escape"]; onActivated: signedOut.tab = "home" }
+            Shortcut { enabled: signedOut.ready; sequence: "2"; onActivated: signedOut.tab = "photos" }
+            Shortcut { enabled: signedOut.ready; sequence: "3"; onActivated: signedOut.tab = "notifications" }
+            Shortcut { enabled: signedOut.ready; sequence: "5"; onActivated: signedOut.tab = "videos" }
+            Shortcut { enabled: signedOut.ready; sequences: ["/", "Ctrl+F"]; onActivated: signedOut.tab = "search" }
+            Shortcut { enabled: signedOut.ready; sequences: ["[", "Left"]; onActivated: lockedFeeds.move(-1) }
+            Shortcut { enabled: signedOut.ready; sequences: ["]", "Right"]; onActivated: lockedFeeds.move(1) }
+            Shortcut { enabled: signedOut.ready; sequence: "Ctrl+Tab"; onActivated: lockedFeeds.cycle(1) }
+            Shortcut { enabled: signedOut.ready; sequence: "Ctrl+Shift+Tab"; onActivated: lockedFeeds.cycle(-1) }
+            IconButton {
+                id: lockedAccount
+                width: 48; height: 48
+                y: 8
+                anchors.right: parent.right
+                anchors.rightMargin: signedOut.gutters ? -58 : 16
+                glyph: "login"
+                tint: win.blue
+                hint: qsTr("Connect your signer")
+                icon.width: 24; icon.height: 24
+                background: Rectangle {
+                    anchors.centerIn: parent
+                    width: 40; height: 40; radius: 20
+                    color: win.color
+                    border.width: 2
+                    border.color: lockedAccount.hovered ? win.blue : win.rail
+                }
                 onClicked: account.showAccount()
             }
-            Row {
-                visible: !!shares.pendingLink
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 6
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
+            Column {
+                anchors.centerIn: parent
+                width: parent.width - 24
+                spacing: 12
+                ControlsImpl.IconImage {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    source: "qrc:/icons/" + (lockedFeeds.feeds[lockedFeeds.index]?.[1] || "birdhouse") + ".svg"
+                    sourceSize: Qt.size(40, 40)
                     color: win.muted
-                    text: qsTr("Nostr link waiting")
                 }
-                ToolButton {
-                    icon.source: "qrc:/icons/close.svg"
-                    icon.color: win.muted
-                    Accessible.name: qsTr("Discard Nostr link")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.name
-                    onClicked: shares.pendingLink = ""
+                Button {
+                    objectName: "signin"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width, implicitWidth)
+                    text: signedOut.tab === "notifications" ? qsTr("Log in to see your notifications")
+                        : signedOut.tab === "photos" ? qsTr("Log in to see photos")
+                        : signedOut.tab === "videos" ? qsTr("Log in to see videos")
+                        : signedOut.tab === "search" ? qsTr("Log in to search")
+                        : qsTr("Connect your signer")
+                    flat: true
+                    Material.foreground: win.muted
+                    font.capitalization: Font.MixedCase
+                    onClicked: account.showAccount()
+                }
+                Row {
+                    visible: !!shares.pendingLink
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: win.muted
+                        text: qsTr("Nostr link waiting")
+                    }
+                    ToolButton {
+                        icon.source: "qrc:/icons/close.svg"
+                        icon.color: win.muted
+                        Accessible.name: qsTr("Discard Nostr link")
+                        ToolTip.visible: hovered
+                        ToolTip.text: Accessible.name
+                        onClicked: shares.pendingLink = ""
+                    }
+                }
+                Row {
+                    visible: shares.waiting.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: win.muted
+                        text: shares.waiting.length === 1 ? qsTr("One file waiting")
+                            : qsTr("%1 files waiting").arg(shares.waiting.length)
+                    }
+                    ToolButton {
+                        icon.source: "qrc:/icons/close.svg"
+                        icon.color: win.muted
+                        Accessible.name: qsTr("Discard shared files")
+                        ToolTip.visible: hovered
+                        ToolTip.text: Accessible.name
+                        onClicked: shares.discard()
+                    }
                 }
             }
-            Row {
-                visible: shares.waiting.length > 0
+            FeedSelector {
+                id: lockedFeeds
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 6
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: win.muted
-                    text: shares.waiting.length === 1 ? qsTr("One file waiting")
-                        : qsTr("%1 files waiting").arg(shares.waiting.length)
-                }
-                ToolButton {
-                    icon.source: "qrc:/icons/close.svg"
-                    icon.color: win.muted
-                    Accessible.name: qsTr("Discard shared files")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.name
-                    onClicked: shares.discard()
-                }
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: 10
+                mainFeed: true
+                page: signedOut.tab
+                discovered: []
+                profile: false
+                animate: win.animate
+                tint: win.blue
+                secondary: win.blue
+                color: win.panel
+                onNavigate: page => signedOut.tab = page
+                onReturnToPosts: signedOut.tab = "home"
+            }
+            ComposeButton {
+                anchors.rightMargin: signedOut.gutters ? -62 : 12
+                anchors.bottomMargin: signedOut.gutters ? 80 : 6
+                picture: signedOut.tab === "photos"
+                hint: qsTr("Connect your signer")
+                onClicked: account.showAccount()
             }
         }
         Item {

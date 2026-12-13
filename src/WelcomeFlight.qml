@@ -39,7 +39,7 @@ Rectangle {
         else finish(false)
     }
     Shortcut { sequences: ["Return", "Enter", "Space"]; enabled: welcome.ready; onActivated: welcome.advance() }
-    Shortcut { sequence: "A"; enabled: welcome.ready && !welcome.signedIn; onActivated: welcome.login() }
+    Shortcut { sequences: ["A", "N", "Ctrl+N"]; autoRepeat: false; enabled: welcome.ready && !welcome.signedIn; onActivated: welcome.login() }
     Shortcut { sequence: "Escape"; enabled: welcome.ready; onActivated: welcome.finish(true) }
     Shortcut { sequences: ["Right", "]"]; enabled: welcome.exploring; onActivated: preview.move(1) }
     Shortcut { sequences: ["Left", "["]; enabled: welcome.exploring; onActivated: preview.move(-1) }
