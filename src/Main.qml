@@ -47,6 +47,10 @@ ApplicationWindow {
     property string feedback: ""
     property bool keyboard: false
 
+    readonly property var openCollection: focusedCell?.focusNote ? focusedCell?.directory : null
+    function openNote(row) {
+        if (row.id) go("thread", row.kind === 7 ? row.parent : row.id)
+    }
     function position() {
         let i = list.indexAt(10, list.contentY + 1)
         if (i < 0) i = list.currentIndex
@@ -62,7 +66,7 @@ ApplicationWindow {
         const here = position()
         places[here.page + here.arg] = here
         restore = places[pageId + key] || {top: true}
-        if (backend.mode === "thread" || backend.mode === "search") history = history.slice(-23).concat([here])
+        if (backend.mode === "thread" || backend.mode === "search" || backend.mode === "home") history = history.slice(-23).concat([here])
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
@@ -186,8 +190,8 @@ ApplicationWindow {
     Shortcut { sequence: "?"; enabled: !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
-    Key { sequence: "Down"; onActivated: jump(list.currentIndex+1) }
-    Key { sequence: "Up"; onActivated: jump(list.currentIndex-1) }
+    Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : jump(list.currentIndex+1) }
+    Key { sequence: "Up"; onActivated: openCollection ? openCollection.stepEntry(-1) : jump(list.currentIndex-1) }
     Key { sequence: "G"; onActivated: jump(0) }
     Key { sequence: "Shift+G"; onActivated: jump(list.count-1) }
     Key { sequence: "Space"; onActivated: scroll(1) }
@@ -204,6 +208,12 @@ ApplicationWindow {
     Key { sequence: "Shift+F"; onActivated: win.followHere() }
     Key { sequence: "Shift+M"; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: go("hashtags") }
+    Key { sequence: "Ctrl+1"; onActivated: selectFeed("reactions") }
+    Key { sequence: "Ctrl+2"; onActivated: selectFeed("podcasts") }
+    Key { sequence: "Ctrl+3"; onActivated: selectFeed("bookmarks") }
+    Key { sequence: "Ctrl+4"; onActivated: selectFeed("people") }
+    Key { sequence: "Ctrl+5"; onActivated: selectFeed("apps") }
+    Key { sequence: "Ctrl+6"; onActivated: selectFeed("emoji") }
     Key { sequence: "1"; onActivated: go("home") }
     Key { sequence: "2"; onActivated: go("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
@@ -221,18 +231,24 @@ ApplicationWindow {
     } }
     Key { sequence: "Ctrl+R"; onActivated: backend.visit(backend.mode, backend.target) }
     Key { sequence: "N"; onActivated: account.compose() }
-    NoteKey { sequence: "L"; onActivated: go("thread", current.id) }
-    NoteKey { sequence: "Right"; onActivated: go("thread", current.id) }
-    NoteKey { sequence: "Return"; onActivated: go("thread", current.id) }
+    NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Return"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
     NoteKey { sequence: "P"; onActivated: go("profile", current.author) }
-    NoteKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
-    NoteKey { sequence: "T"; onActivated: account.repost(current) }
+    component ActionKey: Shortcut { enabled: win.picked && !win.current.collection && win.current.kind !== 7 }
+    ActionKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
+    ActionKey { sequence: "T"; onActivated: account.repost(current) }
     NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
-    NoteKey { sequence: "V"; onActivated: account.react(current) }
-    NoteKey { sequence: "Z"; onActivated: account.zap(current) }
-    NoteKey { sequence: "M"; onActivated: showAlbum(current, focusedCell?.photoIndex || 0) }
+    ActionKey { sequence: "V"; onActivated: account.react(current) }
+    ActionKey { sequence: "Z"; onActivated: account.zap(current) }
+    NoteKey { sequence: "M"; onActivated: {
+        if (current.catalog) {
+            const images = current.catalog.app ? current.catalog.screenshots : current.catalog.emojis.map(item => item.image)
+            showAlbum({photos: images})
+        } else showAlbum(current, focusedCell?.photoIndex || 0)
+    } }
     NoteKey { sequence: "B"; onActivated: backend.bookmark(current.id) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
@@ -269,8 +285,8 @@ ApplicationWindow {
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
         }
-        MenuItem { text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
-        MenuItem { text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
+        MenuItem { enabled: !postMenu.row.collection && postMenu.row.kind !== 7; text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
+        MenuItem { enabled: !postMenu.row.collection && postMenu.row.kind !== 7; text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
         MenuItem { text: qsTr("Copy note link"); onTriggered: win.copy(postMenu.row.id, false) }
         MenuItem {
             text: postMenu.row.saved ? qsTr("Remove bookmark") : qsTr("Save locally")
@@ -566,6 +582,7 @@ ApplicationWindow {
                     readonly property bool branch: backend.mode === "thread" && !focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote
                     readonly property string selection: body.selectedText
+                    readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
                     width: list.width
                     height: article ? tile.height + 32 : content.height + 32
@@ -596,7 +613,7 @@ ApplicationWindow {
                         anchors.fill: parent
                         onClicked: {
                             list.currentIndex = cell.index
-                            win.go("thread", cell.note.id)
+                            win.openNote(cell.note)
                         }
                     }
                     Column {
@@ -727,6 +744,66 @@ ApplicationWindow {
                             font.pixelSize: win.unit
                             color: win.muted; wrapMode: Text.Wrap
                         }
+                        Row {
+                            spacing: 12
+                            visible: !!cell.note.reaction
+                            Text {
+                                visible: !reactionIcon.visible
+                                text: cell.note.reaction || ""
+                                textFormat: Text.PlainText
+                                font.pixelSize: win.unit * 1.6
+                                width: Math.min(implicitWidth, content.width - 80)
+                                elide: Text.ElideRight
+                                color: win.blue
+                            }
+                            Image {
+                                id: reactionIcon
+                                source: backend.imageSource(cell.note.reactionImage || "")
+                                sourceSize: Qt.size(96,96)
+                                width: 32; height: 32
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectFit
+                                visible: status === Image.Ready && implicitWidth > 1
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !cell.note.quotes?.length
+                                text: qsTr("Open post")
+                                color: win.blue
+                                TapHandler { onTapped: win.openNote(cell.note) }
+                            }
+                        }
+                        Loader {
+                            id: collectionView
+                            width: content.width
+                            active: !!cell.note.collection
+                            visible: active
+                            sourceComponent: Collection {
+                                collection: cell.note.collection || ({})
+                                expanded: cell.focusNote
+                                onThread: id => win.go("thread", id)
+                                onProfile: key => win.go("profile", key)
+                                onAddress: value => {
+                                    const link = backend.addressLink(value)
+                                    if (link) win.go("search", link)
+                                    else win.notify(qsTr("Unsupported address"))
+                                }
+                                onVisibleKeys: keys => backend.requestContacts(keys)
+                            }
+                        }
+                        Loader {
+                            width: content.width
+                            active: !!cell.note.catalog
+                            visible: active
+                            sourceComponent: Catalog {
+                                catalog: cell.note.catalog || ({})
+                                expanded: cell.focusNote
+                                unit: win.unit
+                                onThread: id => win.go("thread", id)
+                                onProfile: key => win.go("profile", key)
+                                onGallery: (photos, index) => win.showAlbum({photos: photos}, index)
+                            }
+                        }
                         TextEdit {
                             id: body
                             x: cell.branch ? 50 : 0
@@ -748,7 +825,7 @@ ApplicationWindow {
                                 onTapped: point => {
                                     if (!body.linkAt(point.position.x, point.position.y) && !body.selectedText) {
                                         list.currentIndex = cell.index
-                                        win.go("thread", cell.note.id)
+                                        win.openNote(cell.note)
                                     }
                                 }
                             }
@@ -814,6 +891,16 @@ ApplicationWindow {
                             color: win.blue
                             TapHandler { onTapped: Qt.openUrlExternally(cell.note.source) }
                         }
+                        Loader {
+                            width: content.width
+                            active: !!cell.note.podcast
+                            visible: active
+                            sourceComponent: Podcast {
+                                podcast: cell.note.podcast || ({})
+                                onThread: id => win.go("thread", id)
+                                onProfile: key => win.go("profile", key)
+                            }
+                        }
                         Photos {
                             id: pictures
                             x: body.x
@@ -854,6 +941,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
+                            visible: !cell.note.collection && cell.note.kind !== 7
                             x: body.x - 12
                             width: body.width + 24
                             spacing: 2
@@ -977,6 +1065,9 @@ ApplicationWindow {
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Review deletion of your post")],
                         ["0", qsTr("Followed hashtags")],
+                        ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
+                        ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
+                        ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
                         ["Shift+M", qsTr("Mute selected words or author")],

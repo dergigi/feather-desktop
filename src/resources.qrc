@@ -5,16 +5,20 @@
         <file alias="i18n/da.json">i18n/da.json</file>
         <file>Account.qml</file>
         <file>Album.qml</file>
+        <file>Catalog.qml</file>
         <file>Clip.qml</file>
         <file>ClipPlayer.qml</file>
+        <file>Collection.qml</file>
         <file>Composer.qml</file>
         <file>FeedSelector.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
+        <file>Podcast.qml</file>
         <file>Poll.qml</file>
         <file>Search.qml</file>
+        <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>
         <file>icons/attest.svg</file>
@@ -28,6 +32,7 @@
         <file>icons/compose.svg</file>
         <file>icons/contrast.svg</file>
         <file>icons/copy.svg</file>
+        <file>icons/emoji.svg</file>
         <file>icons/fullscreen.svg</file>
         <file>icons/hashtag.svg</file>
         <file>icons/heart.svg</file>
@@ -40,11 +45,13 @@
         <file>icons/muted-word.svg</file>
         <file>icons/next.svg</file>
         <file>icons/pause.svg</file>
+        <file>icons/people.svg</file>
         <file>icons/person-check.svg</file>
         <file>icons/person.svg</file>
         <file>icons/photo.svg</file>
         <file>icons/play.svg</file>
         <file>icons/plus.svg</file>
+        <file>icons/podcast.svg</file>
         <file>icons/polls.svg</file>
         <file>icons/previous.svg</file>
         <file>icons/project.svg</file>

@@ -24,6 +24,11 @@ Column {
     readonly property int preview: 3
     spacing: 6
 
+    function stepEntry(step) {
+        rows.currentIndex = Math.max(0, Math.min(rows.count - 1, rows.currentIndex + step))
+        rows.positionViewAtIndex(rows.currentIndex, ListView.Contain)
+    }
+    function openCurrent() { visit(entries[rows.currentIndex]) }
     function visit(entry) {
         if (!entry || !entry.key) return
         if (entry.type === "profile") profile(entry.key)
@@ -86,7 +91,7 @@ Column {
             background: Rectangle {
                 radius: 12
                 color: root.blue
-                opacity: rows.activeFocus && item.ListView.isCurrentItem ? 0.16 : item.hovered ? 0.1 : 0
+                opacity: (root.expanded || rows.activeFocus) && item.ListView.isCurrentItem ? 0.16 : item.hovered ? 0.1 : 0
             }
             contentItem: RowLayout {
                 spacing: 12

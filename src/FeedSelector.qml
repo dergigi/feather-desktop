@@ -15,16 +15,27 @@ Rectangle {
         ["home", "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
         ["videos", "video", qsTr("Videos")], ["highlights", "highlight", qsTr("Highlights")],
         ["articles", "article", qsTr("Articles")], ["replies", "chat", qsTr("Replies")],
-        ["reposts", "repost", qsTr("Reposts")], ["voice", "voice", qsTr("Voice")],
+        ["reposts", "repost", qsTr("Reposts")], ["podcasts", "podcast", qsTr("Podcasts")],
+        ["voice", "voice", qsTr("Voice")],
         ["polls", "polls", qsTr("Polls")], ["recipes", "recipe", qsTr("Recipes")],
-        ["attestations", "attest", qsTr("Attestations")], ["saved", "bookmark", qsTr("Saved")],
-        ["hashtags", "hashtag", qsTr("Followed hashtags")], ["projects", "project", qsTr("Projects")], ["issues", "issue", qsTr("Issues")]
+        ["attestations", "attest", qsTr("Attestations")], ["reactions", "heart", qsTr("Reactions")],
+        ["hashtags", "hashtag", qsTr("Hashtags")], ["bookmarks", "bookmark", qsTr("Public bookmarks")],
+        ["saved", "save", qsTr("Saved locally")], ["people", "people", qsTr("People")],
+        ["apps", "apps", qsTr("Apps")], ["projects", "project", qsTr("Projects")], ["issues", "issue", qsTr("Issues")],
+        ["emoji", "emoji", qsTr("Emoji packs")]
     ]
-    readonly property var feeds: all.filter(f => {
-        if (profile) return f[0] === "home" || f[0] === page || discovered.includes(f[0])
-        return ["search","notifications","home","photos","videos","saved",page].includes(f[0])
-            || discovered.includes(f[0])
-    })
+    readonly property var feeds: {
+        const available = all.filter(f => {
+            if (profile) return f[0] === "home" || f[0] === page || discovered.includes(f[0])
+            return ["search","notifications","home","photos","videos","saved",page].includes(f[0])
+                || discovered.includes(f[0])
+        })
+        if (profile) {
+            const replies = available.findIndex(f => f[0] === "replies")
+            if (replies > 1) available.splice(1, 0, available.splice(replies, 1)[0])
+        }
+        return available
+    }
     readonly property int index: Math.max(0, feeds.findIndex(f => f[0] === (page === "profile" ? "home" : page)))
     readonly property int start: Math.max(0, Math.min(feeds.length - 5, index - 2))
     readonly property int step: 44
