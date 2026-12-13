@@ -2134,18 +2134,12 @@ ApplicationWindow {
                         else if (!note.gap) win.openNote(note)
                     }
                     Rectangle {
-                        // Paint keyboard focus behind the row without moving content
-                        // or competing with thread connectors and embedded quotes.
-                        z: -1
+                        // Match the square selection frame in the photo grid.
                         anchors.fill: parent
-                        anchors.leftMargin: 5
-                        anchors.rightMargin: 5
-                        anchors.topMargin: 2
-                        anchors.bottomMargin: 2
-                        radius: Math.min(18, height / 2)
-                        color: Qt.alpha(win.blue, theme.light ? 0.045 : 0.055)
-                        border.width: 1
-                        border.color: Qt.alpha(win.blue, theme.light ? 0.48 : 0.42)
+                        color: "transparent"
+                        border.width: 3
+                        border.color: win.blue
+                        z: 2
                         visible: !threadDelegate.note.grid && threadDelegate.ListView.isCurrentItem && win.keyboard
                     }
                     Rectangle {
