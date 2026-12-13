@@ -202,7 +202,7 @@ ApplicationWindow {
         }
         Image {
             anchors.fill: parent
-            source: avatar.person.avatar || ""
+            source: backend.imageSource(avatar.person.avatar || "")
             asynchronous: true
             sourceSize: Qt.size(96,96)
             fillMode: Image.PreserveAspectCrop
@@ -292,12 +292,15 @@ ApplicationWindow {
 
             ListView {
                 id: list
+                anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
                 anchors.topMargin: bar.height
                 clip: true
                 model: backend
-                cacheBuffer: 450
+                cacheBuffer: 0
+                displayMarginBeginning: 160
+                displayMarginEnd: 200
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
                 onMovementStarted: win.keyboard = false
@@ -421,7 +424,7 @@ ApplicationWindow {
                             font.pixelSize: win.unit * (cell.focusNote ? 1.16 : 1)
                             text: {
                                 let s = cell.note.text
-                                if (cell.note.photo) s = s.replace(cell.note.photo, "").trim()
+                                if (media.height > 0) s = s.replace(cell.note.photo, "").trim()
                                 if (!cell.focusNote && s.length > 720) s = s.slice(0,720) + "…"
                                 return backend.format(s, win.blue)
                             }
@@ -431,9 +434,9 @@ ApplicationWindow {
                             id: media
                             x: body.x
                             width: body.width
-                            height: status === Image.Ready ? Math.min(380, width * sourceSize.height/sourceSize.width) : 0
+                            height: status === Image.Ready && implicitWidth > 1 ? Math.min(380, width * implicitHeight/implicitWidth) : 0
                             visible: height > 0
-                            source: cell.note.photo
+                            source: backend.imageSource(cell.note.photo)
                             asynchronous: true
                             sourceSize: Qt.size(1200, 900)
                             fillMode: Image.PreserveAspectFit
@@ -469,7 +472,7 @@ ApplicationWindow {
             IconButton {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.rightMargin: 8
+                anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
                 glyph: "compose"; hint: qsTr("Write a note")
                 selected: true
@@ -568,7 +571,7 @@ ApplicationWindow {
         background: Rectangle { color: win.color }
         Image {
             anchors.fill: parent
-            source: gallery.visible ? win.picture : ""
+            source: gallery.visible ? backend.imageSource(win.picture) : ""
             asynchronous: true
             sourceSize: Qt.size(2048,2048)
             fillMode: Image.PreserveAspectFit

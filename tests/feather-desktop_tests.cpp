@@ -1,4 +1,6 @@
 #include <QDir>
+#include <QPainter>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -406,6 +408,14 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join('\n')));
     }
 
+    void escapeUntrustedMarkup() {
+        QTemporaryDir dir;
+        Backend backend(dir.path(), {});
+        const auto text = backend.format("<img src=\"file:///tmp/x\"> #sunrise", QColor("blue"));
+        QVERIFY(!text.contains("<img"));
+        QVERIFY(text.contains("href=\"#sunrise\""));
+    }
+
     void windowLoadsAndAnswersTheKeyboard() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
@@ -415,7 +425,7 @@ private slots:
         Backend backend(dir.path(), {});
         const auto now = QDateTime::currentSecsSinceEpoch();
         auto a = Fixture::event(1, now - 240, "The first block went out over the radio at sunrise.\n\nWe got the second one with a coat hanger for an antenna.");
-        auto b = Fixture::event(2, now - 780, "Last light on the ridge. I took the long way home.");
+        auto b = Fixture::event(2, now - 780, "Last light on the ridge. I took the long way home. #Madeira\nhttps://media.example/ridge.png");
         auto c = Fixture::event(3, now - 3700, "A little thing I love about Nostr: my public key works everywhere. I moved my notes to another relay over breakfast and kept every conversation.");
         auto d = Fixture::event(1, now - 4500, "Anyone around for the Sunday ride?");
         auto reply = Fixture::event(3, now - 120, "What frequency did you use?", {QJsonArray{"e", a["id"], "", "root"}});
@@ -427,7 +437,38 @@ private slots:
             Fixture::event(1, now - 5000, "", {QJsonArray{"p", b["pubkey"]}, QJsonArray{"p", c["pubkey"]}}, 3)};
         QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{{"events", events}}).toJson()));
 
+        // Warm the same image cache the reader uses, without DNS or a remote host.
+        QVERIFY(QDir(dir.path()).mkdir(key));
+        const auto hash = QCryptographicHash::hash("https://media.example/ridge.png", QCryptographicHash::Sha256);
+        QImage photo(1280, 480, QImage::Format_RGB32);
+        QPainter pen(&photo);
+        pen.setRenderHint(QPainter::Antialiasing);
+        QLinearGradient dusk(0, 0, 0, 390);
+        dusk.setColorAt(0, QColor("#5e78a5"));
+        dusk.setColorAt(.46, QColor("#ecaaa3"));
+        dusk.setColorAt(.68, QColor("#ffcf99"));
+        dusk.setColorAt(1, QColor("#ca6b72"));
+        pen.fillRect(photo.rect(), dusk);
+        pen.setPen(Qt::NoPen);
+        pen.setBrush(QColor("#fff6d8"));
+        pen.drawEllipse(QPoint(843, 211), 58, 58);
+        for (int layer = 0; layer < 5; ++layer) {
+            pen.setBrush(QColor(QStringList{"#b47486", "#845a77", "#533f60", "#292d4b", "#142238"}[layer]));
+            QPolygonF ridge;
+            ridge << QPointF(0, 480);
+            for (int x = 0; x <= 1280; x += 2) {
+                const auto t = x / 110.0 + layer * 4.1;
+                ridge << QPointF(x, 210 + layer * 46 + 33 * sin(t) + 18 * cos(2.4*t)
+                    + 7 * sin(7*t) + 2 * cos(19*t) + sin(66*t));
+            }
+            ridge << QPointF(1280, 480);
+            pen.drawPolygon(ridge);
+        }
+        pen.end();
+        QVERIFY(photo.save(dir.filePath(key + "/" + QString::fromLatin1(hash.toHex())), "PNG"));
+
         QQmlApplicationEngine engine;
+        backend.setupMedia(engine, dir.path());
         QStringList warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
@@ -464,6 +505,10 @@ private slots:
             QTest::qWait(250);
             QVERIFY(window->grabWindow().save(path));
         }
+        QTest::keyClick(window, Qt::Key_M);
+        QTRY_VERIFY(!window->property("quiet").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(window->property("quiet").toBool());
         QTest::keyClick(window, Qt::Key_P);
         QTRY_COMPARE(backend.mode(), "profile");
         QTRY_COMPARE(backend.rowCount(), 1);

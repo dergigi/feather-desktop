@@ -1,5 +1,7 @@
 #pragma once
 #include "reader.h"
+#include "media.h"
+#include <QPointer>
 #include <QAbstractListModel>
 #include <QThread>
 #include <QColor>
@@ -16,6 +18,8 @@ public:
     explicit Backend(QObject *parent = nullptr);
     Backend(QString path, QList<QUrl> urls);
     ~Backend() override;
+    void setupMedia(QQmlEngine &engine, const QString &path = {});
+    Q_INVOKABLE QString imageSource(QString url) const { return MediaProvider::source(account, url); }
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "note"}}; }
@@ -45,6 +49,7 @@ private:
     QVariantMap metadata;
     int generation = 0;
     bool connected = false, failed = false;
+    QPointer<MediaProvider> media;
     Reader *reader;
     QThread thread;
 };

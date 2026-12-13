@@ -38,6 +38,7 @@ int main(int argc, char *argv[]) {
     AccountBridge accountBridge;
 
     QQmlApplicationEngine engine;
+    backend.setupMedia(engine);
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);

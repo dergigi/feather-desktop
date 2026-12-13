@@ -41,12 +41,14 @@ void Backend::login(QString key) {
     logout();
     if (Nostr::isId(key)) {
         account = key;
+        if (media) media->session(key);
         visit("home");
     }
 }
 
 void Backend::logout() {
     ++generation;
+    if (media) media->session({});
     QMetaObject::invokeMethod(reader, &Reader::stop);
     beginResetModel();
     account.clear();
@@ -134,4 +136,9 @@ QString Backend::format(QString text, QColor linkColor) const {
     }
     html += text.mid(last).toHtmlEscaped();
     return html.replace('\n', "<br>") + "</div>";
+}
+
+void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
+    media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path);
+    engine.addImageProvider("media", media);
 }
