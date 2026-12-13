@@ -771,21 +771,7 @@ void Reader::update() {
             return;
         }
         if (words.isEmpty() || !Content::readable(e.kind) || Content::collection(e.kind)) return;
-        if (mutedText.contains(e.id)) {
-            if (mutedText.value(e.id)) hidden.insert(e.id);
-        } else {
-            const auto body = e.text.toLower();
-            QString title;
-            for (const auto &entry : e.raw["tags"].toArray()) {
-                const auto tag = entry.toArray();
-                if (tag.at(0) == "title" || (e.kind == 1621 && tag.at(0) == "subject")) { title = tag.at(1).toString().toLower(); break; }
-            }
-            const bool match = std::any_of(words.cbegin(), words.cend(), [&](const QString &phrase) {
-                return body.contains(phrase) || title.contains(phrase);
-            });
-            if (cache.contains(e.id)) mutedText.insert(e.id, match);
-            if (match) hidden.insert(e.id);
-        }
+        if (matchesWord(e, words)) hidden.insert(e.id);
     };
     const auto filterReference = [&](const Nostr::Event &e) {
         if (!e.zap.isEmpty()) {
@@ -912,7 +898,7 @@ void Reader::update() {
     QHash<QString, QVariantMap> threadRows;
     QHash<QUrl, QSet<QString>> special;
     if (mode == "thread") {
-        threadId = projectThread(view, versions, parents, hidden, deleted, muted, visible, threadRows, filters, special);
+        threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else {
         if (profile) authors = {target};
         if (!topic.isEmpty()) {
@@ -1464,7 +1450,8 @@ void Reader::update() {
     // Addresses cover older versions without hiding future replacements.
     QJsonArray watched, addresses;
     auto watch = [&](const QString &id) {
-        if (watched.size() >= 48 || !view.contains(id) || hidden.contains(id) || watched.contains(id)) return;
+        if (watched.size() >= 48 || !view.contains(id) || watched.contains(id)) return;
+        if (hidden.contains(id) && !threadRows.value(id).contains("mutedText")) return;
         watched.append(id);
         const auto address = view.value(id).address;
         if (!address.isEmpty() && !addresses.contains(address)) addresses.append(address);

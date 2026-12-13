@@ -89,8 +89,9 @@ private:
     QSet<QString> exhausted;
     QElapsedTimer lookupClock;
     QTimer *lookupDeadline;
+    bool matchesWord(const Nostr::Event &event, const QSet<QString> &words);
     QString projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
-                          const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted,
+                          const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;

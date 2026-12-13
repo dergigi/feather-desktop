@@ -479,6 +479,11 @@ ApplicationWindow {
         onActivated: win.focusedCell.item.activate()
     }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
+    Shortcut {
+        sequence: "P"
+        enabled: win.reading && win.current.gap === "muted" && !!win.focusedCell?.item?.revealed
+        onActivated: go("profile", current.mutedAuthor)
+    }
     NoteKey {
         sequence: "P"
         onActivated: {
@@ -1324,12 +1329,40 @@ ApplicationWindow {
                     required property var host
                     readonly property var note: host.note
                     readonly property bool earlier: ["earlier", "missing"].includes(note.gap)
-                    readonly property bool cached: note.gap === "deleted" && !!note.deletedText
+                    readonly property bool mutedGap: note.gap === "muted"
+                    readonly property string identity: note.gap + "/" + note.id
+                    readonly property real expiry: (note.expires || 0) * 1000
+                    property bool expired: false
+                    readonly property bool cached: !expired && (mutedGap ? !!note.mutedText : note.gap === "deleted" && !!note.deletedText)
+                    onIdentityChanged: revealed = false
+                    onExpiryChanged: checkExpiry()
+                    function checkExpiry() {
+                        expiryTimer.stop()
+                        const left = expiry - Date.now()
+                        expired = expiry > 0 && left <= 0
+                        if (left > 0) {
+                            expiryTimer.interval = Math.min(60000, left)
+                            expiryTimer.start()
+                        }
+                    }
+                    Timer { id: expiryTimer; onTriggered: gap.checkExpiry() }
+                    Rectangle {
+                        anchors.fill: parent
+                        color: win.moderation
+                        opacity: gap.note.mutedSection ? 0.045 : 0
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        visible: !!gap.note.mutedStart
+                        color: win.rail
+                    }
                     property bool revealed: false
                     onCachedChanged: if (!cached) revealed = false
                     implicitHeight: 56 + preview.height
                     function activate() {
                         list.currentIndex = host.index
+                        checkExpiry()
                         if (cached) revealed = !revealed
                         else explain()
                     }
@@ -1352,11 +1385,12 @@ ApplicationWindow {
                             : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
                         hint: gap.note.loading ? qsTr("Loading earlier conversation")
                             : gap.earlier ? qsTr("Load earlier conversation")
+                            : gap.mutedGap ? qsTr("Muted account")
                             : gap.note.gap === "deleted" ? qsTr("Note deleted by its author")
                             : gap.note.gap === "unsupported" ? qsTr("Open parent in browser")
                             : gap.note.gap === "cycle" ? qsTr("Invalid reply chain") : qsTr("Parent note hidden")
                         enabled: !gap.note.loading
-                        tint: !enabled ? "transparent" : hovered ? win.blue : gap.earlier ? win.rail : win.muted
+                        tint: !enabled ? "transparent" : hovered ? win.blue : gap.earlier ? win.rail : gap.mutedGap ? win.moderation : win.muted
                         onClicked: gap.explain()
                         BusyIndicator {
                             anchors.centerIn: parent
@@ -1405,14 +1439,19 @@ ApplicationWindow {
                                 color: win.muted
                                 font.pixelSize: win.unit * 0.84
                                 wrapMode: Text.Wrap
-                                text: qsTr("Cached version · Deleted by author")
+                                textFormat: Text.PlainText
+                                text: gap.mutedGap ? gap.note.mutedName || qsTr("Muted account") : qsTr("Cached version · Deleted by author")
+                                TapHandler {
+                                    enabled: gap.mutedGap && gap.revealed
+                                    onTapped: win.go("profile", gap.note.mutedAuthor)
+                                }
                             }
                             TextEdit {
                                 width: parent.width
                                 readOnly: true
                                 selectByMouse: true
                                 textFormat: TextEdit.PlainText
-                                text: preview.visible || gap.revealed ? gap.note.deletedText || "" : ""
+                                text: gap.cached && gap.revealed ? (gap.mutedGap ? gap.note.mutedText : gap.note.deletedText) : ""
                                 wrapMode: TextEdit.Wrap
                                 color: win.ink
                                 font.pixelSize: win.unit
