@@ -4,12 +4,18 @@
 #include <QUrl>
 
 namespace Hls {
+struct Encryption {
+    QUrl key;
+    QByteArray iv; // Empty means the segment's sequence number.
+};
+
 struct Part {
     QUrl url;
     qint64 offset = 0, length = 0; // Zero length requests the entire resource.
     bool init = false;
     qint64 sequence = 0; // A map shares its first media segment's number.
     qint64 durationMs = 0;
+    Encryption encryption;
 };
 
 struct Playlist {

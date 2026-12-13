@@ -95,6 +95,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
     QHash<QString, Audio> audioGroups;
     qint64 durationMs = 0;
     Attributes stream;
+    Encryption encryption;
     QString range;
     qint64 sequence = 0;
     bool media = false, master = false, duration = false, target = false, numbered = false;
@@ -123,7 +124,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
                 stream.clear();
             } else {
                 if (!duration || result.parts.size() >= 2048) return fail();
-                Part part{url, 0, 0, false, sequence++, durationMs};
+                Part part{url, 0, 0, false, sequence++, durationMs, encryption};
                 if (!range.isEmpty() && !setRange(part, range, result.parts)) return fail();
                 result.parts.append(part);
                 range.clear();
@@ -152,9 +153,30 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
                     audioGroups.insert(group, {url, rank});
             }
         } else if (tag == "#EXT-X-KEY" || tag == "#EXT-X-SESSION-KEY") {
-            if (tag == "#EXT-X-SESSION-KEY" || data != "METHOD=NONE")
-                return fail(QObject::tr("Encrypted HLS streams are unsupported"));
-            media = true;
+            const bool session = tag == "#EXT-X-SESSION-KEY";
+            const auto attrs = attributes(data);
+            Encryption next;
+            if (attrs.value("METHOD") == "AES-128" &&
+                attrs.value("KEYFORMAT", "identity") == "identity" &&
+                attrs.value("KEYFORMATVERSIONS", "1") == "1") {
+                next.key = resolve(base, attrs.value("URI"));
+                if (next.key.isEmpty()) return fail();
+                if (attrs.contains("IV")) {
+                    static const QRegularExpression hex(R"(\A0[xX][a-fA-F0-9]{1,32}\z)");
+                    const auto iv = attrs.value("IV");
+                    if (!hex.match(iv).hasMatch()) return fail();
+                    next.iv = QByteArray::fromHex(iv.mid(2).toLatin1().rightJustified(32, '0'));
+                }
+            } else if (session || data != "METHOD=NONE") {
+                return fail(QObject::tr("Unsupported HLS encryption method"));
+            }
+            // A session key only advertises a possible preload. Wait for
+            // the selected media playlist to request its actual key.
+            if (session) master = true;
+            else {
+                media = true;
+                encryption = next;
+            }
         } else if (tag == "#EXT-X-TARGETDURATION") {
             const auto seconds = number(data);
             if (target || seconds < 1 || seconds > 86400) return fail();
@@ -178,7 +200,8 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
             media = true;
         } else if (tag == "#EXT-X-MAP") {
             const auto attrs = attributes(data);
-            Part part{resolve(base, attrs.value("URI")), 0, 0, true, sequence};
+            Part part{resolve(base, attrs.value("URI")), 0, 0, true, sequence, 0, encryption};
+            if (!encryption.key.isEmpty() && encryption.iv.isEmpty()) return fail();
             if (part.url.isEmpty() || result.parts.size() >= 2048 ||
                 (attrs.contains("BYTERANGE") && !setRange(part, attrs.value("BYTERANGE"), result.parts)))
                 return fail();
