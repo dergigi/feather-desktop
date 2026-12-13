@@ -4,6 +4,21 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.80.0] - 2026-12-13
+
+### Added
+
+- Notification search finds names and quoted passages shown in previews. A magnifying glass marks an empty search. Click it to edit your query.
+- Older posts that use references like `#[0]` now show the tagged profile or note. Invalid references stay as written.
+
+### Changed
+
+- Notifications show how long ago each event happened. Click the text or the time to open a notification. If account actions are open, the first click closes them.
+
+### Fixed
+
+- Long Nostr links in reactions, reposts and zap comments no longer crowd the text out of the preview. Feather looks up the author and a short excerpt before trimming the text.
+
 ## [0.79.0] - 2026-12-13
 
 ### Added
@@ -848,7 +863,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...HEAD
+[0.80.0]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...v0.77.0

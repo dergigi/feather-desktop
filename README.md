@@ -98,7 +98,7 @@ After sign-in, Feather checks the signatures and filters on recent cached posts 
 
 ## Timestamps
 
-Click a timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Hold the mouse button on a timestamp to copy the Nostr reference.
+Click a post’s timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Hold the mouse button on a timestamp to copy the Nostr reference.
 
 In block mode, Feather sends visible timestamps to mempool.space. If that service is unavailable, it tries mempool.emzy.de. The date stays visible until a height arrives. Feather stores the results in a local SQLite database. The height is an estimate based on block timestamps. It doesn’t prove when the author published the note.
 
@@ -316,9 +316,9 @@ Search runs on your computer using the [Unicode catalog](src/emoji/emoji-search.
 
 ## Notifications and public lists
 
-Press `3` for notifications. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them.
+Press `3` for notifications. These rows always show relative time, even if you use dates or Bitcoin blocks on posts. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them.
 
-Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
+Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
 
 Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Feather reads the public references in each list. Press `Enter` to expand a list, then use the arrow keys and `Enter` to open an entry. Your own local saves are under `4`.
 
