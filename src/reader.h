@@ -110,6 +110,9 @@ private:
     QHash<QString, bool> mutedText;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles, visibleContacts;
+    qint64 tagSince = 0;
+    QHash<QString, int> pageLimits;
+    QStringList recentPages;
     int discoveryPage = 0;
     QList<QString> order;
     QTimer *flush, *batch;

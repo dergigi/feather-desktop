@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "hashtags.h"
 #include <QClipboard>
 #include <QTextBlock>
 #include <QNetworkInformation>
@@ -118,6 +119,13 @@ void Backend::visit(QString view, QString target) {
         target = target.trimmed().left(8192);
         if (target.isEmpty() || target.contains("nsec1", Qt::CaseInsensitive))
             return;
+        if (target.startsWith('#')) {
+            const auto tag = Hashtags::normalize(target.mid(1));
+            if (!tag.isEmpty()) {
+                target = "#" + tag;
+                view = "home";
+            }
+        }
         ref = Nostr::decode(target);
         if (!ref.key.isEmpty()) {
             view = ref.profile ? "profile" : "thread";

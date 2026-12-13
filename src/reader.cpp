@@ -1,4 +1,6 @@
 #include "reader.h"
+#include "hashtags.h"
+#include "topicfilters.h"
 #include "delivery.h"
 #include "linklayout.h"
 #include "podcasts.h"
@@ -47,22 +49,6 @@ QJsonArray authorsFilter(const QStringList &keys, QJsonObject filter) {
     }
     return filters;
 }
-QString hashtag(QString value) {
-    if (value.startsWith('#')) value.remove(0, 1);
-    if (value.isEmpty() || value.size() > 128 ||
-        std::any_of(value.cbegin(), value.cend(), [](QChar c) { return c.isSpace(); })) return {};
-    return value.toLower();
-}
-
-bool tagged(const Nostr::Event &event, const QSet<QString> &tags) {
-    if (tags.isEmpty()) return false;
-    for (const auto &entry : event.raw["tags"].toArray()) {
-        const auto tag = entry.toArray();
-        if (tag.at(0) == "t" && tags.contains(hashtag(tag.at(1).toString()))) return true;
-    }
-    return false;
-}
-
 QStringList sorted(const QSet<QString> &values) {
     auto result = values.values();
     result.sort();
@@ -179,7 +165,16 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         }
         if (active) discovery->start();
     }
-    if (mode == page && target == argument) pool->clearRequests();
+    const bool refresh = mode == page && target == argument;
+    if (refresh) pool->clearRequests();
+    if (!mode.isEmpty() && limit > 80) {
+        const auto key = mode + "/" + target;
+        recentPages.removeOne(key);
+        recentPages.append(key);
+        if (recentPages.size() > 32) pageLimits.remove(recentPages.takeFirst());
+        pageLimits.insert(key, limit);
+    }
+    tagSince = QDateTime::currentSecsSinceEpoch() - 86400;
     historyDeadline->stop();
     opening->start(12000);
     lastBoundary = visibleBoundary = 0;
@@ -205,7 +200,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
     }
     focus = 0;
-    limit = 80;
+    limit = pageLimits.value(mode + "/" + target, 80);
     until = 0;
     update();
 }
@@ -274,6 +269,10 @@ void Reader::stop() {
     sensitive = false;
     categories.clear();
     recentProfiles.clear();
+    recentPages.clear();
+    pageLimits.clear();
+    mode.clear();
+    target.clear();
     visibleContacts.clear();
     discoveryPage = 0;
     saved.clear();
@@ -673,7 +672,7 @@ void Reader::update() {
                 const auto key = tag.at(0).toString(), value = tag.at(1).toString();
                 if (list->kind == 10015) {
                     if (key != "t" || hashtags.size() >= 256) continue;
-                    const auto name = hashtag(value);
+                    const auto name = Hashtags::normalize(value);
                     if (!name.isEmpty()) hashtags.insert(name);
                 } else if (key == "p" && Nostr::isId(value.toLower())) {
                     (list->kind == 3 ? contacts : muted).insert(value.toLower());
@@ -749,7 +748,13 @@ void Reader::update() {
         if (!parent.isEmpty()) parents.insert(event.id, parent);
     }
     const bool profile = mode == "profile" || (mode != "thread" && mode != "search" && Nostr::isId(target));
+    const auto topic = target.startsWith('#') && mode != "search"
+        ? Hashtags::normalize(target.section(' ', 0, 0).mid(1)) : QString();
+    const auto topicAuthor = !topic.isEmpty() && Nostr::isId(target.section(' ', 1))
+        ? target.section(' ', 1) : QString();
     const auto belongs = [&](const Nostr::Event &e) {
+        if (!topic.isEmpty())
+            return (topicAuthor.isEmpty() || e.author == topicAuthor) && Hashtags::matches(e, topic);
         const auto includes = [&](const QString &key) { return profile ? key == target : following.contains(key); };
         if (e.zap.isEmpty()) return includes(e.author);
         return includes(e.zap.value("recipient").toString()) || includes(e.zap.value("sender").toString());
@@ -789,8 +794,8 @@ void Reader::update() {
     authors.sort();
     // Retain discovered tabs while the ordinary event cache turns over.
     if (previousFollowing != following) categories.remove(QString());
-    const QString owner = profile ? target : QString();
-    if (profile) {
+    const QString owner = profile || !topic.isEmpty() ? target : QString();
+    if (!owner.isEmpty()) {
         recentProfiles.removeOne(target);
         recentProfiles.append(target);
         if (recentProfiles.size() > 16) categories.remove(recentProfiles.takeFirst());
@@ -798,17 +803,13 @@ void Reader::update() {
     auto &discovered = categories[owner];
     if (discovered.isEmpty()) {
         discovered << "home";
-        if (!profile) discovered << "photos" << "videos";
-    }
-    if (!profile) {
-        if (hashtags.isEmpty()) discovered.removeOne("hashtags");
-        else if (!discovered.contains("hashtags")) discovered << "hashtags";
+        if (owner.isEmpty()) discovered << "photos" << "videos" << "hashtags";
     }
     static const QStringList tabs{"photos", "videos", "voice", "polls", "highlights",
         "articles", "recipes", "replies", "reposts", "issues", "projects", "attestations",
         "people", "bookmarks", "reactions", "apps", "emoji", "podcasts", "zaps"};
     auto missing = tabs;
-    if (profile) missing << "hashtags";
+    if (!owner.isEmpty()) missing << "hashtags";
     for (const auto &tab : std::as_const(discovered)) missing.removeOne(tab);
     for (const auto &e : std::as_const(cache)) {
         if (missing.isEmpty()) break;
@@ -816,6 +817,7 @@ void Reader::update() {
         if (hidden.contains(e.id) || (!e.address.isEmpty() && latestVersion.value(e.address) != e.id)) continue;
         if ((e.kind == 6 || e.kind == 16) && hidden.contains(e.parent)) continue;
         for (int i = missing.size() - 1; i >= 0; --i) {
+            if (missing.at(i) == "hashtags" && !Hashtags::matches(e, topic, !topic.isEmpty())) continue;
             if (Content::matches(e, missing.at(i))) discovered << missing.takeAt(i);
         }
     }
@@ -828,96 +830,104 @@ void Reader::update() {
         threadId = projectThread(versions, parents, hidden, deleted, muted, visible, threadRows, filters, special);
     } else {
         if (profile) authors = {target};
-        if (mode == "home" || mode == "profile") {
-            // Give less frequent kinds their own limits. Bound both the number of
-            // subscriptions and each REQ's wire size, even for large follow lists.
-            auto sample = authors;
-            if (!profile && authors.size() > 200) {
-                // Rotate through all follows on successive visits, always including self.
-                sample.removeOne(account);
-                const int pages = (sample.size() + 198) / 199;
-                sample = sample.mid((discoveryPage % pages) * 199, 199);
-                sample << account;
+        if (!topic.isEmpty()) {
+            authors = topicAuthor.isEmpty() ? QStringList{} : QStringList{topicAuthor};
+            TopicFilters::add(filters, mode, topic, topicAuthor, until);
+        } else if (mode == "hashtags") {
+            QJsonObject sample{{"kinds", QJsonArray{1}}, {"limit", 200}};
+            if (profile) sample["authors"] = QJsonArray{target};
+            else {
+                authors.clear();
+                sample["since"] = tagSince;
             }
-            const auto scope = QJsonArray::fromStringList(sample);
-            const QList<QJsonArray> groups{
-                {20}, {21, 22, 34235, 34236}, {1222, 1244}, {1068},
-                {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
-                {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
-            };
-            QJsonArray requests = zapFilters(sample, 4);
-            for (const auto &kinds : groups)
-                requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
-            requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
-                {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", 3}});
-            for (const auto &tag : {"#k", "#K"})
-                requests.append(QJsonObject{{"kinds", QJsonArray{1, 1111, 17}}, {"authors", scope},
-                    {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}, {"limit", 4}});
-            for (int i = 0; i < requests.size(); i += 4) {
-                QJsonArray group;
-                for (int j = i; j < qMin(i + 4, int(requests.size())); ++j) group.append(requests.at(j));
-                filters.insert("discover-" + QString::number(i / 4), group);
+            filters.insert("feed", {sample});
+        } else {
+            if (mode == "home" || mode == "profile") {
+                // Give less frequent kinds their own limits. Bound both the number of
+                // subscriptions and each REQ's wire size, even for large follow lists.
+                auto sample = authors;
+                if (!profile && authors.size() > 200) {
+                    // Rotate through all follows on successive visits, always including self.
+                    sample.removeOne(account);
+                    const int pages = (sample.size() + 198) / 199;
+                    sample = sample.mid((discoveryPage % pages) * 199, 199);
+                    sample << account;
+                }
+                const auto scope = QJsonArray::fromStringList(sample);
+                const QList<QJsonArray> groups{
+                    {20}, {21, 22, 34235, 34236}, {1222, 1244}, {1068},
+                    {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
+                    {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
+                };
+                QJsonArray requests = zapFilters(sample, 4);
+                for (const auto &kinds : groups)
+                    requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
+                requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
+                    {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", 3}});
+                for (const auto &tag : {"#k", "#K"})
+                    requests.append(QJsonObject{{"kinds", QJsonArray{1, 1111, 17}}, {"authors", scope},
+                        {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}, {"limit", 4}});
+                for (int i = 0; i < requests.size(); i += 4) {
+                    QJsonArray group;
+                    for (int j = i; j < qMin(i + 4, int(requests.size())); ++j) group.append(requests.at(j));
+                    filters.insert("discover-" + QString::number(i / 4), group);
+                }
             }
-        }
-        if (mode == "podcasts") {
-            for (const auto kind : {1, 1111, 17}) {
-                for (const auto &tag : {"#k", "#K"}) {
-                    if (kind != 1111 && QString(tag) == "#K") continue;
-                    QJsonObject topics{{"kinds", QJsonArray{kind}}, {"limit", 80},
-                        {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}};
-                    const auto sub = "podcast-" + QString::number(kind) + tag;
-                    filters.insert(sub, authorsFilter(authors, topics));
-                    if (until) {
-                        topics["until"] = until;
-                        filters.insert("older-" + sub, authorsFilter(authors, topics));
+            if (mode == "podcasts") {
+                for (const auto kind : {1, 1111, 17}) {
+                    for (const auto &tag : {"#k", "#K"}) {
+                        if (kind != 1111 && QString(tag) == "#K") continue;
+                        QJsonObject topics{{"kinds", QJsonArray{kind}}, {"limit", 80},
+                            {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}};
+                        const auto sub = "podcast-" + QString::number(kind) + tag;
+                        filters.insert(sub, authorsFilter(authors, topics));
+                        if (until) {
+                            topics["until"] = until;
+                            filters.insert("older-" + sub, authorsFilter(authors, topics));
+                        }
                     }
                 }
             }
-        }
-        if (mode == "recipes") filter["#t"] = QJsonArray{"zapcooking", "nostrcooking"};
-        if (mode == "notifications") {
-            QJsonArray windows, older;
-            for (const auto &kind : Content::kinds(mode)) {
-                QJsonObject window{{"kinds", QJsonArray{kind}}, {"#p", QJsonArray{account}}, {"limit", 100}};
-                windows.append(window);
-                if (until) { window["until"] = until; older.append(window); }
+            if (mode == "recipes") filter["#t"] = QJsonArray{"zapcooking", "nostrcooking"};
+            if (mode == "notifications") {
+                QJsonArray windows, older;
+                for (const auto &kind : Content::kinds(mode)) {
+                    QJsonObject window{{"kinds", QJsonArray{kind}}, {"#p", QJsonArray{account}}, {"limit", 100}};
+                    windows.append(window);
+                    if (until) { window["until"] = until; older.append(window); }
+                }
+                filters.insert("notifications", windows);
+                if (until) filters.insert("older-notifications", older);
             }
-            filters.insert("notifications", windows);
-            if (until) filters.insert("older-notifications", older);
-        }
-        if (mode == "zaps") {
-            const auto current = zapFilters(authors, 80);
-            const auto older = until ? zapFilters(authors, 80, until) : QJsonArray{};
-            for (int i = 0; i < current.size(); i += 3) {
-                const auto sub = "zaps-" + QString::number(i / 3);
-                filters.insert(sub, {current.at(i), current.at(i+1), current.at(i+2)});
-                if (until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
+            if (mode == "zaps") {
+                const auto current = zapFilters(authors, 80);
+                const auto older = until ? zapFilters(authors, 80, until) : QJsonArray{};
+                for (int i = 0; i < current.size(); i += 3) {
+                    const auto sub = "zaps-" + QString::number(i / 3);
+                    filters.insert(sub, {current.at(i), current.at(i+1), current.at(i+2)});
+                    if (until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
+                }
             }
-        }
-        const bool tagSearch = mode == "search" && target.startsWith('#');
-        QSet<QString> searchTags;
-        if (tagSearch && !hashtag(target).isEmpty()) {
-            searchTags.insert(hashtag(target));
-            filter["#t"] = QJsonArray{hashtag(target)};
-        }
-        if (!profile && (mode == "home" || mode == "hashtags") && !hashtags.isEmpty()) {
-            QJsonObject topics{{"kinds", QJsonArray{1}}, {"#t", QJsonArray::fromStringList(sorted(hashtags))}, {"limit", 80}};
-            filters.insert("topics", {topics});
-            if (until) {
-                topics["until"] = until;
-                filters.insert("older-topics", {topics});
+            if (!profile && mode == "home" && !hashtags.isEmpty()) {
+                QJsonObject topics{{"kinds", QJsonArray{1}}, {"#t", QJsonArray::fromStringList(sorted(hashtags))}, {"limit", 80}};
+                filters.insert("topics", {topics});
+                if (until) {
+                    topics["until"] = until;
+                    filters.insert("older-topics", {topics});
+                }
             }
-        }
-        if (mode != "notifications" && mode != "zaps" && mode != "saved" && (mode != "hashtags" || profile) && (mode != "search" || !searchTags.isEmpty())) {
-            const bool global = mode == "search" || (mode == "recipes" && !profile);
-            filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
-            if (until) {
-                filter["until"] = until;
-                filters.insert("older", global ? QJsonArray{filter} : authorsFilter(authors, filter));
+            if (mode != "notifications" && mode != "zaps" && mode != "saved" && mode != "search") {
+                const bool global = mode == "recipes" && !profile;
+                filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
+                if (until) {
+                    filter["until"] = until;
+                    filters.insert("older", global ? QJsonArray{filter} : authorsFilter(authors, filter));
+                }
             }
         }
         for (const auto &e : std::as_const(cache)) {
-            if (hidden.contains(e.id)) continue;
+            if (mode == "hashtags") break;
+            if (hidden.contains(e.id) || (!topic.isEmpty() && !belongs(e))) continue;
             if (mode == "notifications") {
                 if (!Content::kinds(mode).contains(e.kind) || e.author == account || e.zap.value("sender") == account) continue;
                 const int mask = target.toInt();
@@ -945,7 +955,7 @@ void Reader::update() {
                 continue;
             }
             if (e.kind == 7) {
-                if (mode == "reactions" && (profile ? target == e.author : following.contains(e.author)))
+                if (mode == "reactions" && belongs(e))
                     visible << e;
                 continue;
             }
@@ -956,12 +966,10 @@ void Reader::update() {
             bool include = false;
             if (mode == "profile")
                 include = e.author == target && Content::matches(e, "home");
-            else if (mode == "hashtags")
-                include = profile ? e.author == target && Content::matches(e, "hashtags") : e.kind == 1 && tagged(e, hashtags);
-            else if (mode == "home" && !profile && e.kind == 1 && tagged(e, hashtags))
+            else if (!topic.isEmpty())
+                include = Content::matches(e, mode);
+            else if (mode == "home" && e.kind == 1 && !Hashtags::followed(e, hashtags).isEmpty())
                 include = Content::matches(e, "home");
-            else if (tagSearch)
-                include = tagged(e, searchTags);
             else if (mode == "search")
                 include = e.text.contains(target, Qt::CaseInsensitive)
                     || identity(e.author)["name"].toString().contains(target, Qt::CaseInsensitive);
@@ -1056,12 +1064,19 @@ void Reader::update() {
             if (special.size() < 4 || special.contains(url)) special[url].insert(sub);
     }
     QVariantList items;
+    if (mode == "hashtags") {
+        const auto author = profile ? target : topicAuthor;
+        const auto ranked = Hashtags::ranked(cache, hidden, topic, author);
+        for (const auto &tag : ranked)
+            items.append(QVariantMap{{"id", "#" + tag}, {"tag", tag}, {"tagAuthor", author}});
+    }
     QJsonArray activity;
     QStringList ownIds, otherIds;
     const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
     int pendingQuotes = 0;
     QStringList people{account};
     if (profile) people << target;
+    if (!topicAuthor.isEmpty()) people << topicAuthor;
     QSet<QString> publicDirectory;
     QJsonArray reactionTargets, bookmarkTargets;
     for (const auto &e : std::as_const(visible)) {
@@ -1072,6 +1087,8 @@ void Reader::update() {
         }
         auto item = row(e);
         item.insert(attributes);
+        if (mode == "home" && topic.isEmpty() && e.kind == 1 && !hashtags.isEmpty())
+            item["matchedTags"] = Hashtags::followed(e, hashtags);
         if (!e.zap.isEmpty() || e.kind == 7 || e.kind == 6 || e.kind == 16)
             item["saved"] = saved.contains(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
         if (mode == "notifications") {
@@ -1276,7 +1293,7 @@ void Reader::update() {
     const auto threadAuthor = mode != "thread" ? QString()
         : cache.contains(threadId) ? cache.value(threadId).author
         : target.contains(':') ? target.section(':', 1, 1) : pointers.value(target).author;
-    const bool online = route(filters, special, authors, profile ? target : QString(), threadAuthor, personal);
+    const bool online = route(filters, special, authors, profile ? target : topicAuthor, threadAuthor, personal);
     if (until && !pool->loadingHistory()) {
         historyDeadline->stop();
         until = 0;
@@ -1304,6 +1321,7 @@ void Reader::update() {
     header["people"] = directoryEntries;
     header["categories"] = discovered;
     header["isProfile"] = profile;
+    if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
     header["self"] = identity(account);
     header.insert("outbox", outbox);
     emit snapshot(generation, items, header, online, cacheError);
@@ -1317,7 +1335,7 @@ void Reader::focusIndex(int index) {
 }
 
 void Reader::more(qint64 oldest) {
-    if (limit >= 400 || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
+    if (limit >= 400 || mode == "hashtags" || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
     if (cachedPage) {
         limit += 80;
     } else {
