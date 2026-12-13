@@ -39,18 +39,29 @@ Item {
     property var row: ({})
     property string message: ""
     property string code: ""
-    property bool busy: false
+    property bool awaitingBridge: false
+    readonly property bool busy: awaitingBridge || deletingId.length > 0
+    readonly property string deletingId: postDeletion.target
+    onPubkeyChanged: postDeletion.session(pubkey)
+    signal deletionNotice(string message)
+    Connections {
+        target: postDeletion
+        function onNotice(message) { self.deletionNotice(message) }
+        function onPublished(event) {
+            if (event.pubkey === self.pubkey) self.published(event)
+        }
+    }
     property string awaitingDelivery: ""
     property bool preparingQr: false
     property string emoji: "🧡"
     property string emojiImage: ""
     property var suggestions: []
     property var recent: []
-    readonly property bool social: ["react", "repost", "undoRepost", "deletePost"].includes(mode)
+    readonly property bool social: ["react", "repost", "undoRepost"].includes(mode)
     readonly property var matchingIds: (row.ownChoices || []).find(item =>
         item.content === emoji && (item.image || "") === emojiImage)?.ids || []
     readonly property bool undoReaction: mode === "react" && matchingIds.length > 0
-    readonly property bool removing: undoReaction || mode === "undoRepost" || mode === "deletePost"
+    readonly property bool removing: undoReaction || mode === "undoRepost"
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -99,7 +110,7 @@ Item {
         function onQueued(id, saved) {
             if (!self.awaitingDelivery || id !== self.awaitingDelivery) return
             self.awaitingDelivery = ""
-            self.busy = false
+            self.awaitingBridge = false
             if (!saved) {
                 self.message = self.writing
                     ? qsTr("Couldn’t save to the delivery queue. Your draft is still here.")
@@ -127,7 +138,7 @@ Item {
             message = qsTr("Can’t open the delivery queue. Check for another running copy of Feather or a storage error.")
             return
         }
-        busy = true
+        awaitingBridge = true
         if (action === "editList" && row.kind === 10000 && row.tag === "p")
             muteStarted(row.target, row.add, knownMutes()?.id || "")
         preparingQr = action === "qr"
@@ -208,7 +219,10 @@ Item {
     }
     function repost(target) { open(target.ownRepost ? "undoRepost" : "repost", target) }
     function removePost(target) {
-        if (pubkey && target.author === pubkey && [1, 20, 1111].includes(target.kind)) open("deletePost", target)
+        if (active || busy || !pubkey || !target?.original || target.author !== pubkey ||
+                target.original.id !== target.id || target.original.pubkey !== pubkey ||
+                target.original.kind !== target.kind || ![1, 20, 1111].includes(target.kind)) return
+        postDeletion.request(target.original, [...(backend.profile.outbox || []), ...(target.relays || [])])
     }
     function submit() {
         if (busy) return
@@ -235,7 +249,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.settings || data.report || data.issue) return
+            if (data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || (!self.writing && !self.social) || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
@@ -250,7 +264,7 @@ Item {
             const accountMute = self.busy && self.mode === "editList" && self.row.kind === 10000 && self.row.tag === "p"
             if (accountMute && !data.sent) self.muteFinished(self.row.target, "")
             self.preparingQr = false
-            self.busy = false
+            self.awaitingBridge = false
             if (data.missing) {
                 if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
                 else self.createList = true
@@ -390,7 +404,7 @@ Item {
         onClosed: {
             if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
                 self.bridge.send({action: "cancel"})
-                self.busy = false
+                self.awaitingBridge = false
                 self.preparingQr = false
             }
             self.code = ""
@@ -429,7 +443,6 @@ Item {
                     : self.mode === "react" ? qsTr("React to %1").arg(self.row.name || "")
                     : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
                     : self.mode === "undoRepost" ? qsTr("Undo your repost?")
-                    : self.mode === "deletePost" ? qsTr("Delete your post?")
                     : self.mode === "zap" ? qsTr("Zap %1").arg(self.row.name || "") : ""
                 visible: text.length > 0
             }
@@ -662,7 +675,6 @@ Item {
                         : self.mode === "logout" ? qsTr("Retry")
                         : self.mode === "unlockList" ? qsTr("Unlock")
                         : self.mode === "editList" ? (self.createList ? qsTr("Create list") : qsTr("Confirm"))
-                        : self.mode === "deletePost" ? qsTr("Request deletion")
                         : self.mode === "undoRepost" ? qsTr("Undo repost")
                         : self.mode === "repost" ? qsTr("Repost")
                         : self.undoReaction ? qsTr("Remove reaction")
