@@ -26,7 +26,7 @@ static Nostr::Event verifyOriginal(const Nostr::Event &share, Nostr::Event origi
 // The JSON cache is an unordered source of candidates, never a trusted index.
 // Remember verification by array offset so a duplicate ID cannot substitute
 // different bytes when the rest of the cache is restored in eviction order.
-QHash<qsizetype, Nostr::Event> Reader::initialHome(const QJsonArray &events, const QJsonArray &bookmarks) {
+QHash<qsizetype, Nostr::Event> Reader::initialHome(Column &pane, const QJsonArray &events, const QJsonArray &bookmarks) {
     QHash<qsizetype, Nostr::Event> checked;
     const auto verify = [&](qsizetype i) {
         auto it = checked.constFind(i);
@@ -122,13 +122,13 @@ QHash<qsizetype, Nostr::Event> Reader::initialHome(const QJsonArray &events, con
         if (event.kind == 1) posts.append(event);
         else if (!hidden.contains(event.parent)) shares.append(&event);
     }
-    const auto groups = homeFeed.compose(posts, shares, view, {}, false, false);
+    const auto groups = pane.homeFeed.compose(posts, shares, view, {}, false, false);
     if (groups.isEmpty()) return checked;
-    homeFeed.remember(groups, view);
+    pane.homeFeed.remember(groups, view);
     QVariantList items;
     for (const auto &group : groups) {
         const auto &event = *view.constFind(group.id);
-        auto item = row(event);
+        auto item = row(pane, event);
         item["historyTime"] = group.activityTime;
         item["saved"] = bookmarks.contains(event.id);
         item["matchedTags"] = Hashtags::followed(event, scope.hashtags);
@@ -153,6 +153,6 @@ QHash<qsizetype, Nostr::Event> Reader::initialHome(const QJsonArray &events, con
     header["words"] = scope.words.values();
     header["hashtags"] = scope.hashtags.values();
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
-    emit snapshot(generation, items, header, false, false, hidden, profiles);
+    emit snapshot(pane.id, pane.generation, items, header, false, false, hidden, profiles);
     return checked;
 }

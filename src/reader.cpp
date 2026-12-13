@@ -192,12 +192,6 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
         if (active && !batch->isActive()) batch->start(120);
     });
     lookupClock.start();
-    lookupDeadline = new QTimer(this);
-    lookupDeadline->setSingleShot(true);
-    connect(lookupDeadline, &QTimer::timeout, this, &Reader::update);
-    topicDiscovery = new QTimer(this);
-    topicDiscovery->setSingleShot(true);
-    connect(topicDiscovery, &QTimer::timeout, this, &Reader::update);
     // Give each burst of verified events one trailing discovery pass. Unlike
     // relay discovery, this timer never requests events or polls an idle feed.
     feedDiscovery = new QTimer(this);
@@ -205,18 +199,11 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     feedDiscovery->setTimerType(Qt::PreciseTimer);
     feedDiscovery->setInterval(5000);
     connect(feedDiscovery, &QTimer::timeout, this, [this] {
-        if (active && feedDirty && (target.isEmpty() || mode == "notifications")) update();
-    });
-    opening = new QTimer(this);
-    opening->setSingleShot(true);
-    connect(opening, &QTimer::timeout, this, &Reader::update);
-    historyDeadline = new QTimer(this);
-    historyDeadline->setSingleShot(true);
-    connect(historyDeadline, &QTimer::timeout, this, [this] {
-        // The live pool deadline must not cut off later batches of
-        // profile relays. Each temporary socket has its own deadline.
-        if (!profileSweep->loadingHistory()) until = 0;
-        if (!account.isEmpty()) update();
+        if (!active || !feedDirty) return;
+        for (const int id : visibleColumns) {
+            const auto &pane = column(id);
+            if (pane.mode == "notifications" || pane.target.isEmpty()) return update();
+        }
     });
     suspend = new QTimer(this);
     suspend->setSingleShot(true);
@@ -241,13 +228,32 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(batch, &QTimer::timeout, this, &Reader::update);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive) {
-    profileSweep->reset();
-    generation = serial;
-    if (account != key)
-        stop();
-    if (!Nostr::isId(key))
-        return;
+Reader::Column::Column(int id, Reader *reader) : id(id) {
+    for (auto *timer : {&lookupDeadline, &topicDiscovery, &historyDeadline, &opening}) {
+        timer->setParent(reader);
+        timer->setSingleShot(true);
+        connect(timer, &QTimer::timeout, reader, &Reader::update);
+    }
+}
+
+void Reader::setColumns(QList<int> visible, int focused) {
+    visible.removeIf([](int id) { return id < 0 || id >= 6; });
+    std::sort(visible.begin(), visible.end());
+    visible.erase(std::unique(visible.begin(), visible.end()), visible.end());
+    if (!visible.contains(focused) || (visible == visibleColumns && focused == focusedColumn)) return;
+    if (focusedColumn != focused) profileSweep->reset();
+    focusedColumn = focused;
+    visibleColumns = std::move(visible);
+    // Coalesce the initial visits and repeated resize notifications.
+    if (!account.isEmpty()) batch->start(30);
+}
+
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id) {
+    if (id < 0 || id >= 6 || !Nostr::isId(key)) return;
+    if (!account.isEmpty() && account != key) stop();
+    if (id == focusedColumn) profileSweep->reset();
+    auto &pane = column(id);
+    pane.generation = serial;
     if (account.isEmpty()) {
         account = key;
         sensitive = allowSensitive;
@@ -257,7 +263,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         activityStore.open(directory, account);
         sources.open(directory, account);
         delivery->open(directory, account);
-        read(page == "home" && argument.isEmpty());
+        read(pane, page == "home" && argument.isEmpty());
         for (const auto &event : delivery->records()) {
             const auto context = delivery->context(event.id);
             if (!context.isEmpty() && !cache.contains(context["id"].toString())) {
@@ -272,42 +278,42 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         }
         if (active) discovery->start();
     }
-    const bool refresh = mode == page && target == argument;
-    if (!refresh) voterPoll.clear();
-    if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
+    const bool refresh = pane.mode == page && pane.target == argument;
+    if (!refresh) pane.voterPoll.clear();
+    if (page == "home" || page == "profile") pane.homeFeed.begin(argument, refresh);
     if (refresh) {
         if (argument.isEmpty() || page == "notifications") feedDiscovery->stop();
         const bool profile = page != "thread" && page != "search" && Nostr::isId(argument);
-        pool->refreshFeed(page == "thread" ? argument : QString(),
+        pool->refreshFeed(pane.id, page == "thread" ? argument : QString(),
                           profile ? relayBook.lists().value(argument).write : QList<QUrl>{});
     }
-    topicDiscovery->stop();
-    if (!refresh && argument.startsWith('#') && page != "search") topicDiscovery->start(250);
-    refreshing = refresh && page != "lookup" && page != "saved" && page != "search";
-    if (refreshing) {
+    pane.topicDiscovery.stop();
+    if (!refresh && argument.startsWith('#') && page != "search") pane.topicDiscovery.start(250);
+    pane.refreshing = refresh && page != "lookup" && page != "saved" && page != "search";
+    if (pane.refreshing) {
         // Explicit refresh returns to the recent window. A normal Back
         // navigation keeps the larger page that held the saved anchor.
-        pageLimits.remove(mode + "/" + target);
-        recentPages.removeOne(mode + "/" + target);
-    } else if (!mode.isEmpty() && limit > 80) {
-        const auto key = mode + "/" + target;
-        recentPages.removeOne(key);
-        recentPages.append(key);
-        if (recentPages.size() > 32) pageLimits.remove(recentPages.takeFirst());
-        pageLimits.insert(key, limit);
+        pane.pageLimits.remove(pane.mode + "/" + pane.target);
+        pane.recentPages.removeOne(pane.mode + "/" + pane.target);
+    } else if (!pane.mode.isEmpty() && pane.limit > 80) {
+        const auto key = pane.mode + "/" + pane.target;
+        pane.recentPages.removeOne(key);
+        pane.recentPages.append(key);
+        if (pane.recentPages.size() > 32) pane.pageLimits.remove(pane.recentPages.takeFirst());
+        pane.pageLimits.insert(key, pane.limit);
     }
-    tagSince = QDateTime::currentSecsSinceEpoch() - 86400;
-    historyDeadline->stop();
-    opening->start(12000);
-    lastBoundary = visibleBoundary = 0;
-    cachedPage = false;
+    pane.tagSince = QDateTime::currentSecsSinceEpoch() - 86400;
+    pane.historyDeadline.stop();
+    pane.opening.start(12000);
+    pane.lastBoundary = pane.visibleBoundary = 0;
+    pane.cachedPage = false;
     if (!refresh && page == "home") ++discoveryPage;
-    if (!refresh) expanded.clear();
-    gapActions.clear();
-    requestedGap.clear();
-    lookupDeadline->stop();
-    missingSince.clear();
-    exhausted.clear();
+    if (!refresh) pane.expanded.clear();
+    pane.gapActions.clear();
+    pane.requestedGap.clear();
+    pane.lookupDeadline.stop();
+    pane.missingSince.clear();
+    pane.exhausted.clear();
     if (page == "thread") {
         if (argument.contains(':')) {
             const auto retained = activityStore.lookup({argument}, cache, deletions);
@@ -315,35 +321,36 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         }
         QString id = argument;
         for (int i = 0; i < 32 && Nostr::isId(id); ++i) {
-            restoreNote(id);
+            restoreNote(pane, id);
             const auto event = cache.value(id);
             if (event.id.isEmpty() || event.parent == id) break;
             id = event.parent;
         }
-        visitOrder.removeOne(argument);
-        visitOrder.append(argument);
-        if (visitOrder.size() > 24) visits.remove(visitOrder.takeFirst());
+        pane.visitOrder.removeOne(argument);
+        pane.visitOrder.append(argument);
+        if (pane.visitOrder.size() > 24) pane.visits.remove(pane.visitOrder.takeFirst());
     }
-    mode = page;
-    target = argument;
+    pane.mode = page;
+    pane.target = argument;
     if (ref.kindHint == 32267 || !ref.relays.isEmpty() || !ref.author.isEmpty()) {
-        pointerOrder.removeOne(target);
-        pointerOrder.append(target);
-        pointers.insert(target, ref);
+        pointerOrder.removeOne(pane.target);
+        pointerOrder.append(pane.target);
+        pointers.insert(pane.target, ref);
         if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
     }
     if (!refresh || page != "thread") {
-        focus = 0;
-        bookmarkList.clear();
-        bookmarkStart = 0;
+        pane.focus = 0;
+        pane.bookmarkList.clear();
+        pane.bookmarkStart = 0;
     }
-    limit = pageLimits.value(mode + "/" + target, mode == "home" && target.isEmpty() ? HomeFeed::window : 80);
-    if (mode == "repository") {
-        limit = target.section('/', 1, 1).toInt();
-        issueBrowser.open(target.section('/', 2), cache);
+    pane.limit = pane.pageLimits.value(pane.mode + "/" + pane.target, pane.mode == "home" && pane.target.isEmpty() ? HomeFeed::window : 80);
+    if (pane.mode == "repository") {
+        pane.limit = pane.target.section('/', 1, 1).toInt();
+        pane.issueBrowser.open(pane.target.section('/', 2), cache);
     }
-    until = 0;
-    update();
+    pane.until = 0;
+    if (id == focusedColumn) update();
+    else batch->start(10);
 }
 
 void Reader::watchAudio(const QString &owner, const QString &id) {
@@ -353,7 +360,7 @@ void Reader::watchAudio(const QString &owner, const QString &id) {
 }
 
 void Reader::inspectNote(QString id) {
-    expanded = Nostr::isId(id) ? id : QString();
+    column(focusedColumn).expanded = Nostr::isId(id) ? id : QString();
     if (!account.isEmpty()) update();
 }
 
@@ -399,26 +406,24 @@ void Reader::shutdown(const QString &owner) {
 }
 
 void Reader::stopReading() {
+    columns.clear();
+    visibleColumns = {0};
+    focusedColumn = 0;
     detectedMedia.clear();
-    expanded.clear();
     audioId.clear();
     verifier->reset();
     batch->stop();
     feedDiscovery->stop();
     feedDirty = false;
     activeHashtagList.clear();
-    topicDiscovery->stop();
     discovery->stop();
-    historyDeadline->stop();
     suspend->stop();
-    opening->stop();
     blossom->session({});
     profileSweep->reset();
     pool->reset();
     base.clear();
     seedOffset = 0;
     foundPersonal = false;
-    trackingPolls = false;
     if (flush->isActive())
         save();
     flush->stop();
@@ -427,13 +432,7 @@ void Reader::stopReading() {
     emojiCollection = {};
     deletions.close();
     threads = {};
-    homeFeed.clear();
-    issueBrowser = {};
-    visits.clear();
-    visitOrder.clear();
-    lookupDeadline->stop();
     account.clear();
-    document = {};
     highlights.clear();
     cache.clear();
     relayBook = {};
@@ -448,19 +447,13 @@ void Reader::stopReading() {
     following.clear();
     decrypted.clear();
     activeMuteList.clear();
-    notificationQuery.clear();
     pendingMutes.clear();
     pendingWords.clear();
     mutedText.clear();
     sensitive = false;
     categories.clear();
     recentProfiles.clear();
-    recentPages.clear();
-    pageLimits.clear();
-    mode.clear();
-    target.clear();
     visibleContacts.clear();
-    voterPoll.clear();
     splitKeys.clear();
     discoveryPage = 0;
     saved.clear();
@@ -468,7 +461,7 @@ void Reader::stopReading() {
     cacheProblem.clear();
 }
 
-void Reader::read(bool home) {
+void Reader::read(Column &pane, bool home) {
     QFile file(fileName);
     if (!file.exists())
         return;
@@ -486,7 +479,7 @@ void Reader::read(bool home) {
         return;
     }
     const auto records = o["events"].toArray();
-    const auto checked = home ? initialHome(records, o["saved"].toArray()) : QHash<qsizetype, Nostr::Event>{};
+    const auto checked = home ? initialHome(pane, records, o["saved"].toArray()) : QHash<qsizetype, Nostr::Event>{};
     threads.load(o["threads"].toArray());
     for (qsizetype i = 0; i < records.size(); ++i) {
         const auto known = checked.constFind(i);
@@ -561,7 +554,10 @@ void Reader::save() {
 void Reader::refreshRoutes() {
     if (!active || account.isEmpty() || relays.isEmpty()) return;
     if (!foundPersonal || !pool->online(base)) seedOffset = (seedOffset + 4) % relays.size();
-    if (mode == "home" && target.isEmpty() && following.size() > 200) ++discoveryPage;
+    if (following.size() > 200 && std::any_of(visibleColumns.cbegin(), visibleColumns.cend(), [this](int id) {
+            const auto &pane = column(id);
+            return pane.mode == "home" && pane.target.isEmpty();
+        })) ++discoveryPage;
     update();
 }
 
@@ -632,6 +628,7 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
     rememberRelay(event.id, url);
     if (!flush->isActive())
         flush->start(1800);
+    const auto &target = column(focusedColumn).target;
     const bool scoped = (sub == "feed" || sub.startsWith("older"))
         && (target.startsWith('#') || Nostr::isId(target));
     const int delay = scoped ? 45 : 180;
@@ -656,28 +653,31 @@ void Reader::unlock(QString eventId, QJsonArray privateTags) {
 }
 
 void Reader::searchNotifications(QString query) {
+    auto &pane = column(focusedColumn);
     query = query.trimmed().left(256);
-    if (query == notificationQuery) return;
-    notificationQuery = query;
-    if (mode == "notifications") update();
+    if (query == pane.notificationQuery) return;
+    pane.notificationQuery = query;
+    if (pane.mode == "notifications") update();
 }
 
 void Reader::focusVoters(int serial, QString poll, int first, int count) {
-    if (serial != generation || account.isEmpty() || !Nostr::isId(poll)
+    auto &pane = column(focusedColumn);
+    if (serial != pane.generation || account.isEmpty() || !Nostr::isId(poll)
         || first < 0 || first >= Polls::maxResponses || count < 0 || count > 24) return;
-    if (!count && voterPoll != poll) return;
-    if (voterPoll == poll && voterStart == first && voterCount == count) return;
-    voterPoll = count ? poll : QString();
-    voterStart = first;
-    voterCount = count;
+    if (!count && pane.voterPoll != poll) return;
+    if (pane.voterPoll == poll && pane.voterStart == first && pane.voterCount == count) return;
+    pane.voterPoll = count ? poll : QString();
+    pane.voterStart = first;
+    pane.voterCount = count;
     if (!batch->isActive()) batch->start(100);
 }
 
 void Reader::focusBookmarks(QString list, int first) {
-    if (account.isEmpty() || mode != "thread" || !Nostr::isId(list) || first < 0 || first >= 5000) return;
-    if (bookmarkList == list && bookmarkStart == first) return;
-    bookmarkList = list;
-    bookmarkStart = first;
+    auto &pane = column(focusedColumn);
+    if (account.isEmpty() || pane.mode != "thread" || !Nostr::isId(list) || first < 0 || first >= 5000) return;
+    if (pane.bookmarkList == list && pane.bookmarkStart == first) return;
+    pane.bookmarkList = list;
+    pane.bookmarkStart = first;
     if (!batch->isActive()) batch->start(100);
 }
 
@@ -801,7 +801,7 @@ void Reader::retain(Nostr::Event event) {
             if (Content::readable(inner.kind) && inner.id == event.parent && (event.kind == 16 || inner.kind == 1)) retain(inner);
         }
     }
-    issueBrowser.observe(event);
+    for (auto &[id, pane] : columns) pane.issueBrowser.observe(event);
     activityStore.observe(event);
     bytesHeld += event.bytes;
     order.append(event.id);
@@ -817,6 +817,11 @@ void Reader::prune() {
     int count = 0, podcastReactions = 0;
     QHash<int, int> boundedCounts;
     auto recent = threads.protectedIds(cache);
+    const auto protectedPost = [this](const Nostr::Event &event) {
+        return std::any_of(visibleColumns.cbegin(), visibleColumns.cend(), [&](int id) {
+            return column(id).homeFeed.protects(event);
+        });
+    };
     for (const auto &id : std::as_const(emojiCollection.sources)) recent.insert(id);
     // Preserve signed list versions even if saved notes fill the cache.
     for (int pass : {0, 1, 2, 3}) {
@@ -824,7 +829,7 @@ void Reader::prune() {
             const auto id = order[i];
             const auto &event = cache.value(id);
             const bool owner = event.author == account && (event.kind == 0 || Content::accountList(event));
-            const bool keep = recent.contains(id) || homeFeed.protects(event);
+            const bool keep = recent.contains(id) || protectedPost(event);
             const int priority = (owner || id == audioId) ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
             if (priority != pass) continue;
             const auto size = event.bytes;
@@ -920,7 +925,7 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
     return result;
 }
 
-QVariantMap Reader::row(const Nostr::Event &event) {
+QVariantMap Reader::row(Column &pane, const Nostr::Event &event) {
     auto result = identity(event.author);
     result.insert("id", event.id);
     delivery->annotate(result, event.id);
@@ -934,19 +939,19 @@ QVariantMap Reader::row(const Nostr::Event &event) {
     result.insert("time", event.time);
     result.insert("text", Content::collection(event.kind) ? QString() : event.text);
     result.insert("photo", safeImage(event.photo));
-    const bool detail = mode == "thread" && (target == event.id || target == event.address);
+    const bool detail = pane.mode == "thread" && (pane.target == event.id || pane.target == event.address);
     if (detail) {
         const auto hint = result.value("hints").toStringList().value(0);
         result.insert("pointer", Nostr::publicPointer(event, hint));
     }
     if (detail && (event.kind == 30023 || event.kind == 32267 || event.kind == 1621)) {
-        if (document.source.id != event.id) {
-            document = {};
-            document.source = event;
-            document.presentation = Content::presentation(event, true);
-            document.links.scan(document.presentation, document.source);
+        if (pane.document.source.id != event.id) {
+            pane.document = {};
+            pane.document.source = event;
+            pane.document.presentation = Content::presentation(event, true);
+            pane.document.links.scan(pane.document.presentation, pane.document.source);
         }
-        result.insert(document.presentation);
+        result.insert(pane.document.presentation);
     } else result.insert(Content::presentation(event, detail));
     result.insert("saved", saved.contains(event.id));
     return result;
@@ -1041,16 +1046,32 @@ void Reader::applyVisibility(const ActivityStore::Events &view, const Audience &
 }
 
 void Reader::update() {
-    if (account.isEmpty())
-        return;
+    if (account.isEmpty()) return;
     prune();
+    RelayPool::Routes routes;
+    QList<Projection> results;
+    // Plan the focused column first so it has first choice of relay slots.
+    auto priority = visibleColumns;
+    priority.move(priority.indexOf(focusedColumn), 0);
+    for (const int id : priority) {
+        auto &pane = column(id);
+        if (!pane.mode.isEmpty()) results.append(project(pane, routes));
+    }
+    if (!results.isEmpty()) reconcile(routes, results.constFirst().personal);
+    for (auto &result : results) present(result);
+}
+
+Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
+    const auto &mode = pane.mode;
+    const auto &target = pane.target;
+    const auto &expanded = pane.expanded;
     // Restored notifications participate in the usual visibility and preview
     // passes without evicting timeline entries or entering unrelated feeds.
     QSet<QString> missingDeleted, threadQuotes;
     auto view = cache;
     const auto repository = mode == "repository" ? target.section('/', 2) : QString();
     const auto issueFilter = target.section('/', 0, 0);
-    if (!repository.isEmpty()) issueBrowser.merge(view);
+    if (!repository.isEmpty()) pane.issueBrowser.merge(view);
     if (mode == "notifications")
         view.insert(activityStore.notifications(cache, deletions, &missingDeleted));
     if (mode == "thread") {
@@ -1061,7 +1082,7 @@ void Reader::update() {
             for (const auto &event : std::as_const(cache))
                 if (event.address == target) anchors.append(event);
         }
-        for (const auto &id : visits.value(target).branches)
+        for (const auto &id : pane.visits.value(target).branches)
             if (cache.contains(id)) anchors.append(cache.value(id));
         if (!anchors.isEmpty()) {
             // Reopen the same inline quotes that supplied notification text.
@@ -1156,7 +1177,7 @@ void Reader::update() {
     foundPersonal = own.contains(10002);
     auto destinationLists = relayBook.lists();
     destinationLists.insert(account, personal);
-    delivery->reconcile(base, destinationLists, deleted, pool->online(base));
+    if (pane.id == focusedColumn) delivery->reconcile(base, destinationLists, deleted, pool->online(base));
     QStringList outbox;
     for (const auto &url : personal.write.mid(0, 4)) outbox << url.toString();
     for (const auto &e : std::as_const(view)) {
@@ -1273,30 +1294,30 @@ void Reader::update() {
                       Engagement::populate(card, post, engagementContext, engagement.value(post.id), {}, false, false, people);
                   }, highlights, cacheError()};
     if (mode == "thread") {
-        threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
+        threadId = projectThread(pane, view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else if (mode == "lookup") {
         // Vertex owns the profile results. Retain the account and discovered
         // tabs here without subscribing to another timeline or routing a name.
         authors.clear();
-        cachedPage = false;
-        visibleBoundary = 0;
+        pane.cachedPage = false;
+        pane.visibleBoundary = 0;
     } else {
         if (profile) authors = {target};
         if (!topic.isEmpty()) {
             authors = topicAuthor.isEmpty() ? QStringList{} : QStringList{topicAuthor};
-            TopicFilters::add(filters, mode, topic, topicAuthor, until, !topicDiscovery->isActive());
+            TopicFilters::add(filters, mode, topic, topicAuthor, pane.until, !pane.topicDiscovery.isActive());
         } else if (!repository.isEmpty()) {
             authors.clear();
-            filters.insert("feed", {Issues::issueFilter(repository, limit)});
+            filters.insert("feed", {Issues::issueFilter(repository, pane.limit)});
             filters.insert("repository", {Issues::repositoryFilter(repository)});
-            for (const auto &url : issues.relays(repository, issueBrowser.hints()))
+            for (const auto &url : issues.relays(repository, pane.issueBrowser.hints()))
                 special[url].unite({"feed", "repository"});
         } else if (mode == "hashtags") {
             QJsonObject sample{{"kinds", QJsonArray{1}}, {"limit", 200}};
             if (profile) sample["authors"] = QJsonArray{target};
             else {
                 authors.clear();
-                sample["since"] = tagSince;
+                sample["since"] = pane.tagSince;
             }
             filters.insert("feed", {sample});
         } else {
@@ -1340,8 +1361,8 @@ void Reader::update() {
                             {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}};
                         const auto sub = "podcast-" + QString::number(kind) + tag;
                         filters.insert(sub, authorsFilter(authors, topics));
-                        if (until) {
-                            topics["until"] = until;
+                        if (pane.until) {
+                            topics["until"] = pane.until;
                             filters.insert("older-" + sub, authorsFilter(authors, topics));
                         }
                     }
@@ -1353,33 +1374,33 @@ void Reader::update() {
                 for (const auto &kind : Content::kinds(mode)) {
                     QJsonObject window{{"kinds", QJsonArray{kind}}, {"#p", QJsonArray{account}}, {"limit", 100}};
                     windows.append(window);
-                    if (until) { window["until"] = until; older.append(window); }
+                    if (pane.until) { window["until"] = pane.until; older.append(window); }
                 }
                 filters.insert("notifications", windows);
-                if (until) filters.insert("older-notifications", older);
+                if (pane.until) filters.insert("older-notifications", older);
             }
             if (mode == "zaps") {
                 const auto current = zapFilters(authors, 80);
-                const auto older = until ? zapFilters(authors, 80, until) : QJsonArray{};
+                const auto older = pane.until ? zapFilters(authors, 80, pane.until) : QJsonArray{};
                 for (int i = 0; i < current.size(); i += 3) {
                     const auto sub = "zaps-" + QString::number(i / 3);
                     filters.insert(sub, {current.at(i), current.at(i+1), current.at(i+2)});
-                    if (until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
+                    if (pane.until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
                 }
             }
             if (!profile && mode == "home" && !hashtags.isEmpty()) {
                 QJsonObject topics{{"kinds", QJsonArray{1}}, {"#t", QJsonArray::fromStringList(sorted(hashtags))}, {"limit", 80}};
                 filters.insert("topics", {topics});
-                if (until) {
-                    topics["until"] = until;
+                if (pane.until) {
+                    topics["until"] = pane.until;
                     filters.insert("older-topics", {topics});
                 }
             }
             if (mode != "notifications" && mode != "zaps" && mode != "saved" && mode != "search") {
                 const bool global = mode == "recipes" && !profile;
                 filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
-                if (until) {
-                    filter["until"] = until;
+                if (pane.until) {
+                    filter["until"] = pane.until;
                     filters.insert("older", global ? QJsonArray{filter} : authorsFilter(authors, filter));
                 }
             }
@@ -1403,7 +1424,7 @@ void Reader::update() {
         for (const auto &e : std::as_const(view)) {
             if (mode == "hashtags") break;
             if (hidden.contains(e.id) && (filtered || unavailableEvents.contains(e.id)
-                || mode == "search" || (mode == "notifications" && !notificationQuery.isEmpty()) || !repository.isEmpty())) continue;
+                || mode == "search" || (mode == "notifications" && !pane.notificationQuery.isEmpty()) || !repository.isEmpty())) continue;
             if (!topic.isEmpty() && !belongs(e)) continue;
             if (mode == "notifications") {
                 if (!Content::kinds(mode).contains(e.kind) || e.author == account || e.zap.value("sender") == account) continue;
@@ -1417,10 +1438,10 @@ void Reader::update() {
                 if (!addressed || (!e.zap.isEmpty() && e.zap.value("recipient") != account)) continue;
                 const auto address = e.zap.value("address").toString();
                 if (!address.isEmpty() && (missingDeleted.contains(address) || !embeds.allowed(address, {}))) continue;
-                if (!notificationQuery.isEmpty()) {
+                if (!pane.notificationQuery.isEmpty()) {
                     const auto actor = e.zap.isEmpty() ? e.author : e.zap.value("sender").toString();
                     const auto matches = [&](const QString &field) {
-                        return field.contains(notificationQuery, Qt::CaseInsensitive);
+                        return field.contains(pane.notificationQuery, Qt::CaseInsensitive);
                     };
                     const auto person = profiles.value(actor);
                     const bool identityMatch = actor.isEmpty() ? matches(tr("Anonymous"))
@@ -1478,17 +1499,17 @@ void Reader::update() {
                 else if (!unavailableEvents.contains(event.id) && !unavailableEvents.contains(event.parent))
                     filtered = true;
             }
-            const auto groups = homeFeed.compose(visible, shares, view, target, mode != "reposts",
-                                                 pool->awaiting("feed") || pool->awaiting("topics"));
-            if (mode == "home" && target.isEmpty()) homeFeed.remember(groups, view);
+            const auto groups = pane.homeFeed.compose(visible, shares, view, target, mode != "reposts",
+                                                      pool->awaiting(pane.id, "feed") || pool->awaiting(pane.id, "topics"));
+            if (mode == "home" && target.isEmpty()) pane.homeFeed.remember(groups, view);
             visible.clear();
-            cachedPage = groups.size() > limit;
-            visibleBoundary = 0;
+            pane.cachedPage = groups.size() > pane.limit;
+            pane.visibleBoundary = 0;
             for (const auto &group : groups) {
-                if (visible.size() >= limit) break;
+                if (visible.size() >= pane.limit) break;
                 // Keep the signed time intact for timestamps, polls and replies.
                 // A pinned card may no longer be the oldest at the bottom.
-                if (visible.isEmpty() || group.activityTime < visibleBoundary) visibleBoundary = group.activityTime;
+                if (visible.isEmpty() || group.activityTime < pane.visibleBoundary) pane.visibleBoundary = group.activityTime;
                 auto &attributes = threadRows[group.id];
                 attributes["historyTime"] = group.activityTime;
                 if (!group.reposters.isEmpty()) repostedBy.insert(group.id, group.reposters);
@@ -1501,23 +1522,23 @@ void Reader::update() {
                 }
                 visible.append(original);
             }
-            if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = visibleBoundary;
+            if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = pane.visibleBoundary;
         } else {
             std::sort(visible.begin(), visible.end(), newer);
-            cachedPage = visible.size() > limit;
-            visible = visible.mid(0, limit);
+            pane.cachedPage = visible.size() > pane.limit;
+            visible = visible.mid(0, pane.limit);
             if (!repository.isEmpty()) {
                 // Filter the requested window only after collecting its status
                 // targets, otherwise a closed-only view can never discover closes.
                 issuePage = visible;
-                moreIssues = visible.size() >= limit && limit < 600;
+                moreIssues = visible.size() >= pane.limit && pane.limit < 600;
                 if (issueFilter != "all") visible.removeIf([&](const Nostr::Event &event) {
                     const auto status = issues.status(event);
                     const bool closed = status == 1631 || status == 1632;
                     return closed != (issueFilter == "closed");
                 });
             }
-            visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
+            pane.visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
     }
     if ((mode == "home" || mode == "profile") && topic.isEmpty()) {
@@ -1551,14 +1572,14 @@ void Reader::update() {
                 threadRows[grouped.constLast().id]["moreBranch"] = true;
         }
         visible.swap(grouped);
-        if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = visibleBoundary;
+        if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = pane.visibleBoundary;
     }
     QList<int> polls;
     for (int i = 0; i < visible.size(); ++i)
         if (visible.at(i).kind == 1068) polls << i;
-    trackingPolls = !polls.isEmpty();
-    std::stable_sort(polls.begin(), polls.end(), [this](int a, int b) {
-        return qAbs(a - focus) < qAbs(b - focus);
+    pane.trackingPolls = !polls.isEmpty();
+    std::stable_sort(polls.begin(), polls.end(), [&pane](int a, int b) {
+        return qAbs(a - pane.focus) < qAbs(b - pane.focus);
     });
     if (mode == "recipes") special[QUrl("wss://pantry.zap.cooking")] = {"feed", "older"};
     if (mode == "apps") special[zapstore].unite({"feed", "older"});
@@ -1586,7 +1607,7 @@ void Reader::update() {
     }
     if (repository.isEmpty()) {
         // Outside a tracker, limit extra queries to issues near the cursor.
-        const int begin = qMax(0, focus / 4 * 4 - 2);
+        const int begin = qMax(0, pane.focus / 4 * 4 - 2);
         for (int i = begin; i < visible.size() && i < begin + 8; ++i)
             if (visible.at(i).kind == 1621) issuePage.append(visible.at(i));
     }
@@ -1602,7 +1623,7 @@ void Reader::update() {
             if (!announcements.isEmpty()) filters.insert("repository", announcements);
         }
         const auto updates = issues.statusFilters(issuePage);
-        const auto routes = repository.isEmpty() ? Issues::grasp() : issues.relays(repository, issueBrowser.hints());
+        const auto routes = repository.isEmpty() ? Issues::grasp() : issues.relays(repository, pane.issueBrowser.hints());
         QSet<QString> subscriptions{"repository"};
         for (int i = 0; i < updates.size() && i < 24; i += 3) {
             QJsonArray group;
@@ -1638,7 +1659,7 @@ void Reader::update() {
     QJsonArray activity;
     AppActivity appActivity;
     QStringList ownIds, otherIds;
-    const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
+    const auto first = qMax(0, pane.focus / activityStep * activityStep - activityStep / 2);
     // Fetch evidence for the entire loaded page. Moving the focus window
     // should change network requests, never subtract previously known counts.
     ActivityStore::Events evidence;
@@ -1689,10 +1710,10 @@ void Reader::update() {
         }
     }
     if (mode == "home" || mode == "profile" || mode == "reposts")
-        resolveReposts(visible, first, 2 * activityStep, threadRows, filters);
+        resolveReposts(pane, visible, first, 2 * activityStep, threadRows, filters);
     QSet<QString> publicDirectory;
-    if (!document.source.id.isEmpty() && (document.source.id != threadId || hidden.contains(threadId)))
-        document = {};
+    if (!pane.document.source.id.isEmpty() && (pane.document.source.id != threadId || hidden.contains(threadId)))
+        pane.document = {};
     QJsonArray reactionTargets;
     auto mentionNames = [&](const Nostr::Event &source) {
         QVariantMap mentions;
@@ -1756,8 +1777,8 @@ void Reader::update() {
         header["bioQuotes"] = bioQuotes;
         header["bioParts"] = parts;
     }
-    const int referenceStart = mode == "bookmarks" ? qMax(0, focus / bookmarkStep * bookmarkStep - 2)
-                                                   : qMax(0, focus / activityStep * activityStep - 4);
+    const int referenceStart = mode == "bookmarks" ? qMax(0, pane.focus / bookmarkStep * bookmarkStep - 2)
+                                                   : qMax(0, pane.focus / activityStep * activityStep - 4);
     int remainingReferences = 5000;
     for (const auto &e : std::as_const(visible)) {
         if (mode == "bookmarks" || mode == "people") {
@@ -1774,7 +1795,7 @@ void Reader::update() {
                 // The same reference can belong to multiple lists. Keep the
                 // cursor on the pair, separate from the signed target ID.
                 QVariantMap item{{"id", e.id + ":" + key}, {"gap", mode}, {"listId", e.id},
-                                 {"historyTime", visibleBoundary}};
+                                 {"historyTime", pane.visibleBoundary}};
                 if (mode == "people") {
                     if (muted.contains(key)) continue;
                     if (nearby && people.size() < 160 && !people.contains(key)) people.append(key);
@@ -1820,7 +1841,7 @@ void Reader::update() {
             items.append(attributes);
             continue;
         }
-        auto item = row(e);
+        auto item = row(pane, e);
         if (e.kind == 1621) item["issueStatus"] = issues.status(e);
         item.insert(attributes);
         if ((mode == "thread" || attributes.contains("railBelow")) && !parents.contains(e.id))
@@ -1872,7 +1893,7 @@ void Reader::update() {
         if (Content::collection(e.kind)) {
             auto collection = item.value("collection").toMap();
             const bool expanded = mode == "thread" && e.id == threadId;
-            const int first = bookmarkList == e.id ? bookmarkStart : 0;
+            const int first = pane.bookmarkList == e.id ? pane.bookmarkStart : 0;
             const auto links = collection.value("entries").toList();
             QVariantList entries;
             int total = 0;
@@ -1929,20 +1950,20 @@ void Reader::update() {
             auto poll = Polls::tally(view.value(e.id), group.events, hidden, account, profiles, detectedMedia);
             if (group.partial && !poll.isEmpty()) poll["limited"] = true;
             item.insert("poll", poll);
-            if (e.id == voterPoll) {
+            if (e.id == pane.voterPoll) {
                 // Use the same verified, filtered order as the open voter list.
-                for (const auto &vote : poll.value("ballots").toList().mid(voterStart, voterCount)) {
+                for (const auto &vote : poll.value("ballots").toList().mid(pane.voterStart, pane.voterCount)) {
                     const auto key = vote.toMap().value("author").toString();
                     if (people.size() < 160 && !muted.contains(key) && !people.contains(key)) people << key;
                 }
             }
         }
         const bool markdown = item.value("markdown").toBool();
-        const auto &source = markdown ? document.source : e;
+        const auto &source = markdown ? pane.document.source : e;
         const auto mentions = mentionNames(source);
         item.insert("mentions", mentions);
         auto quotes = embeds.project(item, source, reactionTargets, !markdown && mode == "thread" && e.id == threadId);
-        if (markdown) document.links.render(item, mentions, quotes);
+        if (markdown) pane.document.links.render(item, mentions, quotes);
         if (mode != "notifications" && item.value("zap").toMap().value("unresolved").toBool())
             quotes.append(embeds.missingActivity(e, zapKey(e)));
         item.insert("quotes", quotes);
@@ -2074,19 +2095,16 @@ void Reader::update() {
     const auto threadAuthor = mode != "thread" ? QString()
         : view.contains(threadId) ? view.value(threadId).author
         : target.contains(':') ? target.section(':', 1, 1) : pointers.value(target).author;
-    const bool online = route(filters, special, authors, profile ? target : topicAuthor, threadAuthor, personal);
-    auto reportWriters = personal.write;
-    const auto unavailable = pool->unavailable();
-    reportWriters.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
-    reports->routes(reportWriters, base);
-    if (profile && active && !relays.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
-        const auto writers = destinationLists.value(target).write;
-        profileSweep->read(target, mode, writers.isEmpty() ? base : writers, until);
-    }
-    if (until && !profileSweep->loadingHistory() && (!pool->loadingHistory() || !historyDeadline->isActive())) {
-        historyDeadline->stop();
-        until = 0;
-        if (!batch->isActive()) batch->start(100);
+    route(pane, routes, filters, special, authors, profile ? target : topicAuthor, threadAuthor, personal);
+    if (pane.id == focusedColumn) {
+        auto reportWriters = personal.write;
+        const auto unavailable = pool->unavailable();
+        reportWriters.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
+        reports->routes(reportWriters, base);
+        if (profile && active && !relays.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+            const auto writers = destinationLists.value(target).write;
+            profileSweep->read(target, mode, writers.isEmpty() ? base : writers, pane.until);
+        }
     }
     if (profile) {
         const auto metadata = profiles.value(target);
@@ -2096,17 +2114,6 @@ void Reader::update() {
         static const QRegularExpression lightning(R"(\A[a-zA-Z0-9._+-]{1,128}@[a-zA-Z0-9.-]{1,253}\z)");
         if (lightning.match(address).hasMatch()) header["lightning"] = address;
     }
-    if (refreshing) {
-        const auto thread = mode == "thread" ? target : QString();
-        if (!opening->isActive() || (active && !pool->loadingSelection(thread) && !profileSweep->loadingFeed())) {
-            opening->stop();
-            refreshing = false;
-        }
-    } else if (!items.isEmpty() || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))
-               || (active && !pool->loadingFeed() && !profileSweep->loadingFeed())) {
-        opening->stop();
-    }
-    header["refreshing"] = refreshing;
     if (!repository.isEmpty()) {
         QStringList writes;
         for (const auto &relay : issues.writeRelays(repository)) writes.append(relay.toString());
@@ -2114,9 +2121,7 @@ void Reader::update() {
         header["issueRelays"] = writes;
         header["moreIssues"] = moreIssues;
     }
-    header["loadingFeed"] = opening->isActive();
     header["cacheProblem"] = cacheProblem;
-    header["connectedRelays"] = pool->connectedCount();
     header["filteredPage"] = items.isEmpty() && filtered;
     if (mode == "thread" && items.size() == 1) {
         const auto row = threadRows.value(threadId);
@@ -2130,7 +2135,6 @@ void Reader::update() {
     else if (!repository.isEmpty()) header["statusTarget"] = repository;
     else if (!topic.isEmpty()) header["statusTarget"] = "#" + topic;
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
-    header["loadingHistory"] = until > 0;
     const auto options = ReactionChoices::options(myReactions, emojiCollection.choices);
     header["suggestions"] = options.suggestions;
     header["recentReactions"] = options.recent;
@@ -2159,44 +2163,74 @@ void Reader::update() {
     // resolved version of a replaceable post, without exposing them to QML.
     for (auto it = versions.cbegin(); it != versions.cend(); ++it)
         if (hidden.contains(it.value())) hidden.insert(it.key());
-    emit snapshot(generation, items, header, online, cacheError(), hidden, profiles);
+    return {pane.id, std::move(items), std::move(header), std::move(hidden), profiles, personal};
+}
+
+void Reader::present(Projection &result) {
+    auto &[id, items, header, hidden, people, personal] = result;
+    auto &pane = column(id);
+    const bool sweeping = id == focusedColumn && profileSweep->loadingFeed();
+    if (pane.until && !(id == focusedColumn && profileSweep->loadingHistory())
+        && (!pool->loadingHistory(id) || !pane.historyDeadline.isActive())) {
+        pane.historyDeadline.stop();
+        pane.until = 0;
+        if (!batch->isActive()) batch->start(100);
+    }
+    if (pane.refreshing) {
+        const auto thread = pane.mode == "thread" ? pane.target : QString();
+        if (!pane.opening.isActive() || (active && !pool->loadingSelection(id, thread) && !sweeping)) {
+            pane.opening.stop();
+            pane.refreshing = false;
+        }
+    } else if (!items.isEmpty() || pane.mode == "lookup" || pane.mode == "saved"
+               || (pane.mode == "search" && !pane.target.startsWith('#'))
+               || (active && !pool->loadingFeed(id) && !sweeping)) {
+        pane.opening.stop();
+    }
+    header["refreshing"] = pane.refreshing;
+    header["loadingFeed"] = pane.opening.isActive();
+    header["loadingHistory"] = pane.until > 0;
+    header["connectedRelays"] = pool->connectedCount();
+    emit snapshot(id, pane.generation, items, header, pool->online(base), cacheError(), hidden, people);
 }
 
 void Reader::focusIndex(int index) {
-    if (index < 0 || index == focus) return;
-    const int step = mode == "bookmarks" ? bookmarkStep : activityStep;
-    const bool newWindow = index / step != focus / step;
-    focus = index;
-    if ((mode == "thread" || trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
+    auto &pane = column(focusedColumn);
+    if (index < 0 || index == pane.focus) return;
+    const int step = pane.mode == "bookmarks" ? bookmarkStep : activityStep;
+    const bool newWindow = index / step != pane.focus / step;
+    pane.focus = index;
+    if ((pane.mode == "thread" || pane.trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
 }
 
 void Reader::more(qint64 oldest) {
-    if (mode == "repository") return;
-    const int maximum = mode == "notifications" ? 1000 : 400;
-    if (limit >= maximum || mode == "hashtags" || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
+    auto &pane = column(focusedColumn);
+    if (pane.mode == "repository") return;
+    const int maximum = pane.mode == "notifications" ? 1000 : 400;
+    if (pane.limit >= maximum || pane.mode == "hashtags" || pane.mode == "thread" || pane.until || oldest <= 1 || oldest != pane.visibleBoundary) return;
     // A cached page says nothing about older notes on other outboxes.
-    const bool profile = Nostr::isId(target) && mode != "search";
-    if (cachedPage && (!profile || !active || oldest == lastBoundary)) {
-        limit = qMin(maximum, limit + 80);
+    const bool profile = Nostr::isId(pane.target) && pane.mode != "search";
+    if (pane.cachedPage && (!profile || !active || oldest == pane.lastBoundary)) {
+        pane.limit = qMin(maximum, pane.limit + 80);
     } else {
-        if (!active || oldest == lastBoundary || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))) return;
-        lastBoundary = oldest;
-        until = oldest - 1;
-        historyDeadline->start(12000);
-        limit = qMin(maximum, limit + 80);
+        if (!active || oldest == pane.lastBoundary || pane.mode == "lookup" || pane.mode == "saved" || (pane.mode == "search" && !pane.target.startsWith('#'))) return;
+        pane.lastBoundary = oldest;
+        pane.until = oldest - 1;
+        pane.historyDeadline.start(12000);
+        pane.limit = qMin(maximum, pane.limit + 80);
     }
     update();
 }
 
-void Reader::restoreNote(const QString &id) {
+void Reader::restoreNote(Column &pane, const QString &id) {
     if (cache.contains(id) || !Nostr::isId(id)) return;
-    auto event = issueBrowser.lookup(id);
+    auto event = pane.issueBrowser.lookup(id);
     if (event.id.isEmpty()) event = activityStore.lookup({id}, cache, deletions).value(id);
     if (!event.id.isEmpty() && Content::readable(event.kind)) retain(event);
 }
 
 void Reader::bookmark(QString id) {
-    restoreNote(id);
+    restoreNote(column(focusedColumn), id);
     if (!cache.contains(id))
         return;
     if (!saved.remove(id) && saved.size() < 100)

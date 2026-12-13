@@ -109,28 +109,28 @@ QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
 
 // A repost can arrive with no embedded original. Reserve its row while the
 // existing exact-ID path looks it up, sharing requests with inline quotes.
-void Reader::resolveReposts(const QList<Nostr::Event> &visible, int first, int count,
+void Reader::resolveReposts(Column &pane, const QList<Nostr::Event> &visible, int first, int count,
                             QHash<QString, QVariantMap> &attributes, RelayFilters::Filters &filters) {
     constexpr int timeout = 12000;
-    lookupDeadline->stop();
+    pane.lookupDeadline.stop();
     const auto now = lookupClock.elapsed();
     const bool online = active && !cacheError() && !relays.isEmpty()
         && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     QSet<QString> wanted;
     for (int i = first; online && i < visible.size() && i < first + count && wanted.size() < 12; ++i) {
         const auto &id = visible.at(i).id;
-        if (attributes.value(id).value("gap") != "repost" || exhausted.contains(id)) continue;
-        if (missingSince.contains(id) && (!pool->awaiting(id) || now - missingSince.value(id) >= timeout)) {
-            exhausted.insert(id);
+        if (attributes.value(id).value("gap") != "repost" || pane.exhausted.contains(id)) continue;
+        if (pane.missingSince.contains(id) && (!pool->awaiting(pane.id, id) || now - pane.missingSince.value(id) >= timeout)) {
+            pane.exhausted.insert(id);
             continue;
         }
         wanted.insert(id);
-        if (!missingSince.contains(id)) missingSince.insert(id, now);
-        const int wait = timeout - int(now - missingSince.value(id));
-        if (!lookupDeadline->isActive() || wait < lookupDeadline->remainingTime())
-            lookupDeadline->start(wait);
+        if (!pane.missingSince.contains(id)) pane.missingSince.insert(id, now);
+        const int wait = timeout - int(now - pane.missingSince.value(id));
+        if (!pane.lookupDeadline.isActive() || wait < pane.lookupDeadline.remainingTime())
+            pane.lookupDeadline.start(wait);
         attributes[id]["loading"] = true;
         filters.insert(id, {QJsonObject{{"ids", QJsonArray{id}}}});
     }
-    missingSince.removeIf([&](auto it) { return !wanted.contains(it.key()); });
+    pane.missingSince.removeIf([&](auto it) { return !wanted.contains(it.key()); });
 }

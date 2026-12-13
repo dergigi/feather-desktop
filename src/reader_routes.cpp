@@ -7,11 +7,14 @@ bool timeline(const QString &name) {
 }
 }
 
-bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
+void Reader::route(Column &pane, RelayPool::Routes &combined,
+                   const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
                    const QStringList &authors, const QString &profile, const QString &threadAuthor,
                    const RelayPlan::List &personal) {
     if (!active || relays.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
-        return pool->online(base);
+        return;
+    const auto &target = pane.target;
+    const auto &mode = pane.mode;
     auto lists = relayBook.lists();
     lists.insert(account, personal);
     const auto unavailable = pool->unavailable();
@@ -60,9 +63,41 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
     QStringList writers = authors;
     if (mode == "thread") writers = threadAuthor.isEmpty() ? QStringList{} : QStringList{threadAuthor};
     else if (mode == "notifications" || mode == "search" || mode == "lookup" || mode == "saved") writers.clear();
-    const auto plan = RelayPlan::choose(relays, seedOffset, unavailable, lists, account, writers,
+    auto plan = RelayPlan::choose(relays, seedOffset, unavailable, lists, account, writers,
                                         profile, threadAuthor, 12 - routes.size());
-    base = plan.base;
+    // A second plan can choose outboxes that no longer fit in the
+    // shared socket budget. Fall back to the same base coverage used for
+    // authors without outboxes. Never transfer their filters to another
+    // column's special relays, even if those slots are already open.
+    if (!combined.isEmpty()) {
+        QSet<QUrl> reserved(combined.keyBegin(), combined.keyEnd());
+        const auto reserve = [&](const QUrl &url) {
+            if (reserved.size() < 12) reserved.insert(url);
+            return reserved.contains(url);
+        };
+        for (const auto &url : plan.base) reserve(url);
+        auto hints = routes.keys();
+        std::sort(hints.begin(), hints.end());
+        for (const auto &url : hints)
+            if (!reserve(url)) routes.remove(url);
+        auto candidates = plan.authors.keys();
+        std::sort(candidates.begin(), candidates.end());
+        QSet<QString> assigned;
+        for (const auto &url : candidates) {
+            if (!reserve(url)) {
+                plan.authors.remove(url);
+                continue;
+            }
+            for (const auto &key : *plan.authors.constFind(url)) assigned.insert(key);
+        }
+        for (const auto &key : std::as_const(writers)) {
+            if (assigned.contains(key)) continue;
+            for (const auto &url : plan.base)
+                if (reserved.contains(url)) plan.authors[url].append(key);
+        }
+    }
+    const auto &base = plan.base;
+    if (pane.id == focusedColumn) this->base = base;
     QList<QUrl> inbox;
     for (const auto &url : personal.read)
         if (plan.authors.contains(url)) inbox.append(url);
@@ -121,10 +156,10 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         --remaining;
     }
     // Distinguish late EOSEs from the previous page when the reader moves on.
-    if (until) {
+    if (pane.until) {
         for (auto &requests : routes) {
             for (const auto &name : requests.keys())
-                if (name.startsWith("older")) requests.insert(name + ":" + QString::number(until), requests.take(name));
+                if (name.startsWith("older")) requests.insert(name + ":" + QString::number(pane.until), requests.take(name));
         }
     }
     // A logical feed can contain many 500-author filters. Keep them on
@@ -142,6 +177,16 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
                 requests.insert(name + "/batch-" + QString::number(i), {group.at(i)});
         }
     }
+    // Scope first, merge second. In particular a profile relay must never
+    // receive another column's inbox or home filter.
+    RelayPool::include(combined, routes, pane.id);
+}
+
+void Reader::reconcile(RelayPool::Routes &routes, const RelayPlan::List &personal) {
+    if (!active || relays.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    const auto unavailable = pool->unavailable();
+    auto lists = relayBook.lists();
+    lists.insert(account, personal);
     blossom->routes(routes, lists, base, unavailable);
 
     // Pack relays receive only the exact public sets they were named for.
@@ -178,5 +223,4 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         if (!group.isEmpty()) routes[it.key()].insert("emoji-packs-" + QString::number(number), group);
     }
     pool->reconcile(routes);
-    return pool->online(base);
 }

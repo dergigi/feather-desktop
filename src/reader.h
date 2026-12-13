@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QTimer>
 #include <QVariantMap>
+#include <map>
 #include "relaypool.h"
 #include "relaybook.h"
 #include "eventrelays.h"
@@ -32,7 +33,8 @@ class Reader : public QObject {
 public:
     Reader(QString directory, QList<QUrl> relays);
     Blossom::Directory *blossomDirectory() const { return blossom; }
-    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive);
+    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive, int column = 0);
+    void setColumns(QList<int> visible, int focused);
     void unlock(QString eventId, QJsonArray privateTags);
     void previewWords(QString owner, QHash<QString, bool> changes);
     void previewMute(QString owner, QString key, int state);
@@ -63,10 +65,56 @@ public:
 signals:
     void queued(QString id, bool saved);
     void reportResult(quint64 session, QString actor, QString status, QString id, QString diagnostic);
-    void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError,
+    void snapshot(int column, int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError,
                   QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
 
 private:
+    // A column owns its navigation and pagination. All columns read the
+    // same verified account cache and share the same bounded relay pool.
+    struct Column {
+        Column(int id, Reader *reader);
+        const int id;
+        QString mode, target, notificationQuery, expanded;
+        int generation = 0, focus = 0, limit = 80;
+        qint64 until = 0, lastBoundary = 0, visibleBoundary = 0, tagSince = 0;
+        bool cachedPage = false, refreshing = false, trackingPolls = false;
+        QHash<QString, int> pageLimits;
+        QStringList recentPages;
+        QString bookmarkList, voterPoll;
+        int bookmarkStart = 0, voterStart = 0, voterCount = 0;
+        HomeFeed homeFeed;
+        IssueBrowser issueBrowser;
+        struct ThreadVisit {
+            int depth = 31;
+            QStringList branches;
+        };
+        QHash<QString, ThreadVisit> visits;
+        QStringList visitOrder;
+        QHash<QString, QString> gapActions;
+        QString requestedGap;
+        QHash<QString, qint64> missingSince;
+        QSet<QString> exhausted;
+        QTimer lookupDeadline, topicDiscovery, historyDeadline, opening;
+        struct {
+            Nostr::Event source;
+            QVariantMap presentation;
+            DocumentLinks links;
+        } document;
+    };
+    std::map<int, Column> columns;
+    QList<int> visibleColumns{0};
+    int focusedColumn = 0;
+    Column &column(int id) { return columns.try_emplace(id, id, this).first->second; }
+    struct Projection {
+        int id;
+        QVariantList items;
+        QVariantMap header;
+        QSet<QString> hidden;
+        QHash<QString, QJsonObject> profiles;
+        RelayPlan::List personal;
+    };
+    Projection project(Column &pane, RelayPool::Routes &routes);
+    void present(Projection &result);
     struct Audience {
         QHash<int, const Nostr::Event *> own;
         QSet<QString> contacts, muted, words, hashtags;
@@ -75,28 +123,23 @@ private:
     };
     Audience audience(const ActivityStore::Events &view, QSet<QString> &hidden);
     void applyVisibility(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden);
-    QHash<qsizetype, Nostr::Event> initialHome(const QJsonArray &events, const QJsonArray &bookmarks);
+    QHash<qsizetype, Nostr::Event> initialHome(Column &pane, const QJsonArray &events, const QJsonArray &bookmarks);
     void stopReading();
-    void read(bool home);
+    void read(Column &pane, bool home);
     void save();
     void receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
     void update();
     void refreshRoutes();
-    bool route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
+    void route(Column &pane, RelayPool::Routes &routes,
+               const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
                const QStringList &authors, const QString &profile, const QString &threadAuthor,
                const RelayPlan::List &personal);
+    void reconcile(RelayPool::Routes &routes, const RelayPlan::List &personal);
     QVariantMap identity(QString key) const;
     QVariantMap replyContext(const Nostr::Event &event) const;
-    QVariantMap row(const Nostr::Event &event);
+    QVariantMap row(Column &pane, const Nostr::Event &event);
     DetectedMedia detectedMedia;
     Highlights::Cache highlights{2 * 1024 * 1024};
-    // Keep only the focused, immutable document. Profiles, visibility and
-    // resolved quotes must still follow the latest relay snapshot.
-    struct {
-        Nostr::Event source;
-        QVariantMap presentation;
-        DocumentLinks links;
-    } document;
     void retain(Nostr::Event event);
     bool rememberRelay(const QString &id, const QUrl &url);
     EventRelays sources;
@@ -104,35 +147,22 @@ private:
     QTimer *sourceFlush;
     void prune();
 
-    QString directory, fileName, account, mode, target;
+    QString directory, fileName, account;
     QList<QUrl> relays;
     QHash<QString, Nostr::Reference> pointers;
     QStringList pointerOrder;
     RelayBook relayBook;
     Deletions deletions;
     ThreadHistory threads;
-    HomeFeed homeFeed;
-    IssueBrowser issueBrowser;
     ActivityStore activityStore;
     ReactionChoices::Collection emojiCollection;
-    void restoreNote(const QString &id);
-    void resolveReposts(const QList<Nostr::Event> &visible, int first, int count,
+    void restoreNote(Column &pane, const QString &id);
+    void resolveReposts(Column &pane, const QList<Nostr::Event> &visible, int first, int count,
                         QHash<QString, QVariantMap> &attributes, RelayFilters::Filters &filters);
-    struct ThreadVisit {
-        int depth = 31;
-        QStringList branches;
-    };
-    QHash<QString, ThreadVisit> visits;
-    QStringList visitOrder;
-    QHash<QString, QString> gapActions;
-    QString requestedGap;
-    QHash<QString, qint64> missingSince;
-    QSet<QString> exhausted;
     QElapsedTimer lookupClock;
-    QTimer *lookupDeadline;
     static QString muteTitle(const Nostr::Event &event);
     bool matchesWord(const Nostr::Event &event, const QSet<QString> &words);
-    QString projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+    QString projectThread(Column &pane, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                           const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
@@ -141,9 +171,7 @@ private:
     Blossom::Directory *blossom;
     Delivery *delivery;
     ReportDelivery *reports;
-    QTimer *discovery, *topicDiscovery, *historyDeadline, *opening, *suspend;
-    qint64 lastBoundary = 0, visibleBoundary = 0;
-    bool cachedPage = false, refreshing = false;
+    QTimer *discovery, *suspend;
     QList<QUrl> base;
     int seedOffset = 0;
     bool foundPersonal = false;
@@ -156,34 +184,24 @@ private:
     QHash<QString, Ballots> ballots;
     QStringList pollOrder;
     ZapVerifier *verifier;
-    QString expanded, audioId;
+    QString audioId;
     bool active = false;
-    int focus = 0;
-    bool trackingPolls = false;
     QHash<QString, Nostr::Event> cache;
     QHash<QString, QJsonObject> profiles;
     QSet<QString> following, saved;
     QHash<QString, QJsonArray> decrypted;
     bool sensitive = false;
-    QString activeMuteList, notificationQuery;
+    QString activeMuteList;
     QHash<QString, bool> mutedText, pendingMutes, pendingWords;
     QTimer *feedDiscovery;
     bool feedDirty = false;
     QString activeHashtagList;
     QHash<QString, QStringList> categories;
-    QString bookmarkList;
-    int bookmarkStart = 0;
     QStringList recentProfiles, visibleContacts, splitKeys;
-    QString voterPoll;
-    int voterStart = 0, voterCount = 0;
-    qint64 tagSince = 0;
-    QHash<QString, int> pageLimits;
-    QStringList recentPages;
     int discoveryPage = 0;
     QList<QString> order;
     QTimer *flush, *batch;
-    int generation = 0, limit = 80;
-    qint64 until = 0, bytesHeld = 0;
+    qint64 bytesHeld = 0;
     QString cacheProblem;
     bool cacheError() const { return !cacheProblem.isEmpty(); }
 };

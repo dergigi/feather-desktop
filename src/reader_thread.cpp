@@ -21,14 +21,15 @@ QString subscription(const QString &id, const QString &selected) {
 }
 
 void Reader::expandThread(QString id) {
-    if (account.isEmpty() || mode != "thread" || !gapActions.contains(id)) return;
-    auto &state = visits[target];
-    const auto action = gapActions.value(id);
+    auto &pane = column(focusedColumn);
+    if (account.isEmpty() || pane.mode != "thread" || !pane.gapActions.contains(id)) return;
+    auto &state = pane.visits[pane.target];
+    const auto action = pane.gapActions.value(id);
     if (action == "earlier") state.depth = qMin(255, state.depth + 32);
     else if (action == "missing") {
-        if (missingSince.contains(id)) return;
-        exhausted.remove(id);
-        requestedGap = id;
+        if (pane.missingSince.contains(id)) return;
+        pane.exhausted.remove(id);
+        pane.requestedGap = id;
     } else {
         state.branches.removeOne(id);
         state.branches.append(id);
@@ -61,10 +62,11 @@ bool Reader::matchesWord(const Nostr::Event &event, const QSet<QString> &words) 
     return match;
 }
 
-QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+QString Reader::projectThread(Column &pane, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                               const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                               QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                               RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) {
+    const auto &target = pane.target;
     const auto selected = versions.value(target, target);
     if (!Nostr::isId(target) && selected != target && !muted.contains(target.section(':', 1, 1)))
         filters.insert("address", addressRequest(target));
@@ -77,17 +79,17 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             || Content::collection(event->kind) || !Content::displayable(*event)) continue;
         if (muted.contains(event->author) || matchesWord(*event, words)) mutedRows.insert(id);
     }
-    const auto &state = visits[target];
+    const auto &state = pane.visits[target];
     const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following,
-                                                state.depth, state.branches, focus);
+                                                state.depth, state.branches, pane.focus);
     QStringList members, missing;
     bool firstMuted = true;
-    gapActions.clear();
+    pane.gapActions.clear();
     for (const auto &row : projection.rows) {
         const auto &id = row.id;
         QVariantMap data{{"id", id}, {"railAbove", row.railAbove}, {"railBelow", row.railBelow},
                          {"moreBranch", row.moreBranch}};
-        if (row.moreBranch) gapActions.insert(id, "branch");
+        if (row.moreBranch) pane.gapActions.insert(id, "branch");
         if (row.gap.isEmpty()) {
             visible.append(view.value(id));
             members << id;
@@ -97,7 +99,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             placeholder.id = id;
             visible.append(placeholder);
             data["gap"] = row.gap;
-            if (row.gap == "missing" || row.gap == "earlier") gapActions.insert(id, row.gap);
+            if (row.gap == "missing" || row.gap == "earlier") pane.gapActions.insert(id, row.gap);
             if (row.gap == "missing") missing.append(id);
             if (row.gap == "unsupported") {
                 const auto pointer = Nostr::isId(id) ? Nostr::encode(id, false) : Nostr::encodeAddress(id, true);
@@ -139,27 +141,27 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
 
     // Share exact lookups with quotes and stop waiting after EOSE or a deadline.
     // The explicitly requested gap gets first choice of the eight parent slots.
-    if (missing.removeOne(requestedGap)) missing.prepend(requestedGap);
-    missingSince.removeIf([&](auto it) { return !missing.contains(it.key()); });
-    lookupDeadline->stop();
+    if (missing.removeOne(pane.requestedGap)) missing.prepend(pane.requestedGap);
+    pane.missingSince.removeIf([&](auto it) { return !missing.contains(it.key()); });
+    pane.lookupDeadline.stop();
     const auto now = lookupClock.elapsed();
     int budget = 8;
     for (const auto &id : std::as_const(missing)) {
         const auto name = subscription(id, selected);
-        if (missingSince.contains(id) && (now - missingSince.value(id) >= lookupTimeout ||
-                                          (active && !pool->awaiting(name)))) {
-            missingSince.remove(id);
-            exhausted.insert(id);
+        if (pane.missingSince.contains(id) && (now - pane.missingSince.value(id) >= lookupTimeout ||
+                                               (active && !pool->awaiting(pane.id, name)))) {
+            pane.missingSince.remove(id);
+            pane.exhausted.insert(id);
         }
-        if (exhausted.contains(id) || cacheError() || !active || relays.isEmpty()
+        if (pane.exhausted.contains(id) || cacheError() || !active || relays.isEmpty()
             || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") || (id != selected && budget-- <= 0)) {
-            missingSince.remove(id);
+            pane.missingSince.remove(id);
             continue;
         }
-        if (!missingSince.contains(id)) missingSince.insert(id, now);
-        const auto wait = int(lookupTimeout - (now - missingSince.value(id)));
-        if (!lookupDeadline->isActive() || wait < lookupDeadline->remainingTime())
-            lookupDeadline->start(qMax(1, wait));
+        if (!pane.missingSince.contains(id)) pane.missingSince.insert(id, now);
+        const auto wait = int(lookupTimeout - (now - pane.missingSince.value(id)));
+        if (!pane.lookupDeadline.isActive() || wait < pane.lookupDeadline.remainingTime())
+            pane.lookupDeadline.start(qMax(1, wait));
         attributes[id]["loading"] = true;
         filters.insert(name, Nostr::isId(id) ? QJsonArray{QJsonObject{{"ids", QJsonArray{id}}}} : addressRequest(id));
         if (id.startsWith("32267:"))
@@ -175,11 +177,11 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             break;
         }
     }
-    if (!missingSince.contains(requestedGap)) requestedGap.clear();
+    if (!pane.missingSince.contains(pane.requestedGap)) pane.requestedGap.clear();
     const auto parent = parents.value(selected);
     if (!parent.isEmpty() && !members.contains(parent) && members.contains(selected)) {
         attributes[selected]["parentMissing"] = true;
-        attributes[selected]["parentPending"] = missingSince.contains(parent);
+        attributes[selected]["parentPending"] = pane.missingSince.contains(parent);
     }
 
     // Root scopes provide candidates, never a join. Only the resolved parent
