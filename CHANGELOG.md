@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.156.0] - 2026-12-13
+
+### Added
+
+- With **Remember in desktop keyring** on, Feather reopens the reply branches you expanded and the earlier notes you loaded. You can pick up where you left off after restarting.
+
+### Fixed
+
+- Long threads now keep the three dots at the top when you reach the limit of 255 earlier notes. Select them to see why the conversation stops there.
+
 ## [0.155.0] - 2026-12-13
 
 ### Added
@@ -1751,7 +1761,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...HEAD
+[0.156.0]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...v0.155.0
 [0.154.0]: https://github.com/dergigi/feather-desktop/compare/v0.153.0...v0.154.0
 [0.153.0]: https://github.com/dergigi/feather-desktop/compare/v0.152.2...v0.153.0
