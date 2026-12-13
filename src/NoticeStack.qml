@@ -5,6 +5,8 @@ import QtQuick.Controls
 Column {
     id: stack
     required property Item compose
+    required property Item column
+    required property bool animate
     required property real bottomInset
     required property bool reading
     required property bool foreground
@@ -16,7 +18,11 @@ Column {
 
     parent: Overlay.overlay
     spacing: 8
-    x: 24
+    // Keep an expanded message in the active feed, even as the deck
+    // slides or changes the number of visible columns.
+    readonly property real columnLeft: column ? Math.max(0, Math.min(parent.width - column.width,
+        scenePosition(column).x - scenePosition(parent).x)) : 0
+    x: columnLeft + (column ? 16 : 24)
     // mapToItem alone doesn't track movement of the button's ancestors.
     function scenePosition(item) {
         let x = 0, y = 0
@@ -28,12 +34,18 @@ Column {
         return Qt.point(x, y)
     }
     readonly property point anchor: {
+        if (column) {
+            if (!compose.visible) return Qt.point(columnLeft + column.width - 4, parent.height - 16)
+            return Qt.point(columnLeft + compose.x, compose.y + compose.height)
+        }
         if (!reading || !compose.visible) return Qt.point(parent.width - 92, parent.height - 80)
         const button = scenePosition(compose), origin = scenePosition(parent)
         return Qt.point(button.x - origin.x, button.y + compose.height - origin.y)
     }
-    width: Math.max(56, anchor.x - x - 12)
-    y: Math.min(anchor.y, parent.height - bottomInset - 12) - height
+    width: Math.max(56, Math.min(column || reading ? parent.width : 480, anchor.x - x - 12))
+    readonly property real stackBottom: Math.min(anchor.y, parent.height - bottomInset - 12)
+    readonly property real maxMessageHeight: Math.max(56, stackBottom - 16 - (messages.count - 1) * (56 + spacing))
+    y: Math.max(16, stackBottom - height)
     property int serial: 0
     property int expanded: -1
     readonly property bool empty: messages.count === 0
@@ -136,8 +148,13 @@ Column {
             property bool held: false
             readonly property bool stopped: held || !stack.foreground || toggle.pressed || tap.pressed
                 || scroll.moving || copyButton.pressed || actionButton.pressed
-            width: expanded ? stack.width : 56
-            height: expanded ? Math.max(56, scroll.height) : 56
+            property real expansion: expanded ? 1 : 0
+            Behavior on expansion {
+                enabled: stack.animate
+                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+            }
+            width: 56 + (stack.width - 56) * expansion
+            height: 56 + Math.max(0, scroll.height + 32 - 56) * expansion
             property real remaining
             NumberAnimation on remaining {
                 from: 1; to: 0
@@ -156,6 +173,7 @@ Column {
                 closePolicy: Popup.NoAutoClose
                 enter: Transition {}
                 exit: Transition {}
+                clip: true
                 width: slot.width
                 height: slot.height
                 padding: 0
@@ -173,7 +191,12 @@ Column {
                         icon.color: stack.blue
                         Accessible.name: slot.expanded ? qsTr("Collapse message")
                             : slot.warning ? qsTr("Show warning") : qsTr("Show information")
-                        Accessible.description: slot.body
+                        Accessible.description: slot.body + " " + (slot.stopped
+                            ? qsTr("Countdown paused") : qsTr("Countdown running"))
+                        RightClick {
+                            targetId: String(slot.uid)
+                            onTriggered: stack.dismiss(slot.uid)
+                        }
                         onClicked: stack.expanded = slot.expanded ? -1 : slot.uid
                         background: Canvas {
                             property real fraction: slot.remaining
@@ -199,18 +222,20 @@ Column {
                     }
                     Flickable {
                         id: scroll
-                        visible: slot.expanded
+                        visible: slot.expansion > 0
+                        opacity: slot.expansion
+                        enabled: slot.expanded
                         clip: true
                         x: 68
                         width: Math.max(1, stack.width - 80 - controls.width)
                         anchors.verticalCenter: parent.verticalCenter
-                        height: Math.min(contentHeight, 200, Math.max(56, stack.anchor.y - 144))
-                        contentHeight: label.implicitHeight + 32
+                        height: Math.min(contentHeight, 168, stack.maxMessageHeight - 32)
+                        contentHeight: label.implicitHeight
+                        ScrollBar.vertical: ScrollBar {}
                         boundsBehavior: Flickable.StopAtBounds
                         flickableDirection: Flickable.VerticalFlick
                         Label {
                             id: label
-                            y: 16
                             width: scroll.width
                             text: slot.body
                             color: stack.ink
@@ -224,9 +249,10 @@ Column {
                     }
                     Row {
                         id: controls
-                        visible: slot.expanded
-                        anchors.right: parent.right
-                        anchors.rightMargin: 4
+                        visible: slot.expansion > 0
+                        opacity: slot.expansion
+                        enabled: slot.expanded
+                        x: stack.width - width - 4
                         anchors.verticalCenter: parent.verticalCenter
                         ToolButton {
                             id: copyButton

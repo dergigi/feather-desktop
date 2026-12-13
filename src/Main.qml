@@ -4550,6 +4550,8 @@ ApplicationWindow {
     NoticeStack {
         id: notices
         compose: composeFab
+        column: win.readerAvailable && win.columnCount > 1 ? win.pane : null
+        animate: win.animate
         bottomInset: (bar.floating ? categories.height : 0) + playback.dockInset
         reading: win.reading
         foreground: win.active

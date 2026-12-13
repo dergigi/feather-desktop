@@ -224,6 +224,8 @@
   "Couldn’t verify the deletion request.": "Couldn’t verify the deletion request.",
   "Couldn’t verify the previously signed issue.": "Couldn’t verify the previously signed issue.",
   "Couldn’t verify your post.": "Couldn’t verify your post.",
+  "Countdown paused": "Countdown paused",
+  "Countdown running": "Countdown running",
   "Crash in Feather · %1": "Crash in Feather · %1",
   "Create a hashtag list?": "Create a hashtag list?",
   "Create a public follow list with %1 as the first entry?": "Create a public follow list with %1 as the first entry?",
