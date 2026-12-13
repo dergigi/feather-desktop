@@ -301,7 +301,13 @@ ApplicationWindow {
         preferences.carousel = !preferences.carousel
         notify(preferences.carousel ? qsTr("Carousel") : qsTr("Stacked photos"))
     } }
-    Key { sequence: "Ctrl+R"; onActivated: backend.visit(backend.mode, backend.target) }
+    Key {
+        sequence: "Ctrl+R"
+        onActivated: {
+            if (backend.mode !== "thread") win.restore = {top: true}
+            backend.visit(backend.mode, backend.target)
+        }
+    }
     Key { sequence: "N"; onActivated: account.compose() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -609,7 +615,7 @@ ApplicationWindow {
                     previousY = contentY
                     if (atYBeginning) bar.hidden = 0
                     if (!moving) return
-                    if (atYEnd) backend.more()
+                    if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
                     if (alerts.visible || backend.mode === "thread" || atYBeginning || Math.abs(delta) > height) return
                     const limit = bar.height + (win.profilePage && categories.natural <= 0 ? categories.height : 0)
                     bar.hidden = Math.min(limit, Math.max(0, bar.hidden + delta))
@@ -617,7 +623,7 @@ ApplicationWindow {
                 onMovementEnded: {
                     const i = indexAt(10, contentY + (win.profilePage ? categories.height : 0) + 40)
                     if (i >= 0) currentIndex = i
-                    if (atYEnd) backend.more()
+                    if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
                 }
                 header: Column {
                     readonly property real identityBottom: identityRow.y + identityRow.height
@@ -1196,7 +1202,18 @@ ApplicationWindow {
                         }
                     }
                 }
-                footer: Item { width: list.width; height: 72 }
+                footer: Item {
+                    width: list.width
+                    height: 72
+                    BusyIndicator {
+                        anchors.centerIn: parent
+                        width: 28
+                        height: 28
+                        running: !!backend.profile.loadingHistory
+                        visible: running
+                        Accessible.name: qsTr("Loading older notes")
+                    }
+                }
             }
             Text {
                 anchors.centerIn: parent

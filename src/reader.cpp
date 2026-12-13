@@ -109,6 +109,12 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(pool, &RelayPool::changed, this, [this] {
         if (active && !batch->isActive()) batch->start(120);
     });
+    historyDeadline = new QTimer(this);
+    historyDeadline->setSingleShot(true);
+    connect(historyDeadline, &QTimer::timeout, this, [this] {
+        until = 0;
+        if (!account.isEmpty()) update();
+    });
     discovery = new QTimer(this);
     discovery->setInterval(30000);
     connect(discovery, &QTimer::timeout, this, &Reader::refreshRoutes);
@@ -136,6 +142,10 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         read();
         if (active) discovery->start();
     }
+    if (mode == page && target == argument) pool->clearRequests();
+    historyDeadline->stop();
+    lastBoundary = visibleBoundary = 0;
+    cachedPage = false;
     if (page == "home") ++discoveryPage;
     expanded.clear();
     mode = page;
@@ -174,6 +184,7 @@ void Reader::stop() {
     verifier->reset();
     batch->stop();
     discovery->stop();
+    historyDeadline->stop();
     pool->reset();
     base.clear();
     seedOffset = authorOffset = 0;
@@ -920,7 +931,9 @@ void Reader::update() {
             visible = latest.values();
         }
         std::sort(visible.begin(), visible.end(), newer);
+        cachedPage = visible.size() > limit;
         visible = visible.mid(0, limit);
+        visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
     }
     QList<int> polls;
     for (int i = 0; i < visible.size(); ++i)
@@ -1137,7 +1150,13 @@ void Reader::update() {
         : cache.contains(threadId) ? cache.value(threadId).author
         : target.contains(':') ? target.section(':', 1, 1) : pointers.value(target).author;
     const bool online = route(filters, special, authors, profile ? target : QString(), threadAuthor, personal);
+    if (until && !pool->loadingHistory()) {
+        historyDeadline->stop();
+        until = 0;
+        if (!batch->isActive()) batch->start(100);
+    }
     auto header = identity(profile ? target : account);
+    header["loadingHistory"] = until > 0;
     header["suggestions"] = ReactionChoices::suggestions(myReactions);
     header["recentReactions"] = ReactionChoices::recent(myReactions);
     header["threadId"] = threadId;
@@ -1167,10 +1186,16 @@ void Reader::focusIndex(int index) {
 }
 
 void Reader::more(qint64 oldest) {
-    if (limit >= 400 || mode == "thread")
-        return;
-    until = qMax<qint64>(0, oldest - 1);
-    limit += 80;
+    if (limit >= 400 || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
+    if (cachedPage) {
+        limit += 80;
+    } else {
+        if (!active || oldest == lastBoundary || mode == "saved" || (mode == "search" && !target.startsWith('#'))) return;
+        lastBoundary = oldest;
+        until = oldest - 1;
+        historyDeadline->start(12000);
+        limit += 80;
+    }
     update();
 }
 

@@ -90,6 +90,13 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         }
         if (!requests.isEmpty()) routes[url].insert(requests);
     }
+    // Distinguish late EOSEs from the previous page when the reader moves on.
+    if (until) {
+        for (auto &requests : routes) {
+            for (const auto &name : requests.keys())
+                if (name.startsWith("older")) requests.insert(name + ":" + QString::number(until), requests.take(name));
+        }
+    }
     pool->reconcile(routes);
     return pool->online(base);
 }

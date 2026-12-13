@@ -27,6 +27,7 @@ RelayPool::RelayPool(QObject *parent) : QObject(parent) { clock.start(); }
 
 void RelayPool::reset() {
     for (const auto &url : sockets.keys()) close(url);
+    history.clear();
     requests.clear();
     cooldown.clear();
 }
@@ -50,6 +51,17 @@ void RelayPool::reconcile(const Routes &routes) {
         else if (auto *socket = sockets.value(url); socket->state() == QAbstractSocket::ConnectedState)
             sync(socket, requests.value(url), routes.value(url));
     }
+    QSet<QPair<QUrl, QString>> pending;
+    for (auto it = routes.cbegin(); it != routes.cend(); ++it) {
+        const auto previous = requests.value(it.key());
+        for (auto filter = it->cbegin(); filter != it->cend(); ++filter) {
+            if (!filter.key().startsWith("older")) continue;
+            const auto key = qMakePair(it.key(), filter.key());
+            if (previous.value(filter.key()) != filter.value() || history.contains(key))
+                pending.insert(key);
+        }
+    }
+    history = pending;
     requests = routes;
     for (const auto &url : routes.keys())
         if (!sockets.contains(url) && !cooldown.contains(url)) open(url);
@@ -113,6 +125,8 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     const auto sub = wire.at(1).toString();
     const auto filters = requests.value(url).value(sub);
     if (filters.isEmpty()) return;
+    if ((wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") && history.remove({url, sub}) && history.isEmpty())
+        emit changed();
     if (wire.at(0) == "CLOSED") {
         // A refusal of a required route can be worked around by the planner.
         // A relay imposing a limit on optional discovery queries can still carry the feed.
@@ -135,4 +149,15 @@ void RelayPool::pauseDiscovery() {
         if (auto *socket = sockets.value(it.key()); socket && socket->state() == QAbstractSocket::ConnectedState)
             sync(socket, previous, it.value());
     }
+}
+
+
+// An explicit refresh should repeat even an identical REQ without tearing
+// down the authenticated TLS connection.
+void RelayPool::clearRequests() {
+    for (auto it = requests.cbegin(); it != requests.cend(); ++it)
+        if (auto *socket = sockets.value(it.key()); socket && socket->state() == QAbstractSocket::ConnectedState)
+            sync(socket, it.value(), {});
+    requests.clear();
+    history.clear();
 }

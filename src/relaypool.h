@@ -14,6 +14,8 @@ public:
     void reconcile(const Routes &routes);
     void reset();
     void pauseDiscovery();
+    void clearRequests();
+    bool loadingHistory() const { return !history.isEmpty(); }
     QSet<QUrl> unavailable();
     bool online(const QList<QUrl> &urls) const;
 
@@ -26,6 +28,7 @@ private:
     void close(const QUrl &url);
     void fail(const QUrl &url);
     void receive(const QUrl &url, const QString &message);
+    QSet<QPair<QUrl, QString>> history;
     Routes requests;
     QHash<QUrl, QWebSocket *> sockets;
     QHash<QUrl, qint64> cooldown;
