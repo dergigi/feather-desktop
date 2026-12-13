@@ -349,7 +349,6 @@ ApplicationWindow {
         onActionNotice: (message, warning, details) => notices.push(message, warning, details)
         onDraftOpened: target => notices.invalidate("draft", target)
         onDraftClosed: draft => notices.push(qsTr("Reopen draft"), false, "", null, draft)
-        onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
     }

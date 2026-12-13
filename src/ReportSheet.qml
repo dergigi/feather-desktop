@@ -3,12 +3,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "NoticeContext.js" as NoticeContext
 
 Popup {
     id: sheet
     required property string owner
     required property var bridge
     signal requestMute(var person)
+    signal failed(string message, string diagnostic)
 
     parent: Overlay.overlay
     width: Math.min(524, parent ? parent.width - 16 : 524)
@@ -40,7 +42,6 @@ Popup {
     property var person: ({})
     property bool details: false
     property string stage: ""
-    property string error: ""
     property string eventId: ""
     readonly property bool busy: stage !== ""
     readonly property bool secret: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(explanation.text)
@@ -54,7 +55,6 @@ Popup {
 
     function reset() {
         stage = ""
-        error = ""
         eventId = ""
         person = ({})
         reason.currentIndex = 0
@@ -70,14 +70,15 @@ Popup {
     }
     function submit() {
         if (!ready || !bridge || bridge.preview) return
-        error = ""
         eventId = ""
         stage = "checking"
         backend.sendReport(person.author, choice.tag, content, {})
     }
     function failure(message) {
+        const name = NoticeContext.profileName(person.author, person.name === person.author ? "" : person.name)
+        const text = qsTr("Report %1").arg(name) + ": " + (message || qsTr("Couldn’t confirm the report. Send again to retry."))
+        failed(text, [text, stage, owner, person.author, eventId].filter(Boolean).join("\n"))
         stage = ""
-        error = message || qsTr("Couldn’t confirm the report. Send again to retry.")
     }
     function shortKey(key) {
         return key ? key.slice(0, 8) + "…" + key.slice(-6) : ""
@@ -241,22 +242,12 @@ Popup {
                     text: explanation.length + " / 1000"
                 }
             }
-            RowLayout {
+            Label {
                 Layout.fillWidth: true
-                visible: sheet.secret || !!sheet.error
-                Label {
-                    Layout.fillWidth: true
-                    color: sheet.red
-                    text: sheet.secret ? qsTr("Remove private keys and connection links before sending.") : sheet.error
-                    textFormat: Text.PlainText
-                    wrapMode: Text.Wrap
-                }
-                ToolButton {
-                    visible: !!sheet.error
-                    icon.source: "qrc:/icons/copy.svg"
-                    Accessible.name: qsTr("Copy report diagnostics")
-                    onClicked: backend.copySelection([sheet.error, sheet.owner, sheet.person.author, sheet.eventId].filter(Boolean).join("\n"))
-                }
+                visible: sheet.secret
+                color: sheet.red
+                text: qsTr("Remove private keys and connection links before sending.")
+                wrapMode: Text.Wrap
             }
             RowLayout {
                 Layout.fillWidth: true

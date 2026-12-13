@@ -26,7 +26,7 @@ PostDeletion::PostDeletion(AccountBridge *bridge)
         if (!confirmed) return finish(tr("No relay confirmed deletion. Hold Delete to resend the same request."));
         QFile::remove(path);
         emit published(deletion.raw.toVariantMap());
-        finish(tr("Deletion requested. Copies may remain elsewhere."));
+        finish(tr("Deletion requested. Copies may remain elsewhere."), false);
     });
 }
 
@@ -36,7 +36,7 @@ void PostDeletion::session(const QString &pubkey) {
     if (!id.isEmpty()) finish();
 }
 
-void PostDeletion::finish(const QString &message) {
+void PostDeletion::finish(const QString &message, bool warning) {
     timeout.stop();
     if (!ticket.isEmpty()) {
         bridge->send({{"action", "cancelDeletion"}, {"ticket", ticket}});
@@ -47,7 +47,7 @@ void PostDeletion::finish(const QString &message) {
     deletion = {};
     id.clear();
     emit changed();
-    if (!message.isEmpty()) emit notice(message);
+    if (!message.isEmpty()) emit notice(message, warning);
 }
 
 void PostDeletion::request(const QVariantMap &original, const QStringList &relays) {
@@ -57,7 +57,7 @@ void PostDeletion::request(const QVariantMap &original, const QStringList &relay
     if (post.author != owner || !Nostr::isId(post.id) ||
         (post.kind != 1 && post.kind != 20 && post.kind != 1111) ||
         (post.expires && post.expires <= created)) {
-        emit notice(tr("Couldn’t verify your post."));
+        emit notice(tr("Couldn’t verify your post."), true);
         return;
     }
     id = post.id;
@@ -90,7 +90,7 @@ void PostDeletion::request(const QVariantMap &original, const QStringList &relay
     timeout.start(180000);
     bridge->send({{"action", "signDeletion"}, {"owner", owner}, {"ticket", ticket},
                   {"created", created}, {"original", post.raw.toVariantMap()}});
-    emit notice(tr("Approve deletion in your signer."));
+    emit notice(tr("Approve deletion in your signer."), false);
 }
 
 void PostDeletion::deliver(QJsonObject raw, bool fresh) {
@@ -110,5 +110,5 @@ void PostDeletion::deliver(QJsonObject raw, bool fresh) {
             return finish(tr("Couldn’t save the deletion. Nothing was sent."));
     }
     publisher->start(deletion, writers, {});
-    emit notice(fresh ? tr("Sending deletion…") : tr("Resending saved deletion…"));
+    emit notice(fresh ? tr("Sending deletion…") : tr("Resending saved deletion…"), false);
 }

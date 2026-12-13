@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Controls.Material
+import "NoticeContext.js" as NoticeContext
 
 Item {
     id: self
@@ -55,10 +56,15 @@ Item {
         onVoted: event => self.published(event)
         onPayments: history => self.history = history
     }
-    signal deletionNotice(string message)
+    property string deletionPreview: ""
+    property string deletionId: ""
     Connections {
         target: postDeletion
-        function onNotice(message) { self.deletionNotice(message) }
+        function onNotice(message, warning) {
+            if (!warning) { self.actionNotice(message, false, ""); return }
+            const text = qsTr("Delete %1").arg(self.deletionPreview) + ": " + message
+            self.actionNotice(text, true, text + "\n\nEvent: " + self.deletionId + "\nAuthor: " + self.pubkey)
+        }
         function onPublished(event) {
             if (event.pubkey === self.pubkey) self.published(event)
         }
@@ -193,6 +199,7 @@ Item {
         owner: self.pubkey
         bridge: self.bridge
         onRequestMute: person => self.requestMute(person)
+        onFailed: (message, diagnostic) => self.actionNotice(message, true, diagnostic)
     }
     function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
@@ -251,6 +258,9 @@ Item {
         if (active || busy || !pubkey || !target?.original || target.author !== pubkey ||
                 target.original.id !== target.id || target.original.pubkey !== pubkey ||
                 target.original.kind !== target.kind || ![1, 20, 1111].includes(target.kind)) return
+        deletionId = target.id
+        const snippet = NoticeContext.preview(target.original.content)
+        deletionPreview = snippet ? "“" + snippet + "”" : NoticeContext.shortKey(target.id)
         postDeletion.request(target.original, [...(backend.profile.outbox || []), ...(target.relays || [])])
     }
     function submit() {

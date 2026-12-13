@@ -23,11 +23,11 @@ public:
 
 signals:
     void changed();
-    void notice(QString message);
+    void notice(QString message, bool warning);
     void published(QVariantMap event);
 
 private:
-    void finish(const QString &message = {});
+    void finish(const QString &message = {}, bool warning = true);
     void deliver(QJsonObject raw, bool fresh);
 
     AccountBridge *bridge;
