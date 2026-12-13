@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-13
+
+### Added
+
+- Watch HLS video in the feed or press `F` for fullscreen. Feather recognizes `.m3u8` links and playlist types in the post’s media tags.
+- Recordings play as segments arrive. Once the download finishes, you can seek, save the video or copy the file.
+- Live streams show a **Live** label and keep recent segments in memory. Press `Ctrl+C` in fullscreen to copy the stream link.
+
 ## [0.34.0] - 2026-12-13
 
 ### Added
@@ -416,7 +424,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...v0.32.0
