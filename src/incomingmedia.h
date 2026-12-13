@@ -21,6 +21,7 @@ public:
     Q_INVOKABLE void chooseApp(const QString &uri);
     Q_INVOKABLE void shareItem(const QString &uri, const QString &action);
     Q_INVOKABLE void openApp(const QString &uri, const QString &id);
+    Q_INVOKABLE QList<QUrl> localFiles(const QList<QUrl> &urls);
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
 
 public slots:

@@ -44,6 +44,7 @@
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>MediaCorners.qml</file>
+        <file>MediaDrop.qml</file>
         <file>MentionPicker.qml</file>
         <file>MiniPlayer.qml</file>
         <file>NoteDetails.qml</file>

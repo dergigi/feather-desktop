@@ -115,8 +115,8 @@ Item {
     readonly property bool pendingFiles: attachments.some(file => !file.upload)
     readonly property bool canUpload: editable && pendingFiles && !sensitive && text.length <= 8000
     signal uploadNow(var files)
-    // Only the native picker can opt a file into this batch. Never infer
-    // consent from a restored path, a clipboard URL or an incoming share.
+    // Only an explicit public picker or drop target can authorize files.
+    // Keep approval out of saved drafts and external share requests.
     property var picked: []
     function uploadPicked() {
         const batch = attachments.filter(file => !file.upload && picked.includes(file.source))
@@ -164,24 +164,29 @@ Item {
     }
     // Draft restoration runs on a worker. Append only after its text, mentions
     // and saved attachments are back, even for an already open reply.
-    function receive(files) {
+    function receive(files, upload = false) {
         if (busy && !uploadingDraft) return
-        if (ready) { add(files); return }
+        if (ready) { add(files, upload); return }
         const pending = incoming.slice()
         for (const file of files)
             if (!pending.some(item => item.source === file.source)) pending.push(file)
         if (pending.length > 32) { warning(qsTr("Attach at most 32 files.")); return }
         incoming = pending
+        if (upload) queuePicked(files)
     }
-    function add(files, fromPicker = false) {
-        if (!canWrite) return
+    function queuePicked(files) {
+        for (const file of files)
+            if (!picked.includes(file.source)) picked = picked.concat(file.source)
+    }
+    function add(files, upload = false) {
+        if (!canWrite) return false
         const previousCount = attachments.length
         const fresh = attachments.slice()
         let message = ""
         for (const file of files) {
             if (fresh.some(item => item.source === file.source)) continue
             if (picture && file.video) { message = qsTr("Choose pictures for a photo post."); continue }
-            if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
+            if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return false }
             fresh.push(file)
         }
         if (fresh.length > previousCount) {
@@ -192,17 +197,13 @@ Item {
         }
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
-        if (fromPicker && backend.uploadOnPick && canSave && !cancelling) {
-            // Choosing a pending file again also approves it. Never sweep
-            // unrelated files from a restored draft into this upload.
-            for (const file of files) {
-                if (!picked.includes(file.source) && fresh.some(item => item.source === file.source && !item.upload))
-                    picked = picked.concat(file.source)
-            }
+        if (upload && backend.uploadOnPick && canSave && !cancelling) {
+            queuePicked(files)
             if (!uploadingDraft && picked.length) uploadPicked()
         }
         if (!preview.visible) field.forceActiveFocus()
         strip.positionViewAtEnd()
+        return true
     }
     function attachGif(gif) {
         if (!editable || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
@@ -366,8 +367,9 @@ Item {
             field.cursorPosition = Math.max(0, field.length - (draft.tailLength || 0))
             field.forceActiveFocus()
             if (self.incoming.length) {
-                self.add(self.incoming)
+                if (!self.add(self.incoming)) self.picked = []
                 self.incoming = []
+                if (self.picked.length) self.uploadPicked()
             }
             if (self.pickWhenReady) {
                 self.pickWhenReady = false
@@ -419,23 +421,18 @@ Item {
     }
     ColumnLayout {
         anchors.fill: parent
-        DropArea {
+        Item {
             id: dropZone
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onEntered: drag => drag.accepted = self.canWrite && drag.hasUrls
-            onDropped: drop => {
-                if (self.canWrite && drop.hasUrls) {
-                    incomingMedia.receive(drop.urls)
-                    drop.accept(Qt.CopyAction)
-                }
-            }
-            Rectangle {
+            MediaDrop {
                 anchors.fill: parent
-                color: "transparent"
-                radius: 12
-                border.width: dropZone.containsDrag ? 2 : 0
-                border.color: self.blue
+                z: 1
+                enabled: self.canWrite
+                blue: self.blue
+                panel: theme.light ? "#f5fafd" : "#18232b"
+                allowUpload: self.canSave && !self.cancelling
+                onUploadRequested: files => self.add(files, true)
             }
             GridLayout {
                 anchors.fill: parent

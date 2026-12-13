@@ -107,7 +107,15 @@ void IncomingMedia::OpenMedia(const QStringList &paths) {
 void IncomingMedia::receive(const QList<QUrl> &urls) {
     if (urls.size() == 1 && urls.first().scheme() == "nostr")
         return OpenLink(urls.first().toString(QUrl::FullyEncoded));
-    if (urls.size() > 32) return emit rejected(tr("Attach at most 32 files."));
+    const auto local = localFiles(urls);
+    if (!local.isEmpty()) emit received(local);
+}
+
+QList<QUrl> IncomingMedia::localFiles(const QList<QUrl> &urls) {
+    if (urls.size() > 32) {
+        emit rejected(tr("Attach at most 32 files."));
+        return {};
+    }
     static const QSet<QString> formats = {
         "jpeg", "jpg", "png", "gif", "webp", "heic", "heif", "avif",
         "mp4", "m4v", "mov", "webm", "mkv"
@@ -119,9 +127,11 @@ void IncomingMedia::receive(const QList<QUrl> &urls) {
         if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment()
             || !QDir::isAbsolutePath(file) || file.size() > 4096 || file.contains(QChar::Null)
             || !formats.contains(info.suffix().toLower()) || info.isSymLink() || !info.isFile()
-            || !info.isReadable() || !info.size() || info.size() > 250 * 1024 * 1024)
-            return emit rejected(tr("Choose local pictures or videos up to 250 MB each."));
+            || !info.isReadable() || !info.size() || info.size() > 250 * 1024 * 1024) {
+            emit rejected(tr("Choose local pictures or videos up to 250 MB each."));
+            return {};
+        }
         if (!local.contains(url)) local.append(url);
     }
-    if (!local.isEmpty()) emit received(local);
+    return local;
 }

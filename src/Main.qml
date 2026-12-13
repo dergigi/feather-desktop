@@ -648,9 +648,9 @@ ApplicationWindow {
         // Reader overlays can yield immediately. Let the user finish any
         // account action or issue draft before opening a new composer.
         canCompose: available && !account.active && !issueForm.visible
-        onComposeRequested: files => {
+        onComposeRequested: (files, upload) => {
             dismissOverlays()
-            account.attach(files)
+            account.attach(files, upload)
         }
         function dismissOverlays() {
             if (crashNotice.details) readerStatus.offered = true

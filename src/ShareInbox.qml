@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
 
 Item {
     id: inbox
@@ -12,7 +11,7 @@ Item {
     required property color panel
     signal notice(string message)
     signal openLink(string raw, var pointer)
-    signal composeRequested(var files)
+    signal composeRequested(var files, bool upload)
     property var waiting: []
     property string pendingLink: ""
     // The full account snapshot supplies mute and deletion filters.
@@ -66,7 +65,7 @@ Item {
         const batch = waiting
         discard()
         if (session.editing) session.attach(batch)
-        else composeRequested(batch)
+        else composeRequested(batch, false)
     }
     Connections {
         target: inbox.session
@@ -86,28 +85,12 @@ Item {
         }
         function onRejected(message) { inbox.notice(message) }
     }
-    DropArea {
-        id: drop
+    MediaDrop {
         anchors.fill: parent
         enabled: inbox.acceptsDrops
-        onEntered: drag => drag.accepted = drag.hasUrls
-        onDropped: event => {
-            incomingMedia.receive(event.urls)
-            event.accept(Qt.CopyAction)
-        }
-        Rectangle {
-            visible: drop.containsDrag
-            anchors.fill: parent
-            anchors.margins: 10
-            radius: 18
-            color: Qt.alpha(inbox.panel, 0.94)
-            border.color: inbox.blue
-            border.width: 2
-            Label {
-                anchors.centerIn: parent
-                color: inbox.blue
-                text: qsTr("Drop a Nostr link, pictures or videos here")
-            }
-        }
+        panel: inbox.panel
+        blue: inbox.blue
+        allowUpload: inbox.canCompose && !inbox.session.busy && !!inbox.session.pubkey
+        onUploadRequested: files => inbox.composeRequested(files, true)
     }
 }

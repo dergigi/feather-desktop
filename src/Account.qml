@@ -347,10 +347,10 @@ Item {
         row = ({})
     }
     readonly property bool editing: sheet.visible && writing
-    function attach(files) {
+    function attach(files, upload = false) {
         if (!pubkey || (busy && !(editing && uploadingDraft && editor.account === pubkey))) return
         if (!editing) open("compose", {}, "", "compose")
-        editor.receive(files)
+        editor.receive(files, upload)
     }
     function quote(target) {
         if (!pubkey || busy || active || !target?.id) return
