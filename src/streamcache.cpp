@@ -7,6 +7,7 @@
 #include "blossom.h"
 #include "nostr.h"
 #include "mediastorage.h"
+#include <QCache>
 #include <QClipboard>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -50,6 +51,10 @@ struct Transfer : QObject {
     int seekRequest = 0, seekOffset = 0;
     struct Span { qint64 offset, length; };
     QHash<qint64, Span> segments;
+    // A muxed file has no byte spans for the original audio/video parts.
+    // Keep a small window of validated inputs shared only by its own seeks.
+    using Inputs = QCache<QPair<bool, qint64>, QByteArray>;
+    std::shared_ptr<Inputs> inputs;
     qint64 fetchingSegment = -2; // -1 is the initialization segment.
     QList<QPointer<Transfer>> readers;
     int timeline() const {
@@ -352,6 +357,7 @@ public:
         if (!job->output->open() || !job->hls->startAt(*source->hls, position)) return discardSeek(id);
         job->seekOffset = int(job->hls->elapsedMs);
         if (source->audio && !splitAudio(job, source->audio.get())) return discardSeek(id);
+        job->inputs = source->inputs;
         const auto &track = *job->hls;
         nextPart(job, track.needsKey() ? track.part().encryption.key : track.part().url);
     }
@@ -835,6 +841,7 @@ private:
             job->output.reset();
         }
         job->complete = true;
+        job->inputs.reset();
         cancelRange(job);
         if (!job->hls && job->growing) job->growing->finish();
         for (int id : std::as_const(job->tokens)) {
@@ -925,6 +932,7 @@ private:
     }
 
     bool splitAudio(Transfer *job, const Hls::Playback *source = nullptr) {
+        if (!source && !job->hls->live) job->inputs = std::make_shared<Transfer::Inputs>(8 * MiB);
         job->audio = std::make_unique<Hls::Playback>();
         job->audio->soundtrack = true;
         job->audio->playlist = job->hls->audio;
@@ -1011,16 +1019,22 @@ private:
 
     // Both cursors use the same immutable playlist. Reuse complete, flushed
     // parts in either direction without moving the other writer's file offset.
-    // Muxing changes packet boundaries. Encrypted parts require their own key.
+    // Encrypted parts require their own key and never enter the input cache.
     void nextPart(Transfer *job, const QUrl &url) {
         const auto &track = job->track();
-        if (job->mux || track.live || track.readingList() || !track.part().encryption.key.isEmpty())
+        if (track.live || track.readingList() || !track.part().encryption.key.isEmpty())
             return lookup(job, url);
         const auto key = track.part().init ? -1 : track.part().sequence;
+        if (job->inputs) {
+            if (const auto *bytes = job->inputs->object({job->fetchingAudio, key})) {
+                job->block = *bytes;
+                return processPart(job, url);
+            }
+        }
         for (const int id : std::as_const(job->tokens)) {
             auto *other = job->seekRequest ? leases.value(id) : seeks.value(id);
             if (!other || !other->output) continue;
-            if (other->fetchingSegment == key) {
+            if (other->fetchingAudio == job->fetchingAudio && other->fetchingSegment == key) {
                 other->readers.append(job);
                 return;
             }
@@ -1074,8 +1088,12 @@ private:
             const auto init = track.part().init;
             if (!job->fetchingAudio && !init && !video.elapsedMs && !video.tracks.subtitles.urls.isEmpty())
                 job->videoPts = Hls::WebVtt::firstPts(bytes);
-            if (!job->mux && !video.live && track.part().encryption.key.isEmpty())
-                job->segments.insert(init ? -1 : track.part().sequence, {job->bytes, bytes.size()});
+            if (!video.live && track.part().encryption.key.isEmpty()) {
+                const auto key = init ? -1 : track.part().sequence;
+                if (!job->mux) job->segments.insert(key, {job->bytes, bytes.size()});
+                else if (job->inputs && !job->inputs->contains({job->fetchingAudio, key}))
+                    job->inputs->insert({job->fetchingAudio, key}, new QByteArray(bytes), qMax<qsizetype>(4096, bytes.size()));
+            }
             track.consumed();
             if (job->mux) {
                 if (!job->mux->push(job->fetchingAudio, bytes, track.done()))
