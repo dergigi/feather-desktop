@@ -4,7 +4,9 @@
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
         <file>Account.qml</file>
+        <file>AccountSettings.qml</file>
         <file>Album.qml</file>
+        <file>Avatar.qml</file>
         <file>Catalog.qml</file>
         <file>Clip.qml</file>
         <file>ClipPlayer.qml</file>
@@ -19,6 +21,7 @@
         <file>Playback.qml</file>
         <file>Podcast.qml</file>
         <file>Poll.qml</file>
+        <file>Preferences.qml</file>
         <file>Search.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
@@ -33,12 +36,15 @@
         <file>icons/birdhouse.svg</file>
         <file>icons/bolt.svg</file>
         <file>icons/bookmark.svg</file>
+        <file>icons/bug-report.svg</file>
         <file>icons/chat.svg</file>
         <file>icons/close.svg</file>
         <file>icons/compose.svg</file>
         <file>icons/contrast.svg</file>
         <file>icons/copy.svg</file>
         <file>icons/emoji.svg</file>
+        <file>icons/expand.svg</file>
+        <file>icons/feature-request.svg</file>
         <file>icons/fullscreen.svg</file>
         <file>icons/hashtag.svg</file>
         <file>icons/heart.svg</file>
@@ -46,6 +52,7 @@
         <file>icons/highlight.svg</file>
         <file>icons/issue.svg</file>
         <file>icons/login.svg</file>
+        <file>icons/logout.svg</file>
         <file>icons/mute.svg</file>
         <file>icons/muted-person.svg</file>
         <file>icons/muted-word.svg</file>
@@ -61,14 +68,20 @@
         <file>icons/polls.svg</file>
         <file>icons/previous.svg</file>
         <file>icons/project.svg</file>
+        <file>icons/proof-of-work.svg</file>
         <file>icons/recipe.svg</file>
         <file>icons/repost.svg</file>
         <file>icons/save.svg</file>
         <file>icons/search.svg</file>
         <file>icons/send.svg</file>
+        <file>icons/sensitive-content.svg</file>
+        <file>icons/settings.svg</file>
+        <file>icons/storage.svg</file>
+        <file>icons/sync.svg</file>
         <file>icons/unlock.svg</file>
         <file>icons/video.svg</file>
         <file>icons/voice.svg</file>
         <file>icons/volume.svg</file>
+        <file>icons/wallet.svg</file>
     </qresource>
 </RCC>

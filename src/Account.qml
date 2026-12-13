@@ -39,8 +39,6 @@ Item {
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
-    signal viewProfile(string key)
-    signal viewLists(string tab)
     readonly property bool managing: mode === "editList" || mode === "unlockList"
     property bool createList: false
     property string snapshot: ""
@@ -115,7 +113,8 @@ Item {
         sheet.open()
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
-    function showAccount() { open(pubkey ? "account" : "login") }
+    function showAccount() { if (pubkey) viewSettings(); else open("login") }
+    function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
     function zap(target) { open(wallet ? "zap" : "wallet", target) }
     function reply(target, selected = "") { open("reply", target, selected) }
@@ -272,7 +271,7 @@ Item {
                     : self.mode === "balance" ? qsTr("Wallet")
                     : self.mode === "review" ? qsTr("Review zap")
                     : self.mode === "wallet" ? qsTr("Nostr Wallet Connect")
-                    : self.mode === "account" ? qsTr("Account")
+                    : self.mode === "logout" ? qsTr("Log out")
                     : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
                     : self.mode === "vote" ? qsTr("Vote")
                     : self.mode === "reply" ? qsTr("Reply to %1").arg(self.row.name || "")
@@ -394,21 +393,6 @@ Item {
                 elide: Text.ElideRight
                 color: self.ink
             }
-            Repeater {
-                model: self.mode === "account" && !self.busy ? backend.profile.locked || [] : []
-                delegate: Button {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.kind === 10015 ? qsTr("Unlock private hashtags") : qsTr("Unlock private mutes")
-                    onClicked: self.unlockList(modelData)
-                }
-            }
-            Button {
-                Layout.fillWidth: true
-                visible: self.mode === "account" && !self.busy
-                text: qsTr("Following, hashtags and mutes")
-                onClicked: { sheet.close(); self.viewLists("following") }
-            }
             WalletPanel {
                 Layout.fillWidth: true
                 visible: self.mode === "balance"
@@ -467,19 +451,18 @@ Item {
                 Layout.fillWidth: true
                 visible: !self.writing && !self.busy && !self.code && self.mode !== "done" && self.mode !== "vote"
                 Button {
-                    visible: self.mode === "login" || self.mode === "account"
-                    text: self.mode === "login" ? qsTr("Scan QR") : qsTr("Profile")
+                    visible: self.mode === "login"
+                    text: qsTr("Scan QR")
                     ToolTip.text: "Ctrl+Enter"
-                    ToolTip.visible: hovered && self.mode === "login"
-                    onClicked: {
-                        if (self.mode === "login") self.send("qr")
-                        else { sheet.close(); self.viewProfile(self.pubkey) }
-                    }
+                    ToolTip.visible: hovered
+                    onClicked: self.send("qr")
                 }
-                Button {
-                    visible: self.mode === "account"
-                    text: qsTr("Wallet")
-                    onClicked: self.showWallet()
+                ToolButton {
+                    visible: self.mode === "login"
+                    icon.source: "qrc:/icons/settings.svg"
+                    icon.color: self.blue
+                    Accessible.name: qsTr("Settings")
+                    onClicked: { sheet.close(); self.viewSettings() }
                 }
                 Button {
                     visible: self.mode === "balance"
@@ -498,13 +481,13 @@ Item {
                 }
                 Item { Layout.fillWidth: true }
                 Button {
-                    highlighted: self.mode !== "account"
+                    highlighted: true
                     enabled: self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
                         : self.mode === "react" ? !!self.emoji
                         : self.mode === "review" ? !!self.review.token
                         : self.mode !== "zap" || picker.valid
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
-                        : self.mode === "account" ? qsTr("Log out")
+                        : self.mode === "logout" ? qsTr("Retry")
                         : self.mode === "unlockList" ? qsTr("Unlock")
                         : self.mode === "editList" ? (self.createList ? qsTr("Create list") : qsTr("Confirm"))
                         : self.mode === "deletePost" ? qsTr("Request deletion")
@@ -517,7 +500,7 @@ Item {
                         : self.mode === "review" ? qsTr("Zap %1 sats").arg(self.review.due || "") : qsTr("Send")
                     ToolTip.visible: self.social && hovered
                     ToolTip.text: "Ctrl+Enter"
-                    onClicked: self.mode === "account" ? self.send("logout") : self.submit()
+                    onClicked: self.mode === "logout" ? self.send("logout") : self.submit()
                 }
             }
         }

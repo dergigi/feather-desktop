@@ -36,7 +36,7 @@ ApplicationWindow {
     readonly property string hashtag: backend.mode === "search" && /^#[^\s#]{1,128}$/.test(backend.target)
                                       ? backend.target.slice(1).toLowerCase() : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
@@ -172,6 +172,7 @@ ApplicationWindow {
             win.restore = null
             gallery.close()
             search.close()
+            settingsSheet.close()
             lists.close()
             postMenu.close()
             postMenu.row = ({})
@@ -182,8 +183,19 @@ ApplicationWindow {
             sync.session(pubkey)
         }
         onPublished: event => backend.published(event)
-        onViewProfile: key => win.go("profile", key)
-        onViewLists: tab => lists.show(tab)
+        onViewSettings: settingsSheet.open()
+    }
+    Preferences {
+        id: settingsSheet
+        state: sync
+        carousel: preferences.carousel
+        onLayoutChange: enabled => preferences.carousel = enabled
+        onWallet: account.showWallet()
+        onLogout: account.logout()
+        onProfile: key => win.go("profile", key)
+        onOpenLists: tab => lists.show(tab)
+        onUnlock: event => account.unlockList(event)
+        onFeather: win.go("search", "npub1r7u5wcxpv0fknn486uarrlset92caxntmwn22nvw2fjan630m03stxw3t3")
     }
 
     Lists {
@@ -200,15 +212,16 @@ ApplicationWindow {
         id: playback
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
     component NoteKey: Shortcut { enabled: win.picked }
     Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
+    Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
@@ -433,7 +446,14 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
+                    IconButton {
+                        visible: win.profilePage
+                        glyph: "settings"
+                        hint: qsTr("Settings")
+                        onClicked: settingsSheet.open()
+                    }
                     Avatar {
+                        visible: !win.profilePage
                         width: 36
                         Rectangle {
                             width: 10; height: 10; radius: 5; z: 2
@@ -445,9 +465,9 @@ ApplicationWindow {
                         }
                         anchors.verticalCenter: parent.verticalCenter
                         person: backend.profile.self || ({})
-                        Accessible.name: qsTr("Account")
+                        Accessible.name: qsTr("My profile")
                         Accessible.role: Accessible.Button
-                        TapHandler { onTapped: account.showAccount() }
+                        TapHandler { onTapped: win.go("profile", account.pubkey) }
                     }
                 }
             }
@@ -582,10 +602,20 @@ ApplicationWindow {
                         lineHeight: 1.18
                         textFormat: Text.PlainText
                         text: backend.profile.about || ""
+                        id: biography
                         property bool expanded: false
+                        onTextChanged: expanded = false
                         maximumLineCount: expanded ? 100 : 3
                         elide: Text.ElideRight
                         TapHandler { onTapped: parent.expanded = !parent.expanded }
+                    }
+                    IconButton {
+                        visible: biography.visible && (biography.truncated || biography.expanded)
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        glyph: "expand"
+                        rotation: biography.expanded ? 180 : 0
+                        hint: biography.expanded ? qsTr("Collapse biography") : qsTr("Expand biography")
+                        onClicked: biography.expanded = !biography.expanded
                     }
                     Item { width: 1; height: 18 }
                 }
@@ -1115,7 +1145,7 @@ ApplicationWindow {
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
                         ["Shift+M", qsTr("Mute selected words or author")],
-                        ["A", qsTr("Account")],
+                        ["A / Ctrl+,", qsTr("Account / settings")],
                         ["? / Q", qsTr("Shortcuts / quit")]
                     ]
                     delegate: RowLayout {

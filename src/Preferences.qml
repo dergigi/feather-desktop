@@ -1,0 +1,242 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+Popup {
+    id: sheet
+    required property AccountSettings state
+    required property bool carousel
+    signal layoutChange(bool enabled)
+    signal wallet()
+    signal logout()
+    signal profile(string key)
+    signal openLists(string tab)
+    signal unlock(var event)
+    signal feather()
+    readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
+    readonly property color muted: theme.light ? "#647582" : "#a8bac6"
+    readonly property var limits: [128, 256, 512, 1024, 2048]
+    readonly property string project: "https://github.com/dergigi/feather-desktop"
+    readonly property var person: backend.profile.self || ({})
+    property bool clearing: false
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.min(464, parent ? parent.width - 24 : 464)
+    height: Math.min(column.implicitHeight + 40, parent ? parent.height - 24 : 600)
+    padding: 20
+    modal: true
+    focus: true
+    Overlay.modal: Rectangle { color: "#85000000" }
+    Material.accent: blue
+    background: Rectangle { radius: 24; color: theme.light ? "#f5fafd" : "#18232b" }
+    onOpened: {
+        clearing = false
+        scroll.ScrollBar.vertical.position = 0
+        mediaStorage.refresh()
+        state.refresh(true)
+    }
+    onClosed: state.flush()
+    component ActionIcon: ToolButton {
+        id: action
+        required property string glyph
+        required property string label
+        implicitWidth: 42
+        implicitHeight: 42
+        Accessible.name: label
+        ToolTip.text: label
+        ToolTip.visible: hovered || visualFocus
+        icon.source: glyph === "feather" ? "qrc:/feather-desktop.svg" : "qrc:/icons/" + glyph + ".svg"
+        icon.width: 22
+        icon.height: 22
+        icon.color: glyph === "feather" ? "transparent" : sheet.blue
+        background: Rectangle {
+            radius: height / 2
+            color: theme.light ? "#dceffb" : "#233e51"
+            opacity: action.hovered || action.visualFocus ? 1 : 0.72
+            border.color: sheet.blue
+            border.width: action.visualFocus ? 2 : 0
+        }
+    }
+    component Toggle: RowLayout {
+        id: line
+        required property string glyph
+        required property string label
+        required property bool selected
+        signal change(bool value)
+        Layout.fillWidth: true
+        spacing: 12
+        ToolButton {
+            icon.source: "qrc:/icons/" + line.glyph + ".svg"
+            icon.color: sheet.blue
+            focusPolicy: Qt.NoFocus
+            Accessible.ignored: true
+            onClicked: line.change(!line.selected)
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: line.label
+            TapHandler { onTapped: line.change(!line.selected) }
+        }
+        Switch {
+            Accessible.name: line.label
+            checked: line.selected
+            onToggled: line.change(checked)
+        }
+    }
+
+    contentItem: ScrollView {
+        id: scroll
+        contentWidth: availableWidth
+        clip: true
+        ColumnLayout {
+            id: column
+            width: scroll.availableWidth - 8
+            spacing: 9
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                visible: backend.loggedIn
+                Avatar {
+                    person: sheet.person
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    TapHandler { onTapped: { sheet.close(); sheet.profile(sheet.state.owner) } }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    id: profileButton
+                    text: sheet.person.name || sheet.state.owner.slice(0, 12) + "…"
+                    flat: true
+                    font.pixelSize: 17
+                    font.capitalization: Font.MixedCase
+                    Accessible.name: qsTr("Open profile")
+                    contentItem: Label {
+                        text: profileButton.text
+                        font: profileButton.font
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: { sheet.close(); sheet.profile(sheet.state.owner) }
+                }
+                ActionIcon { glyph: "wallet"; label: qsTr("Wallet"); onClicked: { sheet.close(); sheet.wallet() } }
+                ActionIcon { glyph: "logout"; label: qsTr("Log out"); onClicked: { sheet.close(); sheet.logout() } }
+            }
+            Label { visible: !backend.loggedIn; text: qsTr("Settings"); font.pixelSize: 18 }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: sheet.muted; opacity: 0.22 }
+            Toggle {
+                visible: backend.loggedIn
+                glyph: "sensitive-content"
+                label: qsTr("Show sensitive content")
+                selected: backend.sensitive
+                onChange: value => sheet.state.edit({showSensitive: value})
+            }
+            Toggle {
+                visible: backend.loggedIn
+                glyph: "proof-of-work"
+                label: qsTr("Proof of work")
+                selected: sheet.state.proofOfWork
+                onChange: value => sheet.state.edit({proofOfWork: value})
+            }
+            Toggle {
+                glyph: "photo"
+                label: qsTr("Photo carousel")
+                selected: sheet.carousel
+                onChange: value => sheet.layoutChange(value)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                ActionIcon {
+                    glyph: "storage"
+                    label: qsTr("Clear cached media")
+                    onClicked: sheet.clearing = !sheet.clearing
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("%1 cached").arg(Qt.locale().formattedDataSize(mediaStorage.usedBytes, 1))
+                    color: mediaStorage.usedBytes > budget.limit * 1048576 ? "#d8874b" : sheet.muted
+                }
+                Label { text: budget.limit >= 1024 ? (budget.limit / 1024) + " GB" : budget.limit + " MB"; font.pixelSize: 16 }
+            }
+            Slider {
+                id: budget
+                readonly property int limit: sheet.limits[Math.round(value)]
+                Layout.fillWidth: true
+                Accessible.name: qsTr("Media cache limit")
+                from: 0
+                to: sheet.limits.length - 1
+                stepSize: 1
+                snapMode: Slider.SnapAlways
+                value: sheet.limits.indexOf(mediaStorage.budgetMiB)
+                onMoved: if (!pressed) mediaStorage.budgetMiB = limit
+                onPressedChanged: if (!pressed) mediaStorage.budgetMiB = limit
+            }
+            Button {
+                visible: sheet.clearing
+                text: qsTr("Clear cached media for all accounts")
+                enabled: !mediaStorage.busy
+                onClicked: { sheet.clearing = false; mediaStorage.clear() }
+            }
+            Label { visible: !!text; Layout.fillWidth: true; wrapMode: Text.Wrap; text: mediaStorage.error; textFormat: Text.PlainText }
+            RowLayout {
+                visible: backend.loggedIn
+                Layout.fillWidth: true
+                spacing: 10
+                ActionIcon { glyph: "person-check"; label: qsTr("Following"); onClicked: { sheet.close(); sheet.openLists("following") } }
+                ActionIcon { glyph: "hashtag"; label: qsTr("Hashtags"); onClicked: { sheet.close(); sheet.openLists("hashtags") } }
+                ActionIcon { glyph: "muted-word"; label: qsTr("Muted words"); onClicked: { sheet.close(); sheet.openLists("words") } }
+                ActionIcon { glyph: "muted-person"; label: qsTr("Muted accounts"); onClicked: { sheet.close(); sheet.openLists("muted") } }
+                Item { Layout.fillWidth: true }
+                ActionIcon {
+                    glyph: "sync"
+                    label: qsTr("Sync encrypted settings")
+                    enabled: !sheet.state.syncing
+                    onClicked: sheet.state.refresh(true)
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: sheet.state.syncing ? qsTr("Syncing settings with your signer…") : sheet.state.warning
+                textFormat: Text.PlainText
+                visible: backend.loggedIn && !!text
+                wrapMode: Text.Wrap
+                color: sheet.muted
+            }
+            Repeater {
+                model: backend.profile.locked || []
+                delegate: Button {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData.kind === 10015 ? qsTr("Unlock private hashtags") : qsTr("Unlock private mutes")
+                    onClicked: { sheet.close(); sheet.unlock(modelData) }
+                }
+            }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: sheet.muted; opacity: 0.22 }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                ActionIcon { glyph: "bug-report"; label: qsTr("Report a bug"); onClicked: Qt.openUrlExternally(sheet.project + "/issues/new?title=Bug%3A%20") }
+                ActionIcon { glyph: "feature-request"; label: qsTr("Suggest a feature"); onClicked: Qt.openUrlExternally(sheet.project + "/issues/new?title=Feature%3A%20") }
+                Item { Layout.fillWidth: true }
+                ActionIcon { glyph: "birdhouse"; label: qsTr("Feather homepage"); onClicked: Qt.openUrlExternally("https://feather.dergigi.com") }
+                ActionIcon { visible: backend.loggedIn; glyph: "feather"; label: qsTr("Feather profile"); onClicked: { sheet.close(); sheet.feather() } }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                ActionIcon { glyph: "project"; label: qsTr("Repository issues"); onClicked: Qt.openUrlExternally(sheet.project + "/issues") }
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "v" + Qt.application.version
+                    font.capitalization: Font.MixedCase
+                    flat: true
+                    onClicked: Qt.openUrlExternally(sheet.project + "/tree/" + text)
+                }
+            }
+        }
+    }
+}
