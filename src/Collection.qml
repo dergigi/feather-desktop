@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Column {
     id: root
@@ -120,21 +119,7 @@ Column {
                         color: root.blue
                         font.pixelSize: 17
                     }
-                    Image {
-                        anchors.fill: parent
-                        source: item.entry.avatar ? backend.imageSource(item.entry.avatar) : ""
-                        asynchronous: true
-                        sourceSize: Qt.size(96, 96)
-                        fillMode: Image.PreserveAspectCrop
-                        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && status === Image.Ready
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: mask
-                            maskThresholdMin: 0.5
-                            maskSpreadAtMin: 1
-                        }
-                    }
-                    Rectangle { id: mask; anchors.fill: parent; radius: 20; visible: false; layer.enabled: true }
+                    AvatarPicture { url: item.entry.avatar || "" }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true

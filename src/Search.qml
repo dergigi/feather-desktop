@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Popup {
     id: sheet
@@ -274,21 +273,7 @@ Popup {
                             color: sheet.blue
                             font.pixelSize: 17
                         }
-                        Image {
-                            anchors.fill: parent
-                            source: row.modelData.avatar ? backend.imageSource(row.modelData.avatar) : ""
-                            asynchronous: true
-                            sourceSize: Qt.size(96, 96)
-                            fillMode: Image.PreserveAspectCrop
-                            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && status === Image.Ready
-                            layer.effect: MultiEffect {
-                                maskEnabled: true
-                                maskSource: mask
-                                maskThresholdMin: 0.5
-                                maskSpreadAtMin: 1
-                            }
-                        }
-                        Rectangle { id: mask; anchors.fill: parent; radius: 20; visible: false; layer.enabled: true }
+                        AvatarPicture { url: row.modelData.avatar || "" }
                     }
                     ColumnLayout {
                         id: title

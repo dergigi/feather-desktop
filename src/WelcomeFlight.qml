@@ -102,6 +102,7 @@ Rectangle {
         ToolButton {
             id: connectButton
             anchors.right: parent.right
+            anchors.rightMargin: 18
             y: 14
             width: 48
             height: 48
@@ -114,7 +115,8 @@ Rectangle {
             Behavior on opacity { NumberAnimation { duration: welcome.animate ? 450 : 0; easing.type: Easing.InOutCubic } }
             background: Rectangle {
                 anchors.centerIn: parent
-                width: 36; height: 36; radius: 18
+                width: 40; height: 40; radius: 20
+                border.width: 2
                 color: welcome.panel
                 border.color: connectButton.hovered || connectButton.visualFocus ? welcome.tint : welcome.rail
             }
@@ -122,6 +124,7 @@ Rectangle {
         }
         FirstUseHint {
             anchors.right: parent.right
+            anchors.rightMargin: 18
             y: 68
             pointsUp: true
             opacity: !welcome.signedIn && connectButton.opacity === 1 ? 1 : 0

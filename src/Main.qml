@@ -1399,7 +1399,7 @@ ApplicationWindow {
                     id: toolbarActions
                     visible: !win.tracker
                     anchors.right: parent.right
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: bar.floating ? 18 : 8
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     spacing: 6
@@ -1418,29 +1418,54 @@ ApplicationWindow {
                             onClicked: { backend.copyNpub(backend.target, true); win.notify(qsTr("Copied")) }
                         }
                     }
-                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
+                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > (bar.floating ? 510 : 488); onClicked: help.open() }
                     IconButton {
                         visible: win.profilePage
                         glyph: "settings"
                         hint: qsTr("Settings")
                         onClicked: settingsSheet.open()
                     }
-                    Avatar {
+                    AbstractButton {
+                        id: accountButton
                         visible: !win.profilePage
-                        width: 36
-                        Rectangle {
-                            width: 10; height: 10; radius: 5; z: 2
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            visible: !!backend.profile.locked?.length
-                            color: win.blue
-                            border.color: win.color
-                        }
+                        width: 48
+                        height: 48
+                        padding: 0
+                        focusPolicy: Qt.NoFocus
                         anchors.verticalCenter: parent.verticalCenter
-                        person: backend.profile.self || ({})
                         Accessible.name: qsTr("My profile")
-                        Accessible.role: Accessible.Button
-                        TapHandler { onTapped: win.go("profile", account.pubkey) }
+                        Accessible.description: account.wallet ? qsTr("Wallet connected") : qsTr("Wallet not connected")
+                        ToolTip.text: bar.floating ? qsTr("My profile · Hold for notifications (3)") : Accessible.name
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        onClicked: win.go("profile", account.pubkey)
+                        onPressAndHold: if (bar.floating) win.go("notifications")
+                        background: null
+                        contentItem: Item {
+                            Rectangle {
+                                visible: bar.floating
+                                anchors.centerIn: parent
+                                width: 40
+                                height: width
+                                radius: width / 2
+                                color: win.color
+                                border.width: 2
+                                border.color: account.wallet ? "#ffb300" : theme.light ? "#c1cbd2" : "#40494f"
+                            }
+                            Avatar {
+                                width: bar.floating ? 36 : 48
+                                anchors.centerIn: parent
+                                person: backend.profile.self || ({})
+                                Rectangle {
+                                    width: 10; height: 10; radius: 5; z: 2
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    visible: !!backend.profile.locked?.length
+                                    color: win.blue
+                                    border.color: win.color
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1722,8 +1747,8 @@ ApplicationWindow {
                         Avatar {
                             visible: win.profilePage
                             person: backend.profile
-                            Layout.preferredWidth: 64
-                            Layout.preferredHeight: 64
+                            Layout.preferredWidth: 56
+                            Layout.preferredHeight: 56
                             PersonTap {
                                 token: win.profileToken
                                 person: backend.profile

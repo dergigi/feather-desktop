@@ -250,13 +250,7 @@ Column {
                                 textFormat: Text.PlainText
                                 color: root.blue
                             }
-                            Image {
-                                anchors.fill: parent
-                                source: backend.imageSource(person.modelData.avatar || "")
-                                sourceSize: Qt.size(72, 72)
-                                asynchronous: true
-                                fillMode: Image.PreserveAspectCrop
-                            }
+                            AvatarPicture { url: person.modelData.avatar || "" }
                         }
                         Column {
                             Layout.fillWidth: true

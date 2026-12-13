@@ -105,8 +105,8 @@ Popup {
                 visible: backend.loggedIn
                 Avatar {
                     person: sheet.person
-                    Layout.preferredWidth: 42
-                    Layout.preferredHeight: 42
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     TapHandler { onTapped: { sheet.close(); sheet.profile(sheet.state.owner) } }
                 }
                 Button {

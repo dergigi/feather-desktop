@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
-import QtQuick.Effects
 import QtQuick.Layouts
 
 ItemDelegate {
@@ -126,21 +125,7 @@ ItemDelegate {
                     color: row.blue
                     font.pixelSize: 16
                 }
-                Image {
-                    anchors.fill: parent
-                    source: row.actor && row.note.avatar ? backend.imageSource(row.note.avatar) : ""
-                    asynchronous: true
-                    sourceSize: Qt.size(96, 96)
-                    fillMode: Image.PreserveAspectCrop
-                    layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && status === Image.Ready
-                    layer.effect: MultiEffect {
-                        maskEnabled: true
-                        maskSource: mask
-                        maskThresholdMin: 0.5
-                        maskSpreadAtMin: 1
-                    }
-                }
-                Rectangle { id: mask; anchors.fill: parent; radius: 18; visible: false; layer.enabled: true }
+                AvatarPicture { url: row.actor ? row.note.avatar || "" : "" }
             }
         }
         Loader {
