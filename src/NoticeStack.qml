@@ -80,7 +80,41 @@ Column {
         for (let i = 0; i < messages.count; ++i)
             if (messages.get(i).uid === uid) { messages.remove(i); return }
     }
+    function cycle() {
+        for (let i = messages.count - 1; i >= 0; --i) {
+            if (messages.get(i).uid === expanded) {
+                expanded = i ? messages.get(i - 1).uid : -1
+                return
+            }
+        }
+        if (messages.count) expanded = messages.get(messages.count - 1).uid
+    }
+    function current() {
+        for (let i = 0; i < items.count; ++i) {
+            if (messages.get(i).uid === expanded) return items.itemAt(i)
+        }
+        return null
+    }
+    Shortcut {
+        sequence: "Alt+N"
+        enabled: !stack.empty
+        onActivated: stack.cycle()
+    }
+    Shortcut {
+        sequence: "Alt+Shift+N"
+        enabled: !stack.empty
+        onActivated: {
+            const item = stack.current()
+            if (item) item.held = !item.held
+        }
+    }
+    Shortcut {
+        sequence: "Alt+C"
+        enabled: !stack.empty
+        onActivated: stack.current()?.copyDetails()
+    }
     Repeater {
+        id: items
         model: messages
         delegate: Item {
             id: slot
@@ -92,6 +126,11 @@ Column {
             required property bool warning
             readonly property bool expanded: stack.expanded === uid
             readonly property bool canCopy: !!details.trim() && details !== body
+            function copyDetails() {
+                if (!canCopy) return
+                backend.copySelection(details)
+                if (!action) stack.dismiss(uid)
+            }
             property bool held: false
             readonly property bool stopped: held || !stack.foreground || toggle.pressed || tap.pressed
                 || scroll.moving || copyButton.pressed || actionButton.pressed
@@ -195,10 +234,7 @@ Column {
                             icon.source: "qrc:/icons/copy.svg"
                             icon.color: stack.blue
                             Accessible.name: qsTr("Copy details")
-                            onClicked: {
-                                backend.copySelection(slot.details)
-                                if (!slot.action) stack.dismiss(slot.uid)
-                            }
+                            onClicked: slot.copyDetails()
                         }
                         ToolButton {
                             id: actionButton
