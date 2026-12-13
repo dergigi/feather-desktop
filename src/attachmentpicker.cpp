@@ -1,6 +1,8 @@
 // File picker adapted from Omacut (MIT, copyright David Heinemeier Hansson).
 #include "attachmentpicker.h"
 #include "nostr.h"
+#include "linklayout.h"
+#include "streamformat.h"
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QRegularExpression>
@@ -270,6 +272,39 @@ void AttachmentPicker::clearPending() {
     }
 
     m_pendingPath.clear();
+}
+
+// Positions refer to the displayed editor text, before mention serialization.
+// Link tiles never enter the list of local files sent to the uploader.
+QVariantList AttachmentPicker::links(const QString &text) const {
+    if (text.size() > draftLimit) return {};
+    static const QSet<QString> pictures{"jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif"};
+    static const QSet<QString> movies{"mp4", "m4v", "mov", "webm"};
+    QVariantList result;
+    QHash<QString, int> indexes;
+    for (auto it = LinkLayout::tokens().globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        const auto raw = LinkLayout::tokenText(match.captured());
+        if (!raw.startsWith("https://", Qt::CaseInsensitive)) continue;
+        const QUrl url(raw, QUrl::StrictMode);
+        if (!StreamFormat::mediaUrl(url)) continue;
+        const auto extension = url.fileName().section('.', -1).toLower();
+        const bool video = movies.contains(extension);
+        if (!video && !pictures.contains(extension)) continue;
+        if (!indexes.contains(raw)) {
+            if (result.size() >= 32) continue;
+            indexes.insert(raw, result.size());
+            result.append(QVariantMap{{"source", raw}, {"name", url.fileName()}, {"host", url.host()},
+                                       {"linked", true}, {"video", video}});
+        }
+        auto &item = result[indexes.value(raw)];
+        auto entry = item.toMap();
+        auto positions = entry.value("positions").toList();
+        positions.append(int(match.capturedStart()));
+        entry.insert("positions", positions);
+        item = entry;
+    }
+    return result;
 }
 
 QVariantList AttachmentPicker::files(const QList<QUrl> &urls) const {
