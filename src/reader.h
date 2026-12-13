@@ -106,8 +106,7 @@ private:
             int depth = 31;
             QStringList branches;
         };
-        QHash<QString, ThreadVisit> visits;
-        QStringList visitOrder;
+        ThreadVisit threadVisit;
         QHash<QString, QString> gapActions;
         QString requestedGap;
         QHash<QString, qint64> missingSince;

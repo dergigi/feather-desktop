@@ -23,7 +23,7 @@ QString subscription(const QString &id, const QString &selected) {
 void Reader::expandThread(QString id) {
     auto &pane = column(focusedColumn);
     if (account.isEmpty() || pane.mode != "thread" || !pane.gapActions.contains(id)) return;
-    auto &state = pane.visits[pane.target];
+    auto &state = pane.threadVisit;
     const auto action = pane.gapActions.value(id);
     if (action == "earlier") state.depth = qMin(255, state.depth + 32);
     else if (action == "missing") {
@@ -79,7 +79,7 @@ QString Reader::projectThread(Column &pane, QStringList &members, const Activity
             || Content::collection(event->kind) || !Content::displayable(*event)) continue;
         if (muted.contains(event->author) || matchesWord(*event, words)) mutedRows.insert(id);
     }
-    const auto &state = pane.visits[target];
+    const auto &state = pane.threadVisit;
     const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following,
                                                 state.depth, state.branches, pane.focus);
     QStringList missing;

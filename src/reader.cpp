@@ -334,16 +334,14 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         }
         // Restore the graph before projecting rows so a saved selection
         // inside a previously expanded branch can be located immediately.
-        if (!expansion.isEmpty() && !pane.visits.contains(argument)) {
-            auto &state = pane.visits[argument];
+        if (!refresh || !expansion.isEmpty()) pane.threadVisit = {};
+        if (!expansion.isEmpty()) {
+            auto &state = pane.threadVisit;
             state.depth = qBound(31, expansion.value("ancestors").toInt(), 255);
             const auto branches = expansion.value("branches").toStringList();
             for (const auto &id : branches.last(qMin<qsizetype>(64, branches.size())))
                 if (Nostr::isId(id) && !state.branches.contains(id)) state.branches.append(id);
         }
-        pane.visitOrder.removeOne(argument);
-        pane.visitOrder.append(argument);
-        if (pane.visitOrder.size() > 24) pane.visits.remove(pane.visitOrder.takeFirst());
     }
     pane.mode = page;
     pane.target = argument;
@@ -1143,7 +1141,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             for (const auto &event : std::as_const(cache))
                 if (event.address == target) anchors.append(event);
         }
-        for (const auto &id : pane.visits.value(target).branches)
+        for (const auto &id : pane.threadVisit.branches)
             if (cache.contains(id)) anchors.append(cache.value(id));
         if (!anchors.isEmpty()) {
             // Reopen the same inline quotes that supplied notification text.
@@ -2294,7 +2292,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     header["customReactions"] = options.custom;
     header["threadId"] = threadId;
     if (mode == "thread") {
-        const auto &state = pane.visits[target];
+        const auto &state = pane.threadVisit;
         if (state.depth > 31 || !state.branches.isEmpty())
             header["expansion"] = QVariantMap{{"ancestors", state.depth}, {"branches", state.branches}};
     }
