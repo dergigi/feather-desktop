@@ -11,6 +11,12 @@ Item {
     required property bool suspended
     required property string identity
     signal openSource(string id)
+    signal speedChanged(string message)
+    readonly property var speeds: [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    property real audioRate: 1
+    function nextSpeed(rate) {
+        return speeds.find(speed => speed > rate) ?? speeds[0]
+    }
     property var clips: []
     property var pinned: null
     property var audible: null
@@ -137,7 +143,9 @@ Item {
         }
         function onSeekRequested(positionMs) { manager.sessionClip?.seekTo(positionMs) }
         function onRateRequested(rate) {
-            if (manager.sessionClip) manager.sessionClip.rate = Math.max(0.75, Math.min(3, rate))
+            const clip = manager.sessionClip
+            if (clip?.audioOnly) manager.audioRate = rate
+            else if (clip) clip.videoRate = rate
         }
         function onVolumeRequested(volume) {
             const clip = manager.sessionClip
@@ -313,6 +321,7 @@ Item {
         streamCache.prefetch("", [])
         if (audio?.sourceUrl) stopAudio()
         for (const clip of clips) if (clip) clip.stop()
+        audioRate = 1
         histories = []
         failures = []
         planned = []
@@ -396,6 +405,10 @@ Item {
                 }
                 onClicked: manager.openTrack(audio)
             }
+            AudioSpeed {
+                controller: manager
+                visible: dock.width >= 348
+            }
             DockAction {
                 glyph: "previous"
                 label: qsTr("Back 10 seconds")
@@ -429,6 +442,14 @@ Item {
     }
     component MediaKey: Shortcut { enabled: manager.available && !!manager.current }
     component ScreenKey: Shortcut { enabled: manager.fullscreen }
+    Shortcut {
+        sequence: "Ctrl+Shift+Space"
+        enabled: manager.available && !manager.fullscreen && (!!audio.token || !!manager.current?.audioOnly)
+        onActivated: {
+            manager.audioRate = manager.nextSpeed(manager.audioRate)
+            manager.speedChanged(qsTr("Audio speed %1×").arg(manager.audioRate))
+        }
+    }
     MediaKey { sequence: "Ctrl+Space"; onActivated: manager.current.toggle() }
     MediaKey { sequence: "F"; onActivated: manager.expand(manager.current) }
     MediaKey { sequence: "U"; onActivated: manager.current.sound() }

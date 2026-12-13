@@ -9,6 +9,7 @@
         <file>Album.qml</file>
         <file>ArticleCover.qml</file>
         <file>AttestationCard.qml</file>
+        <file>AudioSpeed.qml</file>
         <file>Avatar.qml</file>
         <file>Catalog.qml</file>
         <file>Clip.qml</file>

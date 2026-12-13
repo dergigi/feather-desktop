@@ -36,7 +36,8 @@ Item {
     property real fraction: 0
     property real level: 1
     property int position: 0
-    property real rate: 1
+    property real videoRate: 1
+    readonly property real rate: audioOnly ? controller.audioRate : videoRate
     property bool paused: false
     property bool watched: false
     property bool controls: true
@@ -49,7 +50,7 @@ Item {
     function begin(history) {
         if (token) return
         paused = !!history?.paused
-        rate = history?.rate || 1
+        if (!audioOnly) videoRate = history?.rate || 1
         level = history?.volume ?? 1
         position = history?.position || 0
         watched = false
@@ -162,8 +163,7 @@ Item {
     }
     function dim(amount) { surface.gestures?.adjustBrightness(amount) }
     function nextRate() {
-        const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
-        rate = speeds[(speeds.indexOf(rate) + 1) % speeds.length]
+        videoRate = controller.nextSpeed(videoRate)
         reveal()
     }
     function time(ms) {
@@ -405,13 +405,17 @@ Item {
             }
             ToolButton {
                 text: self.transport.rate + "×"
-                visible: self.transport.ready && !self.transport.error && surface.width > 285
+                visible: !self.audioOnly && self.transport.ready && !self.transport.error && surface.width > 285
                 Material.foreground: surface.ink
                 font.capitalization: Font.MixedCase
                 font.pixelSize: 13
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Playback speed")
                 onClicked: self.transport.nextRate()
+            }
+            AudioSpeed {
+                visible: self.audioOnly
+                controller: self.controller
             }
             Action {
                 symbol: self.transport.audible ? "volume" : "mute"

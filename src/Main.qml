@@ -461,6 +461,7 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        onSpeedChanged: message => win.notify(message)
         // Only decoded sizes are shared across posts. An author's imeta
         // dimensions are hints for that post, not other uses of the URL.
         property var videoRatios: ({})
@@ -2990,6 +2991,7 @@ ApplicationWindow {
                         ["← / →   + / −", qsTr("Gallery navigation / zoom")],
                         ["S / Y / D", qsTr("Save image / copy link / change background")],
                         ["Ctrl+Space", qsTr("Play or pause")],
+                        ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
                         ["F / U", qsTr("Fullscreen / sound")],
                         ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
                         ["Shift+↑ ↓", qsTr("Video brightness")],
