@@ -1600,7 +1600,7 @@ void Reader::update() {
     auto mentionNames = [&](const Nostr::Event &source) {
         QVariantMap mentions;
         for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
-            if (muted.contains(it.value())) continue;
+            if (embeds.muted.contains(it.value())) continue;
             if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
             if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
         }
@@ -1615,25 +1615,39 @@ void Reader::update() {
         Nostr::scanReferences(bio);
         header["bioMentions"] = mentionNames(bio);
         QVariantMap context;
-        bioQuotes = embeds.project(context, bio, reactionTargets);
-        header["bioQuotes"] = bioQuotes;
-        // Only replace the first occurrence of each resolved reference.
-        // Leave unresolved pointers tappable, even when the profile has no posts.
+        auto cards = embeds.project(context, bio, reactionTargets);
+        // Keep links inside URLs intact and unresolved pointers tappable.
+        // Remove suppressed references in both the compact and expanded bio.
+        const auto suppressed = context.value("hiddenQuotes").toStringList();
+        QString compact;
         QVariantList parts;
-        qsizetype start = 0;
-        auto prose = [&](qsizetype end) {
-            const auto text = bio.text.mid(start, end - start).trimmed();
+        qsizetype start = 0, paragraph = 0;
+        auto prose = [&] {
+            const auto text = compact.mid(paragraph).trimmed();
             if (!text.isEmpty()) parts << QVariantMap{{"text", text}};
         };
-        for (qsizetype i = 0; i < bioQuotes.size(); ++i) {
-            const auto token = bioQuotes.at(i).toMap().value("token").toString();
-            const auto at = bio.text.indexOf(token, start);
-            if (at < 0 || token.isEmpty()) continue;
-            prose(at);
-            parts << QVariantMap{{"quote", i}};
-            start = at + token.size();
+        for (auto it = LinkLayout::tokens().globalMatch(bio.text); it.hasNext();) {
+            const auto match = it.next();
+            const auto token = LinkLayout::tokenText(match.captured());
+            const auto key = bio.quotes.value(token);
+            if (key.isEmpty()) continue;
+            compact += bio.text.mid(start, match.capturedStart() - start);
+            start = match.capturedStart() + token.size();
+            if (suppressed.contains(key)) continue;
+            for (qsizetype i = 0; i < cards.size(); ++i) {
+                if (cards.at(i).toMap().value("key") != key) continue;
+                prose();
+                parts << QVariantMap{{"quote", bioQuotes.size()}};
+                bioQuotes << cards.takeAt(i);
+                paragraph = compact.size() + token.size();
+                break;
+            }
+            compact += token;
         }
-        prose(bio.text.size());
+        compact += bio.text.mid(start);
+        prose();
+        header["about"] = compact.trimmed();
+        header["bioQuotes"] = bioQuotes;
         header["bioParts"] = parts;
     }
     for (const auto &e : std::as_const(visible)) {
