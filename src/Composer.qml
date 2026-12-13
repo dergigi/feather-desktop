@@ -10,7 +10,7 @@ Item {
     required property bool busy
     property string account: ""
     property string target: ""
-    property string quote: ""
+    property double draftRequest: 0
     property bool ready: false
     property var attachments: []
     property var incoming: []
@@ -29,18 +29,17 @@ Item {
     signal cancelUpload()
     signal warning(string message)
 
-    function openDraft(key, id, selected) {
+    function openDraft(key, id, selected = "", person = {}, reference = "") {
         ready = false
         account = key
         target = id
-        quote = selected.trim()
         progress = ({})
         cancelling = false
-        attachmentPicker.load(key, id)
+        draftRequest = attachmentPicker.load(key, id, selected, person || {}, reference || "")
     }
     function save() {
         delay.stop()
-        if (!ready || sensitive) return
+        if (!ready || sensitive || text.length > 8000) return
         attachmentPicker.save(account, target, text || attachments.length ? {text, attachments, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {
@@ -50,6 +49,7 @@ Item {
         if (sent) attachmentPicker.save(account, target, {})
         else save()
         ready = false
+        draftRequest = 0
         target = ""
         mentions.editedAt = -1
         field.clear()
@@ -128,21 +128,21 @@ Item {
     Component.onDestruction: if (ready && typeof attachmentPicker !== "undefined" && attachmentPicker) save()
     Connections {
         target: attachmentPicker
-        function onRestored(account, target, draft) {
-            if (account !== self.account || target !== self.target || self.ready) return
+        function onRestored(request, draft) {
+            if (request !== self.draftRequest || self.ready) return
+            if (draft.unreadable) {
+                self.warning(qsTr("Could not read the saved draft."))
+                return
+            }
             field.text = draft.text || ""
             draftMentions.restore(field.textDocument, draft, self.blue)
             self.draft = draftMentions.snapshot(field.textDocument)
             self.attachments = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
-            if (self.quote) {
-                const prefix = self.quote.split("\n").map(line => "> " + line).join("\n") + "\n\n"
-                if (!self.text.startsWith(prefix)) field.insert(0, prefix)
-            }
             self.ready = true
-            self.draft = draftMentions.snapshot(field.textDocument)
-            if (self.quote) delay.restart()
+            if (draft.prefilled) self.save()
+            if (draft.warning) self.warning(draft.warning)
             mentions.editedAt = -1
-            field.cursorPosition = field.length
+            field.cursorPosition = Math.max(0, field.length - (draft.tailLength || 0))
             field.forceActiveFocus()
             if (self.incoming.length) {
                 self.add(self.incoming)
@@ -381,6 +381,7 @@ Item {
             Layout.fillWidth: true
             visible: self.sensitive || self.text.length > 7800
             text: self.sensitive ? qsTr("Remove private keys and connection links to save or send.")
+                                 : self.text.length > 8000 ? qsTr("Shorten the draft to 8,000 characters to save or send it.")
                                  : qsTr("%1 of 8,000 characters").arg(self.text.length)
             color: self.ink
             wrapMode: Text.Wrap
@@ -435,6 +436,8 @@ Item {
         readonly property bool audible: false
         readonly property bool audioOnly: false
         readonly property bool paused: false
+        readonly property bool promoted: true
+        function playerFailed(view) { if (view === player) error = qsTr("Can't play this clip") }
         readonly property real rate: 1
         readonly property real level: 1
         readonly property int position: 0

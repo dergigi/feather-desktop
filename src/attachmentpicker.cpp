@@ -3,6 +3,8 @@
 #include "nostr.h"
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <QRegularExpression>
+#include <QStringTokenizer>
 #include <QUrl>
 
 #include <QCoreApplication>
@@ -61,6 +63,81 @@ const QDBusArgument &operator>>(const QDBusArgument &argument, PortalFileFilter 
     return argument;
 }
 
+constexpr int draftLimit = 8000;
+
+bool includesReference(const QString &text, const QString &key, bool profile) {
+    // Match the same public pointers that the publisher turns into p and q tags.
+    static const QRegularExpression pointers(
+        R"(\b(?:nostr:(?:note|nevent)1[a-z0-9]{6,2048}|(?:nostr:)?(?:npub|nprofile)1[a-z0-9]{6,2048})\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    auto matches = pointers.globalMatch(text);
+    while (matches.hasNext()) {
+        const auto ref = Nostr::decode(matches.next().captured());
+        if (ref.profile == profile && ref.key == key) return true;
+    }
+    return false;
+}
+
+// Positions in a saved draft refer to serialized nostr: pointers, before
+// Mentions::restore substitutes their display names in the editor.
+void prefill(QVariantMap &draft, const QString &target, QString selection,
+             const QVariantMap &person, const QString &reference) {
+    const auto text = draft.value("text").toString();
+    QString prefix, suffix;
+    QVariantMap mention;
+    if (Nostr::isId(target)) {
+        selection = selection.trimmed();
+        if (selection.isEmpty()) return;
+        selection.replace("\r\n", "\n").replace('\r', '\n');
+        selection.replace(QChar::ParagraphSeparator, '\n').replace(QChar::LineSeparator, '\n');
+        for (auto line : QStringTokenizer{selection, u'\n'}) {
+            prefix += line.isEmpty() ? ">" : "> ";
+            prefix += line;
+            prefix += '\n';
+            if (prefix.size() > draftLimit) break;
+        }
+        prefix += '\n';
+        if (text.startsWith(prefix)) return;
+    } else if (target == "compose") {
+        const auto author = person.value("author").toString();
+        if (Nostr::isId(author) && !includesReference(text, author, true)) {
+            const auto pointer = "nostr:" + Nostr::encode(author, true);
+            auto name = person.value("name").toString().trimmed().left(64);
+            if (name.isEmpty() || name == author) name = author.left(8) + "…" + author.right(4);
+            prefix = pointer + " ";
+            mention = {{"position", 0}, {"name", name}, {"reference", pointer}};
+        }
+        if (!reference.isEmpty()) {
+            const auto ref = Nostr::decode(reference);
+            if (!Nostr::isId(ref.key) || ref.profile || !reference.startsWith("nostr:")) {
+                draft["warning"] = AttachmentPicker::tr("Could not add that note link.");
+                return;
+            }
+            if (!includesReference(text, ref.key, false)) suffix = "\n" + reference;
+            else if (text.endsWith("\n" + reference)) draft["tailLength"] = reference.size() + 1;
+        }
+    }
+    if (prefix.isEmpty() && suffix.isEmpty()) return;
+    if (prefix.size() + text.size() + suffix.size() > draftLimit) {
+        draft["warning"] = Nostr::isId(target)
+            ? AttachmentPicker::tr("The quote and draft exceed 8,000 characters. Select less text or shorten the draft.")
+            : AttachmentPicker::tr("Shorten the saved draft before adding this reference.");
+        return;
+    }
+    auto spans = draft.value("mentions").toList();
+    for (auto &value : spans) {
+        auto span = value.toMap();
+        const int position = span.value("position", -1).toInt();
+        if (position < 0 || position >= text.size()) continue;
+        span["position"] = position + prefix.size();
+        value = span;
+    }
+    if (!mention.isEmpty()) spans.prepend(mention);
+    draft["mentions"] = spans;
+    draft["text"] = prefix + text + suffix;
+    draft["prefilled"] = true;
+    if (!suffix.isEmpty()) draft["tailLength"] = suffix.size();
+}
 
 QString draftPath(const QString &account, const QString &target) {
     if (!Nostr::isId(account) || (target != "compose" && target != "picture" && !Nostr::isId(target)))
@@ -220,19 +297,30 @@ void AttachmentPicker::handleResponse(uint response, const QVariantMap &results)
     else emit selected(list);
 }
 
-void AttachmentPicker::load(const QString &account, const QString &target) {
-    QMetaObject::invokeMethod(storage, [this, account, target] {
+uint AttachmentPicker::load(const QString &account, const QString &target, const QString &selection,
+                            const QVariantMap &person, const QString &reference) {
+    const uint request = ++draftRequest;
+    QMetaObject::invokeMethod(storage, [this, request, account, target, selection, person, reference] {
         QVariantMap draft;
         QFile file(draftPath(account, target));
-        if (!file.fileName().isEmpty() && file.exists()) {
-            if (file.open(QIODevice::ReadOnly) && file.size() <= 512 * 1024) {
-                const auto document = QJsonDocument::fromJson(file.readAll());
-                if (document.isObject()) draft = document.toVariant().toMap();
-                else emit storageError(tr("Could not read the saved draft."));
-            } else emit storageError(tr("Could not read the saved draft."));
+        if (file.fileName().isEmpty() || QFileInfo(file).isSymLink()) {
+            emit restored(request, {{"unreadable", true}});
+            return;
         }
-        emit restored(account, target, draft);
+        if (file.exists()) {
+            QJsonDocument document;
+            if (file.open(QIODevice::ReadOnly) && file.size() <= 512 * 1024)
+                document = QJsonDocument::fromJson(file.readAll());
+            if (!document.isObject()) {
+                emit restored(request, {{"unreadable", true}});
+                return;
+            }
+            draft = document.toVariant().toMap();
+        }
+        prefill(draft, target, selection, person, reference);
+        emit restored(request, draft);
     });
+    return request;
 }
 
 void AttachmentPicker::save(const QString &account, const QString &target, const QVariantMap &draft) {
@@ -241,6 +329,10 @@ void AttachmentPicker::save(const QString &account, const QString &target, const
         if (path.isEmpty()) return;
         if (draft.isEmpty()) {
             if (QFile::exists(path) && !QFile::remove(path)) emit storageError(tr("Could not clear the saved draft."));
+            return;
+        }
+        if (draft.value("text").toString().size() > draftLimit) {
+            emit storageError(tr("Shorten the draft to 8,000 characters to save it."));
             return;
         }
         const auto bytes = QJsonDocument::fromVariant(draft).toJson(QJsonDocument::Compact);
@@ -253,10 +345,14 @@ void AttachmentPicker::save(const QString &account, const QString &target, const
             emit storageError(tr("Could not save your draft."));
             return;
         }
-        int count = 0;
+        // Always retain this reply, even on filesystems with coarse timestamps.
+        if (!Nostr::isId(target)) return;
+        int count = 1;
         for (const auto &entry : folder.entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks, QDir::Time)) {
-            if (Nostr::isId(entry.completeBaseName()) && ++count > 16)
-                QFile::remove(entry.absoluteFilePath());
+            const auto id = entry.completeBaseName();
+            if (id == target || !Nostr::isId(id)) continue;
+            if (++count > 16 && !QFile::remove(entry.absoluteFilePath()))
+                emit storageError(tr("Could not remove an old reply draft."));
         }
     });
 }

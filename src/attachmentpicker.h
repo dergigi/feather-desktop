@@ -14,11 +14,12 @@ public:
 
     Q_INVOKABLE void open(bool imagesOnly) override;
     Q_INVOKABLE void cancel() override;
-    Q_INVOKABLE void load(const QString &account, const QString &target);
+    Q_INVOKABLE uint load(const QString &account, const QString &target, const QString &selection,
+                          const QVariantMap &person, const QString &reference);
     Q_INVOKABLE void save(const QString &account, const QString &target, const QVariantMap &draft);
     Q_INVOKABLE QVariantList files(const QList<QUrl> &urls) const;
 signals:
-    void restored(const QString &account, const QString &target, const QVariantMap &draft);
+    void restored(uint request, const QVariantMap &draft);
     void storageError(const QString &message);
 private slots:
     void handleResponse(uint response, const QVariantMap &results);
@@ -29,6 +30,7 @@ private:
     QString m_pendingPath;
     int m_pendingGeneration = 0;
     QDBusPendingCallWatcher *m_pendingWatcher = nullptr;
+    uint draftRequest = 0;
     QObject *storage = nullptr;
     QThread thread;
 };
