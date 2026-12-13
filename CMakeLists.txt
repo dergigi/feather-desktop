@@ -17,7 +17,7 @@ pkg_check_modules(SECP REQUIRED IMPORTED_TARGET libsecp256k1>=0.3)
 file(GLOB sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(feather-desktop ${sources} src/resources.qrc)
 target_link_libraries(feather-desktop PRIVATE
-  Qt6::Core Qt6::Gui Qt6::Sql Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets Qt6::DBus PkgConfig::SECP PkgConfig::MD4C)
+  Qt6::Core Qt6::Gui Qt6::Sql Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets Qt6::DBus Qt6::Multimedia PkgConfig::SECP PkgConfig::MD4C)
 find_package(ICU COMPONENTS uc QUIET)
 if(ICU_FOUND)
   target_link_libraries(feather-desktop PRIVATE ICU::uc)

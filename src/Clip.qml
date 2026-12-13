@@ -67,7 +67,7 @@ Item {
         restoreSound = false
         if (player?.started) player.play()
     }
-    function stop() {
+    function stop(clearError = true) {
         if (!token) return
         controller.remember(self)
         if (audible) controller.audible = null
@@ -78,7 +78,7 @@ Item {
         player?.pause()
         movie.active = false
         file = ""
-        error = ""
+        if (clearError) error = ""
         streamCache.release(lease)
     }
     function pause() {
@@ -135,6 +135,15 @@ Item {
         seekTo(position + ms)
         feedback((ms > 0 ? "+" : "−") + Math.abs(ms) / 1000 + " s")
     }
+    function nextSubtitle() {
+        if (!surface.hasTracks) return
+        const tracks = player.subtitleTracks
+        const index = player.subtitleTrack + 1
+        player.subtitleTrack = index < tracks.length ? index : -1
+        feedback(player.subtitleTrack < 0 ? qsTr("Subtitles off")
+            : qsTr("Subtitles · %1").arg(tracks[player.subtitleTrack]))
+    }
+    function dim(amount) { surface.gestures?.adjustBrightness(amount) }
     function nextRate() {
         const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
         rate = speeds[(speeds.indexOf(rate) + 1) % speeds.length]
@@ -170,6 +179,7 @@ Item {
         ratio = 16 / 9
         if (sourceUrl) controller.registerClip(self)
     }
+    onErrorChanged: if (error && initialized && controller) controller.failed(self)
     onHeightChanged: if (initialized && !persistent && controller && sourceUrl) controller.plan()
     Connections {
         target: streamCache
@@ -209,20 +219,6 @@ Item {
         readonly property bool showTools: !surface.gestures?.dragging && (self.audioOnly || self.controls
             || self.paused || !self.promoted || !self.ready || !!self.error || timeline.pressed)
         readonly property bool hasTracks: self.expanded && self.ready && !!self.player?.subtitleTracks.length
-        function nextSubtitle() {
-            if (!hasTracks) return
-            const tracks = self.player.subtitleTracks
-            const index = self.player.subtitleTrack + 1
-            self.player.subtitleTrack = index < tracks.length ? index : -1
-            self.feedback(self.player.subtitleTrack < 0 ? qsTr("Subtitles off")
-                : qsTr("Subtitles · %1").arg(tracks[self.player.subtitleTrack]))
-        }
-        Shortcut { sequence: "C"; enabled: surface.hasTracks; onActivated: surface.nextSubtitle() }
-        Shortcut {
-            sequence: "X"
-            enabled: self.expanded && self.ready
-            onActivated: { self.nextRate(); self.feedback(self.rate + "×") }
-        }
         Image {
             anchors.fill: parent
             visible: !self.ready && !self.audioOnly
@@ -303,7 +299,7 @@ Item {
                     symbol: "subtitles"
                     icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
                     hint: qsTr("Cycle subtitles") + "  C"
-                    onClicked: surface.nextSubtitle()
+                    onClicked: self.nextSubtitle()
                 }
                 Action { symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
                 Action { symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }

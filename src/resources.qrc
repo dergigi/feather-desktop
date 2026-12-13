@@ -48,6 +48,7 @@
         <file>ShareInbox.qml</file>
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
+        <file>VideoGestures.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
@@ -63,6 +64,7 @@
         <file>icons/birdhouse.svg</file>
         <file>icons/bolt.svg</file>
         <file>icons/bookmark.svg</file>
+        <file>icons/brightness.svg</file>
         <file>icons/bug-report.svg</file>
         <file>icons/bulb.svg</file>
         <file>icons/chat.svg</file>
@@ -115,10 +117,12 @@
         <file>icons/repost.svg</file>
         <file>icons/save.svg</file>
         <file>icons/search.svg</file>
+        <file>icons/seek.svg</file>
         <file>icons/send.svg</file>
         <file>icons/sensitive-content.svg</file>
         <file>icons/settings.svg</file>
         <file>icons/storage.svg</file>
+        <file>icons/subtitles.svg</file>
         <file>icons/sync.svg</file>
         <file>icons/thread-more.svg</file>
         <file>icons/translate.svg</file>

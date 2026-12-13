@@ -19,8 +19,7 @@ Item {
         brightness = Math.max(1, Math.min(100, Math.round(percent)))
         show("brightness", brightness + "%")
     }
-    Shortcut { sequence: "Shift+Up"; onActivated: gestures.dim(gestures.brightness + 10) }
-    Shortcut { sequence: "Shift+Down"; onActivated: gestures.dim(gestures.brightness - 10) }
+    function adjustBrightness(amount) { dim(brightness + amount) }
     Rectangle {
         anchors.fill: parent
         color: "black"

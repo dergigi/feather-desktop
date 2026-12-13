@@ -436,6 +436,7 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        cover: list.cover
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
@@ -2430,6 +2431,8 @@ ApplicationWindow {
                                 noteId: cell.note.id
                                 audioOnly: !cell.note.clip || index === 1
                                 sourceUrl: (audioOnly ? cell.note.audio : cell.note.clip) || ""
+                                artist: cell.note.name || ""
+                                avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
                                 poster: index === 0 ? backend.imageSource(cell.note.poster || "") : ""
                                 controller: playback
                                 selected: cell.host.ListView.isCurrentItem
@@ -2792,6 +2795,10 @@ ApplicationWindow {
                         ["S / Y / D", qsTr("Save image / copy link / change background")],
                         ["Ctrl+Space", qsTr("Play or pause")],
                         ["F / U", qsTr("Fullscreen / sound")],
+                        ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
+                        ["Shift+↑ ↓", qsTr("Video brightness")],
+                        ["C / X", qsTr("Subtitles / speed in fullscreen")],
+                        ["S / Ctrl+C / Y", qsTr("Save video / copy file / copy URL")],
                         ["Alt+1…9", qsTr("Choose poll options")],
                         ["Alt+Enter / Alt+V", qsTr("Vote / see voters")],
                         ["B", qsTr("Toggle local bookmark")],

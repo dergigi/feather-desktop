@@ -6,6 +6,8 @@ import QtQuick.Layouts
 Item {
     id: manager
     required property Item viewport
+    required property real cover
+    onCoverChanged: if (viewport) plan()
     required property bool suspended
     required property string identity
     signal openSource(string id)
@@ -13,6 +15,8 @@ Item {
     property var pinned: null
     property var audible: null
     property var histories: []
+    property var planned: []
+    property var failures: []
     readonly property bool fullscreen: !!pinned
     readonly property Item stage: screen.contentItem
     readonly property bool available: !!identity && !suspended && manager.Window.active
@@ -71,6 +75,12 @@ Item {
     function caption(text, fallback) {
         return !text || /:\/\/|nostr:|blossom:|nsec1/i.test(text) ? fallback : text.replace(/\s+/g, " ").slice(0, 200)
     }
+    function artwork() {
+        const clip = sessionClip
+        if (!session || !clip || clip.audioOnly) return
+        session.artwork(String(clip.token), identity, clip.leasedUrl, clip.poster,
+                        clip.player?.videoSink || null, clip.avatar, theme.light)
+    }
     function publish() {
         if (!session) return
         const clip = sessionClip
@@ -79,7 +89,11 @@ Item {
                        caption(clip.artist, "Feather"), clip.player?.duration || 0, clip.position,
                        !!clip.player?.playing, !!clip.player?.seekable, clip.rate, clip.audible ? clip.level : 0)
     }
-    onSessionClipChanged: publish()
+    onSessionClipChanged: { publish(); artwork() }
+    Connections {
+        target: theme
+        function onChanged() { manager.artwork() }
+    }
     Connections {
         target: manager.sessionClip?.player || null
         function onPlayingChanged() { Qt.callLater(manager.publish) }
@@ -88,6 +102,12 @@ Item {
     }
     Connections {
         target: manager.sessionClip
+        function onPlayerChanged() { Qt.callLater(manager.artwork) }
+        function onPosterChanged() { Qt.callLater(manager.artwork) }
+        function onAvatarChanged() { Qt.callLater(manager.artwork) }
+        function onArtistChanged() { Qt.callLater(manager.publish) }
+        function onTitleChanged() { Qt.callLater(manager.publish) }
+        function onReadyChanged() { Qt.callLater(manager.artwork) }
         function onRateChanged() { Qt.callLater(manager.publish) }
         function onLevelChanged() { Qt.callLater(manager.publish) }
         function onAudibleChanged() { Qt.callLater(manager.publish) }
@@ -136,7 +156,7 @@ Item {
 
     function remember(clip) {
         if (!clip.token || !identity || !clip.watched) return
-        const url = clip.sourceUrl
+        const url = clip.leasedUrl
         const state = { url: url, position: clip.position, paused: clip.paused,
                         rate: clip.rate, volume: clip.level, audible: audible === clip }
         histories = histories.filter(h => h.url !== url).slice(-63).concat([state])
@@ -153,50 +173,92 @@ Item {
     }
     function distance(clip) {
         if (!clip.visible || !clip.height || !viewport || !viewport.visible) return -1
-        const top = clip.mapToItem(viewport, 0, 0).y
-        return (top >= viewport.height || top + clip.height <= 0) ? -1
-            : Math.abs(top + (clip.height - viewport.height) / 2)
+        const point = clip.mapToItem(viewport, 0, 0)
+        const edge = cover
+        if (point.x >= viewport.width || point.x + clip.width <= 0 ||
+            point.y >= viewport.height || point.y + clip.height <= edge) return -1
+        return Math.abs(point.y + (clip.height - viewport.height - edge) / 2)
     }
     function listen(clip) {
         if (audible && audible.audioOnly && audible !== clip) audible.pause()
         audible = clip
     }
+    function prepare(clip) {
+        if (!clip.token) clip.begin(histories.find(h => h.url === clip.sourceUrl))
+    }
     function start(clip) {
         if (!available || !clip.sourceUrl) return
-        const others = clips.filter(c => c && c.token && c !== clip)
-        if (others.length + (audio.token && clip !== audio ? 1 : 0) >= 3) {
-            others.sort((a, b) => distance(b) - distance(a))
-            const last = others.find(c => c !== audible) || others[0]
-            last.stop()
+        if (!clip.token) {
+            const others = clips.filter(c => c && c.token && c !== clip)
+            if (others.length + (audio.token && clip !== audio ? 1 : 0) >= 3) {
+                others.sort((a, b) => distance(b) - distance(a))
+                const last = others.find(c => !c.promoted) || others.find(c => c !== audible) || others[0]
+                last.stop()
+            }
+            prepare(clip)
         }
-        clip.begin(histories.find(h => h.url === clip.sourceUrl))
+        clip.promote()
+    }
+    function failed(clip) {
+        const url = clip.leasedUrl
+        if (!url || clip.audioOnly) return
+        failures = failures.filter(f => f.url !== url).slice(-63).concat([{url, until: Date.now() + 30000}])
+        // Release a failed decoder outside its error callback. Leave the
+        // inline retry control available during the automatic cooldown.
+        Qt.callLater(() => {
+            if (clip && clip.leasedUrl === url && clip.error) {
+                if (pinned === clip) close()
+                clip.stop(false)
+            }
+            plan()
+        })
     }
     function plan() {
-        settle.stop()
         inlineAudio = !!audio?.token && clips.some(c => c && c.audioOnly
             && c.sourceUrl === audio.sourceUrl && distance(c) >= 0)
+        // Keep only the selected media session when another window takes focus.
+        const background = !available && !suspended && identity ? sessionClip : null
         for (const clip of clips) {
-            if (clip && clip.token && (!available || (pinned ? clip !== pinned : distance(clip) < 0)))
+            if (!clip || !clip.token) continue
+            if ((!available && clip !== background) || (pinned ? clip !== pinned : distance(clip) < 0))
                 clip.stop()
         }
-        if (available) settle.restart()
+        if (!available || pinned) {
+            planned = []
+            settle.stop()
+            if (available && pinned) start(pinned)
+            return
+        }
+        const now = Date.now()
+        const visible = clips.filter(c => c && !c.audioOnly && c.sourceUrl && distance(c) >= 0
+            && ((!c.error && c.token) || !failures.some(f => f.url === c.sourceUrl && f.until > now)))
+        visible.sort((a, b) => distance(a) - distance(b))
+        const keep = visible.filter(c => c.promoted)
+        const wanted = keep.concat(visible.filter(c => !c.promoted)).slice(0, audio.token ? 2 : 3)
+        const center = visible.find(c => wanted.includes(c))
+        const next = center ? [center].concat(wanted.filter(c => c !== center)) : []
+        if (next.length === planned.length && next.every((c, i) => planned[i] === c)
+            && (settle.running || next.every(c => c.token && !c.error))) return
+        planned = next
+        // Scrolling one pixel with the same candidates should not delay startup.
+        settle.restart()
     }
     function activate() {
-        if (!available) return
-        if (pinned) { start(pinned); return }
-        const visible = clips.filter(c => c && c.sourceUrl && distance(c) >= 0)
-        visible.sort((a, b) => distance(a) - distance(b))
-        let count = visible.filter(c => c.token).length + (audio.token ? 1 : 0)
-        for (const clip of visible) {
-            if (count >= 3) break
-            if (clip.token || clip.audioOnly) continue
-            start(clip)
-            ++count
+        if (!available || pinned) return
+        for (const clip of clips) {
+            if (clip?.token && !planned.includes(clip)) clip.stop()
         }
+        for (const clip of planned) {
+            if (!clip || distance(clip) < 0) continue
+            if (clip.error) clip.stop()
+            prepare(clip)
+        }
+        planned[0]?.promote()
     }
     function expand(clip) {
         if (clip.audioOnly || !available) return
         if (pinned) { close(); return }
+        if (audio.token && !audio.paused) audio.pause()
         pinned = clip
         oldVisibility = manager.Window.window.visibility
         screen.open()
@@ -206,20 +268,24 @@ Item {
     }
     function close() {
         if (!pinned) return
+        if (pinned.token) streamCache.cancelExport(pinned.token)
         screen.close()
         manager.Window.window.visibility = oldVisibility
         pinned = null
     }
     onPinnedChanged: plan()
     onAvailableChanged: plan()
+    onSuspendedChanged: if (!available) Qt.callLater(plan)
     onIdentityChanged: {
         if (audio?.sourceUrl) stopAudio()
         for (const clip of clips) if (clip) clip.stop()
         histories = []
+        failures = []
+        planned = []
         if (pinned) close()
         plan()
     }
-    Timer { id: settle; interval: 130; onTriggered: manager.activate() }
+    Timer { id: settle; interval: 120; onTriggered: manager.activate() }
     Connections {
         target: manager.viewport
         function onContentYChanged() { manager.plan() }
@@ -340,6 +406,14 @@ Item {
     ScreenKey { sequence: "Down"; onActivated: manager.pinned.adjust(-0.1) }
     ScreenKey { sequence: "+"; onActivated: manager.pinned.adjust(0.1) }
     ScreenKey { sequence: "-"; onActivated: manager.pinned.adjust(-0.1) }
+    ScreenKey { sequence: "C"; onActivated: manager.pinned.nextSubtitle() }
+    ScreenKey { sequence: "X"; onActivated: {
+        manager.pinned.nextRate()
+        manager.pinned.feedback(manager.pinned.rate + "×")
+    } }
+    ScreenKey { sequence: "Shift+Up"; onActivated: manager.pinned.dim(10) }
+    ScreenKey { sequence: "Shift+Down"; onActivated: manager.pinned.dim(-10) }
     ScreenKey { sequence: "Y"; onActivated: manager.pinned.copy() }
+    ScreenKey { sequence: "Ctrl+C"; onActivated: manager.pinned.share() }
     ScreenKey { sequence: "S"; onActivated: manager.pinned.save() }
 }

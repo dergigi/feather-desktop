@@ -89,6 +89,7 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
+    mediaSession.setupMedia(engine);
     engine.rootContext()->setContextProperty("imageMedia", qobject_cast<MediaProvider *>(engine.imageProvider("media")));
     engine.rootContext()->setContextProperty("blockTime", &blockTime);
     engine.rootContext()->setContextProperty("emojiIndex", &emojiIndex);
