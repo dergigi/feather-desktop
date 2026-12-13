@@ -1747,6 +1747,14 @@ ApplicationWindow {
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
+                    anchors.leftMargin: page.gutters ? -54 : 8
+                    visible: bar.floating && (page.gutters || !win.history.length)
+                    glyph: "help"; hint: qsTr("Keyboard shortcuts")
+                    onClicked: help.open()
+                }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
                     anchors.leftMargin: 8
                     visible: bar.floating && !page.gutters && !!win.history.length
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
@@ -1871,7 +1879,7 @@ ApplicationWindow {
             ListView {
                 id: list
                 visible: !win.lookup
-                anchors.bottomMargin: page.gutters || bar.floating ? 0 : 68
+                anchors.bottomMargin: page.gutters ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
                 // Keep the viewport fixed. The scrollable inset lets a reader
@@ -1923,7 +1931,7 @@ ApplicationWindow {
                 property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
-                bottomMargin: bar.floating ? (page.gutters ? 76 : 144) : tailSpace
+                bottomMargin: bar.floating ? (page.gutters ? 76 : 8) : tailSpace
                 function setEntry(index, offset) {
                     entryIndex = index
                     entryId = index >= 0 ? backend.get(index).id : ""
@@ -2595,7 +2603,7 @@ ApplicationWindow {
                         visible: cell.article
                         spacing: 12
                         Attribution {
-                            width: tile.width
+                            width: tile.width - cell.avatarInset
                             people: cell.note.reposters || []
                         }
                         RowLayout {
@@ -2645,7 +2653,7 @@ ApplicationWindow {
                         width: parent.width - 2 * x
                         spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 11
                         Attribution {
-                            width: content.width
+                            width: content.width - cell.avatarInset
                             people: cell.note.reposters || []
                         }
                         Loader {
@@ -3401,7 +3409,9 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 id: composeFab
                 anchors.rightMargin: page.gutters ? -62 : 12
-                anchors.bottomMargin: bar.floating ? 80 : 16
+                // In a narrow window the action column sits directly under
+                // the button. Dock it beside the selector, clear of the bolt.
+                anchors.bottomMargin: !bar.floating ? 16 : page.gutters ? 80 : 6
                 visible: !win.tracker && !(win.profilePage && backend.target === account.pubkey)
                 opacity: list.moving || selector.interacting ? (bar.floating ? 0.4 : 0) : 1
                 enabled: opacity > 0
@@ -3458,6 +3468,7 @@ ApplicationWindow {
     NoticeStack {
         id: notices
         compose: composeFab
+        bottomInset: bar.floating ? categories.height : 0
         reading: win.reading
         foreground: win.active
         surface: win.wash

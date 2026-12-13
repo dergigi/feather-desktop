@@ -5,6 +5,7 @@ import QtQuick.Controls
 Column {
     id: stack
     required property Item compose
+    required property real bottomInset
     required property bool reading
     required property bool foreground
     required property color surface
@@ -32,7 +33,7 @@ Column {
         return Qt.point(button.x - origin.x, button.y + compose.height - origin.y)
     }
     width: Math.max(56, anchor.x - x - 12)
-    y: anchor.y - height
+    y: Math.min(anchor.y, parent.height - bottomInset - 12) - height
     property int serial: 0
     property int expanded: -1
     readonly property bool empty: messages.count === 0
