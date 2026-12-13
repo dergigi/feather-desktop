@@ -38,6 +38,7 @@ public:
     void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
+    void focusBookmarks(QString list, int first);
     void requestSplitProfiles(const QString &owner, QStringList keys);
     void detected(QString owner, QString url, QString source, QString mime);
     void forgetMedia();
@@ -169,6 +170,8 @@ private:
     bool feedDirty = false;
     QString activeHashtagList;
     QHash<QString, QStringList> categories;
+    QString bookmarkList;
+    int bookmarkStart = 0;
     QStringList recentProfiles, visibleContacts, splitKeys;
     qint64 tagSince = 0;
     QHash<QString, int> pageLimits;

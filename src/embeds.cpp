@@ -150,6 +150,23 @@ QVariantMap Embeds::missing(const QString &key, const QString &author, int kind,
     return {{"key", key}, {"unresolved", true}, {"articleHint", article}, {"name", name}, {"token", token}};
 }
 
+// Only called for visible, allowed public tags. Exact IDs are immutable,
+// but a cached address can acquire a newer signed version while on screen.
+QStringList Embeds::requestBookmark(const QVariantMap &entry) {
+    const auto key = entry.value("key").toString();
+    if (Nostr::isId(key)) {
+        if (view.contains(key)) return {};
+    } else {
+        const int kind = key.section(':', 0, 0).toInt();
+        if (kind < 30000 || kind >= 40000 || !Content::readable(kind)) return {};
+    }
+    QStringList hints;
+    const auto hint = RelayPlan::canonical(QUrl(entry.value("hint").toString()));
+    if (!hint.isEmpty()) hints << hint.toString();
+    request(key, false, hints);
+    return hints;
+}
+
 QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
     const auto key = entry.value("key").toString();
     const auto author = entry.value("author").toString();
@@ -157,6 +174,7 @@ QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
     const auto post = view.constFind(versions.value(key, key));
     if (post != view.cend()) {
         if (muted.contains(post->author) || !Content::displayable(*post)) return {};
+        if (nearby) requestBookmark(entry);
         // A bookmark may itself be a public list. Do not expose its encrypted body.
         if (Content::collection(post->kind)) {
             auto title = post->tags.value("title").simplified().left(300);
@@ -174,12 +192,7 @@ QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
     }
     const int kind = author.isEmpty() ? -1 : key.section(':', 0, 0).toInt();
     if (!nearby) return {{"key", key}, {"unresolved", true}, {"articleHint", kind == 30023}, {"name", entry.value("label")}};
-    QStringList hints;
-    const auto hint = RelayPlan::canonical(QUrl(entry.value("hint").toString()));
-    if (!hint.isEmpty()) hints << hint.toString();
-    if (kind < 0 || (kind >= 30000 && kind < 40000 && Content::readable(kind)))
-        request(key, false, hints);
-    auto card = missing(key, author, kind, {}, hints);
+    auto card = missing(key, author, kind, {}, requestBookmark(entry));
     if (!author.isEmpty() && kind != 30023) card["name"] = entry.value("label");
     return card;
 }

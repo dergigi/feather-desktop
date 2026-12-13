@@ -16,6 +16,7 @@ Column {
     signal thread(string id)
     signal bookmark(var entry)
     signal visibleKeys(var keys)
+    signal bookmarkWindow(string listId, int first)
 
     readonly property var entries: collection.entries || []
     readonly property int total: collection.total ?? entries.length
@@ -41,17 +42,20 @@ Column {
 
     // Metadata updates change the labels in place. Request another window
     // only when the visible keys change, not when an avatar arrives.
-    readonly property string windowKeys: {
-        if (!expanded || !people) return ""
-        const index = Math.max(0, Math.floor((rows.contentY - rows.originY) / rowHeight))
-        const first = Math.max(0, Math.floor(index / 12) * 12 - 4)
-        return entries.slice(first, first + 24).map(entry => entry.key).join(",")
-    }
+    readonly property int first: Math.max(0, Math.floor((rows.contentY - rows.originY) / (12 * rowHeight)) * 12 - 4)
+    readonly property string windowKeys: expanded && people
+        ? entries.slice(first, first + 24).map(entry => entry.key).join(",") : ""
+    onFirstChanged: if (expanded && !people) refresh.restart()
+    onExpandedChanged: if (expanded) refresh.restart()
     onWindowKeysChanged: refresh.restart()
     Timer {
         id: refresh
         interval: 120
-        onTriggered: if (root.expanded && root.windowKeys) root.visibleKeys(root.windowKeys.split(","))
+        onTriggered: {
+            if (!root.expanded) return
+            if (!root.people) root.bookmarkWindow(root.collection.id, root.first)
+            else if (root.windowKeys) root.visibleKeys(root.windowKeys.split(","))
+        }
     }
     Text {
         visible: text.length > 0
@@ -116,9 +120,9 @@ Column {
                     root.visit(entry)
                 }
                 background: Rectangle {
-                    radius: 12
-                    color: root.blue
-                    opacity: (root.expanded || rows.activeFocus) && item.ListView.isCurrentItem ? 0.16 : item.hovered ? 0.1 : 0
+                    color: "transparent"
+                    border.color: root.blue
+                    border.width: (root.expanded || rows.activeFocus) && item.ListView.isCurrentItem ? 3 : item.hovered ? 1 : 0
                 }
                 contentItem: RowLayout {
                     spacing: 12

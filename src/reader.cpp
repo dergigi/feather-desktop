@@ -324,7 +324,11 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         pointers.insert(target, ref);
         if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
     }
-    if (!refresh || page != "thread") focus = 0;
+    if (!refresh || page != "thread") {
+        focus = 0;
+        bookmarkList.clear();
+        bookmarkStart = 0;
+    }
     limit = pageLimits.value(mode + "/" + target, mode == "home" && target.isEmpty() ? HomeFeed::window : 80);
     if (mode == "repository") {
         limit = target.section('/', 1, 1).toInt();
@@ -647,6 +651,14 @@ void Reader::searchNotifications(QString query) {
     if (query == notificationQuery) return;
     notificationQuery = query;
     if (mode == "notifications") update();
+}
+
+void Reader::focusBookmarks(QString list, int first) {
+    if (account.isEmpty() || mode != "thread" || !Nostr::isId(list) || first < 0 || first >= 5000) return;
+    if (bookmarkList == list && bookmarkStart == first) return;
+    bookmarkList = list;
+    bookmarkStart = first;
+    if (!batch->isActive()) batch->start(100);
 }
 
 void Reader::requestContacts(QStringList keys) {
@@ -1648,7 +1660,7 @@ void Reader::update() {
     QSet<QString> publicDirectory;
     if (!document.source.id.isEmpty() && (document.source.id != threadId || hidden.contains(threadId)))
         document = {};
-    QJsonArray reactionTargets, bookmarkTargets;
+    QJsonArray reactionTargets;
     auto mentionNames = [&](const Nostr::Event &source) {
         QVariantMap mentions;
         for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
@@ -1824,6 +1836,7 @@ void Reader::update() {
         if (Content::collection(e.kind)) {
             auto collection = item.value("collection").toMap();
             const bool expanded = mode == "thread" && e.id == threadId;
+            const int first = bookmarkList == e.id ? bookmarkStart : 0;
             const auto links = collection.value("entries").toList();
             QVariantList entries;
             int total = 0;
@@ -1850,9 +1863,10 @@ void Reader::update() {
                     entry["name"] = identity(cited.author).value("name");
                     if (!Content::collection(cited.kind) && Content::readable(cited.kind))
                         entry["excerpt"] = cited.tags.value("title", cited.text).simplified().left(160);
-                } else if (entry.value("type") == "thread" && bookmarkTargets.size() < 48) {
-                    bookmarkTargets.append(id);
                 }
+                if (expanded && !collection.value("people").toBool()
+                    && entries.size() >= first && entries.size() < first + 24)
+                    embeds.requestBookmark(entry);
                 entries << entry;
             }
             collection["entries"] = entries;
@@ -1980,7 +1994,6 @@ void Reader::update() {
         filters.insert("deletions", requests);
     }
     if (!reactionTargets.isEmpty()) filters.insert("reactions", {QJsonObject{{"ids", reactionTargets}}});
-    if (!bookmarkTargets.isEmpty()) filters.insert("bookmarks", {QJsonObject{{"ids", bookmarkTargets}}});
     // A verified zap split has its own short-lived subscription. Use the
     // normal profile routes and leave payment relay hints for final review.
     QStringList missingSplits;

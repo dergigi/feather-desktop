@@ -3280,6 +3280,7 @@ ApplicationWindow {
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
                                 onBookmark: entry => win.openBookmark(entry)
+                                onBookmarkWindow: (listId, first) => backend.focusBookmarks(listId, first)
                                 onVisibleKeys: keys => backend.requestContacts(keys)
                             }
                         }
