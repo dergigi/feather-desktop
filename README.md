@@ -208,19 +208,19 @@ On Linux, linked videos can start playing while they download. The same [streami
 
 Press `Ctrl+W` to close the editor and keep your draft on this computer. To reopen it, press `Ctrl+Shift+N` while the draft notice is on screen.
 
-Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the reader or copy them and press `Ctrl+V`, even in Search. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
+Drop pictures or videos on the reader or composer, paste a screenshot with `Ctrl+V`, or pick files with `Ctrl+O`. **Auto-upload is on by default. Files become public on Blossom before you send the post.** Feather asks your signer to approve the upload. You can keep writing while it runs. The post waits for **Send**.
+
+If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. Each screenshot gets a private PNG copy alongside the draft. Feather removes the copy when you send the post or close the draft after removing the picture.
+
+To skip an upload, drop files on **Attach only**. You can also hold `Shift` and check that the overlay says **Attach only**. To keep all new attachments local until you press `Ctrl+U` or **Send**, turn off **Auto-upload media to Blossom (public)** in Settings. Feather remembers your choice for this account on this computer.
+
+Files copied in a file manager, shared through **Open With → Feather** or restored from a draft wait for `Ctrl+U` or **Send**. If you’re signed out, shared files wait in memory until you connect your signer, discard them or quit.
 
 You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
 
 Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
-Press `Ctrl+O` and choose **Upload publicly** to start uploading while you write. **The files become public on Blossom before you send the post.** Your signer approves uploads separately from the post. Pick more files during an upload and they go next.
-
-You can also drag files over the reader or composer. Move the pointer onto **Upload publicly** and release when the button turns blue. Only those files upload. Drop elsewhere to attach them without uploading.
-
-Files you paste, share from another app or restore from a draft wait for `Ctrl+U` or **Send**. To upload just one, select it again with `Ctrl+O` and choose **Upload publicly**.
-
-Turn off **Auto-upload picked files to Blossom (public)** in Settings to make all files wait for `Ctrl+U` or **Send**. This also hides the public drop target. Feather remembers your choice for this account on this computer.
+Add more files during an upload and they go next. To upload just one file already in the draft, pick it again with `Ctrl+O` and choose **Upload publicly**.
 
 The ring shows the current file’s upload percentage. In Photos, look for it in the plus tile. Click it or press `Esc` to stop uploading and keep writing. To stop uploading and close the draft, click × or press `Ctrl+W`. Pending files stay in the draft. Files already on Blossom remain public. Feather reuses their links when you send.
 
@@ -597,7 +597,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Shift+T` | Cycle timestamp format |
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
-| `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
+| `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste a screenshot, files or a Nostr link |
 | `B` in an uploaded attachment’s preview | Switch between the local file and its verified Blossom copy |
 | `Ctrl+W` in the composer | Stop uploading and keep the draft |
 | `Ctrl+U` in the composer | Upload attached files while you write |

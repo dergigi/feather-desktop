@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-13
+
+### Added
+
+- Paste a screenshot with `Ctrl+V` in the reader, a note, a reply or a photo post. Feather saves a private PNG with the draft.
+
+### Changed
+
+- Dropping files or pasting a screenshot now starts a **public Blossom upload** by default. You still choose when to send the post.
+- Drop files on **Attach only** to keep them local. Turn off **Auto-upload media to Blossom (public)** in Settings to wait for `Ctrl+U` or **Send** every time.
+
 ## [0.131.1] - 2026-12-13
 
 ### Fixed
@@ -1478,7 +1489,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...HEAD
+[0.132.0]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...v0.132.0
 [0.131.1]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...v0.131.1
 [0.131.0]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...v0.130.0
