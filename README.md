@@ -280,6 +280,12 @@ Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a 
 
 Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Feather reads the public references in each list. Press `Enter` to expand a list, then use the arrow keys and `Enter` to open an entry. Your own local saves are under `4`.
 
+## Zap activity
+
+Press `Ctrl+7` for [zap activity](docs/zap-activity.png). Photos and GIFs appear with the comment. Press `C` to group them in a carousel or `M` to open the gallery.
+
+When a zap references a post, Feather shows the post below the comment. Press `R` to reply, `T` to repost, `V` to react or `Z` to zap the post’s author. The author can be someone other than the person who received the original zap. Press `E` to see activity on the post. These actions become available once Feather finds the post and verifies its signature.
+
 Zap activity shows the amount on a public invoice or the face value of a nutzap proof. Check your wallet for payment status. Feather can't redeem nutzaps.
 
 ## Floating notices

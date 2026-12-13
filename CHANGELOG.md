@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-13
+
+### Added
+
+- Zap activity now shows the referenced post with replies, reposts, reactions and verified zap totals. Use the controls inside the card or press `R`, `T`, `V` or `Z` to act on that post.
+
+### Changed
+
+- Photos and GIFs in zap and nutzap comments now appear above the referenced post. The gallery keeps your place in the carousel and displays image descriptions when available.
+- Blossom image links no longer appear twice in zap comments.
+
 ## [0.60.0] - 2026-12-13
 
 ### Added
@@ -685,7 +696,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/dergigi/feather-desktop/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/dergigi/feather-desktop/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/dergigi/feather-desktop/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...v0.58.0
