@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-13
+
+### Added
+
+- Click × or press `Ctrl+W` to close a note or reply during an upload. Feather stops the upload and keeps your draft, including pending files and links that Blossom already confirmed. Press `Ctrl+Shift+N` while the draft notice is visible to pick up where you left off.
+
 ## [0.126.0] - 2026-12-13
 
 ### Added
@@ -1417,7 +1423,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...HEAD
+[0.127.0]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...v0.125.0
 [0.124.3]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...v0.124.3

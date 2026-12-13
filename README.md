@@ -206,7 +206,7 @@ In notes and replies, the attachment strip follows the order of the links in you
 
 On Linux, linked videos can start playing while they download. The same [streaming limits](#video) apply as in the feed. Draft previews stay out of desktop media controls and don’t change where you left off in the feed.
 
-Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
+Press `Ctrl+W` to close the editor and keep your draft on this computer. To reopen it, press `Ctrl+Shift+N` while the draft notice is on screen.
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the reader or copy them and press `Ctrl+V`, even in Search. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
@@ -220,7 +220,7 @@ Files you paste, share from another app or restore from a draft wait for `Ctrl+U
 
 Turn off **Auto-upload picked files to Blossom (public)** in Settings to make all files wait for `Ctrl+U` or **Send**. This also hides the public drop target. Feather remembers your choice for this account on this computer.
 
-The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel. Pending files stay in the draft. Feather saves confirmed uploads and reuses them when you send.
+The ring shows the current file’s upload percentage. Click it or press `Esc` to stop uploading and keep writing. To stop uploading and close the draft, click × or press `Ctrl+W`. Pending files stay in the draft. Files already on Blossom remain public. Feather reuses their links when you send.
 
 In notes and replies, Feather puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
