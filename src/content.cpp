@@ -96,16 +96,6 @@ QVariantMap attestation(const QMap<QString, QString> &tags) {
     return card;
 }
 
-QString markdown(const QString &text) {
-    QByteArray bytes = text.toUtf8(), out;
-    md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
-        static_cast<QByteArray *>(target)->append(s, n);
-    }, &out, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS, 0);
-    // Qt rich text must never load a resource named by an untrusted author.
-    static const QRegularExpression image("<img [^>]*>");
-    return QString::fromUtf8(out).remove(image);
-}
-
 QString passage(const Nostr::Event &e) {
     auto context = e.tags.value("context").simplified();
     const auto quote = e.text.simplified();
@@ -118,6 +108,16 @@ QString passage(const Nostr::Event &e) {
 }
 
 namespace Content {
+QString markdown(const QString &text) {
+    QByteArray bytes = text.toUtf8(), out;
+    md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
+        static_cast<QByteArray *>(target)->append(s, n);
+    }, &out, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS, 0);
+    // Qt rich text must never load a resource named by an untrusted author.
+    static const QRegularExpression image("<img [^>]*>");
+    return QString::fromUtf8(out).remove(image);
+}
+
 bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind == 34236; }
 
 bool readable(int kind) {

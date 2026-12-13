@@ -112,9 +112,53 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         return;
     }
     auto text = note.value("text").toString();
+    if (!event.quotes.isEmpty() && view != View::Translation && view != View::Quote) {
+        QVariantMap tokens;
+        for (auto it = event.quotes.cbegin(); it != event.quotes.cend(); ++it)
+            tokens.insert(it.key(), it.value());
+        note.insert("quoteTokens", tokens);
+    }
     const auto podcasts = note.value("podcast").toMap().value("items").toList();
     const auto direct = note.value("podcast").toMap().value("audio").toString();
     text = withoutEmbeds(text, event, note).trimmed();
+
+    const auto emoji = inlineEmoji(text, event);
+    // The delegate measures the rendered text, including links and emoji.
+    // Keep the entire note available for inline expansion.
+    if (view == View::Quote) note["text"] = text;
+    QVariantList parts;
+    auto appendText = [&](int start, int end) {
+        const auto trimmed = QStringView(text).sliced(start, end - start).trimmed();
+        if (trimmed.isEmpty()) return;
+        const int first = trimmed.data() - text.constData();
+        QVariantMap part{{"text", trimmed.toString()}};
+        QVariantList matches;
+        for (const auto &item : emoji) {
+            if (item.start < first || item.end > first + trimmed.size()) continue;
+            matches << QVariantMap{{"start", item.start - first}, {"code", item.code}, {"url", item.url}};
+        }
+        if (!matches.isEmpty()) part.insert("emoji", matches);
+        parts << part;
+    };
+    // A translated URL is never a source of metadata. Only display the
+    // original cards, in their original order, around the translated prose.
+    if (view == View::Translation) {
+        int start = 0;
+        QVariantList trailing;
+        for (const auto &part : note.value("parts").toList()) {
+            const auto card = part.toMap();
+            if (!card.contains("reference")) continue;
+            const auto token = card.value("text").toString();
+            const auto at = token.isEmpty() ? -1 : text.indexOf(token, start);
+            if (at < 0) { trailing << part; continue; }
+            appendText(start, at);
+            parts << part;
+            start = at + token.size();
+        }
+        appendText(start, text.size());
+        note["parts"] = parts + trailing;
+        return;
+    }
 
     QHash<QString, QVariantMap> references;
     for (const auto &podcast : podcasts) {
@@ -152,24 +196,6 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         next = it->start;
     }
 
-    const auto emoji = inlineEmoji(text, event);
-    // The delegate measures the rendered text, including links and emoji.
-    // Keep the entire note available for inline expansion.
-    if (view == View::Quote) note["text"] = text;
-    QVariantList parts;
-    auto appendText = [&](int start, int end) {
-        const auto trimmed = QStringView(text).sliced(start, end - start).trimmed();
-        if (trimmed.isEmpty()) return;
-        const int first = trimmed.data() - text.constData();
-        QVariantMap part{{"text", trimmed.toString()}};
-        QVariantList matches;
-        for (const auto &item : emoji) {
-            if (item.start < first || item.end > first + trimmed.size()) continue;
-            matches << QVariantMap{{"start", item.start - first}, {"code", item.code}, {"url", item.url}};
-        }
-        if (!matches.isEmpty()) part.insert("emoji", matches);
-        parts << part;
-    };
     QSet<QString> shown;
     int offset = 0;
     for (const auto &link : std::as_const(matches)) {

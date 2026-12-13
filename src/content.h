@@ -4,6 +4,7 @@
 #include <QVariantMap>
 
 namespace Content {
+QString markdown(const QString &text);
 bool supported(int kind);
 bool accountList(int kind);
 bool accountList(const Nostr::Event &event);

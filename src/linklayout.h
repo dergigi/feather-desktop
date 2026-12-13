@@ -5,8 +5,8 @@
 namespace Nostr { struct Event; }
 
 namespace LinkLayout {
-// Called on the reader thread, after media and quoted events are identified.
-enum class View { Feed, Thread, Quote };
+// Translations reuse the media and quotes already identified on the reader thread.
+enum class View { Feed, Thread, Quote, Translation };
 const QRegularExpression &tokens();
 QString tokenText(QString raw);
 void prepare(QVariantMap &note, const Nostr::Event &event, View view);

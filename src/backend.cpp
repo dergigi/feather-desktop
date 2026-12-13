@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "hashtags.h"
+#include "content.h"
 #include "issues.h"
 #include "linklayout.h"
 #include <QClipboard>
@@ -309,6 +310,23 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
     }
     emit changed();
     if (reset) emit updated();
+}
+
+QVariantList Backend::translatedParts(const QVariantMap &row, const QString &text) const {
+    if (text.isEmpty()) return row.value("parts").toList();
+    if (row.contains("rich")) return {QVariantMap{{"rich", Content::markdown(text)}}};
+
+    // Reuse signed emoji definitions, quotes and media. The translated copy
+    // is only for layout and must never introduce a new preview request.
+    auto copy = row;
+    copy["text"] = text;
+    Nostr::Event original;
+    original.raw = QJsonObject::fromVariantMap(row.value("original").toMap());
+    const auto quotes = row.value("quoteTokens").toMap();
+    for (auto it = quotes.cbegin(); it != quotes.cend(); ++it)
+        original.quotes.insert(it.key(), it.value().toString());
+    LinkLayout::prepare(copy, original, LinkLayout::View::Translation);
+    return copy.value("parts").toList();
 }
 
 QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions,
