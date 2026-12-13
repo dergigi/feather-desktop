@@ -364,7 +364,7 @@ ApplicationWindow {
             }
             win.pane.history = win.pane.history.slice(0, keep)
             win.pane.restore = Object.assign({}, previous, {toolbar: 1})
-            backend.visit("home", "", previous.depth || 0)
+            backend.visit("home", "", previous.depth || 0, -1, previous.pageStart || "")
         }
         if (win.pane.restore) win.pane.restore.toolbar = 1
         bar.fraction = 1
@@ -417,7 +417,7 @@ ApplicationWindow {
             win.pane.restore.toolbar = here.toolbar ?? bar.fraction
         }
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
-        backend.visit(pageId, key, win.pane.restore.depth || 0)
+        backend.visit(pageId, key, win.pane.restore.depth || 0, -1, win.pane.restore.pageStart || "")
     }
     function go(page, arg = "") {
         actionsFor = ""
@@ -443,7 +443,7 @@ ApplicationWindow {
         }
         win.pane.restore = win.pane.history[win.pane.history.length - 1]
         win.pane.history = win.pane.history.slice(0, -1)
-        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg, win.pane.restore.depth || 0)
+        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg, win.pane.restore.depth || 0, -1, win.pane.restore.pageStart || "")
     }
     function focusThread() {
         const index = backend.locate(backend.profile.threadId || "")
@@ -2153,6 +2153,7 @@ ApplicationWindow {
                 const first = list.itemAtIndex(i)
                 const note = lane.view.get(list.currentIndex)
                 const saved = {page: lane.view.mode, arg: lane.view.target, depth: lane.view.profile.pageLimit || 0,
+                               pageStart: lane.view.profile.pageStart || "",
                                id: note.grid?.[lane.gridColumn]?.key || note.id || "",
                                first: first ? lane.view.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
                                top: list.atYBeginning, toolbar: bar.fraction}

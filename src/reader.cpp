@@ -245,7 +245,7 @@ void Reader::setColumns(QList<int> visible, int focused) {
     if (!account.isEmpty()) batch->start(30);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth) {
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth, QString pageStart) {
     if (id < 0 || id >= MaxColumns || !Nostr::isId(key)) return;
     if (!account.isEmpty() && account != key) stop();
     if (id == focusedColumn) profileSweep->reset();
@@ -291,14 +291,14 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     if (pane.refreshing) {
         // Explicit refresh returns to the recent window. A normal Back
         // navigation keeps the larger page that held the saved anchor.
-        pane.pageLimits.remove(pane.mode + "/" + pane.target);
+        pane.pages.remove(pane.mode + "/" + pane.target);
         pane.recentPages.removeOne(pane.mode + "/" + pane.target);
-    } else if (!pane.mode.isEmpty() && pane.limit > 80) {
+    } else if (!pane.mode.isEmpty() && pane.page.depth > 80) {
         const auto key = pane.mode + "/" + pane.target;
         pane.recentPages.removeOne(key);
         pane.recentPages.append(key);
-        if (pane.recentPages.size() > 32) pane.pageLimits.remove(pane.recentPages.takeFirst());
-        pane.pageLimits.insert(key, pane.limit);
+        if (pane.recentPages.size() > 32) pane.pages.remove(pane.recentPages.takeFirst());
+        pane.pages.insert(key, pane.page);
     }
     pane.tagSince = QDateTime::currentSecsSinceEpoch() - 86400;
     pane.historyDeadline.stop();
@@ -342,12 +342,17 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         pane.bookmarkList.clear();
         pane.bookmarkStart = 0;
     }
-    pane.limit = pane.pageLimits.value(pane.mode + "/" + pane.target, pane.mode == "home" && pane.target.isEmpty() ? HomeFeed::window : 80);
+    const int initialDepth = pane.mode == "home" && pane.target.isEmpty() ? HomeFeed::window : Column::pageSize;
+    pane.page = pane.pages.value(pane.mode + "/" + pane.target, {initialDepth, {}});
+    pane.advanceBefore = 0;
+    if (!refresh && depth == Column::timelineLimit && pane.mode != "notifications"
+        && Nostr::isId(pageStart) && pageStart != pane.page.first)
+        pane.page = {depth, pageStart};
     // A cached scroll anchor may be several pages below the initial window.
-    if (!refresh && depth > pane.limit)
-        pane.limit = qMin(depth, pane.mode == "notifications" ? 1000 : 400);
+    if (!refresh && depth > pane.page.depth)
+        pane.page.depth = qMin(depth, pane.maximum());
     if (pane.mode == "repository") {
-        pane.limit = pane.target.section('/', 1, 1).toInt();
+        pane.page.depth = pane.target.section('/', 1, 1).toInt();
         pane.issueBrowser.open(pane.target.section('/', 2), cache);
     }
     pane.until = 0;
@@ -1388,7 +1393,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             TopicFilters::add(filters, mode, topic, topicAuthor, pane.until, !pane.topicDiscovery.isActive());
         } else if (!repository.isEmpty()) {
             authors.clear();
-            filters.insert("feed", {Issues::issueFilter(repository, pane.limit)});
+            filters.insert("feed", {Issues::issueFilter(repository, pane.page.depth)});
             filters.insert("repository", {Issues::repositoryFilter(repository)});
             for (const auto &url : issues.relays(repository, pane.issueBrowser.hints()))
                 special[url].unite({"feed", "repository"});
@@ -1551,6 +1556,37 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             if (include)
                 consider(e);
         }
+        // Keep the tail under the reader when older posts arrive. Anchor
+        // by ID because reposts can be pinned out of chronological order.
+        // Fall back to the signed time if a deletion removes that anchor.
+        const auto window = [&](const auto &all, auto timestamp) {
+            qsizetype start = 0;
+            if (!pane.page.first.isEmpty()) {
+                const auto begin = std::find_if(all.cbegin(), all.cend(), [&](const auto &row) {
+                    return row.id == pane.page.first;
+                });
+                if (begin != all.cend()) start = begin - all.cbegin();
+                else if (pane.page.ceiling) {
+                    while (start < all.size() && timestamp(all.at(start)) > pane.page.ceiling) ++start;
+                } else pane.page.first.clear();
+            }
+            if (pane.advanceBefore && all.size() - start > pane.page.depth) {
+                // A fresh live post alone must not move a window waiting
+                // for older relay results. Cached pages can share a timestamp.
+                if (pane.advanceBefore < 0 || std::any_of(all.cbegin() + start, all.cend(), [&](const auto &row) {
+                    return timestamp(row) < pane.advanceBefore;
+                })) {
+                    start += Column::pageSize;
+                    pane.advanceBefore = 0;
+                }
+            }
+            if (start < all.size() && (start || !pane.page.first.isEmpty())) {
+                pane.page.first = all.at(start).id;
+                pane.page.ceiling = timestamp(all.at(start));
+            }
+            pane.cachedPage = all.size() - start > pane.page.depth;
+            return all.mid(start, pane.page.depth);
+        };
         if (mode == "home" || mode == "profile" || mode == "reposts") {
             QList<const Nostr::Event *> shares;
             for (const auto &event : std::as_const(view)) {
@@ -1563,10 +1599,9 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                                                       pool->awaiting(pane.id, "feed") || pool->awaiting(pane.id, "topics"));
             if (mode == "home" && target.isEmpty()) pane.homeFeed.remember(groups, view);
             visible.clear();
-            pane.cachedPage = groups.size() > pane.limit;
+            const auto page = window(groups, [](const auto &group) { return group.activityTime; });
             pane.visibleBoundary = 0;
-            for (const auto &group : groups) {
-                if (visible.size() >= pane.limit) break;
+            for (const auto &group : page) {
                 // Keep the signed time intact for timestamps, polls and replies.
                 // A pinned card may no longer be the oldest at the bottom.
                 if (visible.isEmpty() || group.activityTime < pane.visibleBoundary) pane.visibleBoundary = group.activityTime;
@@ -1585,13 +1620,12 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = pane.visibleBoundary;
         } else {
             std::sort(visible.begin(), visible.end(), newer);
-            pane.cachedPage = visible.size() > pane.limit;
-            visible = visible.mid(0, pane.limit);
+            visible = window(visible, [](const auto &event) { return event.time; });
             if (!repository.isEmpty()) {
                 // Filter the requested window only after collecting its status
                 // targets, otherwise a closed-only view can never discover closes.
                 issuePage = visible;
-                moreIssues = visible.size() >= pane.limit && pane.limit < 600;
+                moreIssues = visible.size() >= pane.page.depth && pane.page.depth < 600;
                 if (issueFilter != "all") visible.removeIf([&](const Nostr::Event &event) {
                     const auto status = issues.status(event);
                     const bool closed = status == 1631 || status == 1632;
@@ -2231,7 +2265,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     if (!splitPeople.isEmpty()) header["splitPeople"] = splitPeople;
     header["categories"] = discovered;
     header["mainCategories"] = categories.value(QString{});
-    header["pageLimit"] = pane.limit;
+    header["pageLimit"] = pane.page.depth;
+    header["pageStart"] = pane.page.first;
     header["isProfile"] = profile;
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
     header["self"] = identity(account);
@@ -2252,6 +2287,7 @@ void Reader::present(Projection &result) {
     if (pane.until && !(id == focusedColumn && profileSweep->loadingHistory())
         && (!pool->loadingHistory(id) || !pane.historyDeadline.isActive())) {
         pane.historyDeadline.stop();
+        pane.advanceBefore = 0;
         pane.until = 0;
         if (!batch->isActive()) batch->start(100);
     }
@@ -2287,19 +2323,20 @@ void Reader::focusIndex(int id, int serial, int index) {
 void Reader::more(qint64 oldest) {
     auto &pane = column(focusedColumn);
     if (pane.mode == "repository") return;
-    const int maximum = pane.mode == "notifications" ? 1000 : 400;
-    if (pane.limit >= maximum || pane.mode == "hashtags" || pane.mode == "thread" || pane.until || oldest <= 1 || oldest != pane.visibleBoundary) return;
+    const int maximum = pane.maximum();
+    if ((pane.page.depth >= maximum && pane.mode == "notifications") || pane.mode == "hashtags" || pane.mode == "thread"
+        || pane.until || oldest <= 1 || oldest != pane.visibleBoundary) return;
     // A cached page says nothing about older notes on other outboxes.
     const bool profile = Nostr::isId(pane.target) && pane.mode != "search";
-    if (pane.cachedPage && (!profile || !active || oldest == pane.lastBoundary)) {
-        pane.limit = qMin(maximum, pane.limit + 80);
-    } else {
+    if (!pane.cachedPage || (profile && active && oldest != pane.lastBoundary)) {
         if (!active || oldest == pane.lastBoundary || pane.mode == "lookup" || pane.mode == "saved" || (pane.mode == "search" && !pane.target.startsWith('#'))) return;
         pane.lastBoundary = oldest;
         pane.until = oldest - 1;
         pane.historyDeadline.start(12000);
-        pane.limit = qMin(maximum, pane.limit + 80);
     }
+    // A negative boundary allows cached posts tied at the same second.
+    pane.advanceBefore = pane.page.depth < maximum ? 0 : (pane.cachedPage ? -1 : oldest);
+    pane.page.depth = qMin(maximum, pane.page.depth + Column::pageSize);
     update();
 }
 

@@ -36,7 +36,7 @@ public:
     static QVariantMap profileIdentity(const QString &key, const QJsonObject &profile);
     Reader(QString directory, QList<QUrl> relays);
     Blossom::Directory *blossomDirectory() const { return blossom; }
-    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive, int column = 0, int depth = 0);
+    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive, int column = 0, int depth = 0, QString pageStart = {});
     void setColumns(QList<int> visible, int focused);
     void unlock(QString eventId, QJsonArray privateTags);
     void previewWords(QString owner, QHash<QString, bool> changes);
@@ -81,10 +81,19 @@ private:
         Column(int id, Reader *reader);
         const int id;
         QString mode, target, notificationQuery, expanded;
-        int generation = 0, focus = 0, limit = 80;
+        int generation = 0, focus = 0;
         qint64 until = 0, lastBoundary = 0, visibleBoundary = 0, tagSince = 0;
         bool cachedPage = false, refreshing = false, trackingPolls = false;
-        QHash<QString, int> pageLimits;
+        static constexpr int pageSize = 80, timelineLimit = 600;
+        int maximum() const { return mode == "notifications" ? 1000 : timelineLimit; }
+        struct Page {
+            int depth;
+            QString first;
+            qint64 ceiling = 0;
+        };
+        Page page{pageSize, {}};
+        QHash<QString, Page> pages;
+        qint64 advanceBefore = 0;
         QStringList recentPages;
         QString bookmarkList, voterPoll;
         int bookmarkStart = 0, voterStart = 0, voterCount = 0;

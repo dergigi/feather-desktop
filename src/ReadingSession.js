@@ -24,7 +24,7 @@ function position(entry, feeds, backend) {
     const arg = raw ? backend.savedTarget(page, raw) : ""
     if ((raw || scoped) && !arg) return null
     if (page === "profile" && !/^[a-f0-9]{64}$/.test(arg)) return null
-    return {page, arg, id: anchor(entry.id), first: anchor(entry.first), top: !!entry.top,
+    return {page, arg, id: anchor(entry.id), first: anchor(entry.first), pageStart: anchor(entry.pageStart), top: !!entry.top,
             offset: Number.isFinite(entry.offset) ? Math.max(-1000000, Math.min(1000000, entry.offset)) : 0,
             toolbar: Number.isFinite(entry.toolbar) ? Math.max(0, Math.min(1, entry.toolbar)) : 1,
             depth: Number.isInteger(entry.depth) ? Math.max(0, Math.min(1000, entry.depth)) : 0}
@@ -85,7 +85,7 @@ function restore(win, owner, backend, value) {
         lane.history = state.history
         lane.keyboard = state.keyboard
         lane.restore = state.current
-        backend.visit(state.current.page, state.current.arg, state.current.depth || 0, i)
+        backend.visit(state.current.page, state.current.arg, state.current.depth || 0, i, state.current.pageStart || "")
     }
     win.columnIndex = win.columnFeeds.indexOf(selected)
     win.firstColumn = Math.max(0, win.order.indexOf(saved.first || selected))
