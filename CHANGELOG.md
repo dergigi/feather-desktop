@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-13
+
+### Added
+
+- Select a passage and press `R` to quote it above your draft. Select text in an embedded post to reply directly to its author.
+- Press `Shift+Q` to quote the whole post. Feather adds a link at the end of your draft and leaves the clipboard alone.
+- Press `N` on someone else’s profile to mention them in a note.
+- Hold a link or preview to copy its address. With a link focused, press `Ctrl+C`.
+
+### Changed
+
+- Replies open at the bottom of the window with the author’s name and a line from the post. New notes get the full window.
+- Uploads show the original and final file sizes when they differ.
+
 ## [0.31.0] - 2026-12-13
 
 ### Added
@@ -382,7 +396,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...v0.29.0

@@ -81,7 +81,11 @@ A repost shares a card with the original note. Click the names above the card or
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
 
-Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
+Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
+
+Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
+
+Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
@@ -282,6 +286,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+Down` | Load 100 more issues |
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
+| `Shift+Q` | Quote a post in a new note |
 | `Shift+T` | Cycle timestamp format |
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
