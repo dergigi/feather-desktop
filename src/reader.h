@@ -51,7 +51,8 @@ public:
 signals:
     void queued(QString id, bool saved);
     void reportResult(quint64 session, QString actor, QString status, QString id, QString diagnostic);
-    void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError);
+    void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError,
+                  QSet<QString> hidden);
 
 private:
     void read();

@@ -127,6 +127,7 @@ void Backend::logout() {
     argument.clear();
     rows.clear();
     metadata.clear();
+    hiddenLinks.clear();
     allowSensitive = connected = failed = false;
     endResetModel();
     emit changed();
@@ -155,6 +156,17 @@ void Backend::unlock(QString eventId, QVariantList tags) {
     QMetaObject::invokeMethod(reader, [worker = reader, eventId, data = QJsonArray::fromVariantList(tags)] {
         worker->unlock(eventId, data);
     });
+}
+
+QVariantMap Backend::incomingLink(const QString &raw) const {
+    const auto ref = Nostr::incoming(raw);
+    if (ref.key.isEmpty() && ref.address.isEmpty()) return {};
+    const auto author = ref.profile ? ref.key : ref.author;
+    const auto target = ref.address.isEmpty() ? ref.key : ref.address;
+    const bool blocked = (!ref.profile && hiddenLinks.contains(target))
+        || (!author.isEmpty() && metadata.value("muted").toStringList().contains(author));
+    return {{"blocked", blocked}, {"external", ref.external},
+            {"profile", ref.profile}, {"key", ref.key}};
 }
 
 void Backend::visit(QString view, QString target) {
@@ -291,7 +303,8 @@ void Backend::copyRelay(QString relay) {
     if (loggedIn() && relay.startsWith("wss://")) QGuiApplication::clipboard()->setText(relay);
 }
 
-void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error) {
+void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
+                    QSet<QString> hidden) {
     if (serial != generation || account.isEmpty())
         return;
     // Preserve playback and unfinished poll selections when only row contents change.
@@ -301,6 +314,7 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
     if (reset) emit beforeUpdate();
     displayedGeneration = serial;
     metadata = profile;
+    hiddenLinks = std::move(hidden);
     connected = online;
     failed = error;
     if (reset) {

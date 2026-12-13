@@ -45,6 +45,7 @@ public:
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
     Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
+    Q_INVOKABLE QVariantMap incomingLink(const QString &raw) const;
     Q_INVOKABLE bool isAddress(QString link) const {
         const auto ref = Nostr::decode(link);
         return !ref.address.isEmpty() || !ref.key.isEmpty();
@@ -86,7 +87,9 @@ signals:
     void beforeUpdate();
     void updated();
 private:
-    void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error);
+    void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
+               QSet<QString> hidden);
+    QSet<QString> hiddenLinks;
     QString page = "home", argument, account;
     QVariantList rows;
     QVariantMap metadata;

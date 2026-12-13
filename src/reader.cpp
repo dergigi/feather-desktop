@@ -1606,7 +1606,12 @@ void Reader::update() {
     header["self"] = identity(account);
     header.insert("outbox", outbox);
     if (mode == "photos") items = PhotoGrid::rows(items);
-    emit snapshot(generation, items, header, online, cacheError);
+    // A desktop link can target a cached post outside the current feed.
+    // Carry the same visibility decisions as this snapshot, including the
+    // resolved version of a replaceable post, without exposing them to QML.
+    for (auto it = versions.cbegin(); it != versions.cend(); ++it)
+        if (hidden.contains(it.value())) hidden.insert(it.key());
+    emit snapshot(generation, items, header, online, cacheError, hidden);
 }
 
 void Reader::focusIndex(int index) {
