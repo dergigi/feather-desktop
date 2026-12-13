@@ -67,6 +67,7 @@
         <file>ZapBolt.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
+        <file>ZapSplitRow.qml</file>
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
         <file>icons/apps.svg</file>
@@ -151,6 +152,7 @@
         <file>icons/wallet.svg</file>
         <file>icons/warning.svg</file>
         <file>icons/website.svg</file>
+        <file>icons/zap-split.svg</file>
         <file>emoji/UNICODE-LICENSE.txt</file>
         <file>emoji/emoji-search.tsv</file>
     </qresource>

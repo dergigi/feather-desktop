@@ -385,6 +385,10 @@ ApplicationWindow {
         onDraftClosed: draft => notices.push(qsTr("Reopen draft"), false, "", null, draft)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
+        onViewRecipient: key => {
+            gallery.close()
+            win.go("profile", key)
+        }
     }
     ShareInbox {
         id: shares
@@ -3065,6 +3069,7 @@ ApplicationWindow {
                         ["Alt+Y", qsTr("Copy selected relay address")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
+                        ["Alt+S", qsTr("Select a zap recipient")],
                         ["⇧ V", qsTr("Search emoji")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Hold to request deletion of your post")],

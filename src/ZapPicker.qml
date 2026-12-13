@@ -5,13 +5,18 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: picker
+    required property var bridge
+    required property string owner
+    required property var note
+    signal profile(string key)
+    readonly property string splitTitle: splits.title
     property var amounts: []
     property bool busy: false
     readonly property string sats: canonical(amount.text)
     readonly property string comment: message.text
     readonly property int characters: comment.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length
     readonly property bool secret: /nsec1|ncryptsec1|(?:nostr\+?walletconnect|bunker|nostrconnect):\/\//i.test(comment)
-    readonly property bool valid: !!sats && characters <= 280 && !secret && !busy
+    readonly property bool valid: splits.valid && !!sats && characters <= 280 && !secret && !busy
         && !amount.inputMethodComposing && !message.inputMethodComposing
 
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -57,6 +62,18 @@ ColumnLayout {
     onVisibleChanged: if (visible && !busy) {
         amount.forceActiveFocus()
         amount.selectAll()
+    }
+
+    ZapSplitRow {
+        id: splits
+        Layout.fillWidth: true
+        bridge: picker.bridge
+        owner: picker.owner
+        note: picker.note
+        tint: picker.blue
+        muted: picker.muted
+        onProfile: key => picker.profile(key)
+        onReturnToAmount: amount.forceActiveFocus()
     }
 
     GridLayout {

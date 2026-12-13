@@ -14,6 +14,7 @@ Item {
     property bool wallet: false
     property bool proofOfWork: true
     signal viewSettings()
+    signal viewRecipient(string key)
     property var history: ({})
     property var review: ({})
     onWalletChanged: {
@@ -297,7 +298,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.walletInfo || data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
+            if (data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
@@ -588,7 +589,7 @@ Item {
                     : self.mode === "react" ? qsTr("React to %1").arg(self.row.name || "")
                     : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
                     : self.mode === "undoRepost" ? qsTr("Undo your repost?")
-                    : self.mode === "zap" ? qsTr("Zap %1").arg(self.row.name || "") : ""
+                    : self.mode === "zap" ? picker.splitTitle || qsTr("Zap %1").arg(self.row.name || "") : ""
                 visible: text.length > 0
             }
             Label {
@@ -728,6 +729,13 @@ Item {
                 visible: self.mode === "zap"
                 busy: self.busy
                 amounts: self.history.amounts || []
+                bridge: self.bridge
+                owner: sheet.visible && self.mode === "zap" ? self.pubkey : ""
+                note: self.row
+                onProfile: key => {
+                    sheet.close()
+                    self.viewRecipient(key)
+                }
             }
             ZapReview {
                 Layout.fillWidth: true
