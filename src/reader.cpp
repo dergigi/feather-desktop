@@ -254,6 +254,15 @@ void Reader::receive(const QString &message) {
         batch->start(180);
 }
 
+void Reader::published(const QJsonObject &raw) {
+    if (account.isEmpty() || cache.contains(raw["id"].toString())) return;
+    auto event = Nostr::verify(raw);
+    if (event.id.isEmpty() || event.author != account) return;
+    retain(std::move(event));
+    if (!flush->isActive()) flush->start(1800);
+    update();
+}
+
 void Reader::retain(Nostr::Event event) {
     if (event.kind == 1018) {
         // Busy polls must not evict the timeline or the account's contact list.

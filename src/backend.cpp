@@ -85,6 +85,22 @@ void Backend::visit(QString view, QString target) {
     emit changed();
 }
 
+void Backend::focusIndex(int index) {
+    if (!account.isEmpty() && index >= 0)
+        QMetaObject::invokeMethod(reader, [worker = reader, index] { worker->focusIndex(index); });
+}
+
+void Backend::savePhoto(const QString &url) {
+    if (media && loggedIn()) media->savePhoto(account, url);
+}
+
+void Backend::published(QVariantMap event) {
+    if (loggedIn())
+        QMetaObject::invokeMethod(reader, [worker = reader, raw = QJsonObject::fromVariantMap(event)] {
+            worker->published(raw);
+        });
+}
+
 void Backend::more() {
     if (!rows.isEmpty())
         QMetaObject::invokeMethod(reader, [worker = reader, oldest = get(rows.size() - 1)["time"].toLongLong()] {
@@ -104,17 +120,28 @@ void Backend::copy(QString id, bool profile) {
 void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error) {
     if (serial != generation || account.isEmpty())
         return;
-    emit beforeUpdate();
+    // Preserve playback and unfinished poll selections when only row contents change.
+    bool reset = rows.size() != items.size() || displayedGeneration != serial;
+    for (int i = 0; !reset && i < rows.size(); ++i)
+        reset = get(i)["id"] != items.at(i).toMap()["id"];
+    if (reset) emit beforeUpdate();
+    displayedGeneration = serial;
     metadata = profile;
     connected = online;
     failed = error;
-    if (rows != items) {
+    if (reset) {
         beginResetModel();
         rows = std::move(items);
         endResetModel();
+    } else {
+        for (int i = 0; i < items.size(); ++i) {
+            if (rows.at(i) == items.at(i)) continue;
+            rows[i] = items.at(i);
+            emit dataChanged(index(i), index(i), {Qt::UserRole});
+        }
     }
     emit changed();
-    emit updated();
+    if (reset) emit updated();
 }
 
 QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions) const {
@@ -141,5 +168,6 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
 
 void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
     media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path);
+    connect(media, &MediaProvider::photoSaved, this, &Backend::photoSaved);
     engine.addImageProvider("media", media);
 }

@@ -15,6 +15,7 @@ class Reader : public QObject {
 public:
     Reader(QString directory, QList<QUrl> relays);
     void visit(int generation, QString key, QString mode, QString target);
+    void published(const QJsonObject &raw);
     void more(qint64 oldest);
     void focusIndex(int index);
     void bookmark(QString id);

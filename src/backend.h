@@ -32,6 +32,9 @@ public:
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
     Q_INVOKABLE void visit(QString view, QString target = {});
+    Q_INVOKABLE void focusIndex(int index);
+    Q_INVOKABLE void savePhoto(const QString &url);
+    Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
     Q_INVOKABLE void bookmark(QString id);
     Q_INVOKABLE void copy(QString id, bool profile);
@@ -40,6 +43,7 @@ public:
     Q_INVOKABLE int locate(QString id) const;
 signals:
     void changed();
+    void photoSaved(QString path);
     void beforeUpdate();
     void updated();
 private:
@@ -47,7 +51,7 @@ private:
     QString page = "home", argument, account;
     QVariantList rows;
     QVariantMap metadata;
-    int generation = 0;
+    int generation = 0, displayedGeneration = -1;
     bool connected = false, failed = false;
     QPointer<MediaProvider> media;
     Reader *reader;
