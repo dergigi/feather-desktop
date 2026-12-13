@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.112.4] - 2026-12-13
+
+### Fixed
+
+- Changing your follows, mutes or content settings leaves the tabs you’ve discovered in place. Filtered posts still disappear from every column.
+- A project with a missing or blank repository identifier no longer adds a Projects tab.
+
 ## [0.112.3] - 2026-12-13
 
 ### Fixed
@@ -1284,7 +1291,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.4...HEAD
+[0.112.4]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...v0.112.4
 [0.112.3]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...v0.112.3
 [0.112.2]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...v0.112.2
 [0.112.1]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...v0.112.1
