@@ -631,13 +631,29 @@ QString Backend::npub(QString key) const {
     return loggedIn() && Nostr::isId(key) ? Nostr::encode(key, true) : QString();
 }
 
+// Bookmark rows use the reference delegate. Only resolved public posts
+// carry a kind and a verified ID. Other gaps never supply media URLs.
+static QVariantMap mediaRow(QVariantMap row) {
+    if (row.value("gap") != "bookmarks") return row;
+    auto card = row.value("quotes").toList().value(0).toMap();
+    if (!card.contains("kind") || !card.contains("id")) return {};
+    if (card.contains("bookmarkBlocks")) {
+        card["blocks"] = card.take("bookmarkBlocks");
+        card["photos"] = card.take("bookmarkPhotos");
+    }
+    return card;
+}
+
 void Backend::prefetchImages(int first, int last, bool previews) {
     if (!media || !loggedIn()) return;
     if (displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications")
         return media->prefetchImages(account);
     last = qBound(first, last, qMin(first + 64, rowCount() - 1));
     const auto start = qMax(0, first - 2);
-    media->prefetchImages(account, rows.mid(start, last + 7 - start), first - start, last - start, previews);
+    auto window = rows.mid(start, last + 7 - start);
+    if (page == "bookmarks")
+        for (auto &row : window) row = mediaRow(row.toMap());
+    media->prefetchImages(account, window, first - start, last - start, previews);
 }
 
 QStringList Backend::videoWindow(int first, int last) const {
@@ -650,7 +666,7 @@ QStringList Backend::videoWindow(int first, int last) const {
         if (!url.isEmpty() && !sources.contains(url)) sources.append(url);
     };
     auto append = [&](int i) {
-        const auto row = get(i);
+        const auto row = mediaRow(get(i));
         if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")) return;
         clip(row);
         for (const auto &value : row.value("blocks").toList()) {

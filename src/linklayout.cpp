@@ -33,10 +33,9 @@ QString LinkLayout::tokenText(QString raw) {
     return raw;
 }
 
-namespace {
 // Keep quote payloads on the row for keyboard actions. Only the layout
 // needs their position relative to the media in the original prose.
-QVariantList orderedBlocks(const Nostr::Event &event, const QVariantMap &note) {
+QVariantList LinkLayout::orderedBlocks(const Nostr::Event &event, const QVariantMap &note) {
     using Media = Nostr::Event::Attachment;
     if (event.photos.isEmpty() && event.video.isEmpty() && event.audio.isEmpty()) return {};
     QHash<QString, qsizetype> offsets;
@@ -81,6 +80,7 @@ QVariantList orderedBlocks(const Nostr::Event &event, const QVariantMap &note) {
     return blocks;
 }
 
+namespace {
 // A server hint can itself be a media URL. Remove only entire references
 // backed by an attachment, a card or an explicit visibility decision.
 // Unresolved references remain clickable while the reader looks them up.

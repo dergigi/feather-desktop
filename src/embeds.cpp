@@ -184,7 +184,16 @@ QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
                     {"author", post->author}, {"time", post->time}, {"text", title},
                     {"parts", QVariantList{QVariantMap{{"text", title}}}}};
         }
-        if (nearby) return preview(*post, key, false);
+        if (nearby) {
+            auto card = preview(*post, key, false);
+            // The compact card renders one attachment. Keep the rest available
+            // to the cache without changing which links appear in the text.
+            if (post->attachments.size() > 1) {
+                card["bookmarkBlocks"] = LinkLayout::orderedBlocks(*post, {});
+                card["bookmarkPhotos"] = post->photos;
+            }
+            return card;
+        }
         // Keep distant rows cheap and reserve profile lookups for the viewport.
         return {{"key", key}, {"id", post->id}, {"author", post->author},
                 {"name", identity(post->author).value("name")}, {"time", post->time},
