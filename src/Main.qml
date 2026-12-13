@@ -332,7 +332,16 @@ ApplicationWindow {
     Key { sequence: "Left"; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: search.show(true) }
-    Key { sequence: "Ctrl+F"; onActivated: alerts.visible ? alerts.focusSearch() : search.show(true) }
+    Key {
+        sequence: "Ctrl+F"
+        onActivated: {
+            if (!alerts.visible) { search.show(true); return }
+            list.pinHeader = true
+            if (list.count) list.currentIndex = 0
+            list.positionViewAtBeginning()
+            alerts.focusSearch()
+        }
+    }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
     Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(1) }
     Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(-1) }
@@ -404,7 +413,13 @@ ApplicationWindow {
         onActivated: win.focusedCell.item.activate()
     }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
-    NoteKey { sequence: "P"; onActivated: if (current.author) go("profile", current.author) }
+    NoteKey {
+        sequence: "P"
+        onActivated: {
+            const actor = current.notification === "zap" ? current.zap?.sender : current.author
+            if (actor) go("profile", actor)
+        }
+    }
     component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
     ActionKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
@@ -759,7 +774,7 @@ ApplicationWindow {
                 width: parent.width
                 y: bar.height
                 mask: visible ? Number(backend.target) || 0 : 0
-                searchable: true
+                searchHost: list.headerItem
                 onChange: mask => {
                     win.restore = {top: true}
                     sync.edit({filters: mask})
@@ -808,6 +823,7 @@ ApplicationWindow {
                 property real previousY: 0
                 onMovementStarted: {
                     pinHeader = false
+                    if (alerts.editing) alerts.finishSearch()
                     win.keyboard = false
                     previousY = contentY
                 }
@@ -826,9 +842,16 @@ ApplicationWindow {
                     if (i >= 0) currentIndex = i
                     if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
                 }
-                header: Column {
-                    readonly property real identityBottom: identityRow.y + identityRow.height
+                header: Item {
+                    width: list.width
+                    visible: alerts.visible || win.profilePage || backend.mode === "search"
+                    height: alerts.visible ? alerts.searchHeight : heading.height
+                    readonly property real identityBottom: heading.identityBottom
                     onHeightChanged: Qt.callLater(list.alignHeader)
+                    ProfileHeading { id: heading }
+                }
+                component ProfileHeading: Column {
+                    readonly property real identityBottom: identityRow.y + identityRow.height
                     width: list.width - 44
                     x: 22
                     visible: win.profilePage || backend.mode === "search"
@@ -1857,6 +1880,7 @@ ApplicationWindow {
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
                         ["Ctrl+7", qsTr("Zap activity")],
+                        ["Ctrl+F / Esc", qsTr("Search notifications / finish editing")],
                         ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],

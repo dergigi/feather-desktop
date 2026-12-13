@@ -7,7 +7,8 @@ import QtQuick.Controls.impl as ControlsImpl
 Item {
     id: bar
     required property int mask
-    property bool searchable: false
+    required property Item searchHost
+    readonly property real searchHeight: field.height + 8
     property alias query: field.text
     readonly property bool editing: field.activeFocus
     signal change(int mask)
@@ -20,14 +21,17 @@ Item {
         [4, "bolt", qsTr("Zaps and nutzaps")], [8, "repost", qsTr("Reposts")],
         [16, "", qsTr("Mentions")]
     ]
-    implicitHeight: searchable ? 112 : 64
+    implicitHeight: 64
     implicitWidth: 360
 
     function toggle(bit) { change(bit ? mask ^ bit : 0) }
     function focusSearch() {
-        if (!searchable) return
         field.forceActiveFocus()
         field.selectAll()
+    }
+    function finishSearch() {
+        if (debounce.running) apply()
+        field.focus = false
     }
     function apply() {
         debounce.stop()
@@ -77,9 +81,12 @@ Item {
     Timer { id: debounce; interval: 200; onTriggered: bar.apply() }
     TextField {
         id: field
-        visible: bar.searchable
+        // Keep the query alive when switching pages, but scroll the field with the rows.
+        parent: bar.searchHost
+        visible: bar.visible
+        onVisibleChanged: if (!visible && focus) bar.finishSearch()
         x: 24
-        y: 68
+        y: 4
         width: bar.width - 48
         height: 40
         leftPadding: 36
@@ -124,7 +131,7 @@ Item {
             onClicked: { field.clear(); bar.apply() }
         }
         onTextEdited: debounce.restart()
-        onAccepted: { bar.apply(); focus = false }
-        Keys.onEscapePressed: { if (debounce.running) bar.apply(); focus = false }
+        onAccepted: bar.finishSearch()
+        Keys.onEscapePressed: bar.finishSearch()
     }
 }
