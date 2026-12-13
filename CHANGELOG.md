@@ -4,6 +4,21 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-13
+
+### Added
+
+- Press `B` in an attachment preview to see the uploaded photo or video, even if you moved the local file. Feather verifies the copy against the draft’s saved hash and size.
+
+### Changed
+
+- The composer shows the file size as it prepares and uploads each attachment. An orange spinner marks the proof-of-work step.
+
+### Fixed
+
+- A saved draft remembers which Blossom servers haven’t confirmed their copies, even if you cancel during mirroring.
+- If a saved upload is invalid, Feather asks you to attach the file again before uploading anything from that path.
+
 ## [0.97.0] - 2026-12-13
 
 ### Changed
@@ -1028,7 +1043,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...HEAD
+[0.98.0]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/dergigi/feather-desktop/compare/v0.94.0...v0.95.0

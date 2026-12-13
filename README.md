@@ -186,13 +186,17 @@ Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Sh
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
-Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep those files in place for previews and uploads. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
+Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
 Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. Press `Esc` during an upload to cancel it and keep editing. Feather saves confirmed uploads with the draft and reuses them when you send.
 
 In notes and replies, `Ctrl+U` puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
 If one Blossom server accepts the file and others fail, Feather keeps the working link and names the servers that didn’t confirm a copy.
+
+After an upload, open the attachment with `Ctrl+M` and press `B` to [check the Blossom copy](docs/upload-preview.png). Feather asks the server that confirmed the upload for the file unless it’s already cached. It checks the size and SHA-256 hash before showing it. Press `B` again to see the local file.
+
+If you move or replace a local file, Feather still sends the confirmed link. To use a replacement, remove the old attachment and add the new file. If you cancel while Feather is copying a file to other servers, the draft remembers which servers haven’t confirmed their copies.
 
 **Uploaded files are public.** Closing the draft or removing a thumbnail leaves the file on Blossom.
 
@@ -519,6 +523,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
+| `B` in an uploaded attachment’s preview | Switch between the local file and its verified Blossom copy |
 | `Ctrl+U` in the composer | Upload attached files while you write |
 | `Ctrl+G` | Open the GIF picker while writing |
 | `Ctrl+M`, `←` / `→`, `Delete` | Preview draft attachments, switch files or remove one from the draft |
