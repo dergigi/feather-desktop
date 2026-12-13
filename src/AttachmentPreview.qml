@@ -32,7 +32,12 @@ Popup {
     padding: 0
     focus: true
     modal: true
-    background: Rectangle { color: "black" }
+    property int shade: 0
+    readonly property color backdrop: photo ? ["#000000", "#ffffff", "#666666"][shade] : "black"
+    readonly property color ink: photo && shade === 1 ? "black" : "white"
+    background: Rectangle { color: preview.backdrop }
+
+    function contrast() { shade = (shade + 1) % 3; controls = true }
 
     function show(items, at) {
         if (!items[at]) return
@@ -65,6 +70,7 @@ Popup {
         switched = false
         files = []
         picture.brightness = 100
+        shade = 0
     }
     component Key: Shortcut { enabled: preview.visible }
     Key { sequence: "Left"; onActivated: preview.step(-1) }
@@ -78,6 +84,9 @@ Popup {
     Key { sequence: "Delete"; autoRepeat: false; onActivated: preview.removeCurrent() }
     component PhotoKey: Shortcut { enabled: preview.photo }
     PhotoKey { sequence: "Space"; onActivated: preview.controls = !preview.controls }
+    PhotoKey { sequence: "D"; onActivated: preview.contrast() }
+    PhotoKey { sequence: "Shift+Up"; onActivated: picture.dim(picture.brightness + 10) }
+    PhotoKey { sequence: "Shift+Down"; onActivated: picture.dim(picture.brightness - 10) }
     PhotoKey { sequence: "0"; onActivated: picture.reset() }
     PhotoKey { sequences: ["+", "="]; onActivated: picture.magnify(picture.zoom * 1.4) }
     PhotoKey { sequence: "-"; onActivated: picture.magnify(picture.zoom / 1.4) }
@@ -124,7 +133,7 @@ Popup {
         required property string hint
         required property string symbol
         icon.source: "qrc:/icons/" + symbol + ".svg"
-        icon.color: "white"
+        icon.color: preview.ink
         opacity: enabled ? 1 : 0.35
         focusPolicy: Qt.NoFocus
         Accessible.name: hint
@@ -134,11 +143,21 @@ Popup {
         implicitWidth: 48
         implicitHeight: 48
     }
+    GalleryNavigation {
+        count: preview.photo && preview.controls ? preview.files.length : 0
+        index: preview.index
+        ink: preview.ink
+        backdrop: preview.backdrop
+        onStep: direction => preview.step(direction)
+    }
     Rectangle {
-        width: parent.width
-        height: 56
+        x: 4
+        y: 8
+        width: parent.width - 8
+        height: 48
+        radius: 24
         visible: preview.controls
-        color: "#b3000000"
+        color: Qt.alpha(preview.backdrop, 0.7)
         RowLayout {
             anchors.fill: parent
             spacing: 0
@@ -150,7 +169,7 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     text: preview.file.name || ""
-                    color: "white"
+                    color: preview.ink
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                 }
@@ -162,7 +181,7 @@ Popup {
                     visible: !!text
                     font.pixelSize: 12
                     textFormat: Text.PlainText
-                    color: "#dceffb"
+                    color: Qt.alpha(preview.ink, 0.85)
                     elide: Text.ElideRight
                 }
             }
@@ -172,10 +191,12 @@ Popup {
                 hint: (preview.serverCopy ? qsTr("Show local file") : qsTr("Preview uploaded copy")) + " (B)"
                 onClicked: preview.toggleCopy()
             }
-            Tool { hint: qsTr("Previous attachment"); symbol: "previous"; visible: preview.files.length > 1
+            Tool { hint: qsTr("Switch background") + " (D)"; symbol: "contrast"; visible: preview.photo
+                onClicked: preview.contrast() }
+            Tool { hint: qsTr("Previous attachment"); symbol: "previous"; visible: preview.video && preview.files.length > 1
                 enabled: preview.index > 0; onClicked: preview.step(-1) }
-            Label { text: (preview.index + 1) + " / " + preview.files.length; color: "white"; visible: preview.files.length > 1 }
-            Tool { hint: qsTr("Next attachment"); symbol: "next"; visible: preview.files.length > 1
+            Label { text: (preview.index + 1) + " / " + preview.files.length; color: "white"; visible: preview.video && preview.files.length > 1 }
+            Tool { hint: qsTr("Next attachment"); symbol: "next"; visible: preview.video && preview.files.length > 1
                 enabled: preview.index + 1 < preview.files.length; onClicked: preview.step(1) }
             Tool { visible: preview.removable; hint: qsTr("Remove from draft"); symbol: "trash"; onClicked: preview.removeCurrent() }
         }

@@ -295,23 +295,14 @@ Popup {
                 }
             }
         }
-        Bar {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
+        GalleryNavigation {
             anchors.bottomMargin: 8 - (1 - chrome.opacity) * 56
-            visible: album.pictures.length > 1
-            width: navigation.width
-            Row {
-                id: navigation
-                spacing: 16
-                Tool { symbol: "previous"; hint: qsTr("Previous image"); enabled: album.index > 0; onClicked: album.step(-1) }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: (album.index + 1) + " / " + album.pictures.length
-                    color: album.ink
-                }
-                Tool { symbol: "next"; hint: qsTr("Next image"); enabled: album.index < album.pictures.length - 1; onClicked: album.step(1) }
-            }
+            count: album.pictures.length
+            index: album.index
+            ink: album.ink
+            backdrop: album.backdrop
+            onStep: direction => album.step(direction)
+            onInteracted: album.reveal()
         }
         Rectangle {
             anchors.left: parent.left
