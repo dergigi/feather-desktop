@@ -15,6 +15,8 @@ class Backend : public QAbstractListModel {
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
+    Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
+    Q_PROPERTY(int albumPosition READ albumPosition NOTIFY exportingChanged)
     Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
     Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
@@ -62,6 +64,9 @@ public:
     Q_INVOKABLE int watchPreview(QVariantMap reference);
     Q_INVOKABLE void cancelPreview(int token);
     bool exporting() const { return photoExport.total > 0; }
+    int albumTotal() const { return photoExport.mode == ExportMode::All ? photoExport.total : 0; }
+    int albumPosition() const { return albumTotal() - photoExport.remaining.size(); }
+    Q_INVOKABLE void stopAlbumSave();
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void savePhotos(QStringList urls);
     Q_INVOKABLE void copyPhoto(QString url);
@@ -105,7 +110,7 @@ private:
         QStringList remaining;
         ExportMode mode = ExportMode::One;
         int total = 0, saved = 0;
-        bool clipboardChanged = false;
+        bool clipboardChanged = false, stopping = false;
     } photoExport;
     void startExport(QStringList urls, ExportMode mode);
     void exportedPhoto(const QString &path);

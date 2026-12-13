@@ -25,6 +25,7 @@ public:
                         const QString &poster, const QString &avatar, bool light,
                         const QVideoFrame &frame, bool last);
     void clearArtwork();
+    void stopExport();
     void savePhoto(QString account, QString url, bool sharing);
     MediaDisk *disk() const;
     void watchPreview(int token, QVariantMap reference);

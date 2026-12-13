@@ -255,6 +255,12 @@ void Backend::savePhotos(QStringList urls) {
     startExport(std::move(urls), ExportMode::All);
 }
 
+void Backend::stopAlbumSave() {
+    if (!albumTotal() || photoExport.stopping) return;
+    photoExport.stopping = true;
+    media->stopExport();
+}
+
 void Backend::copyPhoto(QString url) {
     startExport({url}, ExportMode::Copy);
 }
@@ -276,8 +282,9 @@ void Backend::startExport(QStringList urls, ExportMode mode) {
 void Backend::exportedPhoto(const QString &path) {
     if (!exporting() || !loggedIn()) return;
     if (!path.isEmpty()) ++photoExport.saved;
-    if (!photoExport.remaining.isEmpty()) {
+    if (!photoExport.stopping && !photoExport.remaining.isEmpty()) {
         media->savePhoto(account, photoExport.remaining.takeFirst(), false);
+        emit exportingChanged();
         return;
     }
     const auto result = photoExport;

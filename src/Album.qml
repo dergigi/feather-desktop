@@ -80,6 +80,7 @@ Popup {
         confirm.open()
     }
     onClosed: {
+        backend.stopAlbumSave()
         more.close()
         confirm.close()
         gridKeys = []
@@ -87,6 +88,10 @@ Popup {
         note = ({})
         canvas.reset()
         canvas.brightness = 100
+    }
+    Connections {
+        target: backend
+        function onExportingChanged() { if (backend.exporting && album.visible) album.reveal() }
     }
     onCoveredChanged: if (!covered && visible) reveal()
     onPausedChanged: if (visible && !paused && controls) hide.restart()
@@ -116,7 +121,7 @@ Popup {
     Key { sequence: "O"; enabled: album.ready && album.external; onActivated: Qt.openUrlExternally(album.current) }
     Key { sequence: "Ctrl+C"; enabled: album.ready && !backend.exporting; onActivated: backend.copyPhoto(album.current) }
     Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
-    Key { sequence: "Shift+S"; onActivated: album.saveAll() }
+    Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
     Shortcut { sequence: "Z"; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
@@ -201,8 +206,18 @@ Popup {
                 BusyIndicator {
                     Layout.preferredWidth: 24
                     Layout.preferredHeight: 24
-                    running: backend.exporting
+                    running: backend.exporting && !backend.albumTotal
                     visible: running
+                }
+                Tool {
+                    visible: backend.albumTotal > 0
+                    symbol: "close"
+                    hint: qsTr("Stop saving images")
+                    text: backend.albumPosition + "/" + backend.albumTotal
+                    display: AbstractButton.TextBesideIcon
+                    Material.foreground: album.ink
+                    implicitWidth: Math.max(72, contentItem.implicitWidth + 12)
+                    onClicked: backend.stopAlbumSave()
                 }
                 Tool { symbol: "contrast"; hint: qsTr("Switch background"); onClicked: album.contrast() }
                 Tool {

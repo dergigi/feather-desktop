@@ -652,6 +652,22 @@ void MediaProvider::clearArtwork() {
     QMetaObject::invokeMethod(loader, [this] { loader->sessionCover.reset(); });
 }
 
+void MediaProvider::stopExport() {
+    QMetaObject::invokeMethod(loader, [this] {
+        if (loader->nextExport) {
+            loader->nextExport->cancel();
+            loader->complete(loader->nextExport.release());
+            return;
+        }
+        for (auto *job : loader->active.values()) {
+            if (!job->request->exported) continue;
+            job->request->cancel();
+            loader->finish(job);
+            return;
+        }
+    });
+}
+
 void MediaProvider::savePhoto(QString account, QString url, bool sharing) {
     QMetaObject::invokeMethod(loader, [this, account, url, sharing, session = sessionId] {
         if (account != loader->key || !Nostr::isId(account)) return;
