@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-13
+
+### Added
+
+- Press `P` in the gallery to open the author’s profile, or `Alt+M` for image actions. `Ctrl+C` copies the original file, `Y` copies its link and `O` opens HTTPS images in a browser.
+- `Shift+S` saves the whole gallery to Pictures/Feather after you confirm the count. Press it again to stop. `R` retries a failed image.
+
+### Changed
+
+- Double-click or scroll to zoom at the pointer. Pan with `H J K L` or drag the photo. At normal size, drag sideways to change pictures.
+- Gallery controls now follow Android’s layout. Press `D` for a black, white or gray background and `Shift+↑` or `Shift+↓` to adjust brightness inside the gallery.
+
 ## [0.55.0] - 2026-12-13
 
 ### Added
@@ -627,7 +639,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...HEAD
+[0.56.0]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...v0.53.0

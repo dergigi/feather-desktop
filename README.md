@@ -132,7 +132,13 @@ Press `X` to expand a long note in place. Press it again to fold the note back t
 
 A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
 
-Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
+Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
+
+Press `Space` for gallery controls. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
+
+Press `S` to save the original to **Pictures/Feather**. `Shift+S` asks before saving the whole gallery. In Photos, this includes pictures from other posts. Feather fetches missing files one at a time. Press `Shift+S` again or close the gallery to stop. Files already saved stay in Pictures.
+
+Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
 
 Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
 
@@ -367,7 +373,11 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+5` / `Ctrl+6` / `Ctrl+7` | Apps / emoji packs / zap activity |
 | `Ctrl+8` / `Ctrl+9` | Attestations / recipes |
 | `C` | Switch between stacked photos and a carousel |
-| `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
+| `←` / `→`, `+` / `-`, `0` | In the gallery, change photo, zoom or reset |
+| `H J K L`, `Shift+↑` / `Shift+↓` | Pan the photo or adjust gallery brightness |
+| `Space`, `Alt+M`, `R` | Show gallery controls, open the menu or retry a failed image |
+| `S`, `Shift+S` | Save the original or start and stop a gallery export |
+| `Ctrl+C`, `Y`, `O` | Copy the photo file, copy its link or open it in a browser |
 | `Ctrl+Shift+Space` | Cycle audio speed |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
