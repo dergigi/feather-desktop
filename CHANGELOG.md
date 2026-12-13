@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.141.2] - 2026-12-13
+
+### Fixed
+
+- Photos and avatars now load when sites like nostr.media redirect the image request to a CDN.
+
 ## [0.141.1] - 2026-12-13
 
 ### Fixed
@@ -1604,7 +1610,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.2...HEAD
+[0.141.2]: https://github.com/dergigi/feather-desktop/compare/v0.141.1...v0.141.2
 [0.141.1]: https://github.com/dergigi/feather-desktop/compare/v0.141.0...v0.141.1
 [0.141.0]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...v0.141.0
 [0.140.0]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...v0.140.0
