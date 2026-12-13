@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-13
+
+### Added
+
+- Search, Notifications, Posts, Photos and Videos now show sign-in prompts when you’re logged out. Click the feather or press `N` to connect your signer. The tabs stay empty until you sign in.
+
+### Fixed
+
+- The compose feather now appears on your own profile.
+- Pressing `N` on someone else’s Photos tab opens a photo draft with their @mention in the caption. Reopening the draft keeps a single copy of the mention.
+
 ## [0.83.0] - 2026-12-13
 
 ### Changed
@@ -895,7 +906,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...HEAD
+[0.84.0]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...v0.81.0

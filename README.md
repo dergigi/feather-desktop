@@ -27,6 +27,8 @@ Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signe
 
 The first time you sign in, use `[` and `]` to choose a feed. The feather changes color as you move between tabs. Press `Enter` to open the feed or `Esc` to skip the introduction. If you opened a link or shared a file, Feather skips the introduction for you.
 
+After the introduction, you can switch between five [signed-out tabs](docs/signed-out.png). Each shows a sign-in prompt. Press `N` or click the feather on any tab to connect your signer.
+
 Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list. You have up to three minutes to approve a signing request.
 
 ## Wallet and zaps
@@ -166,7 +168,7 @@ On Linux, press `Alt+O` to [open the photo in another app](docs/open-file.png). 
 
 Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
 
-Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
+Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. On another person’s Photos tab, their @mention goes in the caption. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
 
 Press `R` to reply. Above the editor, you’ll see the author and a line from the post. When you attach a file, the reply window grows to make room for it. In a short window, Feather shrinks the thumbnail instead.
 
