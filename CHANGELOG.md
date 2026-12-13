@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-13
+
+### Changed
+
+- You can scroll past the old 400-post limit in feeds and profiles. Feather keeps up to 600 posts in view and makes room for older ones as you scroll. Press `Ctrl+R` to jump back to the newest posts.
+
 ## [0.151.0] - 2026-12-13
 
 ### Changed
@@ -1701,7 +1707,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.151.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.152.0...HEAD
+[0.152.0]: https://github.com/dergigi/feather-desktop/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...v0.150.0
 [0.149.0]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...v0.149.0

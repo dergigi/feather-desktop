@@ -152,6 +152,8 @@ Feather saves this layout locally in `reading-session.json` when you quit. It in
 
 Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. On a profile, these keys browse that person’s posts. New feeds appear as Feather finds articles, polls, voice notes and other posts from people you follow.
 
+As you scroll past 600 posts, Feather drops the newest ones from view to make room for older posts. Open a thread and press `Esc` to return to the same post.
+
 Press `Ctrl+R` or pull down from the top of a feed, profile or thread to refresh. Feeds jump to the newest notes. Threads keep your place and leave expanded replies open. You can pull down even when the feed is empty.
 
 In a single column, drag the switcher to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or a column’s feed icon to scroll to the top.
