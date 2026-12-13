@@ -6,6 +6,9 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ### Added
 
+- Attach photos and videos to a post or reply. Feather saves drafts locally and asks your signer to approve uploads.
+- Vote in polls and see who voted. Feather loads votes for polls near the current post.
+- Play video and voice notes. Switch between stacked photos and a carousel with `C`, then open a photo with `M` and save it with `S`.
 - Read articles and recipes, browse highlights, replies, reposts, voice notes, projects, issues and attestations. Resolve addressable comments against the newest version of each post.
 
 ### Changed

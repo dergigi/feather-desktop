@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
+import { vote, verifyOpen, voteRelays } from './polls.js'
+import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, invite, note, resume } from './signer.js'
@@ -7,7 +9,7 @@ import { parseWallet, invoice, pay } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
 const output = data => process.stdout.write(JSON.stringify(data) + '\n')
-let account, wallet, pool, pairing, working = false
+let account, wallet, pool, pairing, upload, working = false
 
 function reset() {
   pairing?.abort()
@@ -19,20 +21,27 @@ function reset() {
   wallet = null
 }
 
-async function handle({ action, value, row, outbox, remember }) {
+async function handle({ action, value, row, outbox, remember, choices, attachments = [], picture = false }) {
   if (action === 'resume') {
+    const controller = pairing = new AbortController()
     try {
       const session = await keyring('lookup')
+      if (pairing !== controller) return
       pool = new SimplePool({ maxWaitForConnection: 15000 })
-      account = await resume(pool, session)
+      const cancelled = new Promise((_, reject) => {
+        controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
+      })
+      const restored = await Promise.race([resume(pool, session), cancelled])
+      if (pairing !== controller) return
+      account = restored
       if (session.wallet) wallet = parseWallet(session.wallet)
       return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true })
     } catch {
+      if (pairing !== controller) return
       reset()
       return output({ error: 'Could not reconnect. Open your signer and pair again.' })
     }
   }
-  if (action === 'cancel' && !account) { reset(); return }
   if (action === 'logout') {
     if (remember) {
       try { await keyring('clear') }
@@ -96,11 +105,25 @@ async function handle({ action, value, row, outbox, remember }) {
     }
     return
   }
-  const event = await approve(account, note(action, row, value))
   const preferred = signerRoutes(outbox || [])
-  const routes = preferred.length ? preferred : defaults
+  let routes = preferred.length ? preferred : defaults
+  let template
+  if (action === 'compose' || action === 'reply') {
+    upload = new AbortController()
+    template = await compose({ pool, account, action, row, value, outbox: routes,
+      attachments, picture, output, signal: upload.signal })
+  } else if (action === 'vote') {
+    template = vote(row, choices)
+    routes = signerRoutes(voteRelays(row, routes))
+  } else {
+    template = note(action, row, value)
+  }
+  upload?.signal.throwIfAborted()
+  const event = await approve(account, template)
+  upload?.signal.throwIfAborted()
+  if (action === 'vote') verifyOpen(row)
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
-  output({ sent: action === 'react' ? '🧡' : 'Published' })
+  output({ sent: action === 'react' ? '🧡' : action === 'vote' ? 'Voted' : 'Published', event })
 }
 
 const input = createInterface({ input: process.stdin })
@@ -111,13 +134,15 @@ input.on('line', async line => {
     if (!account) reset()
     return
   }
+  if (request.action === 'cancelUpload') { upload?.abort(); return }
   if (working) return
   working = true
   try { await handle(request) }
-  catch {
-    const error = request.action === 'wallet' ? 'Check the NWC connection link.'
+  catch (err) {
+    const error = upload?.signal.aborted ? 'Upload cancelled.'
+      : err.publicMessage || (request.action === 'wallet' ? 'Check the NWC connection link.'
       : request.action === 'zap' ? 'Could not verify the zap invoice. Nothing paid.'
-      : 'Could not confirm publication. Check your signer and connection.'
+      : 'Could not confirm publication. Check your signer and connection.')
     output({ error })
-  } finally { working = false }
+  } finally { upload = null; working = false }
 })
