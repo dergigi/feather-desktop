@@ -15,10 +15,8 @@ Item {
     property bool proofOfWork: true
     signal viewSettings()
     property var history: ({})
-    property var details: ({})
     property var review: ({})
     onWalletChanged: {
-        details = ({})
         if (!wallet) history = ({})
     }
     property bool remembered: false
@@ -45,6 +43,7 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
+        history = ({})
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
         postDeletion.session(pubkey)
@@ -286,7 +285,6 @@ Item {
             else if (emoji) send("react", emoji)
         } else if (mode === "zap" && picker.valid) send("reviewZap", {sats: picker.sats, comment: picker.comment})
         else if (mode === "review" && review.token) send("zap", review.token)
-        else if (mode === "balance") { details = ({}); send("details") }
         else if (social) send(mode)
         else if ((mode === "login" || mode === "wallet") && secret.text.trim()) {
             send(mode, secret.text.trim())
@@ -298,7 +296,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
+            if (data.walletInfo || data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
@@ -319,13 +317,12 @@ Item {
             }
             if (data.image) { self.code = data.image; return }
             self.code = ""
-            if (data.history) self.history = data.history
+            if (data.history && data.pubkey === undefined) self.history = data.history
             if (data.review) {
                 self.review = data.review
                 self.mode = "review"
                 return
             }
-            if (data.details) { self.details = data.details; return }
             if (data.checked !== undefined) {
                 self.message = data.checked ? qsTr("Payment confirmed.") : qsTr("Still unconfirmed. Check your wallet.")
                 return
@@ -349,6 +346,7 @@ Item {
             }
             if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
+            if (data.history && data.pubkey !== undefined) self.history = data.history
             if (self.mode === "wallet" && data.wallet) {
                 if (self.row.id) self.zap(self.row)
                 else self.showWallet()
@@ -512,7 +510,6 @@ Item {
             }
             if (!self.busy) self.row = ({})
             self.review = ({})
-            self.details = ({})
             picker.reset()
             secret.clear()
             if (self.writing) editor.finish(false)
@@ -719,7 +716,10 @@ Item {
                 busy: self.busy
                 pendingZaps: tasks.zaps
                 history: self.history
-                details: self.details
+                bridge: self.bridge
+                owner: sheet.opened && self.mode === "balance" && self.wallet && self.Window.window?.active ? self.pubkey : ""
+                onUpdated: history => self.history = history
+                onRemove: self.send("remove")
                 onCheck: hash => self.send("checkPayment", hash)
             }
             ZapPicker {
@@ -771,7 +771,7 @@ Item {
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: !self.writing && !self.busy && !self.code && self.mode !== "done" && self.mode !== "vote"
+                visible: !self.writing && !self.busy && !self.code && self.mode !== "balance" && self.mode !== "done" && self.mode !== "vote"
                 Button {
                     visible: self.mode === "login"
                     text: qsTr("Scan QR")
@@ -807,12 +807,6 @@ Item {
                     onClicked: qrScanner.chooseImage()
                 }
                 Button {
-                    visible: self.mode === "balance"
-                    enabled: !self.paying
-                    text: qsTr("Disconnect")
-                    onClicked: self.send("remove")
-                }
-                Button {
                     visible: self.mode === "review"
                     text: qsTr("Back")
                     onClicked: { self.mode = "zap"; self.review = ({}) }
@@ -838,7 +832,6 @@ Item {
                         : self.undoReaction ? qsTr("Remove reaction")
                         : self.mode === "react" ? qsTr("React")
                         : self.mode === "zap" ? qsTr("Review")
-                        : self.mode === "balance" ? qsTr("Refresh")
                         : self.mode === "review" ? qsTr("Zap %1 sats").arg(self.review.due || "") : qsTr("Send")
                     ToolTip.visible: self.social && hovered
                     ToolTip.text: "Ctrl+Enter"

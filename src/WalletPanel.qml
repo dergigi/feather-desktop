@@ -7,22 +7,108 @@ ColumnLayout {
     id: panel
     required property var pendingZaps
     required property var history
-    required property var details
     required property bool busy
     signal check(string hash)
     spacing: 6
-    Label {
-        Layout.fillWidth: true
-        textFormat: Text.PlainText
-        text: panel.details.name || qsTr("Nostr Wallet Connect")
-        elide: Text.ElideRight
-        opacity: 0.75
+    required property var bridge
+    required property string owner
+    signal updated(var history)
+    signal remove()
+    property int serial: 0
+    property int ticket: 0
+    property string aliasName: ""
+    property string balance: ""
+    readonly property string activeOwner: !busy && !pendingZaps.length ? owner : ""
+    readonly property color tint: theme.light ? "#2479a9" : "#79c4f2"
+
+    function stop() {
+        if (ticket) {
+            ticket = 0
+            bridge.send({action: "stopWalletInfo"})
+        }
     }
-    Label {
+    function refresh() {
+        if (!activeOwner || !bridge || ticket || bridge.preview) return
+        balance = ""
+        ticket = ++serial
+        bridge.send({action: "walletInfo", owner: activeOwner, ticket})
+    }
+    onActiveOwnerChanged: {
+        stop()
+        aliasName = ""
+        balance = ""
+        if (activeOwner) refresh()
+    }
+    Connections {
+        target: panel.bridge
+        function onResult(data) {
+            const info = data.walletInfo
+            if (!info || !panel.ticket || info.ticket !== panel.ticket || info.owner !== panel.activeOwner) return
+            if (info.history) panel.updated(info.history)
+            if (info.name !== undefined) panel.aliasName = info.name
+            if (info.balanceSats != null) panel.balance = info.balanceSats
+            if (info.done) panel.ticket = 0
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: panel.visible && !!panel.activeOwner && !panel.ticket
+        onActivated: panel.refresh()
+    }
+    RowLayout {
         Layout.fillWidth: true
-        text: panel.details.balanceSats != null ? qsTr("%1 sats").arg(panel.details.balanceSats)
-            : panel.details.balanceSats === null ? qsTr("Balance unavailable") : qsTr("Refresh to check your balance.")
-        font.pixelSize: panel.details.balanceSats != null ? 25 : 14
+        spacing: 6
+        Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            textFormat: Text.PlainText
+            text: panel.aliasName || qsTr("Wallet connected")
+            elide: Text.ElideRight
+            font.pixelSize: 16
+            font.weight: Font.Medium
+        }
+        Label {
+            visible: !!panel.balance
+            Layout.maximumWidth: panel.width * 0.55
+            // The bridge keeps exact decimal strings even above 2^53.
+            text: qsTr("%1 sats").arg(panel.balance.replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator))
+            font.pixelSize: 15
+            font.weight: Font.Medium
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 9
+            maximumLineCount: 1
+        }
+        Item {
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
+            BusyIndicator {
+                anchors.centerIn: parent
+                width: 28
+                height: width
+                running: !!panel.ticket
+                Accessible.name: qsTr("Checking wallet…")
+            }
+            ToolButton {
+                anchors.fill: parent
+                visible: !panel.ticket
+                enabled: !!panel.activeOwner
+                icon.source: "qrc:/icons/sync.svg"
+                icon.color: panel.tint
+                Accessible.name: qsTr("Refresh wallet")
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: Accessible.name + " (Ctrl+R)"
+                onClicked: panel.refresh()
+            }
+        }
+        ToolButton {
+            enabled: !!panel.activeOwner
+            icon.source: "qrc:/icons/trash.svg"
+            icon.color: panel.tint
+            Accessible.name: qsTr("Disconnect wallet")
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.text: Accessible.name
+            onClicked: panel.remove()
+        }
     }
     Label {
         Layout.fillWidth: true
