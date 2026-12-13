@@ -4,6 +4,7 @@ import { BunkerSigner, createNostrConnectURI, parseBunkerInput } from 'nostr-too
 import { setTimeout as delay } from 'node:timers/promises'
 import qr from 'qrcode-generator'
 
+const approvalTimeout = 180000
 export const hex = /^[a-f0-9]{64}$/
 export { defaults } from './relays.js'
 import { signerRoutes } from './relays.js'
@@ -52,7 +53,7 @@ export async function connect(pool, input, pair, signal) {
     await signer.connect()
   }
   const pubkey = await signer.getPublicKey()
-  params.timeout = 90000
+  params.timeout = approvalTimeout
   if (!hex.test(pubkey)) throw Error('Invalid identity')
   const { pubkey: remote, relays } = signer.bp
   return { signer, pubkey, session: { remote, relays, pubkey, client: Buffer.from(key).toString('hex') } }
@@ -61,9 +62,11 @@ export async function connect(pool, input, pair, signal) {
 export async function resume(pool, session) {
   const { remote, client, relays, pubkey } = session
   if (![remote, client, pubkey].every(s => hex.test(s))) throw Error('Invalid session')
+  const params = { pool, timeout: 90000 }
   const signer = BunkerSigner.fromBunker(Buffer.from(client, 'hex'),
-    { pubkey: remote, relays: secureRelays(signerRoutes(relays)), secret: null }, { pool, timeout: 90000 })
+    { pubkey: remote, relays: secureRelays(signerRoutes(relays)), secret: null }, params)
   if (await signer.getPublicKey() !== pubkey) throw Error('Account changed')
+  params.timeout = approvalTimeout
   return { signer, pubkey, session }
 }
 
