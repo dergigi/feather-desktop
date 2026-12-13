@@ -142,6 +142,15 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     topicDiscovery = new QTimer(this);
     topicDiscovery->setSingleShot(true);
     connect(topicDiscovery, &QTimer::timeout, this, &Reader::update);
+    // Give each burst of verified events one trailing discovery pass. Unlike
+    // relay discovery, this timer never requests events or polls an idle feed.
+    feedDiscovery = new QTimer(this);
+    feedDiscovery->setSingleShot(true);
+    feedDiscovery->setTimerType(Qt::PreciseTimer);
+    feedDiscovery->setInterval(5000);
+    connect(feedDiscovery, &QTimer::timeout, this, [this] {
+        if (active && feedDirty && (target.isEmpty() || mode == "notifications")) update();
+    });
     opening = new QTimer(this);
     opening->setSingleShot(true);
     connect(opening, &QTimer::timeout, this, &Reader::update);
@@ -207,6 +216,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     const bool refresh = mode == page && target == argument;
     if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
     if (refresh) {
+        if (argument.isEmpty() || page == "notifications") feedDiscovery->stop();
         if (page == "thread") pool->clearRequests();
         else pool->refreshFeed();
     }
@@ -289,6 +299,9 @@ void Reader::stop() {
     expanded.clear();
     verifier->reset();
     batch->stop();
+    feedDiscovery->stop();
+    feedDirty = false;
+    activeHashtagList.clear();
     topicDiscovery->stop();
     discovery->stop();
     historyDeadline->stop();
@@ -643,6 +656,7 @@ void Reader::retain(Nostr::Event event) {
     bytesHeld += event.bytes;
     order.append(event.id);
     cache.insert(event.id, event);
+    if (event.kind != 0) feedDirty = true;
     if (cache.size() > 1400 || bytesHeld > maxCache)
         prune();
 }
@@ -983,6 +997,12 @@ void Reader::update() {
     authors.sort();
     // Retain discovered tabs while the ordinary event cache turns over.
     if (previousFollowing != following) categories.remove(QString());
+    const auto tagList = own.value(10015);
+    const auto tagListId = tagList ? tagList->id : QString();
+    if (activeHashtagList != tagListId) {
+        activeHashtagList = tagListId;
+        feedDiscovery->stop();
+    }
     const QString owner = profile || !topic.isEmpty() ? target : QString();
     if (!owner.isEmpty()) {
         recentProfiles.removeOne(target);
@@ -990,24 +1010,41 @@ void Reader::update() {
         if (recentProfiles.size() > 16) categories.remove(recentProfiles.takeFirst());
     }
     auto &discovered = categories[owner];
-    if (discovered.isEmpty()) {
-        discovered << "home";
-        if (owner.isEmpty()) discovered << "photos" << "videos" << "hashtags";
-    }
-    static const QStringList tabs{"photos", "videos", "voice", "polls", "highlights",
-        "articles", "recipes", "replies", "reposts", "issues", "projects", "attestations",
-        "people", "bookmarks", "reactions", "apps", "emoji", "podcasts", "zaps"};
-    auto missing = tabs;
-    if (!owner.isEmpty()) missing << "hashtags";
-    for (const auto &tab : std::as_const(discovered)) missing.removeOne(tab);
-    for (const auto &e : std::as_const(view)) {
-        if (missing.isEmpty()) break;
-        if (!belongs(e)) continue;
-        if (hidden.contains(e.id) || (!e.address.isEmpty() && latestVersion.value(e.address) != e.id)) continue;
-        if ((e.kind == 6 || e.kind == 16) && hidden.contains(e.parent)) continue;
-        for (int i = missing.size() - 1; i >= 0; --i) {
-            if (missing.at(i) == "hashtags" && !Hashtags::matches(e, topic, !topic.isEmpty())) continue;
-            if (Content::matches(e, missing.at(i))) discovered << missing.takeAt(i);
+    const bool mainFeed = owner.isEmpty() && mode != "thread" && mode != "search" && mode != "repository";
+    if (!owner.isEmpty() || (mainFeed && (discovered.isEmpty() || !feedDiscovery->isActive()))) {
+        if (discovered.isEmpty()) {
+            discovered << "home";
+            if (mainFeed) discovered << "photos" << "videos";
+        }
+        static const QStringList tabs{"photos", "videos", "voice", "polls", "highlights",
+            "articles", "recipes", "replies", "reposts", "issues", "projects", "attestations",
+            "people", "bookmarks", "reactions", "apps", "emoji", "podcasts", "zaps"};
+        auto missing = tabs;
+        if (mainFeed) {
+            feedDirty = false;
+            feedDiscovery->start();
+            // The main Hashtags and Recipes pages draw from all authors.
+            // Use the reader's actual 24-hour sample, excluding notification
+            // history that won't be available when the page opens.
+            if (!discovered.contains("hashtags") && !Hashtags::ranked(cache, hidden).isEmpty())
+                discovered << "hashtags";
+        } else {
+            missing << "hashtags";
+        }
+        for (const auto &tab : std::as_const(discovered)) missing.removeOne(tab);
+        const auto &events = mainFeed ? cache : view;
+        for (const auto &e : events) {
+            if (missing.isEmpty()) break;
+            if (hidden.contains(e.id) || (!e.address.isEmpty() && latestVersion.value(e.address) != e.id)) continue;
+            if ((e.kind == 6 || e.kind == 16) && hidden.contains(e.parent)) continue;
+            if (!belongs(e)) {
+                if (mainFeed && e.recipe && missing.removeOne("recipes")) discovered << "recipes";
+                continue;
+            }
+            for (int i = missing.size() - 1; i >= 0; --i) {
+                if (missing.at(i) == "hashtags" && !Hashtags::matches(e, topic, !topic.isEmpty())) continue;
+                if (Content::matches(e, missing.at(i))) discovered << missing.takeAt(i);
+            }
         }
     }
 
@@ -1691,5 +1728,6 @@ void Reader::previewMute(QString owner, QString key, int state) {
     if (owner != account || account.isEmpty()) return;
     if (state < 0) pendingMutes.remove(key);
     else pendingMutes.insert(key, state != 0);
+    categories.clear();
     update();
 }

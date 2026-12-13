@@ -151,6 +151,9 @@ private:
     bool sensitive = false;
     QString activeMuteList, notificationQuery;
     QHash<QString, bool> mutedText, pendingMutes;
+    QTimer *feedDiscovery;
+    bool feedDirty = false;
+    QString activeHashtagList;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles, visibleContacts;
     qint64 tagSince = 0;

@@ -35,7 +35,7 @@ Rectangle {
             const name = f[0]
             if (["search", "notifications", "saved"].includes(name)) return !profile && !topic
             if (name === "home" || name === selectedPage || discovered.includes(name)) return true
-            return !profile && !topic && ["photos", "videos", "hashtags"].includes(name)
+            return !profile && !topic && ["photos", "videos"].includes(name)
         })
         if (profile) {
             const replies = available.findIndex(f => f[0] === "replies")
