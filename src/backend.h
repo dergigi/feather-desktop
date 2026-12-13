@@ -63,6 +63,7 @@ public:
     }
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
+    Q_INVOKABLE void watchAudio(QString id);
     Q_INVOKABLE void inspectNote(QString id);
     Q_INVOKABLE void rememberMedia(QString url, QString source, QString mime);
     Q_INVOKABLE void forgetMedia();

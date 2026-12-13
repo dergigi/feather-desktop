@@ -333,6 +333,12 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     update();
 }
 
+void Reader::watchAudio(const QString &owner, const QString &id) {
+    if (owner != account || audioId == id) return;
+    audioId = Nostr::isId(id) ? id : QString{};
+    update();
+}
+
 void Reader::inspectNote(QString id) {
     expanded = Nostr::isId(id) ? id : QString();
     if (!account.isEmpty()) update();
@@ -382,6 +388,7 @@ void Reader::shutdown(const QString &owner) {
 void Reader::stopReading() {
     detectedMedia.clear();
     expanded.clear();
+    audioId.clear();
     verifier->reset();
     batch->stop();
     feedDiscovery->stop();
@@ -785,7 +792,7 @@ void Reader::prune() {
             const auto &event = cache.value(id);
             const bool owner = event.author == account && (event.kind == 0 || Content::accountList(event));
             const bool keep = recent.contains(id) || homeFeed.protects(event);
-            const int priority = owner ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
+            const int priority = (owner || id == audioId) ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
             if (priority != pass) continue;
             const auto size = event.bytes;
             if (delivery->pinned(id) && !(event.expires && event.expires <= now)) {
@@ -1574,9 +1581,15 @@ void Reader::update() {
     };
     QSet<QString> nearbyPosts;
     QHash<QString, QVariantMap> zapCards;
-    if (mode != "notifications" && !visible.isEmpty()) {
-        auto subjects = visible;
-        for (int i = 0; i < visible.size(); ++i) {
+    // The persistent player outlives its delegate, including quoted audio.
+    // Bind its action to a verified, still-visible source, never the cursor.
+    const auto audio = view.constFind(audioId);
+    const bool playing = audio != view.cend() && !hidden.contains(audioId)
+        && Content::readable(audio->kind) && !Content::collection(audio->kind)
+        && audio->kind != 17 && audio->kind != 30030;
+    if (playing || (mode != "notifications" && !visible.isEmpty())) {
+        auto subjects = mode == "notifications" ? QList<Nostr::Event>{} : visible;
+        for (int i = 0; i < subjects.size(); ++i) {
             if (visible.at(i).zap.isEmpty()) continue;
             const auto *post = zapPost(visible.at(i));
             subjects[i] = post ? *post : Nostr::Event{};
@@ -1585,6 +1598,7 @@ void Reader::update() {
         activityStore.touch(window);
         for (const auto &post : window)
             if (!post.id.isEmpty() && !Content::collection(post.kind)) nearbyPosts.insert(post.id);
+        if (playing) subjects.append(*audio);
         evidence = activityStore.evidence(subjects, view, deletions);
         applyVisibility(evidence, scope, hidden);
         for (const auto &e : std::as_const(evidence)) {
@@ -1620,6 +1634,15 @@ void Reader::update() {
         return mentions;
     };
     auto header = identity(profile ? target : account);
+    if (playing) {
+        const auto events = engagement.value(audioId);
+        const bool sent = std::any_of(events.cbegin(), events.cend(), [this](const auto *event) {
+            return event->kind == 7 && event->author == account && event->text == QStringLiteral("🧡");
+        });
+        header["audioSource"] = QVariantMap{{"id", audioId}, {"author", audio->author}, {"kind", audio->kind},
+            {"name", identity(audio->author).value("name")}, {"original", signedFields(*audio)},
+            {"hints", replyContext(*audio).value("hints")}, {"heartSent", sent}};
+    }
     QVariantList bioQuotes;
     if (profile && !header.value("about").toString().isEmpty()) {
         Nostr::Event bio;

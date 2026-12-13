@@ -261,6 +261,12 @@ void Backend::visit(QString view, QString target) {
     emit changed();
 }
 
+void Backend::watchAudio(QString id) {
+    if (loggedIn()) QMetaObject::invokeMethod(reader, [worker = reader, owner = account, id] {
+        worker->watchAudio(owner, id);
+    });
+}
+
 void Backend::inspectNote(QString id) {
     if (loggedIn()) QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->inspectNote(id); });
 }

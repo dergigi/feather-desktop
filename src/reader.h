@@ -53,6 +53,7 @@ public:
     void bookmark(QString id);
     void stop();
     void shutdown(const QString &owner);
+    void watchAudio(const QString &owner, const QString &id);
     void inspectNote(QString id);
     void expandThread(QString id);
     void foreground(bool active);
@@ -153,7 +154,7 @@ private:
     QHash<QString, Ballots> ballots;
     QStringList pollOrder;
     ZapVerifier *verifier;
-    QString expanded;
+    QString expanded, audioId;
     bool active = false;
     int focus = 0;
     bool trackingPolls = false;
