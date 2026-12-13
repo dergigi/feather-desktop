@@ -39,6 +39,16 @@ Press `N` to write a note. In Photos, `N` starts a photo post. Select text befor
 
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
+## Follows and mutes
+
+Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. Followed hashtags appear on Home. Press `0` to read just those tags.
+
+Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Hashtags or Muted words, type a new entry and press `Ctrl+Enter` to review it. To mute a phrase from a post, select the text and press `Shift+M`.
+
+Your signer encrypts new mutes. A blue dot on your avatar means a list has private entries. Press `A` to unlock them for this session. Private mutes only take effect once unlocked. Relays can see the hashtags Feather requests, including tags from an unlocked list.
+
+Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
+
 ## Keys
 
 | Key | Action |
@@ -48,6 +58,9 @@ Right-click a post for its actions. You can also use the Menu key. Deleting your
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
 | `Esc`, `H`, `←` or `Backspace` | Go back |
+| `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
+| `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
+| `0` | Followed hashtags |
 | `1` / `2` / `3` / `4` | Home / photos / mentions / saved |
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
 | `C` | Switch between stacked photos and a carousel |

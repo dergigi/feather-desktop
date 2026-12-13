@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+### Added
+
+- Follow people and hashtags from a post, profile or hashtag page. Press `0` for posts matching your followed tags.
+- Press `Ctrl+L` to manage lists. Select text in a post and press `Shift+M` to mute that phrase.
+- Unlock private lists with your signer. New mutes are encrypted. Feather checks for changes made in other clients before publishing an edit.
+- Hide posts marked sensitive by default. Change this setting for each account in the list sheet.
+
+### Fixed
+
+- Keep the top of a profile visible while its photos load.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
@@ -44,6 +57,7 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/dergigi/feather-desktop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/dergigi/feather-desktop/tree/v0.1.0
