@@ -8,6 +8,7 @@
 
 #include <QRegularExpression>
 #include <QUrl>
+#include <QXmlStreamReader>
 #include <md4c-html.h>
 
 namespace {
@@ -105,6 +106,35 @@ QVariantMap attestation(const QMap<QString, QString> &tags) {
     date("valid_from", "from");
     date("valid_to", "until");
     return card;
+}
+
+// MD4C emits the visible label of a link as character data, and puts
+// image descriptions and destinations in attributes. Reading just the
+// characters keeps the preview plain and never requests external resources.
+QString articleExcerpt(QString text) {
+    const auto bytes = text.left(2000).remove(QChar::ObjectReplacementCharacter).toUtf8();
+    QByteArray html("<article>");
+    md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
+        auto &out = *static_cast<QByteArray *>(target);
+        out.append(s, qMin(32768 - out.size(), qsizetype(n)));
+    }, &html, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS,
+        MD_HTML_FLAG_XHTML);
+    html += "</article>";
+    QXmlStreamReader xml(html);
+    QString plain;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isCharacters()) plain += xml.text();
+        else if (xml.isEndElement() && (xml.name() == u"br" || xml.name() == u"img"
+                                       || xml.name() == u"td" || xml.name() == u"th")) plain += ' ';
+    }
+    return plain.simplified();
+}
+
+QString articleHeading(const QString &body) {
+    static const QRegularExpression first(R"((?m)^[^\S\n]*\S[^\n]*)");
+    const auto line = first.match(body).capturedView().trimmed();
+    return articleExcerpt(line.left(2000).toString()).left(160);
 }
 
 QString passage(const Nostr::Event &e) {
@@ -241,10 +271,17 @@ void parse(Nostr::Event &e) {
     if (e.kind == 30023) {
         e.photo = mediaSource(e.tags.value("image"));
         if (!e.photo.isEmpty()) e.photos << e.photo;
+        // Prepare the display copy once on the worker. The original signed
+        // tags and complete Markdown body remain available in e.raw and e.text.
+        const auto summary = e.tags.value("summary").trimmed();
+        e.tags["summary"] = articleExcerpt(summary.isEmpty() ? e.text : summary);
+        if (e.recipe) return;
         auto raw = e.text;
+        static const QRegularExpression images(
+            R"md(!\[[^\[\]\n]*\]\((?:https?://|blossom:)[^\s)]+(?:\s+"[^"]*")?\))md");
         static const QRegularExpression links(R"((?:https?://|blossom:)[^\s)<>]+)");
-        static const QRegularExpression words(R"([\p{L}\p{N}]+)");
-        raw.remove(links);
+        static const QRegularExpression words(R"([\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*)");
+        raw.remove(images).remove(links);
         int count = 0;
         for (auto it = words.globalMatch(raw); it.hasNext();) { it.next(); ++count; }
         e.minutes = qMax(1, (count + 199) / 200);
@@ -353,10 +390,13 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
         if (e.kind == 17) data["text"] = "";
     }
     if (e.kind == 30023) {
-        if (title.isEmpty()) title = e.text.section('\n', 0, 0).remove(QRegularExpression("^#+ *")).left(160);
-        const auto summary = tags.value("summary").trimmed();
+        title = tags.value("title").remove(QChar::ObjectReplacementCharacter).trimmed();
         if (detail) data["rich"] = markdown(e.text);
-        else data["text"] = (summary.isEmpty() ? e.text : summary).left(420).simplified();
+        else {
+            if (title.isEmpty()) title = articleHeading(e.text);
+            const auto excerpt = tags.value("summary");
+            data["text"] = excerpt == title ? QString() : excerpt;
+        }
         if (e.recipe) {
             data["prep"] = tags.value("prep_time");
             data["cook"] = tags.value("cook_time");
