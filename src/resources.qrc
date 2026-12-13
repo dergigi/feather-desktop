@@ -17,6 +17,7 @@
         <file>AudioSpeed.qml</file>
         <file>Avatar.qml</file>
         <file>AvatarPicture.qml</file>
+        <file>CacheBudgetSlider.qml</file>
         <file>Catalog.qml</file>
         <file>Clip.qml</file>
         <file>ClipPlayer.qml</file>
@@ -152,6 +153,7 @@
         <file>icons/person-add.svg</file>
         <file>icons/person-check.svg</file>
         <file>icons/person.svg</file>
+        <file>icons/photo-carousel.svg</file>
         <file>icons/photo.svg</file>
         <file>icons/plane.svg</file>
         <file>icons/play.svg</file>

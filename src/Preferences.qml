@@ -21,7 +21,6 @@ Popup {
     signal composeIssue(bool feature)
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
-    readonly property var limits: [128, 256, 512, 1024, 2048]
     readonly property string project: "https://github.com/dergigi/feather-desktop"
     readonly property var person: backend.profile.self || ({})
     property bool clearing: false
@@ -67,6 +66,7 @@ Popup {
         id: line
         required property string glyph
         required property string label
+        property string accessibleLabel: label
         required property bool selected
         signal change(bool value)
         Layout.fillWidth: true
@@ -85,7 +85,7 @@ Popup {
             TapHandler { onTapped: line.change(!line.selected) }
         }
         Switch {
-            Accessible.name: line.label
+            Accessible.name: line.accessibleLabel
             checked: line.selected
             onToggled: line.change(checked)
         }
@@ -97,7 +97,7 @@ Popup {
         clip: true
         ColumnLayout {
             id: column
-            width: scroll.availableWidth - 8
+            width: scroll.availableWidth - Math.max(8, scroll.ScrollBar.vertical.width)
             spacing: 9
             RowLayout {
                 Layout.fillWidth: true
@@ -134,16 +134,24 @@ Popup {
             Toggle {
                 visible: backend.loggedIn
                 glyph: "sensitive-content"
-                label: qsTr("Show sensitive content")
+                label: qsTr("Show NSFW")
+                accessibleLabel: qsTr("Show sensitive content")
                 selected: backend.sensitive
                 onChange: value => sheet.state.edit({showSensitive: value})
             }
             Toggle {
                 visible: backend.loggedIn
                 glyph: "proof-of-work"
-                label: qsTr("Proof of work")
+                label: "PoW"
+                accessibleLabel: qsTr("Proof of work")
                 selected: sheet.state.proofOfWork
                 onChange: value => sheet.state.edit({proofOfWork: value})
+            }
+            Toggle {
+                glyph: "photo-carousel"
+                label: qsTr("Photo carousel")
+                selected: sheet.carousel
+                onChange: value => sheet.layoutChange(value)
             }
             Toggle {
                 visible: backend.loggedIn
@@ -185,12 +193,6 @@ Popup {
                 onChange: value => backend.deliveryMode = value ? 3 : 2
             }
             Toggle {
-                glyph: "photo"
-                label: qsTr("Photo carousel")
-                selected: sheet.carousel
-                onChange: value => sheet.layoutChange(value)
-            }
-            Toggle {
                 glyph: "link"
                 label: qsTr("Load link and podcast previews")
                 selected: sheet.linkPreviews
@@ -206,24 +208,17 @@ Popup {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: Qt.locale().formattedDataSize(mediaStorage?.usedBytes ?? 0, 1)
+                    text: budget.usedText
                     Accessible.name: qsTr("%1 cached").arg(text)
-                    color: (mediaStorage?.usedBytes ?? 0) > budget.limit * 1048576 ? "#d8874b" : sheet.muted
+                    color: budget.usageColor
                 }
-                Label { text: budget.limit >= 1024 ? (budget.limit / 1024) + " GB" : budget.limit + " MB"; font.pixelSize: 16 }
+                Label { text: budget.limitText; font.pixelSize: 16 }
             }
-            Slider {
+            CacheBudgetSlider {
                 id: budget
-                readonly property int limit: sheet.limits[Math.round(value)]
                 Layout.fillWidth: true
-                Accessible.name: qsTr("Media cache limit")
-                from: 0
-                to: sheet.limits.length - 1
-                stepSize: 1
-                snapMode: Slider.SnapAlways
-                value: mediaStorage ? sheet.limits.indexOf(mediaStorage.budgetMiB) : 0
-                onMoved: if (!pressed) mediaStorage.budgetMiB = limit
-                onPressedChanged: if (!pressed) mediaStorage.budgetMiB = limit
+                accent: sheet.blue
+                muted: sheet.muted
             }
             Button {
                 visible: sheet.clearing
