@@ -6,13 +6,47 @@
 #include <QSet>
 #include <QUrl>
 
+const QRegularExpression &LinkLayout::tokens() {
+    static const QRegularExpression link(
+        R"(https?://[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+)",
+        QRegularExpression::CaseInsensitiveOption);
+    return link;
+}
+
+QString LinkLayout::tokenText(QString raw) {
+    if (raw.startsWith("http", Qt::CaseInsensitive))
+        while (QStringLiteral(".,)]!?…").contains(raw.back())) raw.chop(1);
+    return raw;
+}
+
 namespace {
+// A bare naddr can also appear inside another token. Remove only entire
+// references backed by a rendered card, preserving surrounding punctuation.
+QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVariantList &cards) {
+    if (cards.isEmpty() || event.quotes.isEmpty()) return text;
+    QSet<QString> keys;
+    for (const auto &card : cards) keys.insert(card.toMap().value("key").toString());
+    QString result;
+    qsizetype start = 0;
+    for (auto it = LinkLayout::tokens().globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        const auto token = LinkLayout::tokenText(match.captured());
+        const auto key = event.quotes.value(token);
+        if (key.isEmpty() || !keys.contains(key)) continue;
+        result += QStringView(text).sliced(start, match.capturedStart() - start);
+        start = match.capturedStart() + token.size();
+    }
+    return result + text.mid(start);
+}
+
 QString page(QString raw) {
-    while (!raw.isEmpty() && QStringLiteral(".,)]!?").contains(raw.back())) raw.chop(1);
+    raw = LinkLayout::tokenText(raw);
     if (raw.size() > 4096) return {};
+    // Attestr links are Nostr addresses. Even a clipped or malformed one
+    // must not fall through to automatic web previews.
     QUrl url(raw, QUrl::StrictMode);
     if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty() || !url.userInfo().isEmpty() ||
-        url.port(443) != 443 || !Nostr::decode(raw).address.isEmpty()) return {};
+        url.port(443) != 443 || url.host() == "attestr.xyz") return {};
     url.setScheme("https");
     url.setFragment({});
     const auto fountain = Podcasts::canonical(url);
@@ -80,8 +114,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     for (const auto &photo : note.value("photos").toStringList()) remove(photo);
     remove(note.value("clip").toString());
     remove(note.value("audio").toString());
-    for (const auto &quote : note.value("quotes").toList()) remove(quote.toMap().value("token").toString());
-    text = text.trimmed();
+    text = withoutEmbeds(text, event, note.value("quotes").toList()).trimmed();
 
     QHash<QString, QVariantMap> references;
     for (const auto &podcast : podcasts) {
@@ -135,6 +168,19 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         }
         limit = qMin(limit, room + saved);
         if (limit < text.size() && text.at(limit).isLowSurrogate()) --limit;
+        // A collapsed address displays as a short label. Keep the checksum
+        // and relay hints intact when the raw pointer crosses the text limit.
+        if (limit < text.size() && text.contains("naddr1", Qt::CaseInsensitive)) {
+            for (auto it = tokens().globalMatch(text); it.hasNext();) {
+                const auto match = it.next();
+                if (match.capturedStart() >= limit) break;
+                if (match.capturedEnd() <= limit || match.capturedLength() > 8192) continue;
+                const auto token = tokenText(match.captured());
+                if (Nostr::decode(token).address.startsWith("31871:"))
+                    limit = qMax(limit, int(match.capturedStart() + token.size()));
+                break;
+            }
+        }
     }
     auto clipped = text.left(limit);
     if (limit < text.size()) clipped += "…";

@@ -28,7 +28,8 @@ function parse(raw, base, upgrade = false) {
   const url = new URL(raw, base)
   if (upgrade && url.protocol === 'http:' && !url.port) url.protocol = 'https:'
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.href.length > 4096 ||
-      isIP(url.hostname) || url.hostname.length > 253 ||
+      // Redirects and podcast hints bypass the reader's inline URL filter.
+      url.hostname === 'attestr.xyz' || isIP(url.hostname) || url.hostname.length > 253 ||
       !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) ||
       /\.(localhost|local|localdomain|internal|lan|home|arpa|onion|invalid|test)$/.test(url.hostname)) throw invalid()
   url.hash = ''

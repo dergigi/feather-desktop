@@ -1,13 +1,14 @@
 #include "backend.h"
 #include "hashtags.h"
 #include "issues.h"
+#include "linklayout.h"
 #include <QClipboard>
 #include <QTextBlock>
 #include <QNetworkInformation>
 #include <QGuiApplication>
 #include <QStandardPaths>
 #include <QSettings>
-#include <QRegularExpression>
+#include <QUrl>
 
 Backend::Backend(QObject *parent)
     : Backend(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
@@ -313,8 +314,6 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
                         const QVariantList &emoji, int box) const {
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
-    static const QRegularExpression link(
-        R"((?:https?://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
     QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
     int last = 0, index = 0;
     auto prose = [&](int end) {
@@ -335,16 +334,30 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
         }
         html += text.mid(last, end - last).toHtmlEscaped();
     };
-    for (auto it = link.globalMatch(text); it.hasNext();) {
+    for (auto it = LinkLayout::tokens().globalMatch(text); it.hasNext();) {
         const auto match = it.next();
+        const auto token = LinkLayout::tokenText(match.captured());
+        const bool web = token.startsWith("http", Qt::CaseInsensitive);
+        const auto ref = Nostr::decode(token);
+        if (!web && !token.startsWith('#') && ref.key.isEmpty() && ref.address.isEmpty()) continue;
         prose(match.capturedStart());
-        const auto url = match.captured();
-        const auto ref = Nostr::decode(url);
-        const auto caption = mentions.contains(url) ? "@" + mentions.value(url).toString()
-                            : ref.key.isEmpty() && ref.address.isEmpty() ? url : url.mid(6, 14) + "…";
+        auto href = token;
+        auto caption = token;
+        if (!ref.address.isEmpty() || !ref.key.isEmpty()) {
+            // Keep the entire pointer, including relay hints. Opening an naddr
+            // must resolve the current version even if an old one was quoted.
+            const auto key = ref.address.isEmpty() ? ref.key : ref.address;
+            if (!web || !ref.address.isEmpty()) {
+                auto pointer = web ? QUrl(token).path().section('/', -1) : token;
+                if (pointer.startsWith("nostr:", Qt::CaseInsensitive)) pointer.remove(0, 6);
+                href = "nostr:" + pointer;
+            }
+            caption = ref.profile ? "@" + mentions.value(token, key.left(8) + "…" + key.right(4)).toString()
+                                  : "↗ " + key.left(8) + "…" + key.right(4);
+        }
         html += "<a style=\"text-decoration:none;color:" + linkColor.name() + "\" href=\""
-            + url.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
-        last = match.capturedEnd();
+            + href.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
+        last = match.capturedStart() + token.size();
     }
     prose(text.size());
     return html.replace('\n', "<br>") + "</div>";
