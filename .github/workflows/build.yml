@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install the package's dependencies
-        run: pacman -S --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick md4c qt6-websockets libsecp256k1 nodejs npm
+        run: pacman -S --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick zxing-cpp md4c qt6-websockets libsecp256k1 nodejs npm
 
       - name: Install signer and wallet dependencies
         run: npm ci --prefix bridge --ignore-scripts

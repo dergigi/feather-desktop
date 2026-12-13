@@ -27,6 +27,7 @@
 #include "mentions.h"
 #include "mpris.h"
 #include "accountbridge.h"
+#include "walletqr.h"
 #include "attachmentpicker.h"
 #include "gifsearch.h"
 #include "incomingmedia.h"
@@ -120,6 +121,7 @@ int main(int argc, char *argv[]) {
     foreground(app.applicationState());
     Mpris mediaSession;
     AccountBridge accountBridge;
+    WalletQr walletQr(&accountBridge);
     PostDeletion postDeletion(&accountBridge);
     DeleteKey deleteKey;
     IssuePublisher issuePublisher(&accountBridge);
@@ -141,6 +143,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("deleteKey", &deleteKey);
     engine.rootContext()->setContextProperty("postDeletion", &postDeletion);
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
+    engine.rootContext()->setContextProperty("walletQr", &walletQr);
     engine.rootContext()->setContextProperty("crashNotice", &crashNotice);
     engine.rootContext()->setContextProperty("issuePublisher", &issuePublisher);
     engine.rootContext()->setContextProperty("featherRepository", Issues::feather());

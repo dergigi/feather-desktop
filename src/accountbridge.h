@@ -26,6 +26,10 @@ public:
         connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
             while (process.canReadLine()) {
                 const auto message = QJsonDocument::fromJson(process.readLine()).object();
+                if (message.contains("walletQr")) {
+                    emit walletChecked(message.value("walletQr").toInt(), message.value("valid").toBool());
+                    continue;
+                }
                 if (message.contains("remembered"))
                     QSettings("dergigi", "feather-desktop").setValue("paired", message["remembered"].toBool());
                 if (!message.isEmpty()) emit result(message.toVariantMap());
@@ -54,6 +58,7 @@ public:
     }
 
 signals:
+    void walletChecked(int ticket, bool valid);
     void result(const QVariantMap &message);
 
 private:

@@ -400,6 +400,17 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.action === 'validateWalletQr') {
+    // Parsing is local. Never replace the active wallet, persist a link, or
+    // echo its secret back to the UI during the scan.
+    let valid = false
+    try {
+      const decoded = parseWallet(request.value)
+      decoded.key.fill(0)
+      valid = true
+    } catch {}
+    return output({ walletQr: request.ticket, valid })
+  }
   if (request.background === true) return submitAction(request)
   if (request.action === 'settings' || request.action === 'localSettings') return updateSettings(request)
   if (request.action === 'cancel') {

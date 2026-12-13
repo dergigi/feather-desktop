@@ -9,7 +9,7 @@ Nostr with nothing in the way.
 ## Build on Omarchy
 
 ```sh
-sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
+sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick zxing-cpp md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
 git clone https://github.com/dergigi/feather-desktop.git
 cd feather-desktop
 npm ci --prefix bridge --ignore-scripts
