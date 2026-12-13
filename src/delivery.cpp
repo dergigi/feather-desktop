@@ -1,6 +1,7 @@
 #include "delivery.h"
 #include "publisher.h"
 #include <QDateTime>
+#include <QEventLoop>
 #include <algorithm>
 
 Delivery::Delivery(QObject *parent)
@@ -29,6 +30,30 @@ void Delivery::open(const QString &directory, const QString &account) {
     owner = account;
     refresh();
     if (!active && !protectedIds.isEmpty()) background->start(120000);
+}
+
+// Match Android's bounded delivery window. Keep the same signed records,
+// relay choices, in-flight requests and retry deadlines. Never reopen a
+// journal or start work on behalf of an account that has signed out.
+void Delivery::finishAfterClose() {
+    if (!available() || protectedIds.isEmpty()) return;
+    QEventLoop window;
+    QTimer handoff;
+    handoff.setInterval(150);
+    connect(&handoff, &QTimer::timeout, &window, [&] {
+        if (journal.foregroundWaiting()) window.quit();
+    });
+    connect(this, &Delivery::changed, &window, [&] {
+        if (protectedIds.isEmpty()) window.quit();
+    });
+    QTimer::singleShot(120000, Qt::PreciseTimer, &window, &QEventLoop::quit);
+    journal.yieldForeground();
+    handoff.start();
+    // The GUI no longer forwards reachability changes. Let the existing
+    // retry schedule handle a connection returning during this window.
+    reachable(true);
+    foreground(true);
+    window.exec();
 }
 
 void Delivery::close() {
@@ -190,8 +215,7 @@ void Delivery::drain() {
     retry->stop();
     if (owner.isEmpty()) return;
     if (!network || (!active && !background->isActive())) {
-        // Desktop can lend the worker another window while Feather stays
-        // open. Never launch a new process or revive a signed-out session.
+        // While the app is open, space out successive background windows.
         if (network && !resume->isActive() && !protectedIds.isEmpty()) {
             resume->start(rest);
             rest = qMin(900000, rest * 2);

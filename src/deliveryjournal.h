@@ -15,6 +15,8 @@ public:
     bool contains(const QString &id) const;
     QList<Nostr::Event> events() const;
     QJsonObject context(const QString &id) const;
+    void yieldForeground();
+    bool foregroundWaiting() const;
     bool available() const { return lock && lock->isLocked(); }
 
 private:
@@ -23,7 +25,7 @@ private:
         QJsonObject context;
     };
 
-    std::unique_ptr<QLockFile> lock;
+    std::unique_ptr<QLockFile> foreground, lock;
     QString owner, path;
     QByteArray fingerprint;
     QList<Record> records;

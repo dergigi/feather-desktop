@@ -52,6 +52,7 @@ public:
     void focusIndex(int index);
     void bookmark(QString id);
     void stop();
+    void shutdown(const QString &owner);
     void inspectNote(QString id);
     void expandThread(QString id);
     void foreground(bool active);
@@ -72,6 +73,7 @@ private:
     Audience audience(const ActivityStore::Events &view, QSet<QString> &hidden);
     void applyVisibility(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden);
     QHash<qsizetype, Nostr::Event> initialHome(const QJsonArray &events, const QJsonArray &bookmarks);
+    void stopReading();
     void read(bool home);
     void save();
     void receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request);

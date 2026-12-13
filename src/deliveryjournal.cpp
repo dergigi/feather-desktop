@@ -88,9 +88,17 @@ bool DeliveryJournal::open(QString directory, QString account) {
         !QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) return false;
     owner = std::move(account);
     path = QDir(folder).filePath(owner + ".json");
+    // An open window owns both locks. During the exit grace period it
+    // releases the first one so a returning reader can ask for the journal.
+    foreground = std::make_unique<QLockFile>(path + ".foreground");
+    foreground->setStaleLockTime(0);
+    if (!foreground->tryLock()) {
+        close();
+        return false;
+    }
     lock = std::make_unique<QLockFile>(path + ".lock");
     lock->setStaleLockTime(0); // Keep a live session's lock regardless of its age.
-    if (lock->tryLock(0) && load()) return true;
+    if (lock->tryLock(2000) && load()) return true;
     close();
     return false;
 }
@@ -102,6 +110,15 @@ void DeliveryJournal::close() {
     path.clear();
     owner.clear();
     lock.reset();
+    foreground.reset();
+}
+
+void DeliveryJournal::yieldForeground() {
+    foreground.reset();
+}
+
+bool DeliveryJournal::foregroundWaiting() const {
+    return !foreground && !path.isEmpty() && QFileInfo::exists(path + ".foreground");
 }
 
 bool DeliveryJournal::load() {

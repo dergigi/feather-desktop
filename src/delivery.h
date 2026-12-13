@@ -17,6 +17,7 @@ public:
     explicit Delivery(QObject *parent);
     void open(const QString &directory, const QString &account);
     void close();
+    void finishAfterClose();
     bool enqueue(const Nostr::Event &event, const QJsonObject &context);
     void reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan::List> &lists,
                    const QSet<QString> &deleted, bool online);

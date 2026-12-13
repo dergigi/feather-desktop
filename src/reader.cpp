@@ -352,6 +352,27 @@ void Reader::foreground(bool enabled) {
 }
 
 void Reader::stop() {
+    stopReading();
+    sources.close();
+    delivery->close();
+}
+
+void Reader::shutdown(const QString &owner) {
+    if (owner.isEmpty() || owner != account) return stop();
+    // The UI, signer and wallet are gone. Only the publisher and its
+    // acknowledgement log should be active during the last window.
+    delivery->disconnect(this);
+    active = false;
+    stopReading();
+    connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
+        if (delivery->pending(id) && sources.record(id, url)) sources.flush();
+    });
+    delivery->finishAfterClose();
+    sources.close();
+    delivery->close();
+}
+
+void Reader::stopReading() {
     detectedMedia.clear();
     expanded.clear();
     verifier->reset();
@@ -375,7 +396,6 @@ void Reader::stop() {
         save();
     flush->stop();
     reports->close();
-    delivery->close();
     activityStore.close();
     emojiCollection = {};
     deletions.close();
@@ -393,7 +413,6 @@ void Reader::stop() {
     pointers.clear();
     pointerOrder.clear();
     sourceFlush->stop();
-    sources.close();
     legacySources = {};
     ballots.clear();
     pollOrder.clear();
