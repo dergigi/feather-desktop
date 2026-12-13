@@ -6,7 +6,7 @@
 #include <algorithm>
 
 namespace {
-constexpr int lookupTimeout = 12000;
+constexpr int lookupTimeout = 15000;
 QJsonArray addressRequest(const QString &address) {
     return {QJsonObject{{"kinds", QJsonArray{address.section(':', 0, 0).toInt()}},
                         {"authors", QJsonArray{address.section(':', 1, 1)}},

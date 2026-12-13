@@ -316,9 +316,17 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
         return;
     // Preserve playback and unfinished poll selections when only row contents change.
     bool reset = rows.size() != items.size() || displayedGeneration != serial;
-    for (int i = 0; !reset && i < rows.size(); ++i)
-        reset = get(i)["id"] != items.at(i).toMap()["id"];
-    if (reset) emit beforeUpdate();
+    // A parent arriving in place of its placeholder changes the layout
+    // even when the event IDs and order stay the same. Keep delegates alive.
+    bool gapChanged = false;
+    for (int i = 0; !reset && i < rows.size(); ++i) {
+        const auto previous = get(i);
+        const auto next = items.at(i).toMap();
+        reset = previous.value("id") != next.value("id");
+        if (page == "thread" && previous.value("gap") != next.value("gap"))
+            gapChanged = true;
+    }
+    if (reset || gapChanged) emit beforeUpdate();
     displayedGeneration = serial;
     metadata = profile;
     hiddenLinks = std::move(hidden);
@@ -336,7 +344,7 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
         }
     }
     emit changed();
-    if (reset) emit updated();
+    if (reset || gapChanged) emit updated();
 }
 
 QVariantList Backend::translatedParts(const QVariantMap &row, const QString &text) const {
