@@ -28,6 +28,7 @@ export function invite() {
 
 export async function connect(pool, input, pair, signal) {
   const params = { pool, timeout: 90000, skipSwitchRelays: true }
+  const key = pair?.key || generateSecretKey()
   let signer
   if (pair) {
     signer = await BunkerSigner.fromURI(pair.key, pair.uri, params, signal)
@@ -36,12 +37,22 @@ export async function connect(pool, input, pair, signal) {
     const bp = await parseBunkerInput(input)
     if (!bp || !hex.test(bp.pubkey)) throw Error('Invalid signer')
     secureRelays(bp.relays)
-    signer = BunkerSigner.fromBunker(generateSecretKey(), bp, params)
+    signer = BunkerSigner.fromBunker(key, bp, params)
     await signer.connect()
   }
   const pubkey = await signer.getPublicKey()
   if (!hex.test(pubkey)) throw Error('Invalid identity')
-  return { signer, pubkey }
+  const { pubkey: remote, relays } = signer.bp
+  return { signer, pubkey, session: { remote, relays, pubkey, client: Buffer.from(key).toString('hex') } }
+}
+
+export async function resume(pool, session) {
+  const { remote, client, relays, pubkey } = session
+  if (![remote, client, pubkey].every(s => hex.test(s))) throw Error('Invalid session')
+  const signer = BunkerSigner.fromBunker(Buffer.from(client, 'hex'),
+    { pubkey: remote, relays: secureRelays(relays), secret: null }, { pool, timeout: 15000 })
+  if (await signer.getPublicKey() !== pubkey) throw Error('Account changed')
+  return { signer, pubkey, session }
 }
 
 // A valid signature alone does not establish that the signer returned what we requested.

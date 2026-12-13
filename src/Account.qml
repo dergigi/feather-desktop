@@ -9,6 +9,14 @@ Item {
     readonly property bool active: sheet.visible
     property string pubkey: ""
     property bool wallet: false
+    property bool remembered: false
+    Component.onCompleted: {
+        if (bridge && bridge.hasSession) {
+            mode = "login"
+            sheet.open()
+            send("resume")
+        }
+    }
     property string mode: ""
     property var row: ({})
     property string message: ""
@@ -25,7 +33,7 @@ Item {
         if (!bridge || busy) return
         busy = true
         message = ""
-        bridge.send({action: action, value: value, outbox: backend.profile.outbox || [], row: {id: row.id || "", root: row.root || "",
+        bridge.send({action: action, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [], row: {id: row.id || "", root: row.root || "",
             author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
     }
     function open(action, target = {}) {
@@ -72,9 +80,15 @@ Item {
                 return
             }
             if (data.pubkey !== undefined) self.pubkey = data.pubkey
+            if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
             if (!self.pubkey) self.drafts = ({})
             if (self.writing) { delete self.drafts[self.row.id || "compose"]; editor.clear() }
+            if (data.temporary) {
+                self.mode = "done"
+                self.message = qsTr("Keyring unavailable. Connected for this session.")
+                return
+            }
             if (data.sent) {
                 self.mode = "done"
                 self.message = data.sent
@@ -157,6 +171,12 @@ Item {
                 echoMode: TextInput.Password
                 enabled: !self.busy
                 onAccepted: self.submit()
+            }
+            CheckBox {
+                id: remember
+                visible: self.mode === "login" && !self.code && !self.busy && !!self.bridge && self.bridge.canRemember
+                checked: !!self.bridge && self.bridge.canRemember
+                text: qsTr("Remember in desktop keyring")
             }
             ScrollView {
                 Layout.fillWidth: true

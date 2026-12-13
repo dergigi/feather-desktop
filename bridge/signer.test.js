@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateSecretKey, finalizeEvent, getPublicKey } from 'nostr-tools/pure'
-import { approve, connect, invite, note } from './signer.js'
+import { approve, connect, invite, note, resume } from './signer.js'
 
 test('QR encodes a one-time app connection, never an identity key', () => {
   const { key, uri, image } = invite()
@@ -66,5 +66,9 @@ for (const method of ['bunker', 'qr']) {
     assert.equal(event.pubkey, session.pubkey)
     assert.equal(event.content, 'hello')
     await session.signer.close()
+    const restored = await resume(pool, session.session)
+    assert.equal(restored.pubkey, session.pubkey)
+    await restored.signer.close()
+    await assert.rejects(resume(pool, { ...session.session, pubkey: getPublicKey(remote) }))
   })
 }

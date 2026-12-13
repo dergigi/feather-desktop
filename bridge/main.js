@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline'
+import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
-import { approve, connect, defaults, invite, note } from './signer.js'
+import { approve, connect, defaults, invite, note, resume } from './signer.js'
 import { parseWallet, invoice, pay } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
@@ -17,11 +18,27 @@ function reset() {
   wallet = null
 }
 
-async function handle({ action, value, row, outbox }) {
+async function handle({ action, value, row, outbox, remember }) {
+  if (action === 'resume') {
+    try {
+      const session = await keyring('lookup')
+      pool = new SimplePool()
+      account = await resume(pool, session)
+      if (session.wallet) wallet = parseWallet(session.wallet)
+      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true })
+    } catch {
+      reset()
+      return output({ error: 'Could not reconnect. Open your signer and pair again.' })
+    }
+  }
   if (action === 'cancel' && !account) { reset(); return }
   if (action === 'logout') {
+    if (remember) {
+      try { await keyring('clear') }
+      catch { return output({ error: 'Unlock your keyring to remove the saved connection.' }) }
+    }
     reset()
-    return output({ pubkey: '', wallet: false })
+    return output({ pubkey: '', wallet: false, remembered: false })
   }
   if (action === 'login' || action === 'qr') {
     if (account) throw Error()
@@ -35,7 +52,8 @@ async function handle({ action, value, row, outbox }) {
       const session = await connect(pool, value, pair, controller.signal)
       if (pairing !== controller) return
       account = session
-      output({ pubkey: session.pubkey })
+      const saved = remember && await keyring('store', session.session).catch(() => false)
+      output({ pubkey: session.pubkey, remembered: !!saved, temporary: remember && !saved })
     } catch {
       if (pairing === controller) {
         reset()
@@ -47,6 +65,12 @@ async function handle({ action, value, row, outbox }) {
   if (!account) throw Error()
   if (action === 'wallet' || action === 'remove') {
     const next = action === 'wallet' ? parseWallet(value) : null
+    if (remember) {
+      const session = { ...account.session, wallet: next ? value : null }
+      try { await keyring('store', session) }
+      catch { return output({ error: 'Unlock your keyring to change the wallet.' }) }
+      account.session = session
+    }
     wallet?.key.fill(0)
     wallet = next
     return output({ wallet: !!wallet })

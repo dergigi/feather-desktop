@@ -5,14 +5,27 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
 
 class AccountBridge : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool canRemember READ canRemember CONSTANT)
+    Q_PROPERTY(bool hasSession READ hasSession CONSTANT)
 public:
+    bool canRemember() const {
+        return !QStandardPaths::findExecutable("secret-tool").isEmpty();
+    }
+    bool hasSession() const {
+        return !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")
+            && QSettings("dergigi", "feather-desktop").value("paired", false).toBool();
+    }
     AccountBridge() {
         connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
             while (process.canReadLine()) {
                 const auto message = QJsonDocument::fromJson(process.readLine()).object();
+                if (message.contains("remembered"))
+                    QSettings("dergigi", "feather-desktop").setValue("paired", message["remembered"].toBool());
                 if (!message.isEmpty()) emit result(message.toVariantMap());
             }
         });
