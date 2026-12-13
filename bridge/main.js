@@ -180,12 +180,12 @@ async function handle(request) {
   if (action === 'resume') {
     const controller = pairing = new AbortController()
     try {
-      const session = await keyring('lookup')
-      if (pairing !== controller) return
-      pool = new SimplePool({ maxWaitForConnection: 15000 })
       const cancelled = new Promise((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
       })
+      const session = await Promise.race([keyring('lookup'), cancelled])
+      if (pairing !== controller) return
+      pool = new SimplePool({ maxWaitForConnection: 15000 })
       const restored = await Promise.race([resume(pool, session), cancelled])
       if (pairing !== controller) return
       account = restored
@@ -220,6 +220,7 @@ async function handle(request) {
     reset()
     pool = new SimplePool({ maxWaitForConnection: 15000 })
     const controller = pairing = new AbortController()
+    controller.remember = remember === true
     let timer
     try {
       const pair = action === 'qr' ? invite(await pairingRelays(pool, controller.signal)) : null
@@ -232,8 +233,8 @@ async function handle(request) {
       const session = await Promise.race([connect(pool, value, pair, controller.signal), cancelled])
       if (pairing !== controller) return
       account = session
-      const saved = remember && await keyring('store', session.session).catch(() => false)
-      output({ pubkey: session.pubkey, remembered: !!saved, temporary: remember && !saved })
+      const saved = controller.remember && await keyring('store', session.session).catch(() => false)
+      output({ pubkey: session.pubkey, remembered: !!saved, temporary: controller.remember && !saved })
     } catch (err) {
       if (pairing === controller) {
         const error = controller.signal.aborted ? 'Pairing expired. Start a new connection.'
@@ -497,6 +498,10 @@ input.on('line', async line => {
   }
   if (request.background === true) return submitAction(request)
   if (request.action === 'settings' || request.action === 'localSettings') return updateSettings(request)
+  if (request.action === 'rememberPairing') {
+    if (!account && pairing && 'remember' in pairing) pairing.remember = request.remember === true
+    return
+  }
   if (request.action === 'cancel') {
     if (!account) reset()
     return

@@ -39,6 +39,8 @@ Item {
         if (resuming) {
             mode = "login"
             send("resume")
+        } else if (bridge && !bridge.preview) {
+            open("login")
         }
     }
     property bool resuming: !!bridge?.hasSession
@@ -110,6 +112,26 @@ Item {
     }
     property string awaitingDelivery: ""
     property bool preparingQr: false
+    property bool manualLogin: false
+    readonly property bool qrLogin: mode === "login" && !manualLogin
+    function showQr() {
+        if (busy || code) return
+        manualLogin = false
+        secret.clear()
+        send("qr")
+    }
+    function stopPairing() {
+        if ((code || busy) && bridge) bridge.send({action: "cancel"})
+        awaitingBridge = false
+        preparingQr = false
+        code = ""
+    }
+    function useLink() {
+        stopPairing()
+        manualLogin = true
+        message = ""
+        secret.forceActiveFocus()
+    }
     property string emoji: "🧡"
     property string emojiImage: ""
     property var suggestions: []
@@ -265,7 +287,8 @@ Item {
         if (writing) editor.openDraft(pubkey, row.id || draftId || (backend.mode === "photos" ? "picture" : "compose"), selected, person, reference)
         if (writing) draftOpened(editor.target)
         sheet.open()
-        if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
+        if (mode === "login") showQr()
+        else if (mode === "wallet") secret.forceActiveFocus()
     }
     function showAccount() { if (pubkey) viewSettings(); else open("login") }
     signal requestMute(var person)
@@ -422,6 +445,7 @@ Item {
                 if (self.writing) editor.updateUpload(data.progress)
                 return
             }
+            if (data.image && !self.preparingQr) return
             self.preparingQr = false
             self.awaitingBridge = false
             self.uploadingDraft = false
@@ -454,8 +478,10 @@ Item {
                 if (self.mode === "review") { self.review = ({}); self.mode = "zap" }
                 if (self.writing && data.pubkey !== undefined) editor.finish(false)
                 if (data.pubkey !== undefined) { self.pubkey = data.pubkey; self.wallet = false; self.mode = "login" }
-                self.message = data.error
+                const reconnect = self.resuming && data.pubkey === undefined
                 self.resuming = false
+                if (reconnect) { self.open("login"); return }
+                self.message = data.error
                 if (!sheet.visible) sheet.open()
                 return
             }
@@ -495,12 +521,6 @@ Item {
         }
     }
     Timer { id: finish; interval: 1200; onTriggered: if (self.mode === "done") sheet.close() }
-
-    Shortcut {
-        sequence: "Ctrl+Return"
-        enabled: sheet.visible && self.mode === "login" && !self.busy && !self.code
-        onActivated: self.send("qr")
-    }
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
@@ -689,12 +709,8 @@ Item {
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
             qrScanner.stop()
-            if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
-                self.bridge.send({action: "cancel"})
-                self.awaitingBridge = false
-                self.preparingQr = false
-            }
-            self.code = ""
+            if (self.mode === "login") self.stopPairing()
+            self.manualLogin = false
             self.suggestions = []
             if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
@@ -723,6 +739,17 @@ Item {
         }
         contentItem: ColumnLayout {
             id: body
+            Shortcut {
+                sequences: ["Ctrl+Return", "Ctrl+Enter"]
+                enabled: sheet.visible && self.mode === "login" && !self.busy && !self.code
+                onActivated: self.showQr()
+            }
+            Shortcut {
+                sequence: "Ctrl+L"
+                enabled: sheet.visible && self.qrLogin
+                onActivated: self.useLink()
+            }
+
             spacing: sheet.compactReaction || (sheet.reply && sheet.height < 440) ? 5 : 12
             RowLayout {
                 visible: self.writing
@@ -764,7 +791,9 @@ Item {
                 font.pixelSize: 18
                 color: self.ink
                 elide: Text.ElideRight
-                text: self.mode === "login" ? qsTr("Connect your signer")
+                horizontalAlignment: self.qrLogin ? Text.AlignHCenter : Text.AlignLeft
+                text: self.qrLogin && (self.code || self.preparingQr) ? qsTr("Scan with your signer")
+                    : self.mode === "login" ? qsTr("Connect your signer")
                     : self.managing ? self.listTitle()
                     : self.mode === "balance" ? qsTr("Wallet")
                     : self.mode === "review" ? qsTr("Review zap")
@@ -861,32 +890,74 @@ Item {
                     onClicked: self.chooseReaction(self.previousReaction(self.row))
                 }
             }
-            Image {
+            Item {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredHeight: Math.min(320, sheet.parent ? sheet.parent.height - 145 : 320, body.width)
+                Layout.preferredHeight: Math.min(336, sheet.parent ? sheet.parent.height - 184 : 336, body.width)
                 Layout.preferredWidth: Layout.preferredHeight
-                visible: self.code.length > 0
-                source: self.code
-                smooth: false
-                cache: false
-                Accessible.name: qsTr("Scan with your signer")
+                visible: self.qrLogin && (self.preparingQr || !!self.code)
+                Plume {
+                    anchors.centerIn: parent
+                    visible: self.preparingQr
+                    width: parent.width * 0.44
+                    SequentialAnimation on rotation {
+                        running: self.preparingQr && Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 9; duration: 950; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: -9; duration: 1100; easing.type: Easing.InOutSine }
+                    }
+                }
+                Image {
+                    anchors.fill: parent
+                    source: self.code
+                    smooth: false
+                    cache: false
+                    Accessible.name: qsTr("Scan with your signer")
+                }
             }
             TextField {
                 id: secret
                 Layout.fillWidth: true
-                visible: !self.code && !self.preparingQr && (self.mode === "login" || self.mode === "wallet")
-                placeholderText: self.mode === "login" ? "bunker://" : "nostr+walletconnect://"
+                visible: (self.mode === "login" && self.manualLogin) || self.mode === "wallet"
+                placeholderText: self.mode === "login" ? qsTr("Signer link") : "nostr+walletconnect://"
                 echoMode: TextInput.Password
                 onTextEdited: if (self.mode === "wallet") self.message = ""
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 enabled: !self.busy && !qrScanner.scanning
                 onAccepted: self.submit()
             }
-            CheckBox {
-                id: remember
-                visible: self.mode === "login" && !self.code && !self.busy && !!self.bridge && self.bridge.canRemember
-                checked: !!self.bridge && self.bridge.canRemember
-                text: qsTr("Remember in desktop keyring")
+            RowLayout {
+                Layout.fillWidth: true
+                visible: self.mode === "login"
+                spacing: 0
+                CheckBox {
+                    id: remember
+                    Layout.fillWidth: true
+                    visible: !!self.bridge && self.bridge.canRemember
+                    enabled: self.qrLogin || !self.busy
+                    checked: !!self.bridge && self.bridge.canRemember
+                    text: qsTr("Remember in desktop keyring")
+                    onToggled: if (self.qrLogin && (self.preparingQr || self.code))
+                        self.bridge.send({action: "rememberPairing", remember: checked})
+                }
+                Item { Layout.fillWidth: true; visible: !remember.visible }
+                ToolButton {
+                    visible: self.qrLogin
+                    icon.source: "qrc:/icons/link.svg"
+                    icon.color: self.blue
+                    Accessible.name: qsTr("Use a signer link")
+                    ToolTip.text: Accessible.name + " (Ctrl+L)"
+                    ToolTip.visible: hovered || visualFocus
+                    onClicked: self.useLink()
+                }
+                ToolButton {
+                    icon.source: "qrc:/icons/settings.svg"
+                    icon.color: self.blue
+                    enabled: self.qrLogin || !self.busy
+                    Accessible.name: qsTr("Settings")
+                    ToolTip.text: Accessible.name
+                    ToolTip.visible: hovered || visualFocus
+                    onClicked: { sheet.close(); self.viewSettings() }
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -956,15 +1027,11 @@ Item {
                     self.bridge.send({action: "cancelUpload"})
                 }
             }
-            BusyIndicator {
-                Layout.alignment: Qt.AlignHCenter
-                visible: self.preparingQr
-                running: visible
-            }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
-                text: self.preparingQr ? qsTr("Finding available relays…")
+                horizontalAlignment: self.qrLogin ? Text.AlignHCenter : Text.AlignLeft
+                text: self.preparingQr ? ""
                     : self.busy && self.mode === "editList" ? qsTr("Checking relays and requesting signer approval…")
                     : self.busy && self.mode === "balance" ? qsTr("Checking wallet…")
                     : self.busy && self.mode === "zap" ? qsTr("Checking recipients…")
@@ -979,17 +1046,11 @@ Item {
                 visible: !self.writing && !self.busy && !self.code && self.mode !== "balance" && self.mode !== "done" && self.mode !== "vote"
                 Button {
                     visible: self.mode === "login"
+                    Layout.fillWidth: self.qrLogin
                     text: qsTr("Show QR code")
                     ToolTip.text: "Ctrl+Enter"
                     ToolTip.visible: hovered
-                    onClicked: self.send("qr")
-                }
-                ToolButton {
-                    visible: self.mode === "login"
-                    icon.source: "qrc:/icons/settings.svg"
-                    icon.color: self.blue
-                    Accessible.name: qsTr("Settings")
-                    onClicked: { sheet.close(); self.viewSettings() }
+                    onClicked: self.showQr()
                 }
                 ToolButton {
                     visible: self.mode === "wallet"
@@ -1021,9 +1082,10 @@ Item {
                     text: qsTr("Cancel")
                     onClicked: sheet.close()
                 }
-                Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true; visible: !self.qrLogin }
                 Button {
                     highlighted: true
+                    visible: !self.qrLogin
                     enabled: self.mode === "login" || self.mode === "wallet" ? !qrScanner.scanning && secret.text.trim().length > 0
                         : self.mode === "react" ? !!self.emoji
                         : self.mode === "review" ? !!self.review.token

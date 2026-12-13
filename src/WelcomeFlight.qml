@@ -123,7 +123,7 @@ Rectangle {
             anchors.rightMargin: 18
             y: 68
             pointsUp: true
-            opacity: !welcome.signedIn && connectButton.opacity === 1 ? 1 : 0
+            opacity: welcome.available && !welcome.signedIn && connectButton.opacity === 1 ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: welcome.animate ? 180 : 0 } }
             surface: welcome.panel
