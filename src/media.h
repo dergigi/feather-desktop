@@ -4,12 +4,13 @@
 #include <QThread>
 #include <QQuickItem>
 
+namespace Blossom { class Directory; }
 class MediaDisk;
 class MediaLoader;
 class MediaProvider : public QQuickAsyncImageProvider {
     Q_OBJECT
 public:
-    explicit MediaProvider(const QString &path);
+    MediaProvider(const QString &path, Blossom::Directory *directory);
     ~MediaProvider() override;
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);

@@ -1,18 +1,20 @@
 #include "media.h"
+#include "blossom.h"
 #include "giflayer.h"
 #include "previewcache.h"
 #include "nostr.h"
 #include "mediastorage.h"
 
 #include <QBuffer>
+#include <QDeadlineTimer>
 #include <QDir>
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QImageReader>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QPointer>
 #include <QQueue>
+#include <QSet>
 #include <QSaveFile>
 #include <QTimer>
 #include <QStandardPaths>
@@ -23,6 +25,28 @@
 namespace {
 constexpr qint64 maxDownload = 8 * 1024 * 1024;
 
+bool secureImage(const QUrl &url) {
+    return url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
+        && url.port(443) == 443 && url.userInfo().isEmpty();
+}
+
+// The transport origin may change between attempts. The original, unmodified
+// reference always identifies the bytes in the account's image cache.
+struct ImageSource {
+    QString raw;
+    QUrl url;
+    Blossom::Source blob;
+
+    explicit ImageSource(const QString &value) : raw(value), url(QUrl::fromEncoded(value.toUtf8())), blob(value) {}
+    QString path(const MediaDisk &disk, const QString &account) const {
+        if (blob.valid()) return blob.size > maxDownload ? QString{} : disk.path(account, raw);
+        return secureImage(url) ? disk.path(account, url) : QString{};
+    }
+    bool verified(QByteArrayView data) const {
+        return !data.isEmpty() && data.size() <= maxDownload && (!blob.valid() || blob.matches(data));
+    }
+};
+
 // Only cached GIFs which have already passed the normal photo pipeline
 // are eligible. Keep the compressed bytes and decoder state, never a list
 // of decompressed frames. A frozen first frame is the fallback.
@@ -32,8 +56,8 @@ struct Gif {
     int frames = 0, index = 0, repeats = 0;
     qint64 pixels = 0;
 
-    bool load(QFile &file, qint64 budget) {
-        bytes.setData(file.read(maxDownload + 1));
+    bool load(const QByteArray &data, qint64 budget) {
+        bytes.setData(data);
         if (bytes.size() > maxDownload || !bytes.open(QIODevice::ReadOnly)) return false;
         reader = std::make_unique<QImageReader>(&bytes, "gif");
         const auto size = reader->size();
@@ -59,8 +83,7 @@ struct Gif {
 
 class Request : public QQuickImageResponse {
 public:
-    QUrl url;
-    QString key, file;
+    QString key, source;
     QSize size;
     int generation = 0;
     QImage image;
@@ -96,17 +119,39 @@ public:
         return !image.isNull();
     }
 };
+
+// Lives on the loader thread. One slot covers discovery, DNS and every
+// download attempt, including fallbacks after a size or hash mismatch.
+struct Fetch : QObject {
+    Request *request;
+    ImageSource source;
+    QString file;
+    int lookup = -1;
+    QNetworkReply *reply = nullptr;
+    QDeadlineTimer deadline{30000};
+
+    Fetch(QObject *parent, Request *request, const MediaDisk &disk)
+        : QObject(parent), request(request), source(request->source), file(source.path(disk, request->key)) {}
+};
 }
 
 class MediaLoader : public QObject {
 public:
-    explicit MediaLoader(const QString &path) : disk(this, path, 256) {}
+    MediaLoader(const QString &path, Blossom::Directory *directory)
+        : directory(directory), disk(this, path, 256) {
+        watch.setInterval(250);
+        connect(&watch, &QTimer::timeout, this, [this] {
+            for (auto *job : active.values())
+                if (job->request->canceled || job->deadline.hasExpired()) finish(job);
+        });
+    }
+    Blossom::Directory *directory;
+    QTimer watch{this};
     MediaDisk disk;
     PreviewCache previews{this, disk};
     QString key;
     QQueue<Request *> queue;
-    QHash<Request *, int> lookups;
-    QHash<Request *, QNetworkReply *> active;
+    QSet<Fetch *> active;
     QNetworkAccessManager *network = nullptr;
 
     QHash<quint64, std::shared_ptr<Gif>> playing;
@@ -116,15 +161,16 @@ public:
             return false;
         const auto path = source.path();
         if (path.section('/', 1, 1) != key) return false;
-        const auto url = QUrl::fromEncoded(QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding));
-        if (!url.isValid() || url.scheme() != "https") return false;
-        QFile file(disk.path(key, url));
+        const auto raw = QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding);
+        const ImageSource image(QString::fromUtf8(raw));
+        QFile file(image.path(disk, key));
         if (file.fileName().isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
             || file.size() > maxDownload || file.peek(3) != "GIF") return false;
         qint64 budget = 8000000;
         for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
         auto gif = std::make_shared<Gif>();
-        if (!gif->load(file, budget)) return false;
+        const auto data = file.read(maxDownload + 1);
+        if (!image.verified(data) || !gif->load(data, budget)) return false;
         playing.insert(token, gif);
         return true;
     }
@@ -135,19 +181,14 @@ public:
         key.clear();
         while (!queue.isEmpty())
             queue.dequeue()->finish();
-        for (auto *request : lookups.keys()) {
-            QHostInfo::abortHostLookup(lookups.take(request));
-            request->finish();
-        }
-        for (auto *reply : active.values())
-            reply->abort();
+        for (auto *job : active.values()) finish(job);
         key = account;
     }
 
-    QString exportPhoto(const QString &account, const QUrl &url) {
-        if (account != key || !Nostr::isId(account) || !url.isValid() || url.scheme() != "https")
-            return {};
-        const auto file = disk.path(account, url);
+    QString exportPhoto(const QString &account, const QString &raw) {
+        if (account != key || !Nostr::isId(account)) return {};
+        const ImageSource source(raw);
+        const auto file = source.path(disk, account);
         if (file.isEmpty()) return {};
         QFile cached(file);
         if (QFileInfo(cached).isSymLink() || !cached.open(QIODevice::ReadOnly) || cached.size() > maxDownload)
@@ -156,7 +197,7 @@ public:
         Request decoded;
         decoded.size = QSize(256, 256);
         QString suffix;
-        if (bytes.size() > maxDownload || !decoded.decode(bytes, &suffix)) return {};
+        if (!source.verified(bytes) || !decoded.decode(bytes, &suffix)) return {};
 
         const auto base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
         const auto folder = base + "/Feather";
@@ -172,64 +213,112 @@ public:
     }
 
     void pump() {
-        while (active.size() + lookups.size() < 4 && !queue.isEmpty()) {
+        while (active.size() < 4 && !queue.isEmpty()) {
             auto *request = queue.dequeue();
-            const auto url = request->url;
-            if (request->canceled || key.isEmpty() || request->key != key || !url.isValid()
-                || url.scheme() != "https" || url.host().isEmpty() || url.port(443) != 443 || !url.userInfo().isEmpty()) {
+            if (request->canceled || key.isEmpty() || request->key != key) {
                 request->finish();
                 continue;
             }
-            request->file = disk.path(key, url);
-            QFile file(request->file);
-            if (!request->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
-                && file.size() <= maxDownload && request->decode(file.readAll())) {
-                disk.touch(file);
-                request->finish();
-                continue;
-            }
-            lookups.insert(request, QHostInfo::lookupHost(url.host(), this, [this, request](const QHostInfo &host) {
-                if (!lookups.remove(request))
-                    return;
-                const auto addresses = host.addresses();
-                const bool external = !addresses.isEmpty() && std::all_of(addresses.begin(), addresses.end(),
-                    [](const auto &ip) { return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback(); });
-                if (external && !request->canceled && request->key == key)
-                    download(request);
-                else
+            auto *job = new Fetch(this, request, disk);
+            QFile file(job->file);
+            if (!job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
+                && file.size() <= maxDownload) {
+                const auto bytes = file.read(maxDownload + 1);
+                if (job->source.verified(bytes) && request->decode(bytes)) {
+                    disk.touch(file);
+                    delete job;
                     request->finish();
-                pump();
-            }));
+                    continue;
+                }
+            }
+            if (job->file.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+                delete job;
+                request->finish();
+                continue;
+            }
+            active.insert(job);
+            if (!watch.isActive()) watch.start();
+            if (job->source.blob.valid()) next(job);
+            else lookup(job, job->source.url);
         }
     }
 
-    void download(Request *request) {
-        if (!network)
-            network = new QNetworkAccessManager(this);
-        QNetworkRequest query(request->url);
+    void finish(Fetch *job) {
+        if (!active.remove(job)) return;
+        if (active.isEmpty()) watch.stop();
+        if (job->lookup >= 0) QHostInfo::abortHostLookup(job->lookup);
+        if (job->reply) {
+            job->reply->disconnect(job);
+            job->reply->abort();
+            job->reply->deleteLater();
+        }
+        job->request->finish();
+        job->deleteLater();
+        pump();
+    }
+
+    void next(Fetch *job) {
+        if (!job->source.blob.valid() || job->request->canceled || job->deadline.hasExpired())
+            return finish(job);
+        job->source.blob.next(directory, job, key, [this, job](QUrl url) {
+            if (!active.contains(job)) return;
+            if (job->request->canceled || job->deadline.hasExpired() || url.isEmpty()) return finish(job);
+            if (!secureImage(url)) return next(job);
+            lookup(job, url);
+        });
+    }
+
+    void lookup(Fetch *job, const QUrl &url) {
+        job->lookup = QHostInfo::lookupHost(url.host(), job, [this, job, url](const QHostInfo &host) {
+            if (!active.contains(job) || job->lookup != host.lookupId()) return;
+            job->lookup = -1;
+            const auto addresses = host.addresses();
+            const bool external = !addresses.isEmpty() && std::all_of(addresses.begin(), addresses.end(),
+                [](const auto &ip) { return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback(); });
+            if (external && !job->request->canceled) download(job, url);
+            else next(job);
+        });
+        if (job->source.blob.valid()) {
+            QTimer::singleShot(4000, job, [this, job, id = job->lookup] {
+                if (!active.contains(job) || job->lookup != id) return;
+                QHostInfo::abortHostLookup(id);
+                job->lookup = -1;
+                next(job);
+            });
+        }
+    }
+
+    void download(Fetch *job, const QUrl &url) {
+        if (!network) network = new QNetworkAccessManager(this);
+        QNetworkRequest query(url);
         query.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         query.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
         query.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
-        auto *reply = network->get(query);
-        active.insert(request, reply);
-        reply->setReadBufferSize(maxDownload + 1);
-        QTimer::singleShot(12000, reply, &QNetworkReply::abort);
-        connect(reply, &QIODevice::readyRead, reply, [request, reply] {
-            if (request->canceled || reply->bytesAvailable() > maxDownload)
+        query.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+        const auto &blob = job->source.blob;
+        if (blob.valid()) query.setRawHeader("Accept-Encoding", "identity");
+        auto *reply = job->reply = network->get(query);
+        const auto limit = blob.size > 0 ? blob.size : maxDownload;
+        reply->setReadBufferSize(limit + 1);
+        QTimer::singleShot(blob.valid() ? 8000 : 12000, reply, &QNetworkReply::abort);
+        connect(reply, &QIODevice::readyRead, job, [job, reply, limit] {
+            if (job->request->canceled || reply->bytesAvailable() > limit)
                 reply->abort();
         });
-        connect(reply, &QNetworkReply::finished, this, [this, request, reply] {
-            active.remove(request);
-            if (request->key == key && !request->canceled && reply->error() == QNetworkReply::NoError
-                && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
-                && reply->bytesAvailable() <= maxDownload) {
-                const auto bytes = reply->readAll();
-                if (request->decode(bytes) && request->generation == disk.generation())
-                    save(request->file, bytes);
-            }
+        connect(reply, &QNetworkReply::finished, job, [this, job, reply] {
+            job->reply = nullptr;
+            reply->disconnect(job);
             reply->deleteLater();
-            request->finish();
-            pump();
+            auto *request = job->request;
+            if (request->canceled) return finish(job);
+            if (reply->error() != QNetworkReply::NoError
+                || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
+                || reply->bytesAvailable() > maxDownload) return next(job);
+            const auto bytes = reply->readAll();
+            if (!job->source.verified(bytes)) return next(job);
+            if (request->decode(bytes) && request->generation == disk.generation())
+                save(job->file, bytes);
+            finish(job);
         });
     }
 
@@ -241,7 +330,7 @@ public:
     }
 };
 
-MediaProvider::MediaProvider(const QString &path) : loader(new MediaLoader(path)) {
+MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : loader(new MediaLoader(path, directory)) {
     connect(&loader->previews, &PreviewCache::ready, this, &MediaProvider::previewReady);
     connect(&thread, &QThread::finished, loader, &QObject::deleteLater);
     loader->moveToThread(&thread);
@@ -268,7 +357,7 @@ void MediaProvider::session(QString key) {
 
 void MediaProvider::savePhoto(QString account, QString url) {
     QMetaObject::invokeMethod(loader, [this, account, url] {
-        const auto path = loader->exportPhoto(account, QUrl::fromEncoded(url.toUtf8()));
+        const auto path = loader->exportPhoto(account, url);
         QMetaObject::invokeMethod(this, [this, path] { emit photoSaved(path); });
     });
 }
@@ -276,7 +365,7 @@ void MediaProvider::savePhoto(QString account, QString url) {
 QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, const QSize &size) {
     auto *request = new Request;
     request->key = id.section('/', 0, 0);
-    request->url = QUrl::fromEncoded(QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding));
+    request->source = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding));
     request->size = size;
     QMetaObject::invokeMethod(loader, [this, request] {
         if (loader->queue.size() >= 48)
