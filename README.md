@@ -4,7 +4,7 @@ Nostr with nothing in the way.
 
 ![Feather on a dark desktop, with a photograph selected in the home feed](docs/feed.png)
 
-[Feather](https://github.com/dergigi/feather) for the keyboard. A [thin blue outline](docs/keyboard-focus.png) marks the selected note. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
+[Feather](https://github.com/dergigi/feather) for the keyboard. The [blue border](docs/keyboard-focus.png) marks the selected note or photo. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
 
 ## Build on Omarchy
 
