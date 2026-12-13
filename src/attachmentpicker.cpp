@@ -11,11 +11,8 @@
 #include <QUrl>
 
 #include <QBuffer>
-#include <QClipboard>
 #include <QImageReader>
-#include <QGuiApplication>
 #include <QImageWriter>
-#include <QMimeData>
 #include <QTemporaryFile>
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -365,23 +362,12 @@ void AttachmentPicker::handleResponse(uint response, const QVariantMap &results)
 
 void AttachmentPicker::pasteImage(uint request, const QString &account, const QString &target, bool upload, const QVariantMap &drop) {
     const auto path = draftPath(account, target);
-    // Copy bytes while the drag or clipboard offer is alive. Decode on the
-    // storage thread so a second image cannot finish ahead of the first.
-    QByteArray bytes, format;
-    QImage pixels;
-    if (!drop.value("clipboard").toBool()) {
-        const auto mime = drop.value("format").toString();
-        if (mime == "image/png") format = "png";
-        else if (mime == "image/jpeg") format = "jpeg";
-        bytes = drop.value("bytes").toByteArray();
-    } else {
-        const auto *clipboard = QGuiApplication::clipboard();
-        const auto *data = clipboard->mimeData();
-        if (data && data->hasFormat("image/png")) {
-            format = "png";
-            bytes = data->data("image/png");
-        } else pixels = clipboard->image();
-    }
+    // Decode on the storage thread so a second image cannot finish first.
+    const auto pixels = drop.value("pixels").value<QImage>();
+    const auto mime = drop.value("format").toString();
+    QByteArray bytes = drop.value("bytes").toByteArray(), format;
+    if (mime == "image/png") format = "png";
+    else if (mime == "image/jpeg") format = "jpeg";
     constexpr qint64 limit = 128 * 1024 * 1024;
     if (bytes.size() > limit) bytes.clear();
     QMetaObject::invokeMethod(storage, [this, pixels, bytes, format, path, request, upload] {

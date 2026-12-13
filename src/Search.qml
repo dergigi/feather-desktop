@@ -199,7 +199,7 @@ FocusScope {
         TextField {
             id: field
             Keys.onPressed: event => {
-                if (event.matches(StandardKey.Paste) && incomingMedia.pasteFiles()) event.accepted = true
+                if (event.matches(StandardKey.Paste) && incomingMedia.pasteFiles(false)) event.accepted = true
             }
             objectName: "query"
             Layout.rightMargin: sheet.accountSpace

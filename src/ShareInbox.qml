@@ -80,10 +80,11 @@ Item {
     Connections {
         target: incomingMedia
         function onLinkReceived(raw) { inbox.acceptLink(raw) }
-        function onImagePasted() {
-            if (inbox.session.editing) inbox.session.pasteImage()
+        function onImagePasted(image, allowUpload) {
+            const upload = allowUpload && backend.uploadOnPick
+            if (inbox.session.editing) inbox.session.pasteImage(image, upload)
             else if (inbox.canCompose && inbox.session.pubkey && !inbox.session.busy)
-                inbox.imageRequested(null, backend.uploadOnPick)
+                inbox.imageRequested(image, upload)
         }
         function onReceived(urls) {
             inbox.activate()

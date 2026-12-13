@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QImage>
 #include <algorithm>
 #include <QFileInfo>
 #include <QSet>
@@ -56,7 +57,7 @@ bool IncomingMedia::forward(const QStringList &files, const QString &link) {
 // The reader accepts public pointers. In a text editor, ordinary paste
 // must still insert the link at the cursor instead of navigating away.
 bool IncomingMedia::pasteShared() {
-    if (pasteFiles()) return true;
+    if (pasteFiles(true)) return true;
     const auto *data = QGuiApplication::clipboard()->mimeData();
     if (!data) return false;
     const auto urls = data->urls();
@@ -67,13 +68,21 @@ bool IncomingMedia::pasteShared() {
     return true;
 }
 
-bool IncomingMedia::pasteFiles() {
+bool IncomingMedia::pasteFiles(bool allowUpload) {
     const auto *data = QGuiApplication::clipboard()->mimeData();
     if (!data) return false;
     // A clipboard URL is a reference supplied by another application.
     // Only actual image pixels can take the screenshot upload path.
-    if (!data->hasUrls() && !data->hasText() && (data->hasImage() || data->hasFormat("image/png"))) {
-        emit imagePasted();
+    if (!data->hasUrls() && !data->hasText()) {
+        // Snapshot the offer before a focus change opens the composer.
+        QVariantMap image;
+        if (data->hasFormat("image/png") || data->hasFormat("image/jpeg")) {
+            const QString mime = data->hasFormat("image/png") ? "image/png" : "image/jpeg";
+            image = {{"format", mime}, {"bytes", data->data(mime)}};
+        } else if (data->hasImage()) {
+            image.insert("pixels", QGuiApplication::clipboard()->image());
+        } else return false;
+        emit imagePasted(image, allowUpload);
         return true;
     }
     if (!data->hasUrls()) return false;

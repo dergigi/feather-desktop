@@ -17,7 +17,7 @@ public:
     bool forward(const QStringList &files, const QString &link);
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool shiftDrop() const { return shift; }
-    Q_INVOKABLE bool pasteFiles();
+    Q_INVOKABLE bool pasteFiles(bool allowUpload);
     Q_INVOKABLE bool pasteShared();
     void offerFile(const QString &key, const QString &path);
     Q_INVOKABLE void dismissFile();
@@ -34,7 +34,7 @@ public slots:
 
 signals:
     void applicationsFound(QString uri, QVariantList apps);
-    void imagePasted();
+    void imagePasted(const QVariantMap &image, bool allowUpload);
     void received(const QList<QUrl> &urls);
     void linkReceived(const QString &raw);
     void rejected(const QString &message);

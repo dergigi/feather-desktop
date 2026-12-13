@@ -152,12 +152,12 @@ Item {
     property int pasting: 0
     property int privatePastes: 0
     onCancellingChanged: if (cancelling) privatePastes = pasting
-    function pasteImage(image = null, upload = backend.uploadOnPick) {
+    function pasteImage(image, upload) {
         if (!draftRequest || cancelling) return
         if (pasting >= 2) { warning(qsTr("Wait for the picture to load.")); return }
         if (ready && attachments.length + pasting >= fileLimit) { warning(limitMessage); return }
         ++pasting
-        attachmentPicker.pasteImage(draftRequest, account, target, upload && backend.uploadOnPick, image || {clipboard: true})
+        attachmentPicker.pasteImage(draftRequest, account, target, upload && backend.uploadOnPick, image)
     }
     function openDraft(key, id, selected = "", person = {}, reference = "") {
         pasting = privatePastes = 0
@@ -735,7 +735,7 @@ Item {
                                     if (event.matches(StandardKey.Cut)) remove(selectionStart, selectionEnd)
                                     event.accepted = true
                                 }
-                            } else if (self.canWrite && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
+                            } else if (self.canWrite && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles(true))
                                 event.accepted = true
                             else mentions.handle(event)
                         }

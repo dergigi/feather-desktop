@@ -355,7 +355,7 @@ Item {
         row = ({})
     }
     readonly property bool editing: sheet.visible && writing
-    function pasteImage(image = null, upload = backend.uploadOnPick) {
+    function pasteImage(image, upload) {
         if (!pubkey || closingDraft || (busy && !uploadingDraft)) return
         if (!editing) open("compose", {}, "", "compose")
         if (editor.account === pubkey) editor.pasteImage(image, upload)
