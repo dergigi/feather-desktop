@@ -12,6 +12,8 @@
 #include "relaypool.h"
 #include "relaybook.h"
 
+class Delivery;
+
 class Reader : public QObject {
     Q_OBJECT
 public:
@@ -22,6 +24,8 @@ public:
     void requestContacts(QStringList keys);
     void showSensitive(bool enabled);
     void cacheProfile(const QJsonObject &raw);
+    void reachable(bool enabled);
+    void enqueue(QJsonObject raw, QJsonObject context);
     void published(const QJsonObject &raw);
     void more(qint64 oldest);
     void focusIndex(int index);
@@ -31,6 +35,7 @@ public:
     void foreground(bool active);
 
 signals:
+    void queued(QString id, bool saved);
     void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError);
 
 private:
@@ -55,6 +60,7 @@ private:
     QStringList pointerOrder;
     RelayBook relayBook;
     RelayPool *pool;
+    Delivery *delivery;
     QTimer *discovery, *historyDeadline, *opening;
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;

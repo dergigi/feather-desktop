@@ -11,7 +11,6 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
                    const RelayPlan::List &personal) {
     if (!active || relays.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
         return pool->online(base);
-    relayBook.expire();
     auto lists = relayBook.lists();
     lists.insert(account, personal);
     const auto unavailable = pool->unavailable();

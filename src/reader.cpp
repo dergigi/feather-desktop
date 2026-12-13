@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "delivery.h"
 #include "linklayout.h"
 #include "podcasts.h"
 #include "engagement.h"
@@ -104,6 +105,15 @@ bool newer(const Nostr::Event &a, const Nostr::Event &b) {
 }
 
 Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
+    delivery = new Delivery(this);
+    connect(delivery, &Delivery::changed, this, [this] {
+        if (!batch->isActive()) batch->start(40);
+    });
+    connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
+        if (!delivery->pending(id)) return;
+        rememberRelay(id, url);
+        save();
+    });
     pool = new RelayPool(this);
     connect(pool, &RelayPool::received, this, &Reader::receive);
     connect(pool, &RelayPool::changed, this, [this] {
@@ -143,6 +153,20 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         account = key;
         fileName = directory + "/" + key + ".json";
         read();
+        delivery->open(directory, account);
+        for (const auto &event : delivery->records()) {
+            const auto context = delivery->context(event.id);
+            if (!context.isEmpty() && !cache.contains(context["id"].toString())) {
+                const auto parent = Nostr::verify(context);
+                if (!parent.id.isEmpty()) retain(parent);
+            }
+            // Only persisted relay observations count, never the mere presence
+            // of a local optimistic copy in the timeline.
+            const bool seen = !sources.value(event.id).isEmpty() && cache.contains(event.id)
+                && signedFields(cache.value(event.id)) == event.raw;
+            retain(event);
+            if (seen) delivery->acknowledge(event.id);
+        }
         if (active) discovery->start();
     }
     if (mode == page && target == argument) pool->clearRequests();
@@ -171,7 +195,12 @@ void Reader::inspectNote(QString id) {
     if (!account.isEmpty()) update();
 }
 
+void Reader::reachable(bool enabled) {
+    delivery->reachable(enabled);
+}
+
 void Reader::foreground(bool enabled) {
+    delivery->foreground(enabled);
     active = enabled;
     if (!enabled) {
         verifier->pause();
@@ -198,6 +227,7 @@ void Reader::stop() {
     if (flush->isActive())
         save();
     flush->stop();
+    delivery->close();
     account.clear();
     cache.clear();
     relayBook = {};
@@ -262,8 +292,17 @@ void Reader::save() {
     if (account.isEmpty() || cacheError)
         return;
     QJsonArray events;
-    for (const auto &id : std::as_const(order))
-        events.append(cache.value(id).raw);
+    // A large outbox must never make the separate timeline cache unreadable.
+    // Pinned records beyond its budget are restored from the journal.
+    qint64 size = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto &id : std::as_const(order)) {
+            const auto &event = cache.value(id);
+            if (int(delivery->pinned(id)) != pass || size + event.bytes > maxCache) continue;
+            events.append(event.raw);
+            size += event.bytes;
+        }
+    }
     QJsonArray votes, partial;
     for (const auto &id : std::as_const(pollOrder)) {
         const auto group = ballots.constFind(id);
@@ -322,7 +361,14 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
     }
     const auto known = cache.constFind(raw["id"].toString());
     if (known != cache.cend()) {
-        if (signedFields(*known) == raw && rememberRelay(known->id, url)) {
+        if (signedFields(*known) != raw) return;
+        const auto id = known->id;
+        const bool observed = rememberRelay(id, url);
+        if (delivery->pending(id)) {
+            save();
+            delivery->acknowledge(id);
+            if (!batch->isActive()) batch->start(40);
+        } else if (observed) {
             if (!flush->isActive()) flush->start(1800);
             if (!batch->isActive()) batch->start(180);
         }
@@ -383,6 +429,23 @@ void Reader::cacheProfile(const QJsonObject &raw) {
     if (event.kind != 0 || event.id.isEmpty()) return;
     retain(event);
     if (!flush->isActive()) flush->start(1800);
+}
+
+void Reader::enqueue(QJsonObject raw, QJsonObject context) {
+    const auto event = Nostr::verify(raw);
+    if (event.id.isEmpty() || event.author != account) {
+        emit queued(raw["id"].toString(), false);
+        return;
+    }
+    if (context.isEmpty() && cache.contains(event.parent)) context = signedFields(cache.value(event.parent));
+    if (!delivery->enqueue(event, context)) {
+        emit queued(event.id, false);
+        return;
+    }
+    retain(event);
+    if (!flush->isActive()) flush->start(1800);
+    emit queued(event.id, true);
+    update();
 }
 
 void Reader::published(const QJsonObject &raw) {
@@ -456,6 +519,11 @@ void Reader::prune() {
             if ((event.author == account && Content::accountList(event) ? 0 : saved.contains(id) ? 1 : 2) != pass)
                 continue;
             const auto size = event.bytes;
+            if (delivery->pinned(id) && !(event.expires && event.expires <= now)) {
+                if (bytes + size <= maxCache) bytes += size;
+                ++count;
+                continue;
+            }
             if ((event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
                 bytesHeld -= size;
                 decrypted.remove(id);
@@ -488,6 +556,7 @@ QVariantMap Reader::identity(QString key) const {
 QVariantMap Reader::row(const Nostr::Event &event) const {
     auto result = identity(event.author);
     result.insert("id", event.id);
+    delivery->annotate(result, event.id);
     // Relay-added properties have no signature coverage. Forward only the
     // verified event fields when the user explicitly chooses to repost.
     if (!Content::collection(event.kind) && event.zap.isEmpty()) result.insert("original", signedFields(event));
@@ -556,6 +625,7 @@ void Reader::update() {
             }
         }
     }
+    const auto deleted = hidden; // Mutes and display preferences never cancel a signed post.
     QVariantMap lists;
     QVariantList locked;
     QHash<int, const Nostr::Event *> own;
@@ -652,9 +722,13 @@ void Reader::update() {
         if (e.zap.isEmpty()) return includes(e.author);
         return includes(e.zap.value("recipient").toString()) || includes(e.zap.value("sender").toString());
     };
+    relayBook.expire();
     const auto personal = own.contains(10002)
         ? RelayPlan::parse(own.value(10002)->raw["tags"].toArray()) : RelayPlan::List{};
     foundPersonal = own.contains(10002);
+    auto destinationLists = relayBook.lists();
+    destinationLists.insert(account, personal);
+    delivery->reconcile(base, destinationLists, deleted, pool->online(base));
     QStringList outbox;
     for (const auto &url : personal.write.mid(0, 4)) outbox << url.toString();
     for (const auto &e : std::as_const(cache)) {

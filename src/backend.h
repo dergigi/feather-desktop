@@ -47,6 +47,7 @@ public:
     Q_INVOKABLE int watchPreview(QVariantMap reference);
     Q_INVOKABLE void cancelPreview(int token);
     Q_INVOKABLE void savePhoto(const QString &url);
+    Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
     Q_INVOKABLE void bookmark(QString id);
@@ -56,6 +57,7 @@ public:
     Q_INVOKABLE QString format(QString text, QColor linkColor, const QVariantMap &mentions = {}) const;
     Q_INVOKABLE int locate(QString id) const;
 signals:
+    void queued(QString id, bool saved);
     void changed();
     void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);

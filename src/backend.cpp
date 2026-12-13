@@ -1,5 +1,6 @@
 #include "backend.h"
 #include <QClipboard>
+#include <QNetworkInformation>
 #include <QGuiApplication>
 #include <QStandardPaths>
 #include <QSettings>
@@ -14,6 +15,7 @@ Backend::Backend(QObject *parent)
 Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
     connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
+    connect(reader, &Reader::queued, this, &Backend::queued);
     connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
     reader->moveToThread(&thread);
     thread.start();
@@ -22,6 +24,16 @@ Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)
     };
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, foreground);
     foreground(QGuiApplication::applicationState());
+    if (QNetworkInformation::loadDefaultBackend()) {
+        auto *info = QNetworkInformation::instance();
+        auto network = [worker = reader](QNetworkInformation::Reachability state) {
+            QMetaObject::invokeMethod(worker, [worker, state] {
+                worker->reachable(state != QNetworkInformation::Reachability::Disconnected);
+            });
+        };
+        connect(info, &QNetworkInformation::reachabilityChanged, this, network);
+        network(info->reachability());
+    }
 }
 
 Backend::~Backend() {
@@ -140,6 +152,17 @@ void Backend::focusIndex(int index) {
 
 void Backend::savePhoto(const QString &url) {
     if (media && loggedIn()) media->savePhoto(account, url);
+}
+
+void Backend::enqueue(QVariantMap event, QVariantMap context) {
+    if (!loggedIn() || event.value("pubkey").toString() != account) {
+        emit queued(event.value("id").toString(), false);
+        return;
+    }
+    QMetaObject::invokeMethod(reader, [worker = reader, raw = QJsonObject::fromVariantMap(event),
+                                        parent = QJsonObject::fromVariantMap(context)] {
+        worker->enqueue(raw, parent);
+    });
 }
 
 void Backend::published(QVariantMap event) {

@@ -1,0 +1,204 @@
+#include "delivery.h"
+#include "publisher.h"
+#include <QDateTime>
+#include <algorithm>
+
+Delivery::Delivery(QObject *parent)
+    : QObject(parent), publisher(new Publisher(this)), retry(new QTimer(this)), background(new QTimer(this)) {
+    clock.start();
+    retry->setSingleShot(true);
+    background->setSingleShot(true);
+    connect(retry, &QTimer::timeout, this, &Delivery::drain);
+    connect(background, &QTimer::timeout, this, &Delivery::drain);
+    connect(publisher, &Publisher::finished, this, &Delivery::finish);
+    connect(publisher, &Publisher::accepted, this, &Delivery::accepted);
+}
+
+void Delivery::open(const QString &directory, const QString &account) {
+    close();
+    if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    if (!journal.open(directory, account)) return;
+    owner = account;
+    refresh();
+    if (!active && !protectedIds.isEmpty()) background->start(120000);
+}
+
+void Delivery::close() {
+    retry->stop();
+    background->stop();
+    publisher->reset();
+    journal.close();
+    owner.clear();
+    fallback.clear();
+    relays.clear();
+    running.clear();
+    settled.clear();
+    failures.clear();
+    due.clear();
+    connected = false;
+    refresh();
+}
+
+bool Delivery::enqueue(const Nostr::Event &event, const QJsonObject &context) {
+    if (owner.isEmpty() || owner != event.author || !journal.enqueue(event, context)) return false;
+    // The atomic journal transaction may have superseded in-flight social
+    // events. A late OK must never settle a new action on the same note.
+    for (const auto &id : QSet<QString>(running))
+        if (!pending(id)) { publisher->cancel(id); running.remove(id); }
+    for (const auto &id : due.keys())
+        if (!pending(id)) { due.remove(id); failures.remove(id); settled.remove(id); }
+    refresh();
+    if (!active) background->start(120000);
+    wake();
+    return true;
+}
+
+void Delivery::refresh() {
+    protectedIds.clear();
+    reactions.clear();
+    reposts.clear();
+    for (const auto &event : journal.events()) {
+        protectedIds.insert(event.id);
+        const auto target = context(event.id)["id"].toString();
+        if (!target.isEmpty()) protectedIds.insert(target);
+        int kind = event.kind;
+        if (kind == 5) {
+            for (const auto &value : event.raw["tags"].toArray()) {
+                const auto tag = value.toArray();
+                if (tag.at(0) == "k") kind = tag.at(1).toString().toInt();
+            }
+        }
+        const auto parent = event.kind == 5 ? target : event.parent;
+        if (kind == 7) reactions[parent].append(event.id);
+        if (kind == 6 || kind == 16) reposts[parent].append(event.id);
+    }
+}
+
+void Delivery::annotate(QVariantMap &row, const QString &id) const {
+    auto sending = [this](const QStringList &ids) {
+        return std::any_of(ids.begin(), ids.end(), [this](const QString &key) { return running.contains(key); });
+    };
+    row["pending"] = pending(id);
+    row["publishing"] = running.contains(id);
+    row["pendingReaction"] = reactions.contains(id);
+    row["pendingRepost"] = reposts.contains(id);
+    row["publishingReaction"] = sending(reactions.value(id));
+    row["publishingRepost"] = sending(reposts.value(id));
+}
+
+void Delivery::foreground(bool enabled) {
+    active = enabled;
+    if (enabled) background->stop();
+    else if (!protectedIds.isEmpty()) background->start(120000);
+    wake();
+}
+
+void Delivery::reachable(bool enabled) {
+    if (network == enabled) return;
+    network = enabled;
+    if (network) due.clear();
+    wake();
+}
+
+void Delivery::reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan::List> &lists,
+                         const QSet<QString> &deleted, bool online) {
+    fallback = base;
+    relays = lists;
+    if (online && !connected) due.clear();
+    connected = online;
+    if (owner.isEmpty() || protectedIds.isEmpty()) return;
+    for (const auto &event : journal.events())
+        if (deleted.contains(event.id)) acknowledge(event.id);
+    if (!retry->isActive() && running.size() < 2) wake();
+}
+
+void Delivery::wake() {
+    if (!owner.isEmpty()) retry->start(0);
+}
+
+void Delivery::acknowledge(const QString &id) {
+    if (!pending(id) || settled.contains(id)) return;
+    if (running.remove(id)) publisher->cancel(id);
+    remove(id);
+    wake();
+}
+
+void Delivery::remove(const QString &id) {
+    if (!journal.confirm(id)) {
+        // Retry the local commit only. A disk error after acceptance is not
+        // a reason to transmit an already confirmed event again.
+        settled.insert(id);
+        due.insert(id, clock.elapsed() + 10000);
+        return;
+    }
+    settled.remove(id);
+    failures.remove(id);
+    due.remove(id);
+    refresh();
+}
+
+void Delivery::finish(const QString &id, bool confirmed) {
+    if (!running.remove(id) || !pending(id)) return;
+    if (confirmed) remove(id);
+    else {
+        const int attempt = qMin(4, failures.value(id));
+        failures[id] = attempt + 1;
+        due[id] = clock.elapsed() + (5000 << attempt);
+    }
+    emit changed();
+    wake();
+}
+
+QList<QUrl> Delivery::destinations(const QJsonObject &target) const {
+    auto urls = relays.value(owner).write.mid(0, 2)
+        + relays.value(target["pubkey"].toString()).read.mid(0, 2);
+    const auto kind = target["kind"].toInt();
+    if (kind == 32267) urls.append(QUrl("wss://relay.zapstore.dev"));
+    if (kind == 1621) urls << QUrl("wss://relay.ngit.dev") << QUrl("wss://gitnostr.com");
+    urls += fallback;
+    urls += RelayPlan::seeds().mid(0, 4);
+    QList<QUrl> selected;
+    for (const auto &url : urls) {
+        if (!selected.contains(url)) selected << url;
+        if (selected.size() == 4) break;
+    }
+    return selected;
+}
+
+void Delivery::drain() {
+    retry->stop();
+    if (owner.isEmpty()) return;
+    if (!network || (!active && !background->isActive())) {
+        if (!running.isEmpty()) {
+            publisher->reset();
+            running.clear();
+            emit changed();
+        }
+        return;
+    }
+    const auto now = clock.elapsed();
+    qint64 next = -1;
+    bool changedState = false;
+    for (const auto &event : journal.events()) {
+        const auto &id = event.id;
+        if (running.contains(id) || event.author != owner) continue;
+        const auto target = context(id);
+        if (event.kind != 5 && (pending(event.parent) || pending(target["id"].toString()))) continue;
+        if (due.value(id) > now) {
+            if (next < 0 || due.value(id) < next) next = due.value(id);
+            continue;
+        }
+        if (settled.contains(id) || (event.expires && event.expires <= QDateTime::currentSecsSinceEpoch())) {
+            remove(id);
+            if (settled.contains(id)) next = now + 10000;
+            else changedState = true;
+            continue;
+        }
+        if (running.size() >= 2) continue;
+        running.insert(id);
+        publisher->start(event, destinations(target), target);
+        changedState = true;
+    }
+    if (next >= 0) retry->start(int(qMax<qint64>(1, next - now)));
+    if (changedState) emit changed();
+}
