@@ -249,14 +249,14 @@ Item {
         if (active || !target?.id || pending("repost", target.id)) return
         submitSocial(target, target.ownRepost ? "undoRepost" : "repost")
     }
-    function uploadDraft() {
+    function uploadDraft(files) {
         if (!bridge || bridge.preview || busy || !writing || !editor.canUpload || editor.account !== pubkey) return
-        editor.beginUpload()
+        editor.beginUpload(files.length)
         message = ""
         uploadingDraft = true
         awaitingBridge = true
         bridge.send({action: "uploadDraft", owner: editor.account, picture: editor.picture,
-                     attachments: editor.attachments, outbox: backend.profile.outbox || []})
+                     attachments: files, outbox: backend.profile.outbox || []})
     }
     function send(action, value = "") {
         if (!bridge || busy) return
@@ -463,11 +463,10 @@ Item {
             if (data.image && !self.preparingQr) return
             self.preparingQr = false
             self.awaitingBridge = false
+            const wasUploading = self.uploadingDraft
             self.uploadingDraft = false
-            if (data.uploaded) {
-                if (self.writing) editor.uploadComplete()
-                return
-            }
+            if (self.writing && wasUploading) editor.uploadComplete(!!data.uploaded)
+            if (data.uploaded) return
             if (data.missing) {
                 if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
                 else self.createList = true
@@ -1034,7 +1033,7 @@ Item {
                 ink: self.ink
                 blue: self.blue
                 uploadingDraft: self.uploadingDraft
-                onUploadNow: self.uploadDraft()
+                onUploadNow: files => self.uploadDraft(files)
                 onSubmit: self.submit()
                 onWarning: message => self.message = message
                 onCancelUpload: {

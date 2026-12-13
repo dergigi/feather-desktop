@@ -79,10 +79,13 @@ Item {
         running: self.completed && self.visible && Qt.application.state === Qt.ApplicationActive
         onTriggered: self.completed = false
     }
-    function uploadComplete() {
+    function uploadComplete(success) {
         // Only the final bridge acknowledgement ends the batch. Individual
         // servers can report 100% before the next mirror or file starts.
-        completed = ready && !cancelling && attachments.some(file => file.source === progress.source && file.upload)
+        if (!success || cancelling) picked = []
+        completed = success && ready && !cancelling && attachments.some(file => file.source === progress.source && file.upload)
+        cancelling = false
+        if (picked.length) uploadPicked()
     }
     property bool cancelling: false
     readonly property bool picture: target === "picture"
@@ -100,12 +103,21 @@ Item {
     readonly property bool canWrite: ready && (!busy || uploadingDraft)
     readonly property bool pendingFiles: attachments.some(file => !file.upload)
     readonly property bool canUpload: editable && pendingFiles && !sensitive && text.length <= 8000
-    signal uploadNow()
+    signal uploadNow(var files)
+    // Only the native picker can opt a file into this batch. Never infer
+    // consent from a restored path, a clipboard URL or an incoming share.
+    property var picked: []
+    function uploadPicked() {
+        const batch = attachments.filter(file => !file.upload && picked.includes(file.source))
+        picked = []
+        if (backend.uploadOnPick && !cancelling && canUpload && batch.length) uploadNow(batch)
+    }
     signal submit()
     signal cancelUpload()
     signal warning(string message)
 
     function openDraft(key, id, selected = "", person = {}, reference = "") {
+        picked = []
         preview.index = 0
         completed = false
         ready = false
@@ -122,6 +134,7 @@ Item {
     }
     function finish(sent) {
         incoming = []
+        picked = []
         pickWhenReady = false
         attachmentPicker.cancel()
         if (sent) attachmentPicker.save(account, target, {})
@@ -149,10 +162,9 @@ Item {
         if (pending.length > 32) { warning(qsTr("Attach at most 32 files.")); return }
         incoming = pending
     }
-    function add(files) {
+    function add(files, fromPicker = false) {
         if (!canWrite) return
-        // The bridge owns a snapshot of the current upload. New files stay
-        // local until the author chooses Upload now or Send again.
+        const previousCount = attachments.length
         const fresh = attachments.slice()
         let message = ""
         for (const file of files) {
@@ -161,11 +173,15 @@ Item {
             if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
             fresh.push(file)
         }
-        if (fresh.length > attachments.length) {
+        if (fresh.length > previousCount) {
             // Keep receipts for cut links available to Undo within the draft limit.
             const hidden = localFiles.filter(old => !fresh.some(item => item.source === old.source))
             localFiles = fresh.concat(hidden.slice(0, 32 - gifs.length - fresh.length))
             save()
+            if (fromPicker && backend.uploadOnPick && canSave && !cancelling) {
+                picked = picked.concat(fresh.slice(previousCount).map(file => file.source))
+                if (!uploadingDraft) uploadPicked()
+            }
         }
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
@@ -249,12 +265,12 @@ Item {
             field.remove(start, end)
         }
     }
-    function beginUpload() {
+    function beginUpload(count = attachments.length) {
         completed = false
         save()
         progress = ({})
         cancelling = false
-        batchSize = attachments.length
+        batchSize = count
     }
     function appendUpload(url) {
         if (uploadPositions().has(url)) return true
@@ -347,17 +363,17 @@ Item {
             }
             if (self.pickWhenReady) {
                 self.pickWhenReady = false
-                attachmentPicker.open(self.picture)
+                attachmentPicker.open(self.picture, backend.uploadOnPick)
             }
         }
-        function onSelected(files) { self.add(files) }
+        function onSelected(files, upload) { self.add(files, upload) }
         function onFailed(message) { self.warning(message) }
         function onStorageError(message) { if (self.visible) self.warning(message) }
     }
     GifPicker {
         id: gifPicker
         onPicked: gif => self.attachGif(gif)
-        onChooseFile: attachmentPicker.open(true)
+        onChooseFile: attachmentPicker.open(true, backend.uploadOnPick)
         onClosed: if (self.visible && self.editable) field.forceActiveFocus()
     }
     Shortcut {
@@ -375,12 +391,12 @@ Item {
         sequence: "Ctrl+U"
         autoRepeat: false
         enabled: self.visible && self.canUpload && !preview.visible && !gifPicker.visible
-        onActivated: self.uploadNow()
+        onActivated: self.uploadNow(self.attachments)
     }
     Shortcut {
         sequence: "Ctrl+O"
         enabled: self.visible && self.canWrite && !preview.visible && !gifPicker.visible
-        onActivated: attachmentPicker.open(self.picture)
+        onActivated: attachmentPicker.open(self.picture, backend.uploadOnPick)
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
@@ -523,7 +539,7 @@ Item {
                         Accessible.description: self.busy ? self.status() : ""
                         ToolTip.text: self.uploading ? qsTr("Cancel") + " (Esc)" : qsTr("Add pictures") + " (Ctrl+O)"
                         ToolTip.visible: hovered
-                        onClicked: self.uploading ? self.cancelUpload() : attachmentPicker.open(true)
+                        onClicked: self.uploading ? self.cancelUpload() : attachmentPicker.open(true, backend.uploadOnPick)
                         background: Rectangle {
                             radius: 16
                             color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, addPhoto.hovered ? 0.12 : 0.07)
@@ -691,7 +707,7 @@ Item {
                 icon.color: self.blue
                 onClicked: {
                     field.forceActiveFocus()
-                    self.uploadNow()
+                    self.uploadNow(self.attachments)
                 }
             }
             ToolButton {
@@ -705,7 +721,7 @@ Item {
                 background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
                 icon.source: "icons/photo.svg"
                 icon.color: self.blue
-                onClicked: attachmentPicker.open(false)
+                onClicked: attachmentPicker.open(false, backend.uploadOnPick)
             }
             ToolButton {
                 visible: !self.picture && self.uploading

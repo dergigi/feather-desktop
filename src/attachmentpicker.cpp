@@ -173,7 +173,7 @@ void AttachmentPicker::cancel() {
     clearPending();
 }
 
-void AttachmentPicker::open(bool imagesOnly) {
+void AttachmentPicker::open(bool imagesOnly, bool upload) {
     cancel();
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
@@ -186,6 +186,8 @@ void AttachmentPicker::open(bool imagesOnly) {
     const QString token = QStringLiteral("feather_%1").arg(QRandomGenerator::global()->generate());
     QVariantMap options{{"handle_token", token}, {"multiple", true}, {"modal", true},
                         {"filters", QVariant::fromValue(PortalFileFilters{{title, rules}})}};
+    uploadSelection = upload;
+    if (upload) options.insert("accept_label", tr("Upload publicly"));
     // Listen before the portal can answer, including portals that answer immediately.
     QString sender = bus.baseService().mid(1);
     sender.replace(QLatin1Char('.'), QLatin1Char('_'));
@@ -201,7 +203,7 @@ void AttachmentPicker::open(bool imagesOnly) {
     const int generation = ++m_pendingGeneration;
     auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
         "/org/freedesktop/portal/desktop", "org.freedesktop.portal.FileChooser", "OpenFile");
-    call << QString() << title << options;
+    call << QString() << (upload ? tr("Upload to Blossom") : title) << options;
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call, 15000), this);
     m_pendingWatcher = watcher;
 
@@ -329,7 +331,7 @@ void AttachmentPicker::handleResponse(uint response, const QVariantMap &results)
     for (const auto &uri : results.value("uris").toStringList()) urls.append(QUrl(uri));
     const auto list = files(urls);
     if (list.isEmpty()) emit failed(tr("Choose local pictures or videos."));
-    else emit selected(list);
+    else emit selected(list, uploadSelection);
 }
 
 uint AttachmentPicker::load(const QString &account, const QString &target, const QString &selection,

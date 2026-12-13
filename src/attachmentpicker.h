@@ -12,7 +12,7 @@ public:
     explicit AttachmentPicker(QObject *parent = nullptr);
     ~AttachmentPicker() override;
 
-    Q_INVOKABLE void open(bool imagesOnly) override;
+    Q_INVOKABLE void open(bool imagesOnly, bool upload) override;
     Q_INVOKABLE void cancel() override;
     Q_INVOKABLE uint load(const QString &account, const QString &target, const QString &selection,
                           const QVariantMap &person, const QString &reference);
@@ -28,6 +28,7 @@ private:
     bool connectToRequestPath(const QString &path);
     void clearPending();
     void closePendingRequest();
+    bool uploadSelection = false;
     QString m_pendingPath;
     int m_pendingGeneration = 0;
     QDBusPendingCallWatcher *m_pendingWatcher = nullptr;

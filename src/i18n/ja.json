@@ -781,6 +781,8 @@
   "Until sent": "送信完了まで",
   "Upload attachments while writing": "編集中に添付ファイルをアップロード",
   "Upload now": "今すぐアップロード",
+  "Upload publicly": "公開アップロード",
+  "Upload to Blossom": "Blossom にアップロード",
   "Uploaded": "アップロード済み",
   "Uploaded, but these servers didn’t confirm a copy: %1": "アップロード済みですが、次のサーバーではコピーを確認できませんでした：%1",
   "Uploading %1%": "アップロード中 %1%",
