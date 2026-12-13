@@ -180,14 +180,24 @@ ApplicationWindow {
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
         if (row.project?.url) { Qt.openUrlExternally(row.project.url); return }
+        if (row.notificationTarget) {
+            const target = row.notificationTarget
+            if (target.external) openExternalPointer(target.external)
+            else openQuote(target)
+            return
+        }
         if (row.quotes?.[0]?.unresolved && (row.zap || row.kind === 7)) {
             openQuote(row.quotes[0])
             return
         }
         if (row.zap) {
             if (row.zap.id) go("thread", row.zap.id)
-            else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
-            else go("profile", row.zap.recipient)
+            else if (row.zap.address) openReference(row.zap.address)
+            else if (row.notification) {
+                // A profile zap has no thread. An anonymous sender must stay
+                // anonymous, even if the relay supplied a receipt signer.
+                if (row.zap.sender) go("profile", row.zap.sender)
+            } else go("profile", row.zap.recipient)
         } else if (row.attestation && backend.mode !== "thread" && backend.mode !== "saved"
                 && backend.addressLink(row.address)) openReference(row.address)
         else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
@@ -770,7 +780,7 @@ ApplicationWindow {
     Shortcut { sequence: "Shift+Home"; enabled: win.reading && backend.mode === "thread"; onActivated: win.focusThread() }
     Key { sequence: "1"; onActivated: selectFeed("home") }
     Key { sequence: "2"; onActivated: selectFeed("photos") }
-    Key { sequence: "3"; onActivated: go("notifications") }
+    Key { sequence: "3"; onActivated: bar.floating ? selectFeed("notifications") : go("notifications") }
     Key { sequence: "4"; onActivated: go("saved") }
     Key { sequence: "["; onActivated: selector.move(-1) }
     Key { sequence: "]"; onActivated: selector.move(1) }
@@ -813,9 +823,9 @@ ApplicationWindow {
         onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link or local files first."))
     }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
-    NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Return"; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "L"; autoRepeat: false; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Right"; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { sequence: "Return"; autoRepeat: false; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
     Shortcut {
         sequence: "."
         enabled: win.reading && (!!win.current.moreBranch || ["earlier", "missing"].includes(win.current.gap))
@@ -1911,7 +1921,7 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: win.go("profile", account.pubkey)
-                        onPressAndHold: if (bar.floating) win.go("notifications")
+                        onPressAndHold: if (bar.floating) win.selectFeed("notifications")
                         background: null
                         contentItem: Item {
                             Rectangle {
@@ -2124,6 +2134,7 @@ ApplicationWindow {
                 mask: visible ? Number(backend.target) || 0 : 0
                 searchHost: searchSlot
                 onChange: mask => {
+                    if (mask === alerts.mask) return
                     win.restore = {top: true}
                     sync.edit({filters: mask})
                 }
@@ -2912,10 +2923,14 @@ ApplicationWindow {
                                 PersonStrip { token: cell.note.id; person: cell.note; alert: true }
                             }
                             onActivate: {
-                                if (win.actionsFor) win.actionsFor = ""
-                                else win.openNote(cell.note)
+                                if (win.actionsFor) { win.actionsFor = ""; return }
+                                list.currentIndex = cell.index
+                                win.openNote(cell.note)
                             }
-                            onProfile: key => win.go("profile", key)
+                            onProfile: key => {
+                                list.currentIndex = cell.index
+                                win.go("profile", key)
+                            }
                         }
                     }
                     Rectangle {
@@ -3795,19 +3810,29 @@ ApplicationWindow {
                 text: qsTr("No matching issues")
                 color: win.muted
             }
+            Timer {
+                interval: 1500
+                running: emptyAlerts.waiting && !emptyAlerts.settled
+                onTriggered: emptyAlerts.settled = true
+            }
             BusyIndicator {
                 id: loading
                 anchors.centerIn: parent
                 width: 32
                 height: 32
                 visible: running
-                running: !win.lookup && !list.count && !!backend.profile.loadingFeed && !backend.cacheError
+                running: !win.lookup && !list.count && !backend.cacheError && !(alerts.visible && emptyAlerts.searching)
+                    && (!!backend.profile.loadingFeed || (alerts.visible && !emptyAlerts.settled))
                 Accessible.name: qsTr("Loading notes")
             }
             IconButton {
                 id: emptyAlerts
                 anchors.centerIn: list
                 readonly property bool searching: !!alerts.query.trim()
+                property bool settled: false
+                readonly property bool waiting: alerts.visible && !list.count && !backend.profile.loadingFeed
+                    && !backend.cacheError && !searching
+                onWaitingChanged: settled = false
                 visible: alerts.visible && !list.count && !loading.running
                     && (searching || (!readerStatus.problem && !readerStatus.offline && !readerStatus.hidden))
                 glyph: searching ? "search" : "bell"

@@ -199,7 +199,11 @@ QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &ke
             const auto tag = value.toArray();
             if (tag.at(0) == "p" && (event.kind == 7 || author.isEmpty()))
                 author = tag.at(1).toString().toLower();
-            if (tag.at(0) == "k" && kind < 0) kind = tag.at(1).toString().toInt();
+            if (tag.at(0) == "k" && kind < 0) {
+                bool ok = false;
+                const int candidate = tag.at(1).toString().toInt(&ok);
+                if (ok && candidate >= 0 && candidate <= 65535) kind = candidate;
+            }
         }
         if (event.kind == 6) kind = 1;
         if (!Nostr::isId(author)) author.clear();
@@ -212,7 +216,12 @@ QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &ke
                 special[relay].insert(key);
         }
     }
-    return missing(key, author, kind, {}, hints);
+    auto card = missing(key, author, kind, {}, hints);
+    // A reaction's kind hint only helps when we have no verified post.
+    // Send the public note ID alone to the web viewer, never the hint.
+    if (event.kind == 7 && kind >= 0 && !Content::readable(kind))
+        card["external"] = Nostr::encode(key, false);
+    return card;
 }
 
 QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets, bool expanded) {
@@ -223,7 +232,9 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         if (it == view.cend()) {
             if (allowed(event.parent, {})) {
                 if (reactionTargets.size() < 160) reactionTargets.append(event.parent);
-                if (!item.contains("notification")) previews.append(missingActivity(event, event.parent));
+                const auto target = missingActivity(event, event.parent);
+                if (item.contains("notification")) item["notificationTarget"] = target;
+                else previews.append(target);
             }
         } else if (!hidden.contains(it->id) && Content::readable(it->kind) && !Content::collection(it->kind)) {
             const auto card = preview(*it, it->id, false, expanded);
