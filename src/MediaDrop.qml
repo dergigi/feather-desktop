@@ -8,30 +8,24 @@ DropArea {
     required property color panel
     required property bool allowUpload
     property bool localDrag: false
-    readonly property bool offerUpload: localDrag && allowUpload && backend.uploadOnPick && height >= 148
+    property bool attachOnly: false
+    readonly property bool offerUpload: localDrag && allowUpload && backend.uploadOnPick
+    readonly property bool automatic: offerUpload && !attachOnly
+    function privateDrop(event) {
+        return incomingMedia.shiftDrop() || (localTarget.visible
+            && localTarget.contains(localTarget.mapFromItem(zone, event.x, event.y)))
+    }
     signal uploadRequested(var files)
 
-    // The target appears during a drag. A drop where it just appeared
-    // stays private until the pointer has actually moved onto the target.
-    property bool outside: false
-    onOfferUploadChanged: { outside = false; highlighted = false }
-    property bool highlighted: false
-    function overUpload(event) {
-        return zone.offerUpload && upload.contains(upload.mapFromItem(zone, event.x, event.y))
-    }
     onEntered: event => {
         event.accepted = event.hasUrls
         localDrag = event.hasUrls && event.urls.every(url => String(url).startsWith("file:"))
-        highlighted = false
-        outside = !overUpload(event)
+        attachOnly = privateDrop(event)
     }
-    onPositionChanged: event => {
-        const over = overUpload(event)
-        if (!over) outside = true
-        highlighted = outside && over
-    }
+    onPositionChanged: event => attachOnly = privateDrop(event)
     onDropped: event => {
-        if (highlighted && overUpload(event) && event.urls.every(url => String(url).startsWith("file:"))) {
+        if (automatic && !privateDrop(event)
+                && event.urls.every(url => String(url).startsWith("file:"))) {
             const files = attachmentPicker.files(incomingMedia.localFiles(event.urls))
             if (files.length) uploadRequested(files)
         } else incomingMedia.receive(event.urls)
@@ -48,28 +42,29 @@ DropArea {
         radius: 12
         Label {
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: upload.visible ? -30 : 0
             width: parent.width - 24
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             color: zone.blue
-            text: qsTr("Drop a Nostr link, pictures or videos here")
+            text: zone.automatic ? qsTr("Upload publicly") : zone.localDrag ? qsTr("Attach only")
+                : qsTr("Drop a Nostr link, pictures or videos here")
         }
         Rectangle {
-            id: upload
-            visible: zone.offerUpload
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: 26
-            width: Math.min(parent.width - 24, title.implicitWidth + 40)
-            height: 48
+            id: localTarget
+            visible: zone.offerUpload && zone.height > 150
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
+            height: 42
+            width: label.implicitWidth + 36
             radius: height / 2
-            color: zone.highlighted ? zone.blue : "transparent"
+            color: zone.attachOnly ? zone.blue : "transparent"
             border.color: zone.blue
             Label {
-                id: title
+                id: label
                 anchors.centerIn: parent
-                text: qsTr("Upload publicly")
-                color: zone.highlighted ? zone.panel : zone.blue
+                text: qsTr("Attach only")
+                color: zone.attachOnly ? zone.panel : zone.blue
             }
         }
     }

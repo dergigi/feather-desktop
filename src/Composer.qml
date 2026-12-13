@@ -115,7 +115,7 @@ Item {
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
     readonly property bool canSave: ready && text.length <= 8000 && !sensitive
     readonly property bool composing: field.inputMethodComposing
-    readonly property bool canSend: canSave && !busy
+    readonly property bool canSend: canSave && !busy && !pasting
         && (media.length > 0 || (!picture && text.trim().length > 0))
     readonly property bool mining: busy && progress.stage === "mining"
     readonly property bool uploading: busy && !mining && attachments.length > 0 && progress.stage !== "signing"
@@ -124,7 +124,7 @@ Item {
     readonly property bool pendingFiles: attachments.some(file => !file.upload)
     readonly property bool canUpload: editable && pendingFiles && !sensitive && text.length <= 8000
     signal uploadNow(var files)
-    // Only an explicit public picker or drop target can authorize files.
+    // Approval applies only to the current picker, drag or image paste.
     // Keep approval out of saved drafts and external share requests.
     property var picked: []
     function uploadPicked() {
@@ -136,7 +136,18 @@ Item {
     signal cancelUpload()
     signal warning(string message)
 
+    property int pasting: 0
+    property int privatePastes: 0
+    onCancellingChanged: if (cancelling) privatePastes = pasting
+    function pasteImage() {
+        if (!draftRequest || cancelling) return
+        if (pasting >= 2) { warning(qsTr("Wait for the picture to load.")); return }
+        if (ready && attachments.length + pasting >= fileLimit) { warning(limitMessage); return }
+        ++pasting
+        attachmentPicker.pasteImage(draftRequest, account, target, backend.uploadOnPick)
+    }
     function openDraft(key, id, selected = "", person = {}, reference = "") {
+        pasting = privatePastes = 0
         picked = []
         preview.index = 0
         completed = false
@@ -160,6 +171,8 @@ Item {
         attachmentPicker.cancel()
         if (sent) attachmentPicker.save(account, target, {})
         else save()
+        if (target) attachmentPicker.cleanImages(account, target)
+        pasting = privatePastes = 0
         completed = false
         ready = false
         draftRequest = 0
@@ -405,6 +418,14 @@ Item {
                 self.pickWhenReady = false
                 attachmentPicker.open(self.picture, backend.uploadOnPick)
             }
+        }
+        function onImageReady(request, url, upload) {
+            if (request !== self.draftRequest) return
+            --self.pasting
+            const approved = upload && !self.privatePastes
+            if (self.privatePastes) --self.privatePastes
+            if (!url.toString()) { self.warning(qsTr("Could not paste this picture.")); return }
+            self.receive(attachmentPicker.files([url]), approved)
         }
         function onSelected(files, upload) { self.add(files, upload) }
         function onFailed(message) { self.warning(message) }

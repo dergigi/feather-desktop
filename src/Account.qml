@@ -355,6 +355,11 @@ Item {
         row = ({})
     }
     readonly property bool editing: sheet.visible && writing
+    function pasteImage() {
+        if (!pubkey || closingDraft || (busy && !uploadingDraft)) return
+        if (!editing) open("compose", {}, "", "compose")
+        if (editor.account === pubkey) editor.pasteImage()
+    }
     function attach(files, upload = false) {
         if (!pubkey || (busy && !(editing && uploadingDraft && editor.account === pubkey))) return
         if (!editing) open("compose", {}, "", "compose")
@@ -736,6 +741,7 @@ Item {
         padding: compactReaction || (reply && height < 440) ? 12 : reply ? 24 : 22
         closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onAboutToHide: if (self.writing) editor.cancelling = true
         onClosed: {
             qrScanner.stop()
             if (self.mode === "login") self.stopPairing()

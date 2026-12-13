@@ -11,6 +11,7 @@ Item {
     required property color panel
     signal notice(string message)
     signal openLink(string raw, var pointer)
+    signal imageRequested()
     signal composeRequested(var files, bool upload)
     property var waiting: []
     property string pendingLink: ""
@@ -79,6 +80,11 @@ Item {
     Connections {
         target: incomingMedia
         function onLinkReceived(raw) { inbox.acceptLink(raw) }
+        function onImagePasted() {
+            if (inbox.session.editing) inbox.session.pasteImage()
+            else if (inbox.canCompose && inbox.session.pubkey && !inbox.session.busy)
+                inbox.imageRequested()
+        }
         function onReceived(urls) {
             inbox.activate()
             inbox.accept(attachmentPicker.files(urls))

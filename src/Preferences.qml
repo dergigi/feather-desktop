@@ -148,7 +148,7 @@ Popup {
             Toggle {
                 visible: backend.loggedIn
                 glyph: "upload"
-                label: qsTr("Auto-upload picked files to Blossom (public)")
+                label: qsTr("Auto-upload media to Blossom (public)")
                 selected: backend.uploadOnPick
                 onChange: value => backend.uploadOnPick = value
             }

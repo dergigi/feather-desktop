@@ -16,6 +16,7 @@ public:
     int maxFiles() const { return queueLimit; }
     bool forward(const QStringList &files, const QString &link);
     void start(const QStringList &files, const QString &link);
+    Q_INVOKABLE bool shiftDrop() const { return shift; }
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE bool pasteShared();
     void offerFile(const QString &key, const QString &path);
@@ -33,10 +34,13 @@ public slots:
 
 signals:
     void applicationsFound(QString uri, QVariantList apps);
+    void imagePasted();
     void received(const QList<QUrl> &urls);
     void linkReceived(const QString &raw);
     void rejected(const QString &message);
 private:
+    bool eventFilter(QObject *, QEvent *event) override;
+    bool shift = false;
     QString fileKey, filePath;
     quint64 fileGeneration = 0;
     bool ready = false;

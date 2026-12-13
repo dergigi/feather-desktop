@@ -697,6 +697,10 @@ ApplicationWindow {
         // Reader overlays can yield immediately. Let the user finish any
         // account action or issue draft before opening a new composer.
         canCompose: available && !account.active && !issueForm.visible
+        onImageRequested: {
+            dismissOverlays()
+            account.pasteImage()
+        }
         onComposeRequested: (files, upload) => {
             dismissOverlays()
             account.attach(files, upload)
@@ -985,7 +989,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+O"; onActivated: win.compose(true) }
     Key {
         sequence: "Ctrl+V"
-        onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link or local files first."))
+        onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link, image or local files first."))
     }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
     NoteKey { sequence: "L"; autoRepeat: false; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -4705,7 +4709,7 @@ ApplicationWindow {
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+U", qsTr("Upload attachments while writing")],
-                        ["Ctrl+V", qsTr("Paste a Nostr link or files")],
+                        ["Ctrl+V", qsTr("Paste a Nostr link, image or files")],
                         ["Ctrl+G", qsTr("Add a GIF while writing")],
                         ["Ctrl+M", qsTr("Open profile pictures or preview draft attachments")],
                         ["← → / Delete", qsTr("Change preview / remove from draft")],

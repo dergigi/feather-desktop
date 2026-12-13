@@ -176,6 +176,7 @@ int main(int argc, char *argv[]) {
         return 1;
     engine.rootObjects().constFirst()->installEventFilter(&deleteKey);
 
+    engine.rootObjects().constFirst()->installEventFilter(&incoming);
     incoming.start(shared, link);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see

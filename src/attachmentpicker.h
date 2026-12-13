@@ -17,9 +17,12 @@ public:
     Q_INVOKABLE uint load(const QString &account, const QString &target, const QString &selection,
                           const QVariantMap &person, const QString &reference);
     Q_INVOKABLE void save(const QString &account, const QString &target, const QVariantMap &draft);
+    Q_INVOKABLE void pasteImage(uint request, const QString &account, const QString &target, bool upload);
+    Q_INVOKABLE void cleanImages(const QString &account, const QString &target);
     Q_INVOKABLE QVariantList links(const QString &text) const;
     Q_INVOKABLE QVariantList files(const QList<QUrl> &urls) const;
 signals:
+    void imageReady(uint request, QUrl url, bool upload);
     void restored(uint request, const QVariantMap &draft);
     void storageError(const QString &message);
 private slots:

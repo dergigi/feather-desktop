@@ -3,6 +3,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDir>
+#include <QDropEvent>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -13,6 +14,14 @@
 namespace {
 const auto service = QStringLiteral("org.dergigi.Feather.Desktop");
 const auto path = QStringLiteral("/Media");
+}
+
+// Qt Quick's DropArea omits keyboard modifiers. Read them on the receiving
+// window before it dispatches the same drag to the reader or composer.
+bool IncomingMedia::eventFilter(QObject *, QEvent *event) {
+    if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop)
+        shift = static_cast<QDropEvent *>(event)->modifiers().testFlag(Qt::ShiftModifier);
+    return false;
 }
 
 bool IncomingMedia::forward(const QStringList &files, const QString &link) {
@@ -60,7 +69,14 @@ bool IncomingMedia::pasteShared() {
 
 bool IncomingMedia::pasteFiles() {
     const auto *data = QGuiApplication::clipboard()->mimeData();
-    if (!data || !data->hasUrls()) return false;
+    if (!data) return false;
+    // A clipboard URL is a reference supplied by another application.
+    // Only actual image pixels can take the screenshot upload path.
+    if (!data->hasUrls() && !data->hasText() && (data->hasImage() || data->hasFormat("image/png"))) {
+        emit imagePasted();
+        return true;
+    }
+    if (!data->hasUrls()) return false;
     const auto urls = data->urls();
     if (std::none_of(urls.cbegin(), urls.cend(), [](const auto &url) { return url.isLocalFile(); }))
         return false;

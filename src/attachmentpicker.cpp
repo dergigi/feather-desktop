@@ -10,6 +10,11 @@
 #include <QStringTokenizer>
 #include <QUrl>
 
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QImageWriter>
+#include <QMimeData>
+#include <QTemporaryFile>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusArgument>
@@ -149,6 +154,25 @@ QString draftPath(const QString &account, const QString &target) {
         return {};
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
         + "/drafts/" + account + "/" + target + ".json";
+}
+// Each draft owns its clipboard copies. Never unlink a path read from JSON.
+void pruneImages(const QString &path) {
+    if (path.isEmpty()) return;
+    QDir folder(path + ".media");
+    if (!folder.exists() || QFileInfo(folder.path()).isSymLink()) return;
+    QSet<QString> keep;
+    QFile file(path);
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly) || file.size() > maxDraftBytes) return;
+        const auto saved = QJsonDocument::fromJson(file.readAll());
+        if (!saved.isObject()) return;
+        for (const auto &item : saved.toVariant().toMap().value("attachments").toList())
+            keep.insert(item.toMap().value("source").toString());
+    }
+    for (const auto &image : folder.entryInfoList({"Screenshot-*.png"}, QDir::Files | QDir::NoSymLinks))
+        if (!keep.contains(QUrl::fromLocalFile(image.absoluteFilePath()).toString(QUrl::FullyEncoded)))
+            folder.remove(image.fileName());
+    if (folder.isEmpty()) QDir().rmdir(folder.path());
 }
 }
 
@@ -337,12 +361,50 @@ void AttachmentPicker::handleResponse(uint response, const QVariantMap &results)
     else emit selected(list, uploadSelection);
 }
 
+void AttachmentPicker::pasteImage(uint request, const QString &account, const QString &target, bool upload) {
+    const auto path = draftPath(account, target);
+    const auto *clipboard = QGuiApplication::clipboard();
+    const auto *data = clipboard->mimeData();
+    // Wayland screenshot tools can offer only the raw PNG MIME type.
+    const auto image = data && data->hasFormat("image/png")
+        ? QImage::fromData(data->data("image/png"), "PNG") : clipboard->image();
+    if (path.isEmpty() || image.isNull() || image.sizeInBytes() > 128 * 1024 * 1024) {
+        emit imageReady(request, {}, false);
+        return;
+    }
+    QMetaObject::invokeMethod(storage, [this, image, path, request, upload] {
+        const QString folder = path + ".media";
+        QTemporaryFile file(folder + "/Screenshot-XXXXXX.png");
+        if (!QDir().mkpath(folder) || QFileInfo(folder).isSymLink()
+                || !QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)
+                || !file.open()
+                || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)) {
+            emit imageReady(request, {}, false);
+            return;
+        }
+        QImageWriter writer(&file, "png");
+        writer.setCompression(10);
+        if (!writer.write(image) || !file.flush()) {
+            emit imageReady(request, {}, false);
+            return;
+        }
+        file.setAutoRemove(false);
+        file.close();
+        emit imageReady(request, QUrl::fromLocalFile(file.fileName()), upload);
+    });
+}
+
+void AttachmentPicker::cleanImages(const QString &account, const QString &target) {
+    QMetaObject::invokeMethod(storage, [path = draftPath(account, target)] { pruneImages(path); });
+}
+
 uint AttachmentPicker::load(const QString &account, const QString &target, const QString &selection,
                             const QVariantMap &person, const QString &reference) {
     const uint request = ++draftRequest;
     QMetaObject::invokeMethod(storage, [this, request, account, target, selection, person, reference] {
         QVariantMap draft;
         QFile file(draftPath(account, target));
+        pruneImages(file.fileName());
         if (file.fileName().isEmpty() || QFileInfo(file).isSymLink()) {
             emit restored(request, {{"unreadable", true}});
             return;
@@ -391,8 +453,9 @@ void AttachmentPicker::save(const QString &account, const QString &target, const
         for (const auto &entry : folder.entryInfoList({"*.json"}, QDir::Files | QDir::NoSymLinks, QDir::Time)) {
             const auto id = entry.completeBaseName();
             if (id == target || !Nostr::isId(id)) continue;
-            if (++count > 16 && !QFile::remove(entry.absoluteFilePath()))
-                emit storageError(tr("Could not remove an old reply draft."));
+            if (++count <= 16) continue;
+            if (QFile::remove(entry.absoluteFilePath())) pruneImages(entry.absoluteFilePath());
+            else emit storageError(tr("Could not remove an old reply draft."));
         }
     });
 }
