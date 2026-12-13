@@ -39,6 +39,7 @@ Popup {
         scroll.ScrollBar.vertical.position = 0
         mediaStorage.refresh()
         state.refresh(true)
+        state.refreshServers()
     }
     component ActionIcon: ToolButton {
         id: action
@@ -159,6 +160,55 @@ Popup {
                 label: qsTr("Auto-upload media to Blossom (public)")
                 selected: backend.uploadOnPick
                 onChange: value => backend.uploadOnPick = value
+            }
+            RowLayout {
+                visible: backend.loggedIn && sheet.state.uploadServers.length > 1
+                Layout.fillWidth: true
+                spacing: 12
+                ToolButton {
+                    icon.source: "qrc:/icons/storage.svg"
+                    icon.color: sheet.blue
+                    focusPolicy: Qt.NoFocus
+                    Accessible.ignored: true
+                    onClicked: serverChoice.popup.open()
+                }
+                ComboBox {
+                    id: serverChoice
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    flat: true
+                    Accessible.name: qsTr("Preferred upload server")
+                    model: [qsTr("Use profile order")].concat(sheet.state.uploadServers.map(url => url.slice(8)))
+                    currentIndex: sheet.state.uploadServers.indexOf(sheet.state.preferredServer) + 1
+                    onActivated: index => sheet.state.prefer(index ? sheet.state.uploadServers[index - 1] : "")
+                    background: Rectangle {
+                        radius: 8
+                        color: serverChoice.hovered || serverChoice.visualFocus ? Qt.alpha(sheet.blue, 0.1) : "transparent"
+                        border.color: sheet.blue
+                        border.width: serverChoice.visualFocus ? 1 : 0
+                    }
+                    popup.background: Rectangle {
+                        radius: 12
+                        color: theme.light ? "#ffffff" : "#233441"
+                    }
+                    contentItem: Item {
+                        implicitHeight: 44
+                        Column {
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
+                            Label { text: serverChoice.Accessible.name; width: parent.width; elide: Text.ElideRight }
+                            Label {
+                                width: parent.width
+                                text: serverChoice.currentText
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                color: sheet.muted
+                                font.pixelSize: 13
+                            }
+                        }
+                    }
+                }
             }
             RowLayout {
                 visible: backend.loggedIn

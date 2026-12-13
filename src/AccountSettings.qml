@@ -1,9 +1,27 @@
 import QtQuick
+import QtCore
 
 Item {
     id: state
     required property var bridge
     property string owner: ""
+    property string preferredServer: ""
+    property var uploadServers: []
+    property int serverTicket: 0
+    Settings {
+        id: uploads
+        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/preferences.ini"
+        category: "blossom"
+    }
+    function refreshServers() {
+        if (!owner || !bridge || bridge.preview) return
+        bridge.send({action: "uploadServers", owner, ticket: ++serverTicket, outbox: backend.profile.outbox || []})
+    }
+    function prefer(server) {
+        if (!owner || (server && !uploadServers.includes(server))) return
+        uploads.setValue(owner, server)
+        preferredServer = server
+    }
     property bool proofOfWork: true
     property int filters: 0
     property int revision: 0
@@ -16,6 +34,9 @@ Item {
     function session(key) {
         retry.stop()
         ++revision
+        ++serverTicket
+        uploadServers = []
+        preferredServer = key ? uploads.value(key, "") : ""
         owner = key
         proofOfWork = true
         filters = 0
@@ -57,6 +78,8 @@ Item {
         target: state.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
+            if (data.uploadServers && data.owner === state.owner && data.ticket === state.serverTicket)
+                state.uploadServers = data.uploadServers
             if (!data.settings || data.owner !== state.owner || data.revision !== state.revision) return
             state.syncing = false
             state.apply(data.settings)

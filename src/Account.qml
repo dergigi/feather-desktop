@@ -30,6 +30,7 @@ Item {
         quickGrant = ""
         changingQuickZaps = false
     }
+    required property string preferredServer
     property bool proofOfWork: true
     signal viewSettings()
     signal viewRecipient(string key)
@@ -264,7 +265,7 @@ Item {
         uploadingDraft = true
         awaitingBridge = true
         bridge.send({action: "uploadDraft", owner: editor.account, picture: editor.picture,
-                     attachments: files, remaining: 8000 - editor.text.length, outbox: backend.profile.outbox || []})
+                     preferredServer, attachments: files, remaining: 8000 - editor.text.length, outbox: backend.profile.outbox || []})
     }
     function send(action, value = "") {
         if (!bridge || busy) return
@@ -276,6 +277,7 @@ Item {
         if (writing) editor.beginUpload()
         message = ""
         const request = {action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+            preferredServer: writing ? preferredServer : undefined,
             gifs: writing ? editor.gifs : [],
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
@@ -461,7 +463,7 @@ Item {
                 }
                 return
             }
-            if (data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
+            if (data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.uploadServers || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id

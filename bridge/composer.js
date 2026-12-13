@@ -67,7 +67,7 @@ function gifMedia(gifs, caption, picture) {
 const minimumLink = 10 + 64
 const fullDraft = 'Shorten the draft or remove attachments to make room for the uploaded links.'
 
-export async function uploadAttachments({ pool, account, outbox, attachments, picture, output, signal,
+export async function uploadAttachments({ pool, account, outbox, preferredServer, attachments, picture, output, signal,
   caption, remaining = 8000 - (caption?.length || 0) }) {
   if (!Array.isArray(attachments) || attachments.length > 256) fail('Queue at most 256 files.')
   if (picture && attachments.length > 32) fail('Attach at most 32 files.')
@@ -106,6 +106,9 @@ export async function uploadAttachments({ pool, account, outbox, attachments, pi
     if (!servers) {
       progress({ stage: 'Looking up servers' })
       servers = await serverList(pool, account.pubkey, outbox, signal)
+      // A local preference may reorder the current signed list, never add to it.
+      const index = servers.indexOf(preferredServer)
+      if (index > 0) servers.unshift(...servers.splice(index, 1))
     }
     const file = await upload({ account, source: attachment.source, servers, picture, progress, signal })
     // The editor already has the receipt if the returned URL is too long.
@@ -116,7 +119,7 @@ export async function uploadAttachments({ pool, account, outbox, attachments, pi
   return uploads
 }
 
-export async function compose({ pool, account, action, row, value, outbox, attachments = [], gifs = [], picture = false, output, signal }) {
+export async function compose({ pool, account, action, row, value, outbox, preferredServer, attachments = [], gifs = [], picture = false, output, signal }) {
   const caption = value.trim()
   if (value.length > 8000) fail('Use at most 8,000 characters.')
   if (sensitive.test(value))
@@ -127,7 +130,7 @@ export async function compose({ pool, account, action, row, value, outbox, attac
   if (picture && count > 32) fail('Attach at most 32 files.')
   if (picture && (action !== 'compose' || !count)) fail('Add at least one picture.')
   if (action === 'reply') note(action, row, '…') // Check the thread before requesting any uploads.
-  const uploads = await uploadAttachments({ pool, account, outbox, attachments, picture, output, signal, caption })
+  const uploads = await uploadAttachments({ pool, account, outbox, preferredServer, attachments, picture, output, signal, caption })
   const urls = [...uploads.keys()].filter(url => !caption.includes(url))
   const content = [caption, urls.join('\n')].filter(Boolean).join('\n\n')
   if (!picture && content.length > 8000) fail('Shorten the draft to make room for the uploaded links.')

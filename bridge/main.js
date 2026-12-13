@@ -7,6 +7,7 @@ import { editList, unlockList, privateInterests } from './lists.js'
 import { mine } from './pow.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readSettings, saveChanges, syncSettings } from './settings.js'
+import { serverList } from './blossom.js'
 import { compose, uploadAttachments } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
@@ -314,6 +315,7 @@ async function handle(request) {
     upload = new AbortController()
     const preferred = signerRoutes(outbox || [])
     await uploadAttachments({ pool, account, outbox: preferred.length ? preferred : defaults,
+      preferredServer: request.preferredServer,
       attachments: request.attachments, picture: request.picture, remaining: request.remaining, output, signal: upload.signal })
     return output({ uploaded: true })
   }
@@ -337,7 +339,7 @@ async function publish(request, account, pool, signal) {
   let template
   if (composing) {
     template = await compose({ pool, account, action, row, value, outbox: routes,
-      attachments, gifs: request.gifs, picture, output, signal })
+      preferredServer: request.preferredServer, attachments, gifs: request.gifs, picture, output, signal })
   } else if (action === 'vote') {
     template = vote(row, choices)
     routes = signerRoutes(voteRelays(row, routes))
@@ -497,6 +499,15 @@ input.on('line', async line => {
     return output({ walletQr: request.ticket, valid })
   }
   if (request.background === true) return submitAction(request)
+  if (request.action === 'uploadServers') {
+    const { owner, ticket, outbox } = request
+    if (!account || owner !== account.pubkey || changingSession) return
+    const session = account
+    let uploadServers = []
+    try { uploadServers = await serverList(pool, owner, outbox) } catch { /* No usable list. */ }
+    if (account === session) output({ owner, ticket, uploadServers })
+    return
+  }
   if (request.action === 'settings' || request.action === 'localSettings') return updateSettings(request)
   if (request.action === 'rememberPairing') {
     if (!account && pairing && 'remember' in pairing) pairing.remember = request.remember === true
