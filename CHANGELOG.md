@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-13
+
+### Added
+
+- Note details recognize the same 33 clients as Feather for Android. Click the name or press `Alt+A` to open one of 21 Zapstore listings in Feather. The other 12 clients open their official websites.
+- Client icons ship with Feather. Showing them makes no network requests.
+
 ## [0.45.0] - 2026-12-13
 
 ### Added
@@ -529,7 +536,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...HEAD
+[0.46.0]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dergigi/feather-desktop/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/dergigi/feather-desktop/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/dergigi/feather-desktop/compare/v0.42.0...v0.43.0

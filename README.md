@@ -206,6 +206,8 @@ Automatic previews are on by default. Sites you scroll past can see your IP addr
 
 Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address, or use `Alt+←` and `Alt+→` to move between relays and `Alt+Y` to copy the selected address.
 
+If the author included a client name, it appears to the right of the relays. Click a recognized name or press `Alt+A` to open its Zapstore listing in Feather or its website in your browser. The author can put any name here. Feather uses [bundled names, icons and destinations](src/Clients.js) and leaves unfamiliar names unlinked.
+
 Feather keeps up to 12 relay addresses per event in a local database for each account. It trims the history to the 16,384 most recent events in batches. The history can outlast the cached notes. If Feather has no record of a delivery, it leaves the relay list empty.
 
 Copied note links, replies, quotes, reposts and reactions can include public relay hints. When Feather hasn’t seen the note arrive, those hints can come from the author’s relay list.
@@ -349,6 +351,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |
+| `Alt+A` | Open the client shown in note details |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
 | `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
