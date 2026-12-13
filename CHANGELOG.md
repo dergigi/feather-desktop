@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-13
+
+### Added
+
+- Muted replies stay collapsed in conversations. Direct replies from muted accounts appear last. Press `Enter` on a row with an eye to read the cached text.
+- Hold `Delete` or the red trash icon for 800 ms to request deletion of your own note, reply or photo post. If no relay confirms, hold again to resend the signed request.
+
+### Changed
+
+- The photo composer keeps the plus tile beside your pictures. It shows upload progress and file sizes above the caption.
+- You now have up to three minutes to approve a signing request after login.
+
 ## [0.17.0] - 2026-12-13
 
 ### Added
@@ -226,7 +238,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/dergigi/feather-desktop/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...v0.15.0

@@ -25,7 +25,7 @@ The reader uses C++ and Qt Quick. A local Node.js process (use Node 24 or newer)
 
 Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signer](https://github.com/nostr-protocol/nips/blob/master/46.md) such as Amber. You can also paste a `bunker://` link into the sign-in sheet. Your private key stays in the signer.
 
-Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list.
+Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list. You have up to three minutes to approve a signing request.
 
 Press `W` to paste a Nostr Wallet Connect link. Choose **Refresh** to see the wallet name and balance if your connection allows it.
 
@@ -55,7 +55,9 @@ In Posts, you’ll see up to three notes together when someone continues their o
 
 Follow the [line between avatars](docs/conversation.png) to read one exchange. A break in the line marks another branch. Press `.` on three dots to see more replies or load earlier notes. Feather remembers the last eight conversations on this device so you can reopen them while the relays catch up. Some replies may still be missing.
 
-A trash icon means the author deleted a note. If you also see an eye, press `Enter` to read or hide the cached text. Feather won’t fetch a deleted note for this preview or load its media.
+A crossed-out person marks a muted account. Direct replies from muted accounts appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. The account stays muted.
+
+A gray trash icon means the author deleted a note. If you also see an eye, press `Enter` to read or hide the cached text. Feather won’t fetch a deleted note for this preview or load its media.
 
 ## Settings
 
@@ -75,7 +77,7 @@ A repost shares a card with the original note. Click the names above the card or
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
 
-Press `N` to write a note. In Photos, `N` starts a photo post. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
 
 To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
 
@@ -83,7 +85,9 @@ After you approve a post, Feather saves the signed event on this computer before
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. Quitting or signing out pauses delivery until the same account signs in again. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
-Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
+Right-click a post for its actions. You can also use the Menu key.
+
+To request deletion of your own post, hold `Delete` for 800 ms. You can also right-click your name and hold the red trash icon. Release early to cancel. Feather asks your signer for approval and hides the post once a relay confirms the request. If delivery fails, hold again to resend the same signed request. Other people may still have copies.
 
 Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
 
@@ -197,7 +201,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `D` / `E` | Expand note details / browse activity |
 | `V` / `Z` | Choose or undo a reaction / zap |
-| `T` / `Delete` | Review a repost or undo it / review deletion of your post |
+| `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
 | `A` | Sign in or open your account |
 | `Ctrl+,` | Open settings |
