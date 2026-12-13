@@ -18,6 +18,11 @@ Item {
     // Keep receipts in memory across cut/paste and Undo. Only files still
     // present in the draft are saved, previewed or sent.
     property var localFiles: []
+    property var missingSources: []
+    property int previewRevision: 0
+    function missingOriginal(file) {
+        return !!file.upload && missingSources.includes(file.source)
+    }
     property var attachments: []
     readonly property var failedServers: {
         const hosts = []
@@ -189,6 +194,7 @@ Item {
         field.clear()
         draft = ({})
         localFiles = []
+        missingSources = []
         gifs = []
         gifPicker.close()
         preview.close()
@@ -267,7 +273,7 @@ Item {
         if (!upload) return file
         let details = uploadSize(upload)
         if (upload.width > 0 && upload.height > 0) details += " · " + upload.width + " × " + upload.height
-        return Object.assign({}, file, {details})
+        return Object.assign({}, file, {details, missingOriginal: missingOriginal(file)})
     }
     function inspect(index) {
         if (!canWrite || !media[index]) return
@@ -408,6 +414,7 @@ Item {
             field.text = draft.text || ""
             draftMentions.restore(field.textDocument, draft, self.blue)
             self.draft = draftMentions.snapshot(field.textDocument)
+            self.missingSources = draft.missingSources || []
             self.localFiles = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
             self.gifs = gifSearch.restored(draft.gifs || [])
             self.pruneGifs()
@@ -545,9 +552,18 @@ Item {
                                 Image {
                                     id: thumb
                                     anchors.fill: parent
-                                    source: tile.modelData.gif
-                                        ? backend.imageSource(tile.modelData.gif.still || tile.modelData.gif.url)
-                                        : tile.modelData.video || tile.modelData.linked ? "" : tile.modelData.source
+                                    readonly property bool loaded: status === Image.Ready && implicitWidth > 1
+                                    source: {
+                                        const file = tile.modelData
+                                        if (file.gif) return backend.imageSource(file.gif.still || file.gif.url)
+                                        if (file.video) return ""
+                                        // Never send a draft link to a host just because the user typed it.
+                                        if (file.linked || self.missingOriginal(file)) {
+                                            const url = file.linked ? file.source : preview.uploadedSource(file.upload)
+                                            return backend.imageSource(url) + "/cached/" + self.previewRevision
+                                        }
+                                        return file.source
+                                    }
                                     fillMode: Image.PreserveAspectCrop
                                     clip: true
                                     asynchronous: true
@@ -568,7 +584,7 @@ Item {
                                 ControlsImpl.IconImage {
                                     anchors.centerIn: parent
                                     width: 32; height: 32
-                                    visible: !!tile.modelData.video || !!tile.modelData.linked
+                                    visible: !!tile.modelData.video || (!!tile.modelData.linked && !thumb.loaded)
                                     source: tile.modelData.video ? "icons/play.svg" : "icons/link.svg"
                                     sourceSize: Qt.size(32, 32)
                                     opacity: 0.9
@@ -577,7 +593,7 @@ Item {
                                 Label {
                                     anchors.centerIn: parent
                                     width: parent.width - 8
-                                    visible: !tile.modelData.video && !tile.modelData.linked && (thumb.status !== Image.Ready || thumb.implicitWidth <= 1)
+                                    visible: !tile.modelData.video && !tile.modelData.linked && !thumb.loaded
                                     elide: Text.ElideMiddle
                                     textFormat: Text.PlainText
                                     horizontalAlignment: Text.AlignHCenter
@@ -589,7 +605,7 @@ Item {
                                     anchors.bottomMargin: 5
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: parent.width - 8
-                                    visible: !!tile.modelData.linked && frame.height >= 72
+                                    visible: !!tile.modelData.linked && !thumb.loaded && frame.height >= 72
                                     text: tile.modelData.host || ""
                                     textFormat: Text.PlainText
                                     elide: Text.ElideMiddle
@@ -889,7 +905,10 @@ Item {
         id: preview
         account: self.account
         removable: self.removable(preview.file)
-        onClosed: if (self.visible && self.canWrite) field.forceActiveFocus()
+        onClosed: {
+            ++self.previewRevision
+            if (self.visible && self.canWrite) field.forceActiveFocus()
+        }
         onRemoveRequested: entry => {
             const index = self.media.findIndex(item => entry.gif ? item.gif?.url === entry.gif.url
                 : item.source === entry.source)

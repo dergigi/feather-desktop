@@ -94,7 +94,7 @@ public:
     QString key, source;
     QSize size;
     int generation = 0;
-    bool avatar = false, placeholder = false, speculative = false;
+    bool avatar = false, placeholder = false, speculative = false, cacheOnly = false;
     QString cacheKey() const { return avatar ? "avatar:" + source : source; }
     QString thumbnail;
     std::function<void(QString)> exported;
@@ -483,7 +483,7 @@ public:
                     continue;
                 }
             }
-            if (job->file.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+            if (request->cacheOnly || job->file.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
                 delete job;
                 if (request->speculative) return complete(request);
                 complete(request);
@@ -698,6 +698,7 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
     auto *request = new Request;
     request->key = id.section('/', 0, 0);
     request->source = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 1, 1).toLatin1(), QByteArray::Base64UrlEncoding));
+    request->cacheOnly = id.section('/', 2, 2) == "cached";
     request->avatar = id.section('/', 2, 2) == "avatar";
     request->placeholder = request->avatar && id.section('/', 3, 3) == "cached";
     request->size = size;
@@ -707,7 +708,7 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
             return;
         }
         request->generation = loader->disk.generation();
-        if (loader->promote(request)) return;
+        if (!request->cacheOnly && loader->promote(request)) return;
         if (loader->queue.size() >= 48)
             loader->queue.dequeue()->finish();
         loader->queue.enqueue(request);

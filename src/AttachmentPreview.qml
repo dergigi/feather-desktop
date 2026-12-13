@@ -10,12 +10,16 @@ Popup {
     property int index: 0
     property var files: []
     readonly property var file: files[index] || ({})
-    // The local path can be replaced after an upload. Never silently show
-    // different bytes as the confirmed copy or fetch a file just by paging.
-    property bool serverCopy: false
+    // Keep an explicit choice scoped to this attachment. A missing original
+    // starts on the verified copy, even when reached with the arrow keys.
+    property bool switched: false
+    readonly property bool serverCopy: !!receipt && (!!file.missingOriginal !== switched)
     readonly property var receipt: file.upload
+    function uploadedSource(upload) {
+        return "draft-upload:" + upload.hash + ":" + upload.size + ":" + upload.url
+    }
     readonly property string source: serverCopy && receipt
-        ? "draft-upload:" + receipt.hash + ":" + receipt.size + ":" + receipt.url
+        ? uploadedSource(receipt)
         : file.gif?.url || file.source || ""
     readonly property bool video: serverCopy && receipt ? (receipt.mime || "").startsWith("video/") : !!file.video
     readonly property bool photo: visible && !video
@@ -34,7 +38,7 @@ Popup {
         if (!items[at]) return
         // New files can arrive over D-Bus while previewing. Keep the
         // current selection stable until the editor regains focus.
-        serverCopy = false
+        switched = false
         files = items.slice()
         index = at
         controls = true
@@ -42,14 +46,14 @@ Popup {
     }
     function step(direction) {
         if (!files[index + direction]) return
-        serverCopy = false
+        switched = false
         index += direction
         controls = true
     }
     function toggleCopy() {
         if (!receipt) return
         controls = true
-        serverCopy = !serverCopy
+        switched = !switched
     }
     function removeCurrent() {
         if (!removable) return
@@ -58,7 +62,7 @@ Popup {
         removeRequested(entry)
     }
     onClosed: {
-        serverCopy = false
+        switched = false
         files = []
         picture.brightness = 100
     }

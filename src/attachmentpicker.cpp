@@ -420,6 +420,17 @@ uint AttachmentPicker::load(const QString &account, const QString &target, const
                 return;
             }
             draft = document.toVariant().toMap();
+            // Report missing originals separately. This snapshot belongs to
+            // the editor, never to the saved receipt or the upload request.
+            QStringList missing;
+            for (const auto &entry : draft.value("attachments").toList().mid(0, IncomingMedia::queueLimit)) {
+                const auto item = entry.toMap();
+                const auto source = item.value("source").toString();
+                if (!item.value("upload").toMap().isEmpty() && source.startsWith("file:///")
+                    && !QFileInfo(QUrl(source).toLocalFile()).isFile())
+                    missing.append(source);
+            }
+            draft.insert("missingSources", missing);
         }
         prefill(draft, target, selection, person, reference);
         emit restored(request, draft);
