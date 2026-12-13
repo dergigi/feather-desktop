@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QtEndian>
 #include <QUrl>
+#include <QSet>
 #include <secp256k1_schnorrsig.h>
 
 namespace Nostr {
@@ -36,7 +37,18 @@ Event verify(const QJsonObject &o) {
         || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
         || !Content::supported(e.kind))
         return {};
-    QString first, last;
+    QString first, last, lastHint, rootHint, addressHint;
+    QSet<QString> quoted;
+    const auto tags = o["tags"].toArray();
+    if (e.kind == 1) {
+        for (const auto &tag : tags)
+            if (tag.toArray().at(0) == "q") quoted.insert(tag.toArray().at(1).toString());
+    }
+    const auto address = [](const QString &value) {
+        const auto kind = value.section(':', 0, 0).toInt();
+        return value.count(':') >= 2 && kind >= 30000 && kind < 40000
+            && isId(value.section(':', 1, 1));
+    };
     for (const auto &tag : o["tags"].toArray()) {
         const auto parts = tag.toArray();
         if (!tag.isArray()) return {};
@@ -64,12 +76,22 @@ Event verify(const QJsonObject &o) {
             e.parent = value;
         }
         if (e.kind == 1111 || e.kind == 1244) {
-            if (k == "A") e.rootAddress = value;
-            if (k == "a") e.parentAddress = value;
-            if (k == "E" && isId(value)) e.root = value;
-            if (k == "K") e.rootKind = value;
-            if (k == "P" && isId(value)) e.rootAuthor = value;
-            if (k == "e" && isId(value)) e.parent = value;
+            if (k == "A" && e.rootAddress.isEmpty() && address(value)) {
+                e.rootAddress = value;
+                rootHint = parts.at(2).toString();
+            }
+            if (k == "a" && e.parentAddress.isEmpty() && address(value)) {
+                e.parentAddress = value;
+                addressHint = parts.at(2).toString();
+            }
+            if (k == "E" && e.root.isEmpty() && isId(value)) e.root = value;
+            if (k == "K" && e.rootKind.isEmpty()) e.rootKind = value;
+            if (k == "k" && e.parentKind.isEmpty()) e.parentKind = value;
+            if (k == "P" && e.rootAuthor.isEmpty()) e.rootAuthor = value;
+            if (k == "e" && e.parent.isEmpty() && isId(value)) {
+                e.parent = value;
+                e.parentHint = parts.at(2).toString();
+            }
             continue;
         }
         // Reposts name the first event. Reactions can copy thread tags, then
@@ -85,20 +107,35 @@ Event verify(const QJsonObject &o) {
         if (k != "e" || !isId(value))
             continue;
         const auto marker = parts.at(3).toString();
-        if (marker == "reply")
+        if (marker == "reply" && e.parent.isEmpty()) {
             e.parent = value;
-        else if (marker == "root")
+            e.parentHint = parts.at(2).toString();
+        } else if (marker == "root" && e.root.isEmpty()) {
             e.root = value;
-        else if (marker.isEmpty()) {
-            if (first.isEmpty())
-                first = value;
+            rootHint = parts.at(2).toString();
+        } else if (marker.isEmpty() && !quoted.contains(value)) {
+            if (first.isEmpty()) first = value;
             last = value;
+            lastHint = parts.at(2).toString();
         }
     }
-    if (e.parent.isEmpty())
+    if (e.kind == 1 && e.parent.isEmpty()) {
         e.parent = e.root.isEmpty() ? last : e.root;
-    if (e.root.isEmpty())
-        e.root = first;
+        e.parentHint = e.root.isEmpty() ? lastHint : rootHint;
+        if (e.root.isEmpty()) e.root = first;
+    }
+    if (e.kind == 1111 || e.kind == 1244) {
+        // Uppercase NIP-22 scope is not an immediate parent. Older Zapstore
+        // top-level comments are the exception.
+        const int kind = e.parentKind.toInt();
+        if (kind && (kind < 30000 || kind > 39999)) e.parentAddress.clear();
+        if (!e.parentAddress.isEmpty()) e.parentHint = addressHint;
+        else if (e.parent.isEmpty() && e.rootKind == "32267" && kind != 1111
+                 && e.rootAddress.startsWith("32267:")) {
+            e.parentAddress = e.rootAddress;
+            e.parentHint = rootHint;
+        }
+    }
 
     if ((e.kind == 1018 || e.kind == 6 || e.kind == 16 || e.kind == 7) && !isId(e.parent)) return {};
     const auto hash = digest(o);

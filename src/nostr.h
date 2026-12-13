@@ -14,7 +14,7 @@ struct Event {
     QString video, audio, poster, address, parentAddress, rootAddress;
     bool recipe = false, sensitive = false;
     int minutes = 0;
-    QString id, author, text, parent, root, photo, rootAuthor, rootKind;
+    QString id, author, text, parent, root, photo, rootAuthor, rootKind, parentKind, parentHint;
     qint64 time = 0, expires = 0, bytes = 0;
     int kind = -1;
 };
