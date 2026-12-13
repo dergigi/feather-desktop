@@ -23,6 +23,7 @@
 
 namespace Blossom { class Directory; }
 class Delivery;
+class ProfileSweep;
 class ReportDelivery;
 
 class Reader : public QObject {
@@ -125,6 +126,7 @@ private:
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;
+    ProfileSweep *profileSweep;
     Blossom::Directory *blossom;
     Delivery *delivery;
     ReportDelivery *reports;

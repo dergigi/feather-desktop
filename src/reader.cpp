@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "profilesweep.h"
 #include "blossom.h"
 #include "photogrid.h"
 #include "hashtags.h"
@@ -172,6 +173,11 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
         save();
     });
     pool = new RelayPool(this);
+    profileSweep = new ProfileSweep(this);
+    connect(profileSweep, &ProfileSweep::received, this, &Reader::receive);
+    connect(profileSweep, &ProfileSweep::finished, this, [this] {
+        if (active && !batch->isActive()) batch->start(45);
+    });
     blossom = new Blossom::Directory(this);
     connect(pool, &RelayPool::ended, blossom, &Blossom::Directory::ended);
     connect(blossom, &Blossom::Directory::changed, this, [this] {
@@ -203,7 +209,9 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     historyDeadline = new QTimer(this);
     historyDeadline->setSingleShot(true);
     connect(historyDeadline, &QTimer::timeout, this, [this] {
-        until = 0;
+        // The live pool deadline must not cut off later batches of
+        // profile relays. Each temporary socket has its own deadline.
+        if (!profileSweep->loadingHistory()) until = 0;
         if (!account.isEmpty()) update();
     });
     suspend = new QTimer(this);
@@ -230,6 +238,7 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
 }
 
 void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive) {
+    profileSweep->reset();
     generation = serial;
     if (account != key)
         stop();
@@ -332,6 +341,7 @@ void Reader::foreground(bool enabled) {
     if (!enabled) {
         verifier->pause();
         discovery->stop();
+        profileSweep->reset();
         pool->pauseDiscovery();
         suspend->start(15000);
     } else if (!account.isEmpty()) {
@@ -354,6 +364,7 @@ void Reader::stop() {
     suspend->stop();
     opening->stop();
     blossom->session({});
+    profileSweep->reset();
     pool->reset();
     base.clear();
     seedOffset = 0;
@@ -1169,10 +1180,6 @@ void Reader::update() {
                     {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
                     {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
                 };
-                filters.insert("issue-discovery", authorsFilter(authors, {{"kinds", QJsonArray{1621}}, {"limit", 4}}));
-                filters.insert("app-discovery", authorsFilter(authors, {{"kinds", QJsonArray{32267}}, {"limit", 4}}));
-                special[zapstore].insert("app-discovery");
-                for (const auto &url : Issues::grasp()) special[url].insert("issue-discovery");
                 QJsonArray requests = zapFilters(sample, 4);
                 for (const auto &kinds : groups)
                     requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
@@ -1237,6 +1244,19 @@ void Reader::update() {
                     filter["until"] = until;
                     filters.insert("older", global ? QJsonArray{filter} : authorsFilter(authors, filter));
                 }
+            }
+        }
+        // Catalogs often hold the only copy. A direct link can open any
+        // profile tab without visiting Posts first.
+        if (profile || (mode == "home" && target.isEmpty())) {
+            const int probe = profile ? 8 : 4;
+            if (mode != "apps") {
+                filters.insert("app-discovery", authorsFilter(authors, {{"kinds", QJsonArray{32267}}, {"limit", probe}}));
+                special[zapstore].insert("app-discovery");
+            }
+            if (mode != "issues") {
+                filters.insert("issue-discovery", authorsFilter(authors, {{"kinds", QJsonArray{1621}}, {"limit", probe}}));
+                for (const auto &url : Issues::grasp()) special[url].insert("issue-discovery");
             }
         }
         if (mode == "issues") {
@@ -1728,7 +1748,11 @@ void Reader::update() {
     const auto unavailable = pool->unavailable();
     reportWriters.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
     reports->routes(reportWriters, base);
-    if (until && !pool->loadingHistory()) {
+    if (profile && active && !relays.isEmpty() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
+        const auto writers = destinationLists.value(target).write;
+        profileSweep->read(target, mode, writers.isEmpty() ? base : writers, until);
+    }
+    if (until && !profileSweep->loadingHistory() && (!pool->loadingHistory() || !historyDeadline->isActive())) {
         historyDeadline->stop();
         until = 0;
         if (!batch->isActive()) batch->start(100);
@@ -1743,7 +1767,7 @@ void Reader::update() {
         if (lightning.match(address).hasMatch()) header["lightning"] = address;
     }
     if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
-        || (active && !pool->loadingFeed())) opening->stop();
+        || (active && !pool->loadingFeed() && !profileSweep->loadingFeed())) opening->stop();
     if (!repository.isEmpty()) {
         QStringList writes;
         for (const auto &relay : issues.writeRelays(repository)) writes.append(relay.toString());
@@ -1810,7 +1834,9 @@ void Reader::more(qint64 oldest) {
     if (mode == "repository") return;
     const int maximum = mode == "notifications" ? 1000 : 400;
     if (limit >= maximum || mode == "hashtags" || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
-    if (cachedPage) {
+    // A cached page says nothing about older notes on other outboxes.
+    const bool profile = Nostr::isId(target) && mode != "search";
+    if (cachedPage && (!profile || !active || oldest == lastBoundary)) {
         limit = qMin(maximum, limit + 80);
     } else {
         if (!active || oldest == lastBoundary || mode == "saved" || (mode == "search" && !target.startsWith('#'))) return;
