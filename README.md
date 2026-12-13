@@ -158,7 +158,11 @@ Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Sh
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
-Each draft holds up to 32 attachments. Keep local files in place until you send. Feather saves their paths on this computer and starts uploading only when you choose **Send**. You'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep those files in place for previews and uploads. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
+
+Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. Press `Esc` during an upload to cancel it and keep editing. Feather saves confirmed uploads with the draft and reuses them when you send.
+
+**Uploaded files are public.** Closing the draft or removing a thumbnail leaves the file on Blossom.
 
 Press `Ctrl+G` while writing to add a GIF. You can choose a local file with `Ctrl+O` at any time. To search online, register a client at [gifs.nostr.build](https://gifs.nostr.build/developers/) and set `GIFS_NOSTR_BUILD_API_KEY` in Feather’s launch environment. Quit and reopen Feather after setting the key.
 
@@ -436,6 +440,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
+| `Ctrl+U` in the composer | Upload attached files while you write |
 | `Ctrl+G` | Open the GIF picker while writing |
 | `Ctrl+M`, `←` / `→`, `Delete` | Preview draft attachments, switch files or remove one from the draft |
 | `Space`, `U`, `Shift+←` / `Shift+→` | Play or pause a video preview, mute or skip five seconds |

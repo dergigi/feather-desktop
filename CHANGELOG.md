@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+U` to upload photos or videos while you write a note, reply or caption. Uploaded files are public on Blossom. The post stays in your drafts until you send it.
+- Press `Esc` to cancel an upload and keep writing. Feather remembers which files already uploaded, even after you close the draft.
+
 ## [0.67.1] - 2026-12-13
 
 ### Changed
@@ -750,7 +757,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.67.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/dergigi/feather-desktop/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/dergigi/feather-desktop/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/dergigi/feather-desktop/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/dergigi/feather-desktop/compare/v0.65.0...v0.66.0
