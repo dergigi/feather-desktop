@@ -24,9 +24,8 @@ ApplicationWindow {
     Material.accent: blue
     Material.foreground: ink
     Material.background: color
-    Overlay.modal: Rectangle { color: "#85000000" }
 
-    readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool rtl: Qt.locale().textDirection === Qt.RightToLeft
     Settings {
         id: preferences
         location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/preferences.ini"
@@ -35,7 +34,7 @@ ApplicationWindow {
     property bool pollOverlay: false
     property var places: ({})
     readonly property bool profilePage: !!backend.profile.isProfile && backend.mode !== "thread"
-    readonly property bool quiet: !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
@@ -164,7 +163,7 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
     Key { sequence: "Down"; onActivated: jump(list.currentIndex+1) }
@@ -204,12 +203,43 @@ ApplicationWindow {
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
     NoteKey { sequence: "P"; onActivated: go("profile", current.author) }
     NoteKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
+    NoteKey { sequence: "T"; onActivated: account.repost(current) }
+    NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
+    NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
     NoteKey { sequence: "V"; onActivated: account.react(current) }
     NoteKey { sequence: "Z"; onActivated: account.zap(current) }
     NoteKey { sequence: "M"; onActivated: showAlbum(current, focusedCell?.photoIndex || 0) }
     NoteKey { sequence: "B"; onActivated: backend.bookmark(current.id) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
+
+    function canDelete(row) {
+        return row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
+    }
+    Menu {
+        id: postMenu
+        property var row: ({})
+        width: 234
+        background: Rectangle { radius: 16; color: win.panel; border.color: win.wash }
+        function openFor(note, centered = false) {
+            row = note
+            if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
+            else popup()
+        }
+        MenuItem { text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
+        MenuItem { text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
+        MenuItem { text: qsTr("Copy note link"); onTriggered: win.copy(postMenu.row.id, false) }
+        MenuItem {
+            text: postMenu.row.saved ? qsTr("Remove bookmark") : qsTr("Save locally")
+            onTriggered: backend.bookmark(postMenu.row.id)
+        }
+        MenuItem {
+            visible: win.canDelete(postMenu.row)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Delete post")
+            onTriggered: account.removePost(postMenu.row)
+        }
+    }
 
     component IconButton: ToolButton {
         id: control
@@ -456,6 +486,13 @@ ApplicationWindow {
                         width: 2
                         height: 32
                         color: win.wash
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: {
+                            list.currentIndex = cell.index
+                            postMenu.openFor(cell.note)
+                        }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -723,14 +760,23 @@ ApplicationWindow {
                             spacing: 2
                             IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
                             Text { text: cell.note.replies || ""; color: win.muted }
+                            Item { Layout.preferredWidth: 18 }
+                            IconButton {
+                                glyph: "repost"
+                                selected: !!cell.note.ownRepost
+                                hint: selected ? qsTr("Undo repost") : qsTr("Repost")
+                                onClicked: account.repost(cell.note)
+                            }
+                            Text { text: cell.note.reposts || ""; color: win.muted }
                             Item { Layout.fillWidth: true }
-                            IconButton { glyph: "copy"; hint: qsTr("Copy note link"); onClicked: win.copy(cell.note.id, false) }
-                            Item { Layout.fillWidth: true }
-                            IconButton { glyph: "bookmark"; hint: qsTr("Save locally"); selected: cell.note.saved; onClicked: backend.bookmark(cell.note.id) }
-                            Item { Layout.fillWidth: true }
-                            IconButton { glyph: "heart"; hint: qsTr("React"); onClicked: account.react(cell.note) }
+                            IconButton {
+                                glyph: "heart"
+                                selected: !!cell.note.ownReaction
+                                hint: selected ? qsTr("Undo reaction") : qsTr("React")
+                                onClicked: account.react(cell.note)
+                            }
                             Text { text: cell.note.reactions || ""; color: win.muted }
-                            Item { Layout.fillWidth: true }
+                            Item { Layout.preferredWidth: 18 }
                             IconButton { glyph: "bolt"; hint: qsTr("Zap"); onClicked: account.zap(cell.note) }
                         }
                     }
@@ -778,6 +824,7 @@ ApplicationWindow {
         width: Math.min(win.width - 40, 480)
         padding: 22
         modal: true
+        Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         background: Rectangle { color: win.panel; radius: 20 }
     }
@@ -837,7 +884,10 @@ ApplicationWindow {
                         ["N / R", qsTr("New note / reply")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+Enter", qsTr("Send draft")],
+                        ["T", qsTr("Repost / undo repost")],
                         ["V / Z", qsTr("React / zap")],
+                        ["Menu", qsTr("Post actions")],
+                        ["Delete", qsTr("Review deletion of your post")],
                         ["A", qsTr("Account")],
                         ["? / Q", qsTr("Shortcuts / quit")]
                     ]

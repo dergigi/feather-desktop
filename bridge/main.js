@@ -116,14 +116,16 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
     template = vote(row, choices)
     routes = signerRoutes(voteRelays(row, routes))
   } else {
-    template = note(action, row, value)
+    template = note(action, row, value, account.pubkey, routes[0])
   }
   upload?.signal.throwIfAborted()
   const event = await approve(account, template)
   upload?.signal.throwIfAborted()
   if (action === 'vote') verifyOpen(row)
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
-  output({ sent: action === 'react' ? '🧡' : action === 'vote' ? 'Voted' : 'Published', event })
+  const sent = { react: value, vote: 'Voted', repost: 'Reposted', undoRepost: 'Repost removed',
+    undoReaction: 'Reaction removed', deletePost: 'Deletion requested' }
+  output({ sent: sent[action] || 'Published', event })
 }
 
 const input = createInterface({ input: process.stdin })

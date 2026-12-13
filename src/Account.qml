@@ -156,6 +156,7 @@ Item {
         width: Math.min(self.writing ? 640 : 456, parent ? parent.width - 24 : 456)
         height: Math.min(self.writing ? 490 : body.implicitHeight + 44, parent ? parent.height - 24 : 580)
         modal: true
+        Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         padding: 22
         closePolicy: self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
