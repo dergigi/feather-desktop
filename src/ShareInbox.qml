@@ -9,7 +9,37 @@ Item {
     required property color blue
     required property color panel
     signal notice(string message)
+    signal openLink(string raw, var pointer)
     property var waiting: []
+    property string pendingLink: ""
+    // Wait for this account's first snapshot so mute and deletion filters
+    // are in place. A file handoff takes precedence until its editor closes.
+    readonly property bool canOpen: !!pendingLink && !waiting.length && quiet
+        && !!session.pubkey && !session.busy && backend.loggedIn && !!backend.profile.self
+    onCanOpenChanged: if (canOpen) Qt.callLater(navigate)
+    function activate() {
+        const window = inbox.Window.window
+        if (window.visibility === Window.Minimized) window.showNormal()
+        if (!window.active) window.requestActivate()
+    }
+    function navigate() {
+        if (!canOpen) return
+        const raw = pendingLink
+        pendingLink = ""
+        const pointer = backend.incomingLink(raw)
+        if (pointer.blocked) { notice(qsTr("Your content filters hide this link.")); return }
+        if (pointer.key !== undefined) openLink(raw, pointer)
+    }
+    function acceptLink(raw) {
+        activate()
+        if (backend.incomingLink(raw).key === undefined) {
+            notice(qsTr("Invalid or unsupported Nostr link."))
+            return
+        }
+        pendingLink = raw
+        if (canOpen) Qt.callLater(navigate)
+        else if (session.active && session.pubkey) notice(qsTr("The link will open when you return to the reader."))
+    }
     readonly property bool ready: waiting.length > 0 && backend.loggedIn && !!session.pubkey
         && !session.busy && (session.editing || quiet)
 
@@ -40,14 +70,18 @@ Item {
     }
     Connections {
         target: inbox.session
-        function onPubkeyChanged() { if (!inbox.session.pubkey) inbox.discard() }
+        function onPubkeyChanged() {
+            if (!inbox.session.pubkey) {
+                inbox.discard()
+                inbox.pendingLink = ""
+            }
+        }
     }
     Connections {
         target: incomingMedia
+        function onLinkReceived(raw) { inbox.acceptLink(raw) }
         function onReceived(urls) {
-            const window = inbox.Window.window
-            if (window.visibility === Window.Minimized) window.showNormal()
-            if (!window.active) window.requestActivate()
+            inbox.activate()
             inbox.accept(attachmentPicker.files(urls))
         }
         function onRejected(message) { inbox.notice(message) }
@@ -72,7 +106,7 @@ Item {
             Label {
                 anchors.centerIn: parent
                 color: inbox.blue
-                text: qsTr("Drop pictures or videos here")
+                text: qsTr("Drop a Nostr link, pictures or videos here")
             }
         }
     }

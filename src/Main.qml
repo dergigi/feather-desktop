@@ -361,6 +361,20 @@ ApplicationWindow {
         anchors.fill: parent
         z: 100
         session: account
+        onOpenLink: (raw, pointer) => {
+            if (pointer.external) {
+                if (!Qt.openUrlExternally("https://njump.to/" + pointer.external))
+                    win.notify(qsTr("No browser could open this Nostr link."), true)
+                return
+            }
+            const page = pointer.profile ? "profile" : "thread"
+            if (backend.mode === page && backend.target === (pointer.key || raw)) {
+                win.jump(pointer.profile ? 0 : Math.max(0, backend.locate(backend.profile.threadId || "")))
+                return
+            }
+            // Pass the original pointer so scoped relay hints survive routing.
+            win.go("search", raw)
+        }
         quiet: win.quiet
         blue: win.blue
         panel: win.panel
@@ -578,7 +592,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+O"; onActivated: win.compose(true) }
     Key {
         sequence: "Ctrl+V"
-        onActivated: if (!incomingMedia.pasteFiles()) win.notify(qsTr("Copy files from your file manager first."))
+        onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link or local files first."))
     }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -1054,6 +1068,24 @@ ApplicationWindow {
                 Material.foreground: win.blue
                 font.capitalization: Font.MixedCase
                 onClicked: account.showAccount()
+            }
+            Row {
+                visible: !!shares.pendingLink
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: win.muted
+                    text: qsTr("Nostr link waiting")
+                }
+                ToolButton {
+                    icon.source: "qrc:/icons/close.svg"
+                    icon.color: win.muted
+                    Accessible.name: qsTr("Discard Nostr link")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name
+                    onClicked: shares.pendingLink = ""
+                }
             }
             Row {
                 visible: shares.waiting.length > 0
@@ -2902,7 +2934,7 @@ ApplicationWindow {
                         ["N / R", qsTr("New note / reply")],
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
-                        ["Ctrl+V", qsTr("Paste copied files")],
+                        ["Ctrl+V", qsTr("Paste a Nostr link or files")],
                         ["Ctrl+G", qsTr("Add a GIF while writing")],
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["Ctrl+Shift+N", qsTr("Reopen draft")],

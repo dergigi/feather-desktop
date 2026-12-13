@@ -35,6 +35,20 @@ bool IncomingMedia::forward(const QStringList &files, const QString &link) {
     return true;
 }
 
+// The reader accepts public pointers. In a text editor, ordinary paste
+// must still insert the link at the cursor instead of navigating away.
+bool IncomingMedia::pasteShared() {
+    if (pasteFiles()) return true;
+    const auto *data = QGuiApplication::clipboard()->mimeData();
+    if (!data) return false;
+    const auto urls = data->urls();
+    const auto raw = urls.size() == 1 ? urls.first().toString(QUrl::FullyEncoded)
+                                      : data->text().trimmed();
+    if (!raw.startsWith("nostr:", Qt::CaseInsensitive)) return false;
+    OpenLink(raw);
+    return true;
+}
+
 bool IncomingMedia::pasteFiles() {
     const auto *data = QGuiApplication::clipboard()->mimeData();
     if (!data || !data->hasUrls()) return false;
