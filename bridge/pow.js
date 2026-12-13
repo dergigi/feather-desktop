@@ -36,15 +36,23 @@ if (!isMainThread && workerData?.task === 'feather-pow') {
   parentPort.postMessage(search(workerData.event, workerData.bits))
 }
 
-export async function mine(template, pubkey, signal) {
+// Four social actions can make progress together, but share one CPU worker
+// with the composer. Don't let a cancelled or failed search stall its successor.
+let available = Promise.resolve()
+export function mine(template, pubkey, signal) {
+  const result = available.then(() => mineOne(template, pubkey, signal))
+  available = result.then(() => {}, () => {})
+  return result
+}
+
+async function mineOne(template, pubkey, signal) {
   const bits = targets.get(template.kind)
   if (!bits) return template
   signal?.throwIfAborted()
   if (template.id || template.sig || template.tags.some(tag => tag[0] === 'nonce'))
     throw Error('Expected an unsigned template without a nonce')
 
-  // Only public event fields cross the thread boundary. The bridge serializes
-  // composer and reaction requests, so at most one CPU worker is active.
+  // Only public event fields cross the thread boundary.
   const { kind, created_at, tags, content } = template
   const event = { kind, created_at, tags, content, pubkey }
   const worker = new Worker(new URL(import.meta.url), {

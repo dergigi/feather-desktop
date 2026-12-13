@@ -363,7 +363,7 @@ export async function upload({ account, source, servers, picture, progress: repo
     progress('Waiting for signer')
     const label = file.mime.startsWith('image/') ? 'image' : 'video'
     const template = { kind: 24242, created_at, tags, content: 'Upload ' + label + ' to your Blossom servers' }
-    const auth = await cancellable(approve(account, template), signal)
+    const auth = await cancellable(approve(account, template, signal), signal)
       .catch(() => fail('The signer did not approve this upload.'))
     const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
     let url

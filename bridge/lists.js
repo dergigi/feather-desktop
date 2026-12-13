@@ -110,7 +110,7 @@ async function refresh(pool, relays, owner, kind, signal, observe) {
   return results
 }
 
-export async function unlockList({ account, event }) {
+export async function unlockList({ account, event, signal }) {
   const { pubkey, signer } = account
   if (!privateKinds.includes(event?.kind) || !valid(event, pubkey, event.kind))
     fail('Could not verify this private list for your account.')
@@ -118,8 +118,8 @@ export async function unlockList({ account, event }) {
   let plaintext
   try {
     plaintext = event.content.includes('?iv=')
-      ? await signer.nip04Decrypt(pubkey, event.content)
-      : await signer.nip44Decrypt(pubkey, event.content)
+      ? await signer.nip04Decrypt(pubkey, event.content, signal)
+      : await signer.nip44Decrypt(pubkey, event.content, signal)
   } catch { fail('Your signer could not unlock the list. Check the approval request.') }
   if (typeof plaintext !== 'string' || plaintext.length > limit(event.kind)) fail('Invalid private list size.')
   let tags
@@ -129,11 +129,11 @@ export async function unlockList({ account, event }) {
   return tags
 }
 
-async function encrypt(account, tags) {
+async function encrypt(account, tags, signal) {
   const plaintext = JSON.stringify(tags)
   if (tags.length > 5000 || plaintext.length > limit(10000)) fail('The private list is too large.')
   let ciphertext
-  try { ciphertext = await account.signer.nip44Encrypt(account.pubkey, plaintext) }
+  try { ciphertext = await account.signer.nip44Encrypt(account.pubkey, plaintext, signal) }
   catch { fail('Your signer could not encrypt the private list. No update sent.') }
   // Reject plaintext, empty responses and malformed NIP-44 envelopes before
   // constructing an event whose content will be publicly visible.
@@ -173,7 +173,7 @@ export function privateInterests(tags) {
 async function edit(account, base, kind, tag, target, add, signal) {
   let content = base?.content || ''
   let tags = base?.tags || []
-  let privateTags = kind !== 3 && content.trim() ? await unlockList({ account, event: base }) : undefined
+  let privateTags = kind !== 3 && content.trim() ? await unlockList({ account, event: base, signal }) : undefined
   signal?.throwIfAborted()
   const matches = entry => entry[0] === tag && normalize(tag, entry[1]) === target
   const privateMatch = !!privateTags?.some(matches)
@@ -191,7 +191,7 @@ async function edit(account, base, kind, tag, target, add, signal) {
   // byte when only public entries change, including legacy NIP-04 content.
   if ((add && kind === 10000) || (!add && privateMatch)) {
     privateTags = add ? [...(privateTags || []), [tag, target]] : privateTags.filter(entry => !matches(entry))
-    content = await encrypt(account, privateTags)
+    content = await encrypt(account, privateTags, signal)
   }
   if (tags.length > 5000 || content.length > limit(kind)) fail('The list is too large.')
   return { tags, content, privateTags }
@@ -275,7 +275,7 @@ export async function editList({ pool, account, kind, tag, target, add, allowCre
   if (unchanged) return { event: base, privateTags }
   const created_at = Math.max(now(), (base?.created_at || 0) + 1)
   if (created_at > now() + 60) fail('The list is dated in the future. Check your clock.')
-  const event = await approve(account, { kind, created_at, tags, content })
+  const event = await approve(account, { kind, created_at, tags, content }, signal)
     .catch(() => fail('Your signer did not approve this list change.'))
 
   for (let attempt = 0; attempt < 3; attempt++) {
