@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl as ControlsImpl
 
 Popup {
     id: picker
@@ -55,11 +56,20 @@ Popup {
                 radius: 14
                 color: option.highlighted || option.hovered ? picker.wash : "transparent"
             }
-            readonly property string summary: modelData.title || modelData.catalog?.title ||
+            readonly property string summary: modelData.articleHint ? modelData.key.split(":").slice(2).join(":") || modelData.key.slice(0, 12)
+                : modelData.title || modelData.catalog?.title ||
                 modelData.text?.slice(0, 300).trim().replace(/\s+/g, " ") || (modelData.unresolved ? "" : modelData.id.slice(0, 12))
             Accessible.name: modelData.name + " " + summary
             contentItem: RowLayout {
                 spacing: 12
+                ControlsImpl.IconImage {
+                    visible: !!option.modelData.unresolved
+                    Layout.preferredWidth: 36; Layout.preferredHeight: 20
+                    sourceSize: Qt.size(20, 20)
+                    fillMode: Image.PreserveAspectFit
+                    color: picker.ink
+                    source: option.modelData.articleHint ? "qrc:/icons/article.svg" : "qrc:/icons/chat.svg"
+                }
                 Avatar { visible: !option.modelData.unresolved; person: option.modelData; Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -74,7 +84,7 @@ Popup {
                     }
                     Text {
                         Layout.fillWidth: true
-                        visible: !option.modelData.unresolved
+                        visible: !!option.summary
                         text: option.summary
                         textFormat: Text.PlainText
                         elide: Text.ElideRight

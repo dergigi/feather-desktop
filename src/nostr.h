@@ -45,7 +45,7 @@ struct Reference {
     QString address;
     QStringList relays;
     QString external = {};
-    bool appHint = false;
+    int kindHint = -1;
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
 QString publicPointer(const Event &event, const QString &relayHint);

@@ -401,7 +401,7 @@ static Reference decodePointer(const QString &text, bool activation) {
         return {};
     QString author, external;
     QStringList relays;
-    bool appHint = false;
+    int kindHint = -1;
     if (hrp.size() > 4) {
         QByteArray key;
         bool hasKey = false, hasKind = false;
@@ -429,9 +429,9 @@ static Reference decodePointer(const QString &text, bool activation) {
                 if (size == 32 && author.isEmpty())
                     author = QString::fromLatin1(data.mid(i, size).toHex());
             } else if (type == 3 && hrp == "nevent" && !activation) {
-                // A kind hint only grants the catalog an exact ID lookup.
-                if (size == 4 && !hasKind) appHint = qFromBigEndian<quint32>(data.constData() + i) == 32267;
-                else appHint = false;
+                // A hint describes a missing reference. It never establishes the event's kind.
+                const auto hint = size == 4 ? qFromBigEndian<quint32>(data.constData() + i) : 65536u;
+                kindHint = !hasKind && hint <= 65535 ? int(hint) : -1;
                 hasKind = true;
             } else if (type == 3 && (address || activation)) {
                 if (profile || size != 4 || hasKind)
@@ -439,7 +439,7 @@ static Reference decodePointer(const QString &text, bool activation) {
                 hasKind = true;
                 kind = qFromBigEndian<quint32>(data.constData() + i);
                 if (kind > 65535) return {};
-                appHint = hrp == "nevent" && kind == 32267;
+                kindHint = int(kind);
                 if ((address && (kind < 30000 || kind > 39999)) || !Content::readable(int(kind))) {
                     if (!activation) return {};
                     // Pass only the checksummed public entity to the HTTPS fallback.
@@ -451,10 +451,10 @@ static Reference decodePointer(const QString &text, bool activation) {
         if (address) {
             if (!hasKey || !key.isValidUtf8() || author.isEmpty() || !hasKind)
                 return {};
-            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key), relays, external};
+            return {{}, false, author, QString::number(kind) + ":" + author + ":" + QString::fromUtf8(key), relays, external, int(kind)};
         }
         data = key;
     }
-    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}, relays, external, appHint} : Reference{};
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author, {}, relays, external, kindHint} : Reference{};
 }
 }

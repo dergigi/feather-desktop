@@ -117,7 +117,7 @@ Column {
                 onOwnerIdChanged: { ratios = ({}); cardHeights = ({}) }
                 function measureCard(key, pixels) {
                     const h = Math.ceil(pixels)
-                    if (!key || h <= 0 || cardHeights[key] === h || !body.quotes.some(q => q.id === key)) return
+                    if (!key || h <= 0 || cardHeights[key] === h || !body.quotes.some(q => q.key === key)) return
                     cardHeights = Object.assign({}, cardHeights, {[key]: h})
                 }
                 function measure(url, ratio) {
@@ -126,7 +126,7 @@ Column {
                 }
                 readonly property int figureWidth: Math.max(1, Math.floor(width) - 2)
                 readonly property var heights: figures.map(f => f.quote !== undefined
-                    ? (cardHeights[body.quotes[f.quote]?.id] || 112) + 16
+                    ? (cardHeights[body.quotes[f.quote]?.key] || 112) + 16
                     : Math.max(56,
                     Math.round(figureWidth * Math.min(1.6, ratios[f.url] ?? 0.625))))
                 readonly property var positions: (matches.length || figures.length) && text

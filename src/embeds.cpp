@@ -128,9 +128,10 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
     struct Reference {
         QString key, token, author;
         QStringList hints;
+        int kind = -1;
     };
     QList<Reference> references;
-    auto add = [&](const QString &key, const QString &token, const QString &author, const QStringList &hints) {
+    auto add = [&](const QString &key, const QString &token, const QString &author, const QStringList &hints, int kind = -1) {
         if (key == event.id || key == event.parent || key == event.parentAddress) return;
         auto found = std::find_if(references.begin(), references.end(),
                                   [&](const Reference &ref) { return ref.key == key; });
@@ -139,6 +140,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             references.append(Reference{key, token, {}, {}});
             found = references.end() - 1;
         }
+        if (found->kind < 0) found->kind = kind;
         if (found->author.isEmpty() && Nostr::isId(author)) found->author = author;
         for (const auto &hint : hints) {
             if (found->hints.size() >= 2) break;
@@ -151,9 +153,10 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         std::stable_sort(tokens.begin(), tokens.end(), [&](const QString &a, const QString &b) {
             return event.text.indexOf(a) < event.text.indexOf(b);
         });
-    for (const auto &token : std::as_const(tokens))
-        add(event.quotes.value(token), token, event.quoteAuthors.value(token),
-            Nostr::tokenReference(token, event).relays);
+    for (const auto &token : std::as_const(tokens)) {
+        const auto pointer = Nostr::tokenReference(token, event);
+        add(event.quotes.value(token), token, event.quoteAuthors.value(token), pointer.relays, pointer.kindHint);
+    }
     // Signed q tags can supply missing hints or quote a post without a body link.
     if (ordinary) {
         int count = 0;
@@ -174,7 +177,10 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
             request(key, false, ref.hints);
-            if (ordinary && Nostr::isId(key)) {
+            if (ref.kind >= 0 && !Content::readable(ref.kind)) continue;
+            const bool article = ref.kind == 30023;
+            auto token = ref.token;
+            if (Nostr::isId(key) && !article) {
                 QByteArray pointer("\x00\x20", 2);
                 pointer += QByteArray::fromHex(key.toLatin1());
                 for (const auto &hint : ref.hints) {
@@ -182,9 +188,17 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
                     if (bytes.size() <= 255) pointer.append(char(1)).append(char(bytes.size())).append(bytes);
                 }
                 if (!ref.author.isEmpty()) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(ref.author.toLatin1()));
-                previews.append(QVariantMap{{"key", key}, {"unresolved", true},
-                    {"name", key.left(8) + "…" + key.right(4)}, {"token", Nostr::encodeBech32("nevent", pointer)}});
+                token = Nostr::encodeBech32("nevent", pointer);
             }
+            // Never provide an event ID, action target or verified author until
+            // the actual signed event arrives. The key is only for navigation.
+            QString name = key.left(8) + "…" + key.right(4);
+            if (article && !ref.author.isEmpty()) {
+                if (people.size() < 160 && !people.contains(ref.author)) people.append(ref.author);
+                name = identity(ref.author).value("name").toString();
+            }
+            previews.append(QVariantMap{{"key", key}, {"unresolved", true}, {"articleHint", article},
+                                        {"name", name}, {"token", token}});
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;

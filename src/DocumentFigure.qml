@@ -32,7 +32,7 @@ Item {
         active: !!entry && !!figure.builder && figure.nearPage
         sourceComponent: figure.builder
         function measure() {
-            if (entry && item) figure.editor.measureCard(entry.id, height)
+            if (entry && item) figure.editor.measureCard(entry.key, height)
         }
         onHeightChanged: Qt.callLater(measure)
         onEntryChanged: Qt.callLater(measure)

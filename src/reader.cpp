@@ -317,7 +317,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     }
     mode = page;
     target = argument;
-    if (ref.appHint || !ref.relays.isEmpty() || !ref.author.isEmpty()) {
+    if (ref.kindHint == 32267 || !ref.relays.isEmpty() || !ref.author.isEmpty()) {
         pointerOrder.removeOne(target);
         pointerOrder.append(target);
         pointers.insert(target, ref);
@@ -1499,7 +1499,7 @@ void Reader::update() {
     if (mode == "recipes") special[QUrl("wss://pantry.zap.cooking")] = {"feed", "older"};
     if (mode == "apps") special[zapstore].unite({"feed", "older"});
     if (mode == "thread" && target.startsWith("32267:")) special[zapstore].insert("address");
-    if (mode == "thread" && pointers.value(target).appHint && Nostr::isId(target))
+    if (mode == "thread" && pointers.value(target).kindHint == 32267 && Nostr::isId(target))
         special[zapstore].insert(target);
     for (int index : polls.mid(0, 8)) {
         // A repost's timeline timestamp is not the start of the poll.
