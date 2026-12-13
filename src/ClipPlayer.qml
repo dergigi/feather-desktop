@@ -49,7 +49,7 @@ Item {
             muted: !view.ownerClip || !view.ownerClip.audible || !view.ownerClip.promoted
         }
         playbackRate: view.ownerClip ? view.ownerClip.rate : 1
-        loops: view.ownerClip && !view.ownerClip.audioOnly ? MediaPlayer.Infinite : 1
+        loops: view.ownerClip && !view.ownerClip.audioOnly && !view.ownerClip.segmented ? MediaPlayer.Infinite : 1
         onMediaStatusChanged: {
             if (!view.ownerClip) return
             if (mediaStatus === MediaPlayer.LoadedMedia && !view.started) {

@@ -2558,6 +2558,7 @@ ApplicationWindow {
                                 width: body.width
                                 noteId: cell.note.id
                                 audioOnly: !cell.note.clip || index === 1
+                                hls: !audioOnly && !!cell.note.hls
                                 sourceUrl: (audioOnly ? cell.note.audio : cell.note.clip) || ""
                                 declaredRatio: cell.note.videoRatio || 0
                                 artist: cell.note.name || ""

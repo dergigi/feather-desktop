@@ -665,7 +665,16 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
         streams.insert(id, std::move(file));
         emit available(id, {}, {});
     });
-    connect(worker, &StreamWorker::available, this, &StreamCache::available);
+    connect(worker, &StreamWorker::available, this, [this](int id, const QUrl &local, const QString &error) {
+        if (!active.contains(id)) return;
+        // A complete segmented download supersedes its sequential device,
+        // even if the asynchronous player loader has yet to attach to it.
+        if (!local.isEmpty()) {
+            streams.remove(id);
+            if (auto device = devices.take(id)) device->cancel();
+        }
+        emit available(id, local, error);
+    });
     connect(worker, &StreamWorker::progress, this, &StreamCache::progress);
     connect(worker, &StreamWorker::finishedExport, this, [this](int id, quint64 serial, bool sharing, QString path) {
         // A queued result must never replace the clipboard after cancellation.

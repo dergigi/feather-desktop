@@ -14,6 +14,9 @@ Item {
     property string noteId: ""
     property string avatar: ""
     property string leasedUrl: ""
+    property bool hls: false
+    property bool segmented: false
+    property bool live: false
     property bool promoted: false
     property bool restoreSound: false
     property string title: ""
@@ -52,6 +55,7 @@ Item {
         watched = false
         error = ""
         fraction = 0
+        live = segmented = false
         restoreSound = !!history?.audible
         leasedUrl = sourceUrl
         token = streamCache.acquire(controller.identity, leasedUrl)
@@ -84,7 +88,7 @@ Item {
     }
     function playerFailed(view) {
         if (!token || error || view !== player) return
-        if (file.toString()) { error = qsTr("Can't play this clip"); return }
+        if (file.toString() || live) { error = qsTr("Can't play this clip"); return }
         // Some containers need a trailer before they can open. Keep the
         // download and the resume point, then try the completed file once.
         const lease = token
@@ -167,9 +171,11 @@ Item {
         return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0")
     }
     function save() {
+        if (live) { feedback(qsTr("Live streams can’t be saved")); return }
         if (ready && token) streamCache.save(token, audioOnly)
     }
     function share() {
+        if (live) { copy(); return }
         if (expanded && ready) streamCache.share(token)
     }
     function copy() {
@@ -196,10 +202,22 @@ Item {
     Connections {
         target: streamCache
         enabled: !!self.token
+        function onSegmented(id, live) {
+            if (id !== self.token) return
+            self.segmented = true
+            self.live = live
+            if (live) self.position = 0
+        }
         function onAvailable(id, local, message) {
             if (id !== self.token) return
             self.error = message
             if (message) return
+            // The final cache file is seekable. Reopen at the position we
+            // reached while playing the first segments over a sequential device.
+            if (self.segmented && local.toString()) {
+                movie.active = false
+                self.segmented = false
+            }
             self.file = local
             movie.active = true
         }
@@ -313,8 +331,8 @@ Item {
                     hint: qsTr("Cycle subtitles") + "  C"
                     onClicked: self.nextSubtitle()
                 }
-                Action { symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
-                Action { symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
+                Action { visible: !self.live; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
+                Action { visible: !self.live; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
                 Action { symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
                 Action { symbol: "close"; hint: qsTr("Exit fullscreen"); onClicked: self.controller.close() }
             }
@@ -358,11 +376,19 @@ Item {
                 value: self.transport.fraction
                 Material.accent: "#79c4f2"
             }
+            Label {
+                Layout.fillWidth: true
+                visible: self.transport.ready && self.transport.segmented && !self.transport.error
+                text: self.transport.live ? qsTr("Live") : self.time(self.transport.position)
+                color: surface.ink
+                font.pixelSize: 13
+                elide: Text.ElideRight
+            }
             Slider {
                 id: timeline
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
-                visible: self.transport.ready && !self.transport.error
+                visible: self.transport.ready && !self.transport.error && !self.transport.segmented
                 enabled: !!self.transport.player?.seekable
                 Material.accent: "#79c4f2"
                 from: 0
@@ -373,7 +399,7 @@ Item {
             }
             Text {
                 color: surface.ink
-                visible: !self.title && self.transport.ready && !self.transport.error && surface.width > 330
+                visible: !self.title && !self.transport.segmented && self.transport.ready && !self.transport.error && surface.width > 330
                 text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }
