@@ -839,17 +839,28 @@ ApplicationWindow {
         onConfirmed: if (win.canHoldDelete && actionKey === win.current.id) account.removePost(win.current)
         Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
     }
-    NoteKey {
+    readonly property var bioSelection: profilePage ? list.profileHeader?.quoteSelection : null
+    Shortcut {
         sequence: "Menu"
+        enabled: win.picked || (win.reading && !!win.bioSelection)
         onActivated: {
+            if (win.bioSelection) {
+                const {row, editor} = win.bioSelection
+                passageMenu.show(row, editor, "", false, translation.eligible(row, editor.plainSelection), true)
+                return
+            }
             const post = win.focusedCell?.post
             if (post?.selection) post.context(win.replyTarget, post.selectedEditor, "", true)
             else postMenu.openFor(win.actionPost || win.current, true)
         }
     }
-    NoteKey {
+    Shortcut {
         sequence: "Ctrl+T"
-        onActivated: translation.request(win.replyTarget, win.focusedCell?.selection || "")
+        enabled: win.picked || (win.reading && !!win.bioSelection)
+        onActivated: {
+            if (win.bioSelection) translation.request(win.bioSelection.row, win.bioSelection.editor.plainSelection)
+            else translation.request(win.replyTarget, win.focusedCell?.selection || "")
+        }
     }
     readonly property var openDetails: focusedCell?.post?.detailsPanel || null
     component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
@@ -2010,10 +2021,17 @@ ApplicationWindow {
                     visible: alerts.visible || win.profilePage || backend.mode === "search"
                     height: alerts.visible ? alerts.searchHeight : heading.height
                     readonly property real identityBottom: heading.identityBottom
+                    readonly property var quoteSelection: heading.quoteSelection
                     onHeightChanged: Qt.callLater(list.alignHeader)
                     ProfileHeading { id: heading }
                 }
                 component ProfileHeading: Column {
+                    id: profileHeading
+                    property var quoteRow: null
+                    property var quoteEditor: null
+                    readonly property var quoteSelection: quoteEditor?.activeFocus && quoteEditor.visible
+                        && quoteEditor.plainSelection && quoteRow?.id === quoteEditor.ownerId
+                        ? {row: quoteRow, editor: quoteEditor} : null
                     readonly property real identityBottom: identityRow.y + identityRow.height
                     width: list.width - 44
                     x: 22
@@ -2204,7 +2222,12 @@ ApplicationWindow {
                                         entry: biography.cards[section.part.quote] || ({})
                                         delegateItem: list.headerItem
                                         selected: false
-                                        onContextRequested: (row, editor, link) => passageMenu.show(row, editor, link, false, false)
+                                        onTextSelected: (row, editor) => {
+                                            profileHeading.quoteRow = row
+                                            profileHeading.quoteEditor = editor
+                                        }
+                                        onContextRequested: (row, editor, link) => passageMenu.show(row, editor, link,
+                                            false, translation.eligible(row, editor.plainSelection))
                                     }
                                 }
                             }
