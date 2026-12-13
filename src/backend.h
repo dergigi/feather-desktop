@@ -61,6 +61,7 @@ public:
     Q_INVOKABLE void more();
     Q_INVOKABLE void expandThread(QString id);
     Q_INVOKABLE void bookmark(QString id);
+    Q_INVOKABLE QString reference(const QVariantMap &note) const;
     Q_INVOKABLE void copy(QString id, bool profile);
     Q_INVOKABLE void copyRelay(QString relay);
     Q_INVOKABLE QStringList videoWindow(int first, int last) const;

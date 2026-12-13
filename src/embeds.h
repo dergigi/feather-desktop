@@ -16,6 +16,7 @@ struct Embeds {
     QHash<QUrl, QSet<QString>> &special;
     QStringList &people;
     std::function<QVariantMap(QString)> identity;
+    std::function<QVariantMap(const Nostr::Event &)> replyContext;
     bool cacheError;
     int pending = 0, assertions = 0;
 

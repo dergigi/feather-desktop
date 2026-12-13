@@ -266,19 +266,25 @@ void Backend::copy(QString id, bool profile) {
         const auto link = note.value("issue").toMap().value("link").toString();
         if (!link.isEmpty()) return copySelection(link);
     }
-    const auto hints = note.value("hints").toStringList();
-    QString pointer = Nostr::encode(id, profile);
-    if (!profile && !hints.isEmpty()) {
-        QByteArray data;
-        data.append(char(0)).append(char(32)).append(QByteArray::fromHex(id.toLatin1()));
-        for (const auto &relay : hints.mid(0, 2)) {
-            const auto url = relay.toUtf8();
-            data.append(char(1)).append(char(url.size())).append(url);
-        }
-        data.append(char(2)).append(char(32)).append(QByteArray::fromHex(note.value("author").toString().toLatin1()));
-        pointer = Nostr::encodeBech32("nevent", data);
+    if (!profile && !note.value("hints").toStringList().isEmpty()) {
+        const auto pointer = reference(note);
+        if (!pointer.isEmpty()) return copySelection(pointer);
     }
-    QGuiApplication::clipboard()->setText("nostr:" + pointer);
+    copySelection("nostr:" + Nostr::encode(id, profile));
+}
+
+QString Backend::reference(const QVariantMap &note) const {
+    const auto id = note.value("id").toString(), author = note.value("author").toString();
+    if (!loggedIn() || !Nostr::isId(id) || !Nostr::isId(author)) return {};
+    QByteArray data;
+    data.append(char(0)).append(char(32)).append(QByteArray::fromHex(id.toLatin1()));
+    // Only the reader's filtered hints belong in a public reference.
+    for (const auto &relay : note.value("hints").toStringList().mid(0, 2)) {
+        const auto url = relay.toUtf8();
+        if (url.size() <= 240) data.append(char(1)).append(char(url.size())).append(url);
+    }
+    data.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
+    return "nostr:" + Nostr::encodeBech32("nevent", data);
 }
 
 void Backend::copyRelay(QString relay) {

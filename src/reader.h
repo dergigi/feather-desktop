@@ -63,6 +63,7 @@ private:
                const QStringList &authors, const QString &profile, const QString &threadAuthor,
                const RelayPlan::List &personal);
     QVariantMap identity(QString key) const;
+    QVariantMap replyContext(const Nostr::Event &event) const;
     QVariantMap row(const Nostr::Event &event) const;
     void retain(Nostr::Event event);
     bool rememberRelay(const QString &id, const QUrl &url);

@@ -56,6 +56,7 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     QVariantMap result{{"id", event.id}, {"key", key}, {"kind", event.kind}, {"author", event.author},
                        {"name", person["name"]}, {"avatar", person["avatar"]},
                        {"text", event.tags.value("title", event.text)}};
+    result.insert(replyContext(event));
     if (event.kind == 31871) {
         result.insert(Content::presentation(event, false));
         attach(result, event, nested);

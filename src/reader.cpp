@@ -692,18 +692,12 @@ QVariantMap Reader::identity(QString key) const {
             {"lud16", profile["lud16"].toString().size() <= 8192 ? profile["lud16"].toString() : QString()}};
 }
 
-QVariantMap Reader::row(const Nostr::Event &event) const {
-    auto result = identity(event.author);
-    result.insert("id", event.id);
-    delivery->annotate(result, event.id);
-    // Relay-added properties have no signature coverage. Forward only the
-    // verified event fields when the user explicitly chooses to repost.
-    if (!Content::collection(event.kind) && event.zap.isEmpty()) result.insert("original", signedFields(event));
-    result.insert("kind", event.kind);
-    result.insert("parent", event.parent);
+// Embedded posts can be replied to without opening their thread. Give them
+// the same verified scope and public hints, without duplicating raw events.
+QVariantMap Reader::replyContext(const Nostr::Event &event) const {
+    QVariantMap result{{"address", event.address}};
     result.insert("root", event.root);
     const auto observed = sources.value(event.id);
-    result.insert("relays", observed);
     // Paths can carry secrets. Keep them out of public hints even when a
     // user can inspect and copy the full observed URL locally.
     QStringList hints;
@@ -739,6 +733,20 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("rootAddress", event.rootAddress);
     result.insert("rootKind", event.rootKind);
     result.insert("rootAuthor", event.rootAuthor);
+    return result;
+}
+
+QVariantMap Reader::row(const Nostr::Event &event) const {
+    auto result = identity(event.author);
+    result.insert("id", event.id);
+    delivery->annotate(result, event.id);
+    // Relay-added properties have no signature coverage. Forward only the
+    // verified event fields when the user explicitly chooses to repost.
+    if (!Content::collection(event.kind) && event.zap.isEmpty()) result.insert("original", signedFields(event));
+    result.insert("kind", event.kind);
+    result.insert("parent", event.parent);
+    result.insert("relays", sources.value(event.id));
+    result.insert(replyContext(event));
     result.insert("time", event.time);
     result.insert("text", Content::collection(event.kind) ? QString() : event.text);
     result.insert("photo", safeImage(event.photo));
@@ -1347,7 +1355,8 @@ void Reader::update() {
     QSet<QString> publicDirectory;
     QJsonArray reactionTargets, bookmarkTargets;
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
-                  [this](const QString &key) { return identity(key); }, cacheError};
+                  [this](const QString &key) { return identity(key); },
+                  [this](const Nostr::Event &event) { return replyContext(event); }, cacheError};
     for (const auto &e : std::as_const(visible)) {
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);
