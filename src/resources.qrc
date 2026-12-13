@@ -22,6 +22,7 @@
         <file>EmojiPicker.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
+        <file>FirstUseHint.qml</file>
         <file>GifOverlay.qml</file>
         <file>GifPicker.qml</file>
         <file>HoldAction.qml</file>
@@ -60,6 +61,7 @@
         <file>VideoGestures.qml</file>
         <file>VoiceNote.qml</file>
         <file>WalletPanel.qml</file>
+        <file>WelcomeFlight.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>

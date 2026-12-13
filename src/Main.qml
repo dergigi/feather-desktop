@@ -31,6 +31,8 @@ ApplicationWindow {
         location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/preferences.ini"
         property bool carousel: false
         property bool linkPreviews: true
+        property bool welcomed: false
+        property bool feedHintSeen: false
     }
     onClosing: issueForm.flush()
     Connections {
@@ -62,7 +64,11 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool returning: !!account.bridge?.hasSession
+    readonly property bool introducing: !preferences.welcomed && !returning
+        && !shares.waiting.length && !shares.pendingLink
+    readonly property bool quiet: !introducing && unobstructed
+    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -151,6 +157,7 @@ ApplicationWindow {
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning, toolbar: bar.fraction}
     }
     function returnToPosts() {
+        if (feedHint.visible) preferences.feedHintSeen = true
         if (!bar.floating) return
         // Unlike tapping the selected tab, holding any tab never refreshes
         // or scrolls to the top. Notifications and Saved can also be opened
@@ -170,6 +177,7 @@ ApplicationWindow {
         bar.fraction = 1
     }
     function selectFeed(name, anchor = null) {
+        if (bar.floating) preferences.feedHintSeen = true
         actionsFor = ""
         if (name === "search") { search.show(true); return }
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
@@ -220,6 +228,7 @@ ApplicationWindow {
         backend.visit(restore.page, restore.page === "notifications" ? sync.filterArg : restore.arg)
     }
     function jump(i) {
+        if (feedHint.visible) preferences.feedHintSeen = true
         if (i <= 0) bar.fraction = 1
         if (!list.count) return
         const before = list.contentY
@@ -238,6 +247,7 @@ ApplicationWindow {
         if (i >= list.count-6) backend.more()
     }
     function scroll(direction) {
+        if (feedHint.visible) preferences.feedHintSeen = true
         list.pinHeader = false
         const before = list.contentY
         const y = before + direction * (list.height - list.cover) * 0.85
@@ -364,6 +374,7 @@ ApplicationWindow {
             win.places = ({})
             bar.fraction = 1
             categories.resetReveal()
+            if (pubkey && !win.introducing) preferences.welcomed = true
             if (pubkey) backend.login(pubkey)
             else backend.logout()
             sync.session(pubkey)
@@ -381,6 +392,8 @@ ApplicationWindow {
         z: 100
         session: account
         property int linkNotice: -1
+        readonly property bool handoff: !!pendingLink || waiting.length > 0
+        onHandoffChanged: if (handoff && backend.loggedIn) preferences.welcomed = true
         onPendingLinkChanged: {
             if (linkNotice !== -1) notices.dismiss(linkNotice)
             linkNotice = pendingLink && account.pubkey && !win.quiet
@@ -496,16 +509,16 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
     component NoteKey: Shortcut { enabled: win.picked }
-    Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; enabled: win.unobstructed; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -1082,13 +1095,40 @@ ApplicationWindow {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        z: 10
+        active: win.introducing
+        sourceComponent: WelcomeFlight {
+            LayoutMirroring.enabled: win.rtl
+            LayoutMirroring.childrenInherit: true
+            available: win.unobstructed
+            signedIn: backend.loggedIn
+            animate: win.animate
+            color: win.color
+            ink: win.ink
+            panel: win.panel
+            tint: win.blue
+            rail: win.rail
+            discovered: backend.profile.categories || []
+            onLogin: account.showAccount()
+            onReveal: page => win.selectFeed(page)
+            onDismissed: showSearch => {
+                preferences.feedHintSeen = true
+                preferences.welcomed = true
+                if (showSearch) win.selectFeed("search")
+            }
+        }
+    }
+
     Item {
         anchors.fill: parent
+        enabled: !win.introducing
         LayoutMirroring.enabled: win.rtl
         LayoutMirroring.childrenInherit: true
         Column {
             anchors.centerIn: parent
-            visible: !backend.loggedIn
+            visible: !backend.loggedIn && !win.introducing
             spacing: 28
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -1346,6 +1386,26 @@ ApplicationWindow {
                 }
             }
 
+            TapHandler {
+                enabled: feedHint.visible
+                onTapped: preferences.feedHintSeen = true
+            }
+            FirstUseHint {
+                id: feedHint
+                z: 6
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: categories.y + categories.height - 6
+                readonly property bool eligible: !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
+                visible: eligible && !hintDelay.running
+                Timer { id: hintDelay; interval: 700; running: feedHint.eligible }
+                text: qsTr("Switch feeds with [ and ].")
+                Timer { interval: 5000; running: feedHint.visible; onTriggered: preferences.feedHintSeen = true }
+                surface: win.panel
+                ink: win.ink
+                pointsUp: true
+                centered: true
+                onClicked: preferences.feedHintSeen = true
+            }
             Rectangle {
                 id: categories
                 width: parent.width
@@ -1528,6 +1588,7 @@ ApplicationWindow {
                 readonly property var profileHeader: headerItem
                 property real previousY: 0
                 onMovementStarted: {
+                    if (feedHint.visible) preferences.feedHintSeen = true
                     pinHeader = false
                     win.actionsFor = ""
                     if (alerts.editing) alerts.finishSearch()
