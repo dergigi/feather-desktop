@@ -1,5 +1,6 @@
 #include "zapactivity.h"
 #include "content.h"
+#include "linklayout.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -105,13 +106,11 @@ QVariantMap preview(const Nostr::Event &source, const QJsonArray &tags, const QS
     Content::parse(media);
     auto caption = media.text;
     if (!media.photos.isEmpty()) {
-        static const QRegularExpression link(R"(https://[^\s<>"']+)");
         static const QRegularExpression breaks("\n{3,}");
         int removed = 0;
-        for (auto it = link.globalMatch(media.text); it.hasNext();) {
+        for (auto it = LinkLayout::tokens().globalMatch(media.text); it.hasNext();) {
             const auto match = it.next();
-            auto url = match.captured();
-            while (!url.isEmpty() && QString(".,)]!?").contains(url.back())) url.chop(1);
+            const auto url = LinkLayout::tokenText(match.captured());
             if (!media.photos.contains(url)) continue;
             caption.remove(match.capturedStart() - removed, url.size());
             removed += url.size();
@@ -122,6 +121,7 @@ QVariantMap preview(const Nostr::Event &source, const QJsonArray &tags, const QS
     if (!Nostr::isId(id)) id.clear();
     return {{"sender", sender}, {"recipient", recipient}, {"amount", amount}, {"unit", unit},
             {"comment", media.text}, {"caption", caption}, {"photos", media.photos},
+            {"mediaInfo", Content::mediaInfo(media)},
             {"nutzap", source.kind == 9321}, {"sensitive", source.sensitive},
             {"id", id}, {"address", id.isEmpty() ? address(field(tags, "a")) : QString()}};
 }

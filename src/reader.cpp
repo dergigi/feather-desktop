@@ -1527,9 +1527,28 @@ void Reader::update() {
     // Fetch evidence for the entire loaded page. Moving the focus window
     // should change network requests, never subtract previously known counts.
     ActivityStore::Events evidence;
+    // Keep receipt IDs for navigation, but collect engagement only for
+    // resolved posts. A sender, recipient or amount is never an action target.
+    const auto zapKey = [](const Nostr::Event &receipt) {
+        const auto id = receipt.zap.value("id").toString();
+        return id.isEmpty() ? receipt.zap.value("address").toString() : id;
+    };
+    const auto zapPost = [&](const Nostr::Event &receipt) -> const Nostr::Event * {
+        const auto key = zapKey(receipt);
+        const auto it = view.constFind(versions.value(key, key));
+        if (key.isEmpty() || it == view.cend() || hidden.contains(it->id)
+            || !Content::readable(it->kind) || Content::collection(it->kind)) return nullptr;
+        return &it.value();
+    };
     if (mode != "notifications" && !visible.isEmpty()) {
-        activityStore.touch(visible.mid(first, 2 * activityStep));
-        evidence = activityStore.evidence(visible, view, deletions);
+        auto subjects = visible;
+        for (int i = 0; i < visible.size(); ++i) {
+            if (visible.at(i).zap.isEmpty()) continue;
+            const auto *post = zapPost(visible.at(i));
+            subjects[i] = post ? *post : Nostr::Event{};
+        }
+        activityStore.touch(subjects.mid(first, 2 * activityStep));
+        evidence = activityStore.evidence(subjects, view, deletions);
         applyVisibility(evidence, scope, hidden);
         for (const auto &e : std::as_const(evidence)) {
             if (hidden.contains(e.id)) continue;
@@ -1584,6 +1603,7 @@ void Reader::update() {
             item["notification"] = names.value(notificationType(e));
             if (e.kind == 6 || e.kind == 16) item["text"] = "";
         }
+        const Nostr::Event *cited = nullptr;
         if (!e.zap.isEmpty()) {
             auto zap = e.zap;
             const auto sender = zap.value("sender").toString(), recipient = zap.value("recipient").toString();
@@ -1595,17 +1615,19 @@ void Reader::update() {
             item["avatar"] = actor.value("avatar");
             item["text"] = zap.value("caption");
             item["photos"] = zap.value("photos");
+            item["mediaInfo"] = zap.value("mediaInfo");
             for (const auto &key : {sender, recipient})
                 if (!key.isEmpty() && people.size() < 160 && !people.contains(key)) people << key;
-            const auto id = latestVersion.value(zap.value("address").toString(), zap.value("id").toString());
-            if (!id.isEmpty() && !hidden.contains(id)) {
-                const auto cited = view.value(id);
-                if (cited.id.isEmpty() && reactionTargets.size() < 160) reactionTargets << id;
-                else if (Content::readable(cited.kind) && !Content::collection(cited.kind)) {
-                    zap["targetName"] = identity(cited.author)["name"];
-                    zap["excerpt"] = cited.tags.value("title", cited.text).simplified().left(320);
-                    item["excerpt"] = zap["excerpt"];
-                }
+            const auto key = zapKey(e);
+            cited = zapPost(e);
+            if (cited) {
+                zap["excerpt"] = cited->tags.value("title", cited->text).simplified().left(320);
+                item["excerpt"] = zap["excerpt"];
+            } else if (embeds.allowed(key, {}) && !view.contains(versions.value(key, key))) {
+                if (Nostr::isId(key)) {
+                    if (reactionTargets.size() < 160) reactionTargets << key;
+                } else embeds.request(key, false, {});
+                zap["unresolved"] = true;
             }
             item["zap"] = zap;
         }
@@ -1672,18 +1694,32 @@ void Reader::update() {
         if (e.zap.isEmpty() && mode != "notifications")
             LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId
                 ? LinkLayout::View::Thread : LinkLayout::View::Feed);
-        const bool inspect = expanded == e.id;
-        const bool nearby = mode != "notifications" && e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
-        if (nearby) activity.append(e.id);
-        const auto events = engagement.value(e.id);
-        if (nearby || inspect || threadId == e.id) appActivity.watch(e, events, muted);
-        if (nearby || inspect) {
-            for (const auto *event : events) (event->author == account ? ownIds : otherIds).append(event->id);
-        }
-        const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
-        if (mode != "notifications")
-            Engagement::populate(item, e, context, events, replies.value(e.id),
+        if (mode != "notifications" && (e.zap.isEmpty() || cited)) {
+            const auto &post = cited ? *cited : e;
+            const bool inspect = expanded == post.id;
+            const bool nearby = !Content::collection(post.kind) && items.size() >= first
+                && items.size() < first + 2 * activityStep;
+            if (nearby && !activity.contains(post.id)) activity.append(post.id);
+            const auto events = engagement.value(post.id);
+            if (nearby || inspect || threadId == post.id) appActivity.watch(post, events, muted);
+            if (nearby || inspect) {
+                for (const auto *event : events) (event->author == account ? ownIds : otherIds).append(event->id);
+            }
+            const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
+            QVariantMap card;
+            if (cited) {
+                card = embeds.preview(post, zapKey(e), false);
+                card["zapTarget"] = true;
+                card["original"] = signedFields(post);
+                const auto author = identity(post.author);
+                card["lud06"] = author.value("lud06");
+                card["lud16"] = author.value("lud16");
+                delivery->annotate(card, post.id);
+            }
+            Engagement::populate(cited ? card : item, post, context, events, replies.value(post.id),
                 active && (expanded.isEmpty() ? nearby : inspect), inspect, people);
+            if (cited) item["quotes"] = QVariantList{card};
+        }
         items.append(item);
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
