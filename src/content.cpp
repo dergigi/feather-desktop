@@ -1,4 +1,5 @@
 #include "content.h"
+#include "blossom.h"
 #include "catalog.h"
 #include "collections.h"
 #include "issues.h"
@@ -27,6 +28,13 @@ QString https(const QString &source) {
     if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() ||
         !url.userInfo().isEmpty() || url.port(443) != 443) return {};
     return source;
+}
+
+// Use the original reference for metadata matching, caching and sharing.
+// Web destinations and emoji definitions continue to require plain HTTPS.
+QString mediaSource(const QString &source) {
+    if (source.startsWith("blossom:")) return Blossom::Source(source).valid() ? source : QString();
+    return https(source);
 }
 
 QString assertionAuthor(QString key) {
@@ -142,7 +150,7 @@ bool displayable(const Nostr::Event &e) {
 
 bool supported(int kind) {
     return readable(kind) || Issues::isStatus(kind) || accountList(kind) || kind == 0 || kind == 5 || kind == 6
-        || kind == 7 || kind == 16 || kind == 1018 || kind == 9734 || kind == 9735 || kind == 9321;
+        || kind == 7 || kind == 16 || kind == 10063 || kind == 1018 || kind == 9734 || kind == 9735 || kind == 9321;
 }
 
 QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 20}); }
@@ -170,7 +178,7 @@ bool matches(const Nostr::Event &e, const QString &feed) {
 void parse(Nostr::Event &e) {
     if (!readable(e.kind)) return;
     QStringList urls;
-    QHash<QString, QString> types;
+    QHash<QString, QString> types, posters;
     const bool native = e.kind == 20 || video(e.kind);
     const bool voice = e.kind == 1222 || e.kind == 1244;
     for (const auto &value : e.raw["tags"].toArray()) {
@@ -182,16 +190,17 @@ void parse(Nostr::Event &e) {
             continue;
         }
         if (key == "imeta" && types.size() < 32) {
-            QString url, mime;
+            QString url, mime, image, thumb;
             for (const auto &part : tag) {
                 const auto field = part.toString();
-                if (field.startsWith("url ")) url = https(field.mid(4));
-                if (field.startsWith("m ")) mime = field.mid(2).toLower();
-                if (field.startsWith("thumb ") && e.poster.isEmpty()) e.poster = https(field.mid(6));
-                if (field.startsWith("image ") && e.poster.isEmpty()) e.poster = https(field.mid(6));
+                if (field.startsWith("url ")) url = mediaSource(field.mid(4));
+                if (field.startsWith("m ")) mime = field.mid(2).section(';', 0, 0).trimmed().toLower();
+                if (field.startsWith("thumb ")) thumb = mediaSource(field.mid(6));
+                if (field.startsWith("image ")) image = mediaSource(field.mid(6));
             }
             if (!url.isEmpty()) {
                 types.insert(url, mime);
+                posters.insert(url, image.isEmpty() ? thumb : image);
                 if (native) urls << url;
             }
         }
@@ -199,17 +208,20 @@ void parse(Nostr::Event &e) {
         if (!e.tags.contains(key) && (key == "title" || key == "d" || key == "summary" || key == "image"
             || key == "r" || key == "context" || key == "comment" || key == "name" || key == "s"
             || key == "subject" || key == "description" || key == "url" || key == "web"
-            || key == "prep_time" || key == "cook_time" || key == "servings"))
-            e.tags.insert(key, data.left(key == "context" ? 8192 : 2048));
+            || key == "prep_time" || key == "cook_time" || key == "servings")) {
+            if (key == "url" || key == "image") {
+                if (data.size() <= 8192) e.tags.insert(key, data);
+            } else e.tags.insert(key, data.left(key == "context" ? 8192 : 2048));
+        }
     }
     if (e.kind >= 30000) e.address = QString::number(e.kind) + ":" + e.author + ":" + e.tags.value("d");
     if (e.kind == 31871) parseAssertion(e);
     e.recipe = e.kind == 30023 && !e.tags.value("d").isEmpty() && e.recipe;
     if (e.kind == 30023) {
-        e.photo = https(e.tags.value("image"));
+        e.photo = mediaSource(e.tags.value("image"));
         if (!e.photo.isEmpty()) e.photos << e.photo;
         auto raw = e.text;
-        static const QRegularExpression links(R"(https?://[^\s)<>]+)");
+        static const QRegularExpression links(R"((?:https?://|blossom:)[^\s)<>]+)");
         static const QRegularExpression words(R"([\p{L}\p{N}]+)");
         raw.remove(links);
         int count = 0;
@@ -218,8 +230,11 @@ void parse(Nostr::Event &e) {
         return;
     }
     if (e.kind != 1 && e.kind != 1068 && e.kind != 1111 && !native && !voice) return;
-    if (video(e.kind) && urls.isEmpty()) urls << e.tags.value("url");
-    static const QRegularExpression link(R"(https://[^\s<>"']+)");
+    const auto legacyVideo = video(e.kind) && urls.isEmpty() ? e.tags.value("url") : QString();
+    if (!legacyVideo.isEmpty()) urls << legacyVideo;
+    // Consume every reference as a whole, including an unescaped https://
+    // inside an xs parameter. A server hint alone is never an attachment.
+    static const QRegularExpression link(R"((?:https?://|blossom:)[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
     for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {
         auto url = it.next().captured();
         while (!url.isEmpty() && QString(".,)]!?").contains(url.back())) url.chop(1);
@@ -227,19 +242,35 @@ void parse(Nostr::Event &e) {
     }
     urls.removeDuplicates();
     for (const auto &url : std::as_const(urls)) {
-        if (https(url).isEmpty()) continue;
-        const auto ext = QUrl(url).path().section('.', -1).toLower();
+        QString ext;
+        if (url.startsWith("blossom:")) {
+            const Blossom::Source blob(url);
+            if (!blob.valid()) continue;
+            ext = blob.extension;
+        } else {
+            if (https(url).isEmpty()) continue;
+            ext = QUrl(url).path().section('.', -1).toLower();
+        }
         const auto mime = types.value(url);
-        if (voice || mime.startsWith("audio/") || QStringList{"mp3","ogg","m4a","aac","flac","opus","wav"}.contains(ext)) {
+        // Prefer signed imeta types over extensions. On ordinary notes, only
+        // metadata matching the URL in the body can supply a poster.
+        const bool image = mime.startsWith("image/");
+        const bool movie = mime.startsWith("video/");
+        const bool audio = mime.startsWith("audio/");
+        const bool inferred = !image && !movie && !audio;
+        if (voice || audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
             if (e.audio.isEmpty()) e.audio = url;
-        } else if (video(e.kind) || mime.startsWith("video/") || QStringList{"mp4","m4v","mov","webm"}.contains(ext)) {
-            if (e.video.isEmpty()) e.video = url;
-        } else if ((e.kind == 20 && types.contains(url)) || mime.startsWith("image/") ||
-                   QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext)) {
+        } else if (image || (inferred && QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
             if (e.photos.size() < 32) e.photos << url;
+        } else if (movie || QStringList{"mp4","m4v","mov","webm"}.contains(ext)
+                   || (video(e.kind) && (types.contains(url) || url == legacyVideo))) {
+            if (e.video.isEmpty()) e.video = url;
+        } else if (e.kind == 20 && types.contains(url) && e.photos.size() < 32) {
+            e.photos << url;
         }
     }
-    if (e.poster.isEmpty()) e.poster = https(e.tags.value("image"));
+    e.poster = posters.value(e.video.isEmpty() ? e.audio : e.video);
+    if (e.poster.isEmpty()) e.poster = mediaSource(e.tags.value("image"));
     e.photo = e.photos.value(0);
 }
 

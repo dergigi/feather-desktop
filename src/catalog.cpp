@@ -1,5 +1,6 @@
 // Adapted from Feather's SoftwareApps and EmojiCollection (MIT, Gigi).
 #include "catalog.h"
+#include "blossom.h"
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
@@ -14,6 +15,11 @@ QString https(const QString &source) {
         || !url.userInfo().isEmpty() || url.port(443) != 443)
         return {};
     return url.toString(QUrl::FullyEncoded);
+}
+
+QString appImage(const QString &source) {
+    if (source.startsWith("blossom:")) return Blossom::Source(source).valid() ? source : QString();
+    return https(source);
 }
 
 QString zapstore(const Nostr::Event &event) {
@@ -79,7 +85,7 @@ QVariantMap Catalog::presentation(const Nostr::Event &event) {
         const auto tag = value.toArray();
         const auto key = tag.at(0).toString();
         if (key == "image" && screenshots.size() < 20) {
-            const auto image = https(tag.at(1).toString());
+            const auto image = appImage(tag.at(1).toString());
             if (!image.isEmpty() && !screenshots.contains(image)) screenshots.append(image);
         } else if (key == "icon" || key == "website" || key == "repository" || key == "license") {
             if (!links.contains(key)) links.insert(key, tag.at(1).toString());
@@ -87,7 +93,7 @@ QVariantMap Catalog::presentation(const Nostr::Event &event) {
     }
     data["screenshots"] = screenshots;
     data["summary"] = event.tags.value("summary").trimmed().left(500);
-    data["icon"] = https(links.value("icon"));
+    data["icon"] = appImage(links.value("icon"));
     data["zapstore"] = zapstore(event);
     auto website = https(links.value("website"));
     if (website.isEmpty()) website = https(event.tags.value("url"));
