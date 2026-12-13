@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.1] - 2026-12-13
+
+### Changed
+
+- The feather floats while your saved signer reconnects, then falls away to reveal the feed. Press `Esc` to cancel. If you prefer reduced motion, the feather stays still.
+
 ## [0.111.0] - 2026-12-13
 
 ### Added
@@ -1168,7 +1174,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...HEAD
+[0.111.1]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...v0.110.0
 [0.109.0]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...v0.109.0
