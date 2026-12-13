@@ -11,6 +11,7 @@ struct List {
     QList<QUrl> read, write;
 };
 
+QUrl canonical(QUrl url);
 List parse(const QJsonArray &tags);
 QList<QUrl> seeds();
 

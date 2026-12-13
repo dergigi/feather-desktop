@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace {
+namespace RelayPlan {
 QUrl canonical(QUrl url) {
     // Relay hints come from signed but untrusted events. Only accept ordinary
     // public host names, TLS on the standard port, and simple path segments.
