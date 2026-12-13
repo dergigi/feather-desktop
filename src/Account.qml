@@ -28,6 +28,7 @@ Item {
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     signal viewProfile(string key)
     signal viewFollows(string key)
+    signal published(var event)
 
     function send(action, value = "") {
         if (!bridge || busy) return
@@ -106,6 +107,7 @@ Item {
                 return
             }
             if (data.sent) {
+                if (data.event) self.published(data.event)
                 self.mode = "done"
                 self.message = data.sent
                 finish.restart()
