@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+G` to add a GIF to a note, reply or photo post. Search requires a gifs.nostr.build client key. You can pick a local file without one.
+- Drafts remember GIFs you picked online. Feather includes their dimensions and descriptions when you post and uses the original URL without uploading another copy.
+- Animated WebP images now play in the picker and feed. They pause when you switch windows or scroll past them.
+
 ## [0.32.0] - 2026-12-13
 
 ### Added
@@ -396,7 +404,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...v0.30.0

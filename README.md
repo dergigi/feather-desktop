@@ -89,7 +89,13 @@ Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Sh
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
-Each draft holds up to 32 files. Keep them in place until you send. Feather saves their paths on this computer and starts uploading only when you choose **Send**. You'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+Each draft holds up to 32 attachments. Keep local files in place until you send. Feather saves their paths on this computer and starts uploading only when you choose **Send**. You'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+
+Press `Ctrl+G` while writing to add a GIF. You can choose a local file with `Ctrl+O` at any time. To search online, register a client at [gifs.nostr.build](https://gifs.nostr.build/developers/) and set `GIFS_NOSTR_BUILD_API_KEY` in Feather’s launch environment. Quit and reopen Feather after setting the key.
+
+With search enabled, opening the picker asks gifs.nostr.build for “gm”. Feather sends your search terms after a short pause. Press `↓` to enter the results, move with the arrow keys or `H J K L`, and press `Enter` to choose a GIF. Use `Ctrl+F` to search again.
+
+Search results already have a public URL. Feather uses it directly and skips the Blossom upload. In a note or reply, delete the URL to remove the GIF. In a photo post, use the × on its thumbnail.
 
 To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
 
@@ -291,6 +297,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files copied in your file manager |
+| `Ctrl+G` | Open the GIF picker while writing |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |
