@@ -262,6 +262,10 @@ If the stream offers [alternate soundtracks](docs/audio-tracks.png), press `A` i
 
 Switching languages can download the video again. Feather checks the playlists when you switch back and reuses a matching recording if it’s still in the cache.
 
+For [WebVTT subtitles](docs/hls-captions.png) on HLS recordings and live streams, press `Shift+C` and choose a language. Press `C` to cycle through tracks. Feather requests a separate subtitle playlist only when you choose it. Its host can see your IP address. Choose **Subtitles off** to stop those requests.
+
+Feather displays WebVTT as plain text. It ignores custom styling and positioning. Separate subtitles stay in memory and don’t appear in saved video files.
+
 Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4) when the playlist links to a key over HTTPS. The key server can see your IP address. Feather keeps the keys in memory. It uses a temporary file for decrypted recordings and removes it when the last player releases the clip. Saving, copying or opening the file in another app creates an unencrypted copy.
 
 On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
