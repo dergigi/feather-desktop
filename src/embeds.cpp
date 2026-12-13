@@ -146,7 +146,16 @@ QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
     if (!allowed(key, author)) return {};
     const auto post = view.constFind(versions.value(key, key));
     if (post != view.cend()) {
-        if (muted.contains(post->author) || !Content::readable(post->kind) || Content::collection(post->kind)) return {};
+        if (muted.contains(post->author) || !Content::displayable(*post)) return {};
+        // A bookmark may itself be a public list. Do not expose its encrypted body.
+        if (Content::collection(post->kind)) {
+            auto title = post->tags.value("title").simplified().left(300);
+            if (title.isEmpty()) title = entry.value("label").toString();
+            const auto person = identity(post->author);
+            return {{"key", key}, {"id", post->id}, {"name", person["name"]}, {"avatar", person["avatar"]},
+                    {"author", post->author}, {"time", post->time}, {"text", title},
+                    {"parts", QVariantList{QVariantMap{{"text", title}}}}};
+        }
         if (nearby) return preview(*post, key, false);
         // Keep distant rows cheap and reserve profile lookups for the viewport.
         return {{"key", key}, {"id", post->id}, {"author", post->author},
@@ -158,8 +167,11 @@ QVariantMap Embeds::bookmark(const QVariantMap &entry, bool nearby) {
     QStringList hints;
     const auto hint = RelayPlan::canonical(QUrl(entry.value("hint").toString()));
     if (!hint.isEmpty()) hints << hint.toString();
-    request(key, false, hints);
-    return missing(key, author, kind, {}, hints);
+    if (kind < 0 || (kind >= 30000 && kind < 40000 && Content::readable(kind)))
+        request(key, false, hints);
+    auto card = missing(key, author, kind, {}, hints);
+    if (!author.isEmpty() && kind != 30023) card["name"] = entry.value("label");
+    return card;
 }
 
 QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &key) {

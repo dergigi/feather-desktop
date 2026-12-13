@@ -14,7 +14,7 @@ Column {
     required property real covered
     signal profile(string key)
     signal thread(string id)
-    signal address(string value)
+    signal bookmark(var entry)
     signal visibleKeys(var keys)
 
     readonly property var entries: collection.entries || []
@@ -36,8 +36,7 @@ Column {
     function visit(entry) {
         if (!entry || !entry.key) return
         if (entry.type === "profile") profile(entry.key)
-        else if (entry.type === "address") address(entry.key)
-        else if (entry.type === "thread") thread(entry.key)
+        else bookmark(entry)
     }
 
     // Metadata updates change the labels in place. Request another window
@@ -88,7 +87,7 @@ Column {
             required property int index
             readonly property var entry: root.entries[index] || ({})
             readonly property string primary: entry.name || entry.label || ""
-            readonly property string detail: claimBadge.label || entry.excerpt || (entry.handle ? "@" + entry.handle
+            readonly property string detail: entry.browser ? qsTr("Open in browser") : claimBadge.label || entry.excerpt || (entry.handle ? "@" + entry.handle
                 : entry.name && entry.name !== entry.label ? entry.label : "") || ""
             width: rows.width - (rows.interactive ? 9 : 0)
             height: root.rowHeight

@@ -29,14 +29,15 @@ Row {
         ControlsImpl.IconImage {
             anchors.fill: parent
             visible: !deadline.running
-            source: placeholder.articleKey ? "qrc:/icons/article.svg" : "qrc:/icons/chat.svg"
+            source: placeholder.entry.browser ? "qrc:/icons/external.svg"
+                : placeholder.articleKey ? "qrc:/icons/article.svg" : "qrc:/icons/chat.svg"
             color: placeholder.accent
         }
     }
     Text {
         width: Math.max(0, parent.width - 32)
         anchors.verticalCenter: parent.verticalCenter
-        text: placeholder.entry.name || ""
+        text: (placeholder.entry.name || "") + (placeholder.entry.browser ? " · " + qsTr("Open in browser") : "")
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         color: placeholder.accent

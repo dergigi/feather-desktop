@@ -131,6 +131,18 @@ ApplicationWindow {
     function openTopic(tag, author = "") {
         go("home", "#" + tag + (author ? " " + author : ""))
     }
+    function openBookmark(entry) {
+        const pointer = backend.bookmarkLink(entry.key, entry.hint || "")
+        if (!pointer) {
+            if (entry.id) go("thread", entry.id)
+            else notify(qsTr("Unsupported address"), true)
+            return
+        }
+        const ref = backend.incomingLink("nostr:" + pointer)
+        if (ref.blocked || ref.key === undefined) return
+        if (entry.browser || ref.external) openExternalPointer(pointer)
+        else go("search", pointer)
+    }
     function openQuote(quote) {
         if (!quote) return
         // Keep the original NIP-19 relay hints when a quoted card is opened.
@@ -1287,7 +1299,8 @@ ApplicationWindow {
         unit: win.unit
         controller: playback
         previews: preferences.linkPreviews
-        onActivated: win.openQuote(entry)
+        property bool bookmark: false
+        onActivated: bookmark ? win.openBookmark(entry) : win.openQuote(entry)
         onNavigate: key => win.openReference(key)
         onProfile: key => win.go("profile", key)
         onLink: url => win.openTextLink(url)
@@ -2491,7 +2504,7 @@ ApplicationWindow {
                             topPadding: bookmark ? 24 : 16
                             bottomPadding: topPadding
                             spacing: bookmark ? 12 : 8
-                            function activate() { win.openQuote(referenceCard.entry) }
+                            function activate() { referenceCard.activated() }
                             Text {
                                 x: 24
                                 width: parent.width - 48
@@ -2514,9 +2527,11 @@ ApplicationWindow {
                                 delegateItem: threadDelegate
                                 ownerToken: threadDelegate.note.id
                                 id: referenceCard
+                                bookmark: threadDelegate.note.gap === "bookmarks"
                                 entry: threadDelegate.note.reference || threadDelegate.note.quotes?.[0] || ({})
                                 selected: threadDelegate.ListView.isCurrentItem
-                                Accessible.description: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
+                                Accessible.description: entry.browser ? qsTr("Open in browser")
+                                    : threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
                             }
                         }
                     }
@@ -3107,11 +3122,7 @@ ApplicationWindow {
                                 expanded: cell.focusNote
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
-                                onAddress: value => {
-                                    const link = backend.addressLink(value)
-                                    if (link) win.go("search", link)
-                                    else win.notify(qsTr("Unsupported address"), true)
-                                }
+                                onBookmark: entry => win.openBookmark(entry)
                                 onVisibleKeys: keys => backend.requestContacts(keys)
                             }
                         }

@@ -1728,8 +1728,10 @@ void Reader::update() {
                                                     {"title", heading ? group.value("title") : QVariant()}};
                     heading = false;
                 } else {
-                    const auto card = embeds.bookmark(entry, nearby);
+                    auto card = embeds.bookmark(entry, nearby);
                     if (card.isEmpty()) continue;
+                    card["hint"] = entry.value("hint");
+                    if (card.contains("unresolved") && entry.contains("browser")) card["browser"] = true;
                     item["title"] = group.value("title");
                     item["quotes"] = QVariantList{card};
                 }
@@ -1812,9 +1814,9 @@ void Reader::update() {
             for (const auto &link : links) {
                 auto entry = link.toMap();
                 const auto key = entry.value("key").toString();
-                const auto id = latestVersion.value(key, key);
+                const auto id = versions.value(key, key);
                 const auto author = entry.value("author").toString();
-                if (muted.contains(author) || hidden.contains(id)) continue;
+                if (!embeds.allowed(key, author)) continue;
                 if (expanded && entry.value("type") == "profile") publicDirectory.insert(key);
                 if (++total > 3 && !expanded) continue;
                 if (entry.value("type") == "profile") {
@@ -1827,6 +1829,8 @@ void Reader::update() {
                 } else if (view.contains(id)) {
                     const auto cited = view.value(id);
                     if (muted.contains(cited.author)) continue;
+                    entry.remove("browser");
+                    entry["id"] = id;
                     entry["name"] = identity(cited.author).value("name");
                     if (!Content::collection(cited.kind) && Content::readable(cited.kind))
                         entry["excerpt"] = cited.tags.value("title", cited.text).simplified().left(160);
