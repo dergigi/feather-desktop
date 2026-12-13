@@ -40,7 +40,11 @@ Feather reads the code locally and fills the masked field. Press `Enter` or choo
 
 Press `W` to see your connected wallet. Feather asks the wallet for its name, then for the balance if the connection allows it. Closing the sheet or switching windows stops the lookup. It starts again when you return, once any zaps in progress have finished. You can also press `Ctrl+R` to refresh.
 
-Press `Z` on a note. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
+By default, `Z` opens the amount picker. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
+
+For one-tap zaps, press `W` and turn on [Quick zaps for this session](docs/quick-zaps.png). **Pressing `Z` on a note with a blue bolt or clicking that bolt sends 21 sats to the author without a review screen.** This also works in the gallery. The option turns off when you quit, log out or disconnect the wallet.
+
+Hold the bolt or press `Ctrl+Shift+Z` to choose another amount or write a message. Feather opens the picker for your own notes, posts with zap splits and posts it knows you’ve already zapped.
 
 If a post splits zaps, you’ll see each recipient’s avatar and percentage above the amounts. Click an avatar to open the profile, or press `Alt+S`, move with `←` and `→`, and press `Enter`. Press `↓` to return to the amount. Opening a profile closes the picker.
 
@@ -458,7 +462,9 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `D` / `E` | Expand note details / browse activity |
 | `Alt+A` | Open the client shown in note details |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
-| `V` / `Shift+V` / `Z` | React or undo / search emoji / zap |
+| `V` / `Shift+V` | React or undo / search emoji |
+| `Z` | Open the amount picker or send 21 sats if quick zaps are on and the bolt is blue |
+| `Ctrl+Shift+Z` | Always open the amount picker |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
 | `;` | Choose a reaction with `1`–`6` |
 | `Ctrl+Shift+V` / `Ctrl+Shift+T` | Review a reaction / repost |

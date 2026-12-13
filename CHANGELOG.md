@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-13
+
+### Added
+
+- Press `W` to enable quick zaps for the current session. A click on a blue bolt or a press of `Z` sends 21 sats without a review screen. Quick zaps are off by default.
+- Hold the bolt or press `Ctrl+Shift+Z` to pick an amount and add a message. Posts with zap splits still open the picker.
+
 ## [0.70.0] - 2026-12-13
 
 ### Added
@@ -776,7 +783,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/dergigi/feather-desktop/compare/v0.67.1...v0.68.0
