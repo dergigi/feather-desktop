@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.141.1] - 2026-12-13
+
+### Fixed
+
+- Holding down the left mouse button no longer opens secondary menus, copies links or jumps to another feed. Use right-click for those actions.
+- A long press on the heart, repost or zap button cancels the click. Releasing over a different note also cancels it.
+
 ## [0.141.0] - 2026-12-13
 
 ### Added
@@ -1597,7 +1604,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.1...HEAD
+[0.141.1]: https://github.com/dergigi/feather-desktop/compare/v0.141.0...v0.141.1
 [0.141.0]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...v0.141.0
 [0.140.0]: https://github.com/dergigi/feather-desktop/compare/v0.139.0...v0.140.0
 [0.139.0]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...v0.139.0
