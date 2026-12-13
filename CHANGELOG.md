@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.157.3] - 2026-12-13
+
+### Fixed
+
+- Opening a Nostr link from another app during a draft upload now cancels the upload and opens the note or profile. Feather saves the draft, including queued files and any upload links that arrive during cancellation. Sending a post still takes priority.
+
 ## [0.157.2] - 2026-12-13
 
 ### Fixed
@@ -1785,7 +1791,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.3...HEAD
+[0.157.3]: https://github.com/dergigi/feather-desktop/compare/v0.157.2...v0.157.3
 [0.157.2]: https://github.com/dergigi/feather-desktop/compare/v0.157.1...v0.157.2
 [0.157.1]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...v0.157.1
 [0.157.0]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...v0.157.0

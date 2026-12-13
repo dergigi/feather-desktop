@@ -70,6 +70,8 @@ Choose Feather when your desktop asks which app should open a `nostr:` link. You
 
 Links open directly in the same window, even from Search, Settings or the photo gallery. Press `Esc` to go back. If you’re writing a post or reply, Feather saves the draft. Press `Ctrl+Shift+N` to pick it up again.
 
+If you open a note or profile during a draft upload, Feather cancels the upload and keeps the remaining files in the draft. Pictures and videos already on Blossom stay public. If you pressed **Send**, the link waits for publishing to finish.
+
 If the draft contains a private key or is too long to save, the link waits until you resolve that or close the editor. While signed out, Feather keeps the latest link in memory until you connect your signer, discard it or quit.
 
 Feather checks the link against your content filters. For a valid event or address with an unsupported kind, it opens the public pointer on [njump.to](https://njump.to/) in your browser. This also applies when you click a Nostr link in a note, bio or article.
