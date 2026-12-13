@@ -52,6 +52,7 @@ public:
     Q_INVOKABLE void cancelPreview(int token);
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
+    Q_INVOKABLE void sendReport(QString target, QString reason, QString content, QVariantMap event);
     Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
     Q_INVOKABLE void expandThread(QString id);
@@ -69,6 +70,7 @@ public:
     Q_INVOKABLE QVariantMap findNote(QString id) const;
 signals:
     void queued(QString id, bool saved);
+    void reportResult(QString target, QString status, QString id, QString diagnostic);
     void changed();
     void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
@@ -81,6 +83,7 @@ private:
     QVariantMap metadata;
     int generation = 0, displayedGeneration = -1;
     bool allowSensitive = false, connected = false, failed = false;
+    quint64 reportSession = 0;
     int nextPreview = 0;
     QPointer<MediaProvider> media;
     ProfileSearch search;

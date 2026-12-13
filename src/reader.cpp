@@ -3,6 +3,7 @@
 #include "hashtags.h"
 #include "topicfilters.h"
 #include "delivery.h"
+#include "reportdelivery.h"
 #include "linklayout.h"
 #include "podcasts.h"
 #include "engagement.h"
@@ -92,6 +93,8 @@ bool newer(const Nostr::Event &a, const Nostr::Event &b) {
 }
 
 Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
+    reports = new ReportDelivery(this);
+    connect(reports, &ReportDelivery::result, this, &Reader::reportResult);
     delivery = new Delivery(this);
     connect(delivery, &Delivery::changed, this, [this] {
         if (!batch->isActive()) batch->start(40);
@@ -264,6 +267,7 @@ void Reader::stop() {
     if (flush->isActive())
         save();
     flush->stop();
+    reports->close();
     delivery->close();
     activityStore.close();
     deletions.close();
@@ -484,6 +488,11 @@ void Reader::cacheProfile(const QJsonObject &raw) {
     if (event.kind != 0 || event.id.isEmpty()) return;
     retain(event);
     if (!flush->isActive()) flush->start(1800);
+}
+
+void Reader::sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event) {
+    if (owner.isEmpty() || owner != account) return;
+    reports->send(session, directory, owner, actor, reason, content, event);
 }
 
 void Reader::enqueue(QJsonObject raw, QJsonObject context) {
@@ -1395,6 +1404,10 @@ void Reader::update() {
         : view.contains(threadId) ? view.value(threadId).author
         : target.contains(':') ? target.section(':', 1, 1) : pointers.value(target).author;
     const bool online = route(filters, special, authors, profile ? target : topicAuthor, threadAuthor, personal);
+    auto reportWriters = personal.write;
+    const auto unavailable = pool->unavailable();
+    reportWriters.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
+    reports->routes(reportWriters, base);
     if (until && !pool->loadingHistory()) {
         historyDeadline->stop();
         until = 0;

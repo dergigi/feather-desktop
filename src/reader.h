@@ -17,6 +17,7 @@
 #include "activitystore.h"
 
 class Delivery;
+class ReportDelivery;
 
 class Reader : public QObject {
     Q_OBJECT
@@ -31,6 +32,7 @@ public:
     void cacheProfile(const QJsonObject &raw);
     void reachable(bool enabled);
     void enqueue(QJsonObject raw, QJsonObject context);
+    void sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event);
     void published(const QJsonObject &raw);
     void more(qint64 oldest);
     void focusIndex(int index);
@@ -42,6 +44,7 @@ public:
 
 signals:
     void queued(QString id, bool saved);
+    void reportResult(quint64 session, QString actor, QString status, QString id, QString diagnostic);
     void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError);
 
 private:
@@ -90,6 +93,7 @@ private:
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;
     Delivery *delivery;
+    ReportDelivery *reports;
     QTimer *discovery, *topicDiscovery, *historyDeadline, *opening, *suspend;
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;

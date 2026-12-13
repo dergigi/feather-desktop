@@ -18,6 +18,10 @@ Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)
     connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
     connect(reader, &Reader::queued, this, &Backend::queued);
+    connect(reader, &Reader::reportResult, this,
+            [this](quint64 session, QString target, QString status, QString id, QString diagnostic) {
+        if (loggedIn() && reportSession == session) emit reportResult(target, status, id, diagnostic);
+    });
     connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
     reader->moveToThread(&thread);
     thread.start();
@@ -108,6 +112,7 @@ void Backend::login(QString key) {
 }
 
 void Backend::logout() {
+    ++reportSession;
     ++generation;
     search.session({});
     if (media) media->session({});
@@ -200,6 +205,14 @@ void Backend::focusIndex(int index) {
 
 void Backend::savePhoto(const QString &url) {
     if (media && loggedIn()) media->savePhoto(account, url);
+}
+
+void Backend::sendReport(QString target, QString reason, QString content, QVariantMap event) {
+    if (!loggedIn()) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, session = reportSession, owner = account,
+                                        target, reason, content, raw = QJsonObject::fromVariantMap(event)] {
+        worker->sendReport(session, owner, target, reason, content, raw);
+    });
 }
 
 void Backend::enqueue(QVariantMap event, QVariantMap context) {
