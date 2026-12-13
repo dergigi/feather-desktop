@@ -304,7 +304,7 @@ Feather tries servers named in the link first. If the link includes an author ke
 
 On Linux, ordinary HTTPS videos and audio can start playing while they download if the server gives Feather the file size. When you jump ahead, Feather can fetch that part immediately if the server supports byte ranges and provides a strong ETag to identify the file. Otherwise playback waits for the download to catch up. Some formats need the whole file.
 
-For recordings over 512 MiB, Feather needs all three features from the server. It keeps a short opening section and up to four 1 MiB chunks while you watch. Skipping ahead or replaying a section can fetch it again. These recordings play online only. Saving, copying and opening the file in another app still require a complete download of 512 MiB or less.
+For ordinary HTTPS recordings over 512 MiB, Feather needs all three features from the server. It keeps a short opening section and up to four 1 MiB chunks while you watch. Skipping ahead or replaying a section can fetch it again. These recordings play online only. Saving, copying and opening the file in another app still require a complete download of 512 MiB or less.
 
 [Portrait clips](docs/portrait-video.png) use the width of the feed. Feather reads the dimensions from the post when available and corrects them once playback starts.
 
@@ -321,6 +321,8 @@ For [WebVTT subtitles](docs/hls-captions.png) on HLS recordings and live streams
 Feather displays WebVTT as plain text. It ignores custom styling and positioning. Separate subtitles stay in memory and don’t appear in saved video files.
 
 Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4) when the playlist links to a key over HTTPS. The key server can see your IP address. Feather keeps the keys in memory. It uses a temporary file for decrypted recordings and removes it when the last player releases the clip. Saving, copying or opening the file in another app creates an unencrypted copy.
+
+On Linux, HLS recordings can keep playing past 512 MiB. Feather keeps up to 512 MiB of the opening segments in a temporary file. After that it fetches more as you watch and drops segments the player has read. Seeking can fetch a segment again. Recordings over 512 MiB require a connection and can’t be saved, copied or opened in another app.
 
 On Linux, you can seek through an HLS recording as it downloads. Press `←` or `→` or drag the timeline. Feather starts at the time you pick, even in the middle of a segment. Long segments can take a moment to decode. If you seek while paused, the picture updates and stays paused.
 
@@ -626,7 +628,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 
 ## What still needs work
 
-Whole-file downloads and HLS recordings are limited to 512 MiB each. On Linux, compatible HTTPS recordings can stream up to 1 TiB. HLS playback supports MPEG-TS and fragmented MP4 with segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
+Whole-file downloads are limited to 512 MiB each. On Linux, compatible HTTPS recordings can stream up to 1 TiB. HLS playback supports MPEG-TS and fragmented MP4 with up to 2,048 parts per playlist and segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

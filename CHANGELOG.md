@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-13
+
+### Added
+
+- On Linux, HLS recordings keep playing past 512 MiB. Feather fetches the rest as you watch. Saving or copying the whole recording still requires a file of 512 MiB or less.
+
+### Changed
+
+- Jumping ahead in an HLS recording no longer writes a second copy of the rest of the video to disk.
+
 ## [0.132.2] - 2026-12-13
 
 ### Changed
@@ -1502,7 +1512,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.133.0...HEAD
+[0.133.0]: https://github.com/dergigi/feather-desktop/compare/v0.132.2...v0.133.0
 [0.132.2]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...v0.132.2
 [0.132.1]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...v0.132.0
