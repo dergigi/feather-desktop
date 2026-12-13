@@ -121,6 +121,7 @@ void Reader::stop() {
     sensitive = false;
     categories.clear();
     recentProfiles.clear();
+    visibleContacts.clear();
     discoveryPage = 0;
     saved.clear();
     order.clear();
@@ -303,6 +304,12 @@ void Reader::unlock(QString eventId, QJsonArray privateTags) {
     mutedText.clear();
     categories.clear();
     update();
+}
+
+void Reader::requestContacts(QStringList keys) {
+    if (account.isEmpty() || visibleContacts == keys) return;
+    visibleContacts = keys.mid(0, 48);
+    if (!batch->isActive()) batch->start(100);
 }
 
 void Reader::showSensitive(bool enabled) {
@@ -897,6 +904,13 @@ void Reader::update() {
             filters.insert("undos", {QJsonObject{{"kinds", QJsonArray{5}},
                 {"#e", QJsonArray::fromStringList(ids)}, {"limit", 128}}});
     }
+    // Only public contacts are eligible for directory lookups. A private mute
+    // must never turn into a profile request when the user opens the sheet.
+    QStringList directoryKeys;
+    for (const auto &key : std::as_const(visibleContacts))
+        if (contacts.contains(key) && !people.contains(key)) directoryKeys << key;
+    if (!directoryKeys.isEmpty())
+        filters.insert("directory", authorsFilter(directoryKeys, {{"kinds", QJsonArray{0}}, {"limit", directoryKeys.size()}}));
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
     route(routes, restricted);

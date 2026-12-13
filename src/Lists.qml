@@ -61,6 +61,23 @@ Popup {
     }
     readonly property var filtered: query ? entries.filter(e =>
         e.label.toLowerCase().includes(query) || e.detail.toLowerCase().includes(query) || e.key.includes(query)) : entries
+    // A profile update changes labels, but should not reset the scroll position.
+    readonly property string ordering: JSON.stringify(filtered.map(entry => entry.key))
+    onOrderingChanged: if (visible) refresh.restart()
+    onVisibleChanged: {
+        if (visible) refresh.restart()
+        else { refresh.stop(); backend.requestContacts([]) }
+    }
+    Timer {
+        id: refresh
+        interval: 150
+        onTriggered: {
+            const index = Math.max(0, rows.indexAt(1, rows.contentY + 1))
+            const from = Math.max(0, Math.floor(index / 24) * 24 - 8)
+            backend.requestContacts(sheet.visible && sheet.tab.key === "following"
+                ? sheet.filtered.slice(from, from + 48).map(entry => entry.key) : [])
+        }
+    }
     readonly property bool canAdd: !accounts && !locked && query.length > 0 && !/nsec1/i.test(query)
         && (!hashtags || (query.length <= 128 && !/^#|\s/.test(query)))
         && !filtered.some(e => e.key.toLowerCase() === query)
@@ -178,7 +195,8 @@ Popup {
             id: rows
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: sheet.filtered
+            model: sheet.filtered.length
+            onContentYChanged: if (sheet.visible) refresh.restart()
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
@@ -195,7 +213,7 @@ Popup {
             }
             delegate: RowLayout {
                 id: row
-                required property var modelData
+                readonly property var entry: sheet.filtered[index] || {key: "", label: "", detail: ""}
                 required property int index
                 width: rows.width - 8
                 height: Math.max(52, title.implicitHeight + 10)
@@ -207,12 +225,12 @@ Popup {
                     Layout.fillHeight: true
                     padding: 6
                     focusPolicy: Qt.NoFocus
-                    Accessible.name: row.modelData.label
+                    Accessible.name: row.entry.label
                     highlighted: rows.activeFocus && rows.currentIndex === row.index
                     onClicked: {
                         rows.currentIndex = row.index
                         rows.forceActiveFocus()
-                        sheet.visit(row.modelData)
+                        sheet.visit(row.entry)
                     }
                     background: Rectangle {
                         radius: 12
@@ -229,13 +247,13 @@ Popup {
                             color: theme.light ? "#e5f4fe" : "#172d3a"
                             Text {
                                 anchors.centerIn: parent
-                                text: row.modelData.label.slice(0, 1).toUpperCase()
+                                text: row.entry.label.slice(0, 1).toUpperCase()
                                 color: sheet.blue
                                 font.pixelSize: 17
                             }
                             Image {
                                 anchors.fill: parent
-                                source: row.modelData.avatar ? backend.imageSource(row.modelData.avatar) : ""
+                                source: row.entry.avatar ? backend.imageSource(row.entry.avatar) : ""
                                 asynchronous: true
                                 sourceSize: Qt.size(96, 96)
                                 fillMode: Image.PreserveAspectCrop
@@ -256,7 +274,7 @@ Popup {
                             Label {
                                 Layout.fillWidth: true
                                 color: sheet.hashtags ? sheet.blue : sheet.ink
-                                text: row.modelData.label
+                                text: row.entry.label
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.weight: Font.Medium
@@ -265,7 +283,7 @@ Popup {
                                 visible: !!text
                                 Layout.fillWidth: true
                                 color: sheet.muted
-                                text: row.modelData.detail
+                                text: row.entry.detail
                                 textFormat: Text.PlainText
                                 font.pixelSize: 12
                                 elide: Text.ElideRight
@@ -277,9 +295,9 @@ Popup {
                     visible: !sheet.locked
                     glyph: "close"
                     label: sheet.tab.kind === 10000 ? qsTr("Unmute") : qsTr("Unfollow")
-                    description: sheet.tab.kind === 10000 ? qsTr("Unmute %1").arg(row.modelData.label)
-                                                           : qsTr("Unfollow %1").arg(row.modelData.label)
-                    onClicked: sheet.change(row.modelData.key, false, row.modelData.label)
+                    description: sheet.tab.kind === 10000 ? qsTr("Unmute %1").arg(row.entry.label)
+                                                           : qsTr("Unfollow %1").arg(row.entry.label)
+                    onClicked: sheet.change(row.entry.key, false, row.entry.label)
                 }
             }
         }

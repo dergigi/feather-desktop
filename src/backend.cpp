@@ -73,6 +73,11 @@ void Backend::setSensitive(bool enabled) {
     emit changed();
 }
 
+void Backend::requestContacts(QStringList keys) {
+    if (loggedIn())
+        QMetaObject::invokeMethod(reader, [worker = reader, keys] { worker->requestContacts(keys); });
+}
+
 void Backend::unlock(QString eventId, QVariantList tags) {
     if (!loggedIn() || !Nostr::isId(eventId)) return;
     QMetaObject::invokeMethod(reader, [worker = reader, eventId, data = QJsonArray::fromVariantList(tags)] {

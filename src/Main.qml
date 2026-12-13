@@ -406,8 +406,7 @@ ApplicationWindow {
                     secondary: win.muted
                     page: backend.mode
                     profile: win.profilePage
-                    discovered: !win.profilePage && backend.profile.hashtags?.length
-                        ? (backend.profile.categories || []).concat(["hashtags"]) : backend.profile.categories || []
+                    discovered: backend.profile.categories || []
                     onNavigate: page => win.selectFeed(page)
                 }
                 Row {
