@@ -6,6 +6,10 @@
 #include "crashnotice.h"
 #include "issues.h"
 #include <algorithm>
+#include <QByteArrayView>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
@@ -26,7 +30,6 @@
 #include "attachmentpicker.h"
 #include "gifsearch.h"
 #include "incomingmedia.h"
-#include <QFileInfo>
 #include "streamcache.h"
 #include "mediastorage.h"
 #include "theme.h"
@@ -34,11 +37,45 @@
 #include "translations.h"
 #include "identities.h"
 
+// %U may contain file URIs or literal paths. Resolve relative paths before
+// forwarding them to a window which may have a different working directory.
+static bool launchItems(int argc, char **argv, QStringList &files, QString &link) {
+    if (argc <= 1) return true;
+    const bool share = QByteArrayView(argv[1]) == "--share";
+    const int first = share ? 2 : 1;
+    for (int i = first; i < argc; ++i) {
+        const auto item = QFile::decodeName(argv[i]);
+        if (item.startsWith("nostr:", Qt::CaseInsensitive)) {
+            if (argc != first + 1 || item.size() > 8192) return false;
+            link = item;
+            return true;
+        }
+        if (!share || item.isEmpty() || item.startsWith('-')) return false;
+        QString file = item;
+        if (!QDir::isAbsolutePath(item)) {
+            const QUrl url(item, QUrl::StrictMode);
+            if (item.startsWith("file:", Qt::CaseInsensitive)) {
+                if (!url.isValid() || !url.isLocalFile() || !url.authority().isEmpty()
+                    || url.hasQuery() || url.hasFragment()) return false;
+                file = url.toLocalFile();
+                if (!QDir::isAbsolutePath(file)) return false;
+            } else if (!url.scheme().isEmpty()) return false;
+        }
+        if (file.contains(QChar::Null) || file.size() > 4096) return false;
+        files.append(QFileInfo(file).absoluteFilePath());
+        if (files.size() > 32) break; // Let the receiving window report the limit.
+    }
+    return true;
+}
+
 int main(int argc, char *argv[]) {
     // Only the GIF provider needs this key. Keep it out of child processes.
     const auto gifKey = qgetenv("GIFS_NOSTR_BUILD_API_KEY");
     qunsetenv("GIFS_NOSTR_BUILD_API_KEY");
-    QGuiApplication app(argc, argv);
+    // Keep all external activation arguments out of Qt's option parser.
+    int qtArgc = 1;
+    char *qtArgv[] = {argv[0], nullptr};
+    QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
     app.setApplicationVersion("0.33.0");
 
@@ -49,15 +86,13 @@ int main(int argc, char *argv[]) {
     app.setWindowIcon(QIcon::fromTheme("feather-desktop", QIcon(":/feather-desktop.svg")));
 
     QStringList shared;
-    const auto arguments = app.arguments();
-    if (arguments.value(1) == "--share") {
-        for (const auto &file : arguments.sliced(2)) {
-            shared.append(QFileInfo(file).absoluteFilePath());
-            if (shared.size() > 32) break;
-        }
+    QString link;
+    if (!launchItems(argc, argv, shared, link)) {
+        qWarning("Feather expects a Nostr link or --share followed by local media.");
+        return 1;
     }
     IncomingMedia incoming;
-    if (incoming.forward(shared)) return 0;
+    if (incoming.forward(shared, link)) return 0;
 
     QQuickStyle::setStyle("Material");
 
@@ -124,7 +159,7 @@ int main(int argc, char *argv[]) {
         return 1;
     engine.rootObjects().constFirst()->installEventFilter(&deleteKey);
 
-    incoming.start(shared);
+    incoming.start(shared, link);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

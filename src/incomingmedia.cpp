@@ -14,21 +14,23 @@ const auto service = QStringLiteral("org.dergigi.Feather.Desktop");
 const auto path = QStringLiteral("/Media");
 }
 
-bool IncomingMedia::forward(const QStringList &files) {
-    // An isolated screenshot must never send files to the live account.
+bool IncomingMedia::forward(const QStringList &files, const QString &link) {
+    // An isolated screenshot must never activate the live account.
     if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return false;
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || !bus.registerObject(path, this, QDBusConnection::ExportScriptableSlots))
         return false;
     if (bus.registerService(service)) return false;
     bus.unregisterObject(path);
-    if (files.isEmpty()) return false;
-    auto message = QDBusMessage::createMethodCall(service, path, "org.dergigi.Feather.Media", "OpenMedia");
-    message << files;
+    if (files.isEmpty() && link.isEmpty()) return false;
+    auto message = QDBusMessage::createMethodCall(service, path, "org.dergigi.Feather.Media",
+                                                   link.isEmpty() ? "OpenMedia" : "OpenLink");
+    if (link.isEmpty()) message << files;
+    else message << link;
     const auto reply = bus.call(message, QDBus::Block, 5000);
     // Don't replay an ambiguous handoff in another window.
     if (reply.type() != QDBusMessage::ReplyMessage) {
-        qWarning("Feather could not confirm the media handoff. Check the open window.");
+        qWarning("Feather could not confirm the handoff. Check the open window.");
     }
     return true;
 }
@@ -43,11 +45,24 @@ bool IncomingMedia::pasteFiles() {
     return true;
 }
 
-void IncomingMedia::start(const QStringList &files) {
+void IncomingMedia::start(const QStringList &files, const QString &link) {
     // Desktop activation may reach the bus while Qt is still loading QML.
     ready = true;
     if (!files.isEmpty() || !waiting.isEmpty()) OpenMedia(files + waiting);
     waiting.clear();
+    // Match Android's latest intent when activations overlap during startup.
+    const auto pending = waitingLink.isEmpty() ? link : waitingLink;
+    waitingLink.clear();
+    if (!pending.isEmpty()) OpenLink(pending);
+}
+
+void IncomingMedia::OpenLink(const QString &raw) {
+    if (raw.size() > 8192 || !raw.startsWith("nostr:", Qt::CaseInsensitive)) {
+        if (ready) emit rejected(tr("Invalid or unsupported Nostr link."));
+        return;
+    }
+    if (!ready) waitingLink = raw;
+    else emit linkReceived(raw);
 }
 
 void IncomingMedia::OpenMedia(const QStringList &paths) {
@@ -67,6 +82,8 @@ void IncomingMedia::OpenMedia(const QStringList &paths) {
 }
 
 void IncomingMedia::receive(const QList<QUrl> &urls) {
+    if (urls.size() == 1 && urls.first().scheme() == "nostr")
+        return OpenLink(urls.first().toString(QUrl::FullyEncoded));
     if (urls.size() > 32) return emit rejected(tr("Attach at most 32 files."));
     static const QSet<QString> formats = {
         "jpeg", "jpg", "png", "gif", "webp", "heic", "heif", "avif",
