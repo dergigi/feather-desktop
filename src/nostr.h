@@ -30,6 +30,7 @@ struct Event {
     bool appDiscussion() const { return kind == 32267 || (kind == 1111 && rootKind == "32267"); }
 };
 
+void scanReferences(Event &event);
 bool isId(const QString &value);
 QByteArray digest(const QJsonObject &object);
 Event verify(const QJsonObject &object);

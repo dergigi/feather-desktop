@@ -1597,6 +1597,45 @@ void Reader::update() {
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
                   [this](const QString &key) { return identity(key); },
                   [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError()};
+    auto mentionNames = [&](const Nostr::Event &source) {
+        QVariantMap mentions;
+        for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
+            if (muted.contains(it.value())) continue;
+            if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
+            if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
+        }
+        return mentions;
+    };
+    auto header = identity(profile ? target : account);
+    QVariantList bioQuotes;
+    if (profile && !header.value("about").toString().isEmpty()) {
+        Nostr::Event bio;
+        bio.kind = 0;
+        bio.text = header.value("about").toString();
+        Nostr::scanReferences(bio);
+        header["bioMentions"] = mentionNames(bio);
+        QVariantMap context;
+        bioQuotes = embeds.project(context, bio, reactionTargets);
+        header["bioQuotes"] = bioQuotes;
+        // Only replace the first occurrence of each resolved reference.
+        // Leave unresolved pointers tappable, even when the profile has no posts.
+        QVariantList parts;
+        qsizetype start = 0;
+        auto prose = [&](qsizetype end) {
+            const auto text = bio.text.mid(start, end - start).trimmed();
+            if (!text.isEmpty()) parts << QVariantMap{{"text", text}};
+        };
+        for (qsizetype i = 0; i < bioQuotes.size(); ++i) {
+            const auto token = bioQuotes.at(i).toMap().value("token").toString();
+            const auto at = bio.text.indexOf(token, start);
+            if (at < 0 || token.isEmpty()) continue;
+            prose(at);
+            parts << QVariantMap{{"quote", i}};
+            start = at + token.size();
+        }
+        prose(bio.text.size());
+        header["bioParts"] = parts;
+    }
     for (const auto &e : std::as_const(visible)) {
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);
@@ -1705,12 +1744,7 @@ void Reader::update() {
         }
         const bool markdown = item.value("markdown").toBool();
         const auto &source = markdown ? document.source : e;
-        QVariantMap mentions;
-        for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
-            if (muted.contains(it.value())) continue;
-            if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
-            if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
-        }
+        const auto mentions = mentionNames(source);
         item.insert("mentions", mentions);
         auto quotes = embeds.project(item, source, reactionTargets);
         if (markdown) document.links.render(item, mentions, quotes);
@@ -1795,6 +1829,11 @@ void Reader::update() {
         const auto address = view.value(id).address;
         if (!address.isEmpty() && !addresses.contains(address)) addresses.append(address);
     };
+    for (const auto &quote : std::as_const(bioQuotes)) {
+        const auto card = quote.toMap();
+        watch(card.value("id").toString());
+        watch(card.value("attestation").toMap().value("preview").toMap().value("id").toString());
+    }
     for (int i = first; i < items.size() && i < first + 2 * activityStep; ++i) {
         const auto item = items.at(i).toMap();
         watch(item.value("id").toString());
@@ -1858,7 +1897,6 @@ void Reader::update() {
         until = 0;
         if (!batch->isActive()) batch->start(100);
     }
-    auto header = identity(profile ? target : account);
     if (profile) {
         const auto metadata = profiles.value(target);
         header["nip05"] = identityClaim(metadata);

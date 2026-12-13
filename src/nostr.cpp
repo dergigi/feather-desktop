@@ -27,6 +27,33 @@ QByteArray digest(const QJsonObject &o) {
                                     QCryptographicHash::Sha256);
 }
 
+void scanReferences(Event &e) {
+    // Match whole URLs first so a pointer in a path or query does not
+    // trigger a separate Nostr lookup.
+    static const QRegularExpression pointer(
+        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
+        QRegularExpression::CaseInsensitiveOption);
+    int scanned = 0;
+    for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
+        auto token = it.next().captured();
+        if (token.startsWith("blossom:", Qt::CaseInsensitive)) continue;
+        if (token.startsWith("http", Qt::CaseInsensitive)) {
+            if (!token.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) continue;
+            while (QStringLiteral(".,)]!?").contains(token.back())) token.chop(1);
+        }
+        ++scanned;
+        const auto ref = decode(token);
+        const auto target = ref.address.startsWith("31871:") || ref.address.startsWith("30023:")
+            || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
+        if (target.isEmpty()) continue;
+        if (ref.profile) e.mentions.insert(token, ref.key);
+        else if (e.quotes.size() < 3) {
+            e.quotes.insert(token, target);
+            if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
+        }
+    }
+}
+
 static Event verifyEvent(const QJsonObject &o, bool report) {
     Event e;
     e.author = o["pubkey"].toString();
@@ -166,30 +193,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
     e.text = o["content"].toString();
     if (report) return e;
     if (e.kind == 1 || e.kind == 20 || e.kind == 1068 || e.kind == 1111 || e.kind == 31871) {
-        // Match whole URLs first so a pointer in a path or query does not
-        // trigger a separate Nostr lookup.
-        static const QRegularExpression pointer(
-            R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
-            QRegularExpression::CaseInsensitiveOption);
-        int scanned = 0;
-        for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
-            auto token = it.next().captured();
-            if (token.startsWith("blossom:", Qt::CaseInsensitive)) continue;
-            if (token.startsWith("http", Qt::CaseInsensitive)) {
-                if (!token.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) continue;
-                while (QStringLiteral(".,)]!?").contains(token.back())) token.chop(1);
-            }
-            ++scanned;
-            const auto ref = decode(token);
-            const auto target = ref.address.startsWith("31871:") || ref.address.startsWith("30023:")
-                || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
-            if (target.isEmpty()) continue;
-            if (ref.profile) e.mentions.insert(token, ref.key);
-            else if (e.quotes.size() < 3) {
-                e.quotes.insert(token, target);
-                if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
-            }
-        }
+        scanReferences(e);
     }
     if (e.kind == 9735 || e.kind == 9321) {
         e.zap = ZapActivity::parse(e);
