@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-13
+
+### Added
+
+- Notification search remembers quoted posts after they leave the timeline cache. Open the conversation offline to read the saved quotes.
+
+### Fixed
+
+- A muted or deleted article revision can no longer bring an older quote back when you open the thread from Notifications.
+
 ## [0.109.0] - 2026-12-13
 
 ### Added
@@ -1152,7 +1162,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...HEAD
+[0.110.0]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...v0.110.0
 [0.109.0]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...v0.109.0
 [0.108.0]: https://github.com/dergigi/feather-desktop/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/dergigi/feather-desktop/compare/v0.106.0...v0.107.0
