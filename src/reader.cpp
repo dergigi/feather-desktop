@@ -1033,7 +1033,7 @@ void Reader::update() {
     prune();
     // Restored notifications participate in the usual visibility and preview
     // passes without evicting timeline entries or entering unrelated feeds.
-    QSet<QString> missingDeleted;
+    QSet<QString> missingDeleted, threadQuotes;
     auto view = cache;
     const auto repository = mode == "repository" ? target.section('/', 2) : QString();
     const auto issueFilter = target.section('/', 0, 0);
@@ -1053,9 +1053,13 @@ void Reader::update() {
         if (!anchors.isEmpty()) {
             // Reopen the same inline quotes that supplied notification text.
             // Keep these out of the timeline and apply visibility below.
-            QStringList refs;
-            for (const auto &post : std::as_const(anchors)) refs.append(post.quotes.values());
-            if (!refs.isEmpty()) view.insert(activityStore.lookup(refs, cache, deletions, &missingDeleted));
+            for (const auto &post : std::as_const(anchors))
+                for (const auto &key : post.quotes) threadQuotes.insert(key);
+            if (!threadQuotes.isEmpty()) {
+                const auto retained = activityStore.lookup(threadQuotes.values(), cache, deletions, &missingDeleted);
+                for (const auto &quote : retained)
+                    if (Content::readable(quote.kind) && !Content::collection(quote.kind)) view.insert(quote.id, quote);
+            }
             const auto children = activityStore.evidence(anchors, cache, deletions);
             for (const auto &event : children)
                 if (event.kind == 1 || event.kind == 1111 || event.kind == 1244) view.insert(event.id, event);
@@ -1095,10 +1099,10 @@ void Reader::update() {
     QHash<QString, QString> latestVersion;
     for (const auto &event : std::as_const(view)) {
         // A hidden revocation must not resurrect an earlier "valid" claim.
-        // Notifications also refer to the current revision. Resolve it
-        // before filtering so a mute cannot reveal a superseded preview.
-        if (event.address.isEmpty()
-            || (mode != "notifications" && event.kind != 31871 && hidden.contains(event.id))) continue;
+        // A notification and its thread must agree on the latest revision,
+        // even when a mute hides it and an older copy is available.
+        if (event.address.isEmpty() || (event.kind != 31871 && hidden.contains(event.id)
+            && mode != "notifications" && !threadQuotes.contains(event.address))) continue;
         const auto previous = latestVersion.value(event.address);
         if (previous.isEmpty() || newer(event, view.value(previous)))
             latestVersion.insert(event.address, event.id);

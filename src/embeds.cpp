@@ -7,7 +7,7 @@
 #include <algorithm>
 
 bool Embeds::allowed(const QString &key, const QString &author) const {
-    return !key.isEmpty() && !muted.contains(author) && !hidden.contains(versions.value(key, key))
+    return !key.isEmpty() && !muted.contains(author) && !hidden.contains(key) && !hidden.contains(versions.value(key))
         && !muted.contains(key.section(':', 1, 1));
 }
 
