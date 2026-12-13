@@ -106,7 +106,7 @@ In block mode, Feather sends visible timestamps to mempool.space. If that servic
 
 ## Conversations
 
-In Posts, you’ll see up to three notes together when someone continues their own story. Feather uses replies it already has. Press `Enter` on any note to see what came before it and who replied.
+When someone replies to their own post, the Posts tab groups up to three notes in a [thread preview](docs/thread-preview.png). Feather uses replies it already has. Select the last note and press `.` at the three dots to open the conversation. You can also press `Enter` on any note to start there.
 
 Press `Shift+Home` to bring the post you opened back to the top of the window. If you visit a profile or another conversation, press `Backspace` to pick up where you left off.
 

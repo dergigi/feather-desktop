@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-13
+
+### Changed
+
+- The opening post keeps its full width when you open a reply. A line runs from its reply icon to the next avatar.
+- Posts now shows three dots under the last note in a thread preview. Press `.` there to open the conversation, even if Feather has only two notes cached.
+
+### Fixed
+
+- A repost could separate a reply from the author’s earlier note in a thread preview.
+- In narrow windows, large counts could push the zap button offscreen. The actions now wrap onto a second line when needed.
+
 ## [0.94.0] - 2026-12-13
 
 ### Added
@@ -995,7 +1007,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.94.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...HEAD
+[0.95.0]: https://github.com/dergigi/feather-desktop/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/dergigi/feather-desktop/compare/v0.93.0...v0.94.0
 [0.93.0]: https://github.com/dergigi/feather-desktop/compare/v0.92.0...v0.93.0
 [0.92.0]: https://github.com/dergigi/feather-desktop/compare/v0.91.0...v0.92.0
