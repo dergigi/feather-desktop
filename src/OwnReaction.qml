@@ -24,15 +24,14 @@ Item {
     width: 36
     height: 24
     visible: !!note.ownReaction
-    Image {
+    RemoteImage {
         id: custom
         anchors.centerIn: parent
         width: 22
         height: 22
         fillMode: Image.PreserveAspectFit
-        asynchronous: true
         sourceSize: Qt.size(66, 66)
-        source: reaction.visible && reaction.note.ownEmojiImage ? backend.imageSource(reaction.note.ownEmojiImage) : ""
+        requestUrl: reaction.visible && reaction.note.ownEmojiImage ? backend.imageSource(reaction.note.ownEmojiImage) : ""
         visible: status === Image.Ready && implicitWidth > 1
     }
     ControlsImpl.IconImage {

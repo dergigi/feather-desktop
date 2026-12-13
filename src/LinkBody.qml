@@ -247,19 +247,16 @@ Column {
                             color: prose.color
                             font: prose.font
                         }
-                        Image {
+                        RemoteImage {
                             id: icon
                             anchors.fill: parent
-                            asynchronous: true
                             fillMode: Image.PreserveAspectFit
                             sourceSize: Qt.size(prose.box * 2, prose.box * 2)
                             visible: !animation.ready
-                            source: symbol.visible && symbol.entry.url ? backend.imageSource(symbol.entry.url) : ""
-                            // The shared image provider returns a transparent pixel on failure.
-                            onStatusChanged: if (status === Image.Error || status === Image.Ready)
-                                Qt.callLater(restore, symbol.entry.url)
+                            requestUrl: symbol.visible && symbol.entry.url ? backend.imageSource(symbol.entry.url) : ""
+                            onExhaustedChanged: if (exhausted) Qt.callLater(restore, symbol.entry.url)
                             function restore(url) {
-                                if (status !== Image.Error && !(status === Image.Ready && implicitWidth <= 1)) return
+                                if (!exhausted) return
                                 if (url && symbol.entry.url === url && !prose.failed.includes(url))
                                     prose.failed = [...prose.failed, url]
                             }

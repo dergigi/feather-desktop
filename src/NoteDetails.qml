@@ -131,15 +131,14 @@ Column {
                     color: panel.muted
                     sourceSize: Qt.size(16, 16)
                 }
-                Image {
+                RemoteImage {
                     id: custom
                     anchors.centerIn: parent
                     width: 18
                     height: 18
-                    asynchronous: true
                     fillMode: Image.PreserveAspectFit
                     sourceSize: Qt.size(64, 64)
-                    source: group.dataRow.image ? backend.imageSource(group.dataRow.image) : ""
+                    requestUrl: group.dataRow.image ? backend.imageSource(group.dataRow.image) : ""
                     visible: status === Image.Ready && implicitWidth > 1
                 }
                 Text {

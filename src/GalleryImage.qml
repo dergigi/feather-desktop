@@ -16,7 +16,7 @@ Item {
     property real panX: 0
     property real panY: 0
     property int brightness: 100
-    property int attempt: 0
+    property double attempt: 0
     readonly property bool loaded: photo.status === Image.Ready && photo.implicitWidth > 1
     readonly property bool failed: photo.status === Image.Error || (photo.status === Image.Ready && !loaded)
     readonly property real ratio: loaded ? photo.implicitWidth / Math.max(1, photo.implicitHeight) : 1
@@ -48,7 +48,7 @@ Item {
         brightness = Math.max(1, Math.min(100, Math.round(level)))
         feedback.restart()
     }
-    function retry() { if (failed) ++attempt }
+    function retry() { if (failed) attempt = Date.now() }
     Item {
         x: (view.width - width) / 2 + view.panX
         y: (view.height - height) / 2 + view.panY
@@ -138,6 +138,9 @@ Item {
         visible: view.failed
         icon.source: "qrc:/icons/sync.svg"
         text: qsTr("Retry image")
+        display: AbstractButton.IconOnly
+        implicitWidth: 48
+        implicitHeight: 48
         Accessible.name: text
         onClicked: view.retry()
         background: Rectangle { radius: 24; color: theme.light ? "#f0f9ff" : "#172d3a" }

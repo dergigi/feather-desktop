@@ -73,6 +73,7 @@
         <file>ReaderStatus.qml</file>
         <file>ReadingTime.qml</file>
         <file>RecipeDetails.qml</file>
+        <file>RemoteImage.qml</file>
         <file>ReplyContext.qml</file>
         <file>ReportSendButton.qml</file>
         <file>ReportSheet.qml</file>

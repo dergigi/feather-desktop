@@ -102,13 +102,12 @@ Item {
         visible: card.activeFocus
     }
 
-    component Artwork: Image {
+    component Artwork: RemoteImage {
         id: picture
         required property string url
         readonly property bool ready: status === Image.Ready && implicitWidth > 1
-        readonly property bool failed: status === Image.Error || (status === Image.Ready && !ready)
-        source: url ? backend.imageSource(url) : ""
-        asynchronous: true
+        readonly property bool failed: exhausted
+        requestUrl: url ? backend.imageSource(url) : ""
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(1200, 900)
         property color topColor: card.surround
@@ -379,9 +378,9 @@ Item {
             }
             Accessible.role: Accessible.Button
             Accessible.name: card.metadata.title || card.host
-            Accessible.onPressAction: image.failed ? card.openSource() : card.gallery(card.destination)
+            Accessible.onPressAction: card.gallery(card.destination)
             TapHandler {
-                onTapped: image.failed ? card.openSource() : card.gallery(card.destination)
+                onTapped: card.gallery(card.destination)
             }
         }
     }

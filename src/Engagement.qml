@@ -235,14 +235,13 @@ Popup {
                             font.pixelSize: 13
                         }
                     }
-                    Image {
+                    RemoteImage {
                         id: custom
-                        source: sheet.tab === "reactions" && row.entry.image ? backend.imageSource(row.entry.image) : ""
+                        requestUrl: sheet.tab === "reactions" && row.entry.image ? backend.imageSource(row.entry.image) : ""
                         visible: status === Image.Ready && implicitWidth > 1
                         Layout.preferredWidth: 28
                         Layout.preferredHeight: 28
                         fillMode: Image.PreserveAspectFit
-                        asynchronous: true
                         sourceSize: Qt.size(84, 84)
                     }
                     Label {

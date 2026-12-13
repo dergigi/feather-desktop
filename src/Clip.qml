@@ -476,14 +476,13 @@ Item {
         readonly property bool central: self.expanded && height >= 240
         readonly property bool reporting: !!surface.gestures?.reporting
         readonly property bool hasTracks: self.expanded && self.ready && self.subtitleTracks.length > 0
-        Image {
+        RemoteImage {
             anchors.fill: parent
             visible: !self.ready && !self.audioOnly
             Accessible.role: Accessible.Graphic
             Accessible.name: self.description || qsTr("Video preview")
             Accessible.ignored: !visible || !self.poster
-            source: visible ? self.poster : ""
-            asynchronous: true
+            requestUrl: visible ? self.poster : ""
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(900, 600)
         }

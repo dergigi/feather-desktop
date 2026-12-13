@@ -625,15 +625,14 @@ Item {
         Keys.onReturnPressed: pick()
         Keys.onEnterPressed: pick()
         contentItem: Item {
-            Image {
+            RemoteImage {
                 id: picture
                 anchors.centerIn: parent
                 width: Math.min(30, parent.width)
                 height: width
-                asynchronous: true
                 sourceSize: Qt.size(80, 80)
                 fillMode: Image.PreserveAspectFit
-                source: choice.modelData.image ? backend.imageSource(choice.modelData.image) : ""
+                requestUrl: choice.modelData.image ? backend.imageSource(choice.modelData.image) : ""
             }
             Text {
                 anchors.fill: parent

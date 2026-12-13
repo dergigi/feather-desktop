@@ -32,11 +32,11 @@ Item {
             onClicked: row.open(index)
             background: Rectangle { color: row.wash }
             contentItem: Item {
-                Image {
+                RemoteImage {
                     id: thumbnail
                     anchors.fill: parent
-                    source: backend.imageSource(tile.modelData.url)
-                    asynchronous: true
+                    requestUrl: backend.imageSource(tile.modelData.url)
+                    retryEnabled: row.foreground && tile.visible
                     sourceSize: Qt.size(512, 512)
                     fillMode: Image.PreserveAspectCrop
                     visible: !animation.ready
@@ -48,7 +48,7 @@ Item {
                         && row.delegateItem.y + row.height > row.viewport.contentY
                 }
                 Image {
-                    visible: thumbnail.status === Image.Error || (thumbnail.status === Image.Ready && thumbnail.implicitWidth <= 1)
+                    visible: thumbnail.exhausted
                     anchors.centerIn: parent
                     source: "icons/photo.svg"
                     opacity: 0.6

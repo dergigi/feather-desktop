@@ -166,10 +166,9 @@ Column {
                             color: root.muted
                         }
                     }
-                    Image {
+                    RemoteImage {
                         visible: !!item.entry.cover && item.width >= 248
-                        source: visible ? backend.imageSource(item.entry.cover) : ""
-                        asynchronous: true
+                        requestUrl: visible ? backend.imageSource(item.entry.cover) : ""
                         sourceSize: Qt.size(192, 192)
                         Layout.preferredWidth: 64
                         Layout.preferredHeight: 64

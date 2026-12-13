@@ -60,10 +60,9 @@ Item {
         readonly property var info: album.mediaInfo?.[modelData]
         readonly property string position: qsTr("Photo %1 of %2").arg(album.startIndex + index + 1).arg(album.total)
         readonly property bool ready: picture.status === Image.Ready && picture.implicitWidth > 1
-        readonly property bool unavailable: picture.status === Image.Error
-            || (picture.status === Image.Ready && picture.implicitWidth <= 1)
+        readonly property bool unavailable: picture.exhausted
         readonly property real naturalHeight: ready ? width * picture.implicitHeight / picture.implicitWidth
-            : unavailable ? 56 : width / imageMedia.aspect(modelData, info?.ratio || 0)
+            : width / imageMedia.aspect(modelData, info?.ratio || 0)
         width: album.width
         height: album.paging ? pages.height : naturalHeight
         Accessible.role: Accessible.Button
@@ -84,13 +83,13 @@ Item {
         Item {
             anchors.fill: parent
             visible: photo.ready
-            Image {
+            RemoteImage {
                 id: picture
                 anchors.fill: parent
-                source: backend.imageSource(photo.modelData)
+                requestUrl: backend.imageSource(photo.modelData)
+                retryEnabled: album.foreground && photo.visible && (!album.paging || photo.index === pages.currentIndex)
                 sourceSize: Qt.size(1440, 1920)
                 fillMode: Image.PreserveAspectFit
-                asynchronous: true
                 visible: !animation.ready
             }
             GifOverlay {
@@ -123,16 +122,17 @@ Item {
             elide: Text.ElideMiddle
             font.pixelSize: 13
             color: theme.light ? "#2479a9" : "#79c4f2"
-            visible: photo.unavailable
+            visible: photo.unavailable && !!text
             textFormat: Text.PlainText
-            text: photo.info?.alt || photo.modelData
+            text: photo.info?.alt || ""
         }
-        TapHandler {
-            onTapped: {
-                if (photo.unavailable) Qt.openUrlExternally(photo.modelData)
-                else photo.view()
-            }
+        Image {
+            visible: photo.unavailable && !photo.info?.alt
+            anchors.centerIn: parent
+            source: "icons/photo.svg"
+            opacity: 0.6
         }
+        TapHandler { onTapped: photo.view() }
     }
 
     Column {

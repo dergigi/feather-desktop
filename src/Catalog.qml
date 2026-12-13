@@ -8,11 +8,10 @@ Column {
     required property var catalog
     required property bool expanded
     required property bool current
-    component Artwork: Image {
+    component Artwork: RemoteImage {
         id: artwork
         required property int radius
         fillMode: Image.PreserveAspectFit
-        asynchronous: true
         MediaCorners { surround: root.surround; radius: artwork.radius }
     }
     readonly property bool app: !!catalog.app
@@ -48,7 +47,7 @@ Column {
                 id: iconImage
                 radius: root.expanded ? 20 : 0
                 anchors.fill: parent
-                source: logo.visible && root.catalog.icon ? backend.imageSource(root.catalog.icon) : ""
+                requestUrl: logo.visible && root.catalog.icon ? backend.imageSource(root.catalog.icon) : ""
                 sourceSize: Qt.size(160,160)
             }
             onClicked: root.expanded ? root.profile(root.catalog.author) : root.thread(root.catalog.id)
@@ -137,7 +136,7 @@ Column {
                     width: root.app ? parent.width : 32
                     height: root.app ? parent.height : 32
                     sourceSize: Qt.size(width * 2, height * 2)
-                    source: tile.url ? backend.imageSource(tile.url) : ""
+                    requestUrl: tile.url ? backend.imageSource(tile.url) : ""
                 }
                 Text {
                     anchors.centerIn: parent

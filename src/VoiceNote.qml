@@ -12,13 +12,12 @@ Column {
     signal gallery(string url)
     spacing: 8
 
-    Image {
+    RemoteImage {
         id: artwork
         width: voice.width
         height: 180
         visible: !!voice.note.poster && !(status === Image.Error || (status === Image.Ready && implicitWidth <= 1))
-        source: voice.note.poster ? backend.imageSource(voice.note.poster) : ""
-        asynchronous: true
+        requestUrl: voice.note.poster ? backend.imageSource(voice.note.poster) : ""
         sourceSize: Qt.size(1200, 900)
         fillMode: Image.PreserveAspectCrop
         clip: true

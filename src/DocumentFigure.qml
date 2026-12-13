@@ -57,13 +57,12 @@ Item {
             elide: Text.ElideRight
         }
     }
-    Image {
+    RemoteImage {
         id: picture
         anchors.fill: parent
-        asynchronous: true
         sourceSize: Qt.size(1440, 1920)
         fillMode: Image.PreserveAspectFit
-        source: figure.nearPage && figure.entry.url ? backend.imageSource(figure.entry.url) : ""
+        requestUrl: figure.nearPage && figure.entry.url ? backend.imageSource(figure.entry.url) : ""
         visible: !animation.ready
         onStatusChanged: {
             if (status !== Image.Error && status !== Image.Ready) return

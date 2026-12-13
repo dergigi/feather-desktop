@@ -136,15 +136,14 @@ Dialog {
         ToolTip.timeout: 2400
         onClicked: picker.pick(modelData)
         contentItem: Item {
-            Image {
+            RemoteImage {
                 id: picture
                 anchors.centerIn: parent
                 width: 26
                 height: 26
                 fillMode: Image.PreserveAspectFit
-                asynchronous: true
                 sourceSize: Qt.size(78, 78)
-                source: tile.modelData.image ? backend.imageSource(tile.modelData.image) : ""
+                requestUrl: tile.modelData.image ? backend.imageSource(tile.modelData.image) : ""
             }
             Text {
                 anchors.centerIn: parent

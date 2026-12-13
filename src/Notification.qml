@@ -79,13 +79,12 @@ ItemDelegate {
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.PlainText
             }
-            Image {
+            RemoteImage {
                 id: custom
                 anchors.centerIn: parent
                 width: 22
                 height: 22
-                source: row.note.reactionImage ? backend.imageSource(row.note.reactionImage) : ""
-                asynchronous: true
+                requestUrl: row.note.reactionImage ? backend.imageSource(row.note.reactionImage) : ""
                 sourceSize: Qt.size(72, 72)
                 visible: status === Image.Ready && implicitWidth > 1
                 fillMode: Image.PreserveAspectFit

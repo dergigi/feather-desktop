@@ -47,10 +47,9 @@ Column {
                 elide: Text.ElideRight
             }
         }
-        Image {
+        RemoteImage {
             visible: !!summary.note.photo
-            source: visible ? backend.imageSource(summary.note.photo) : ""
-            asynchronous: true
+            requestUrl: visible ? backend.imageSource(summary.note.photo) : ""
             sourceSize: Qt.size(256, 256)
             Layout.preferredWidth: 88
             Layout.preferredHeight: 88

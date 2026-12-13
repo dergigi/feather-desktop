@@ -21,11 +21,10 @@ Item {
         color: theme.light ? "#e1f2fc" : "#203846"
         radius: cover.reader ? 0 : 12
         clip: true
-        Image {
+        RemoteImage {
             id: picture
             anchors.fill: parent
-            source: cover.visible && cover.note.photo ? backend.imageSource(cover.note.photo) : ""
-            asynchronous: true
+            requestUrl: cover.visible && cover.note.photo ? backend.imageSource(cover.note.photo) : ""
             sourceSize: Qt.size(1440, 960)
             fillMode: Image.PreserveAspectCrop
         }

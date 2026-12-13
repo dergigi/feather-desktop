@@ -2895,13 +2895,12 @@ ApplicationWindow {
                         // The avatar straddles the bottom edge of the banner.
                         height: coverImage.height - 28 - profileHeading.spacing
                         visible: lane.profilePage && !!lane.view.profile.banner
-                        Image {
+                        RemoteImage {
                             id: coverImage
                             width: parent.width
                             height: 176
-                            source: banner.visible ? backend.imageSource(lane.view.profile.banner) : ""
+                            requestUrl: banner.visible ? backend.imageSource(lane.view.profile.banner) : ""
                             sourceSize: Qt.size(1440, 720)
-                            asynchronous: true
                             fillMode: Image.PreserveAspectCrop
                             clip: true
                             Accessible.role: Accessible.Button
@@ -3872,12 +3871,11 @@ ApplicationWindow {
                                 elide: Text.ElideRight
                                 color: win.blue
                             }
-                            Image {
+                            RemoteImage {
                                 id: reactionIcon
-                                source: backend.imageSource(cell.note.reactionImage || "")
+                                requestUrl: backend.imageSource(cell.note.reactionImage || "")
                                 sourceSize: Qt.size(96,96)
                                 width: 28; height: 28
-                                asynchronous: true
                                 fillMode: Image.PreserveAspectFit
                                 visible: status === Image.Ready && implicitWidth > 1
                             }

@@ -105,14 +105,13 @@ Column {
             }
             contentItem: Column {
                 spacing: 8
-                Image {
+                RemoteImage {
                     id: picture
                     visible: option.hasPicture && status !== Image.Error && !(status === Image.Ready && implicitWidth < 2)
                     width: parent.width
                     height: width / Math.max(0.5, Math.min(3, implicitHeight ? implicitWidth / implicitHeight
                         : option.hasPicture ? imageMedia.aspect(option.modelData.image) : 16/9))
-                    source: option.hasPicture ? backend.imageSource(option.modelData.image) : ""
-                    asynchronous: true
+                    requestUrl: option.hasPicture ? backend.imageSource(option.modelData.image) : ""
                     sourceSize: Qt.size(900, 900)
                     fillMode: Image.PreserveAspectFit
                 }
@@ -310,10 +309,10 @@ Column {
                                     id: answer
                                     required property var modelData
                                     width: parent.width
-                                    Image {
+                                    RemoteImage {
                                         id: thumbnail
                                         visible: !!answer.modelData.image && status === Image.Ready && implicitWidth > 1
-                                        source: answer.modelData.image ? backend.imageSource(answer.modelData.image) : ""
+                                        requestUrl: answer.modelData.image ? backend.imageSource(answer.modelData.image) : ""
                                         width: 64
                                         height: 64
                                         sourceSize: Qt.size(128, 128)
