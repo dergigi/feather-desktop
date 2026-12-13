@@ -318,6 +318,10 @@ ApplicationWindow {
         function onReportResult(target, status, id, diagnostic) {
             if (status === "sent") win.notify(qsTr("Report published"))
         }
+        function onPhotosSaved(saved, total) {
+            win.notify(qsTr("Saved %1 of %2 images to Pictures/Feather").arg(saved).arg(total), saved !== total)
+        }
+        function onPhotoCopied(ok) { win.notify(ok ? qsTr("Image file copied") : qsTr("Could not copy image file"), !ok) }
         function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable"), !path) }
         function onBeforeUpdate() {
             if (!win.restore) {
@@ -3287,12 +3291,16 @@ ApplicationWindow {
                         ["C", qsTr("Carousel / stacked photos")],
                         ["← → / Enter / L", qsTr("Select photo / gallery / thread")],
                         ["← / →   + / −", qsTr("Gallery navigation / zoom")],
-                        ["S / Y / D", qsTr("Save image / copy link / change background")],
+                        ["H J K L / 0", qsTr("Pan photo / reset zoom")],
+                        ["S / Shift+S", qsTr("Save photo / save all photos")],
+                        ["Ctrl+C / Y / O", qsTr("Copy photo file / copy link / open in browser")],
+                        ["P / D / R", qsTr("Photo author / background / retry")],
+                        ["Space / Alt+M", qsTr("Gallery controls / more actions")],
                         ["Ctrl+Space", qsTr("Play or pause")],
                         ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
                         ["F / U", qsTr("Fullscreen / sound")],
                         ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
-                        ["Shift+↑ ↓", qsTr("Video brightness")],
+                        ["Shift+↑ ↓", qsTr("Video or gallery brightness")],
                         ["C / X", qsTr("Subtitles / speed in fullscreen")],
                         ["S / Ctrl+C / Y", qsTr("Save video / copy file / copy URL")],
                         ["Alt+1…9", qsTr("Choose poll options")],
@@ -3366,6 +3374,7 @@ ApplicationWindow {
     }
     Album {
         id: gallery
+        onCopied: win.notify(qsTr("Copied"))
         session: account
         covered: account.active || issueForm.visible
         onMoved: photoIndex => {
@@ -3375,6 +3384,7 @@ ApplicationWindow {
         onAction: (command, row) => {
             if (command === "zap") account.zap(row)
             else if (command === "react" || command === "emoji") account.react(row, command === "emoji")
+            else if (command === "profile") { close(); win.go("profile", row.author) }
             else { close(); win.go("thread", row.id) }
         }
     }

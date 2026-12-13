@@ -25,6 +25,7 @@
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>FirstUseHint.qml</file>
+        <file>GalleryImage.qml</file>
         <file>GifOverlay.qml</file>
         <file>GifPicker.qml</file>
         <file>HoldAction.qml</file>

@@ -1,4 +1,6 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
@@ -23,7 +25,7 @@ Popup {
         index = at
         note = backend.findNote(key)
         if (!visible) {
-            zoom = 1
+            canvas.reset()
             controls = false
             open()
         }
@@ -34,10 +36,16 @@ Popup {
     }
     property int index: 0
     property bool controls: false
-    property bool light: false
+    property int shade: 0
+    readonly property color backdrop: ["#000000", "#ffffff", "#666666"][shade]
+    readonly property color ink: shade === 1 ? "black" : "white"
+    readonly property color surface: theme.light ? "#f0f9ff" : "#172d3a"
+    readonly property color tint: theme.light ? "#293945" : "#dceffb"
+    readonly property bool external: current.startsWith("https://")
+    readonly property bool pending: galleryBolt.pending || (!!note.id && session.pending("reaction", note.id))
+    readonly property bool paused: covered || more.visible || confirm.visible || backend.exporting || pending
     property bool covered: false
-    property real zoom: 1
-    readonly property bool ready: visible && !covered
+    readonly property bool ready: visible && !covered && !more.visible && !confirm.visible
     readonly property string current: pictures[index] || ""
     signal action(string command, var note)
     signal moved(int photoIndex)
@@ -47,7 +55,7 @@ Popup {
         pictures = images || []
         if (!pictures.length) return
         index = Math.max(0, Math.min(at, pictures.length - 1))
-        zoom = 1
+        canvas.reset()
         controls = false
         open()
     }
@@ -58,137 +66,229 @@ Popup {
             note = backend.findNote(gridKeys[index])
             moved(index)
         }
-        zoom = 1
+        canvas.reset()
         reveal()
     }
     function reveal() { controls = true; hide.restart() }
-    onClosed: { gridKeys = []; pictures = []; note = ({}); zoom = 1 }
-    onCoveredChanged: if (!covered) reveal()
-    background: Rectangle { color: album.light ? "white" : "black" }
+    function toggle() { if (controls) controls = false; else reveal() }
+    function contrast() { shade = (shade + 1) % 3; reveal() }
+    function copyLink() { streamCache.copy(current); copied() }
+    signal copied()
+    function saveAll() {
+        if (backend.exporting || pictures.length < 2) return
+        confirm.urls = pictures.slice()
+        confirm.open()
+    }
+    onClosed: {
+        more.close()
+        confirm.close()
+        gridKeys = []
+        pictures = []
+        note = ({})
+        canvas.reset()
+        canvas.brightness = 100
+    }
+    onCoveredChanged: if (!covered && visible) reveal()
+    onPausedChanged: if (visible && !paused && controls) hide.restart()
+    background: Rectangle { color: album.backdrop }
     Timer {
         id: hide
         interval: 3000
-        onTriggered: if (!album.covered && !galleryBolt.pending) album.controls = false
+        onTriggered: if (!album.paused) album.controls = false
     }
-    Shortcut { sequence: "Left"; enabled: album.ready; onActivated: album.step(-1) }
-    Shortcut { sequence: "Right"; enabled: album.ready; onActivated: album.step(1) }
-    Shortcut { sequence: "Space"; enabled: album.ready; onActivated: album.controls ? album.controls = false : album.reveal() }
-    Shortcut { sequence: "D"; enabled: album.ready; onActivated: album.light = !album.light }
-    Shortcut { sequence: "0"; enabled: album.ready; onActivated: album.zoom = 1 }
-    Shortcut { sequence: "+"; enabled: album.ready; onActivated: album.zoom = Math.min(6, album.zoom * 1.4) }
-    Shortcut { sequence: "-"; enabled: album.ready; onActivated: album.zoom = Math.max(1, album.zoom / 1.4) }
-    Shortcut { sequence: "Y"; enabled: album.ready; onActivated: streamCache.copy(album.current) }
-    Shortcut { sequence: "S"; enabled: album.ready; onActivated: backend.savePhoto(album.current) }
+    component Key: Shortcut { enabled: album.ready }
+    Key { sequence: "Left"; onActivated: album.step(-1) }
+    Key { sequence: "Right"; onActivated: album.step(1) }
+    Key { sequence: "Space"; onActivated: album.toggle() }
+    Key { sequence: "D"; onActivated: album.contrast() }
+    Key { sequence: "0"; onActivated: canvas.reset() }
+    Key { sequences: ["+", "="]; onActivated: canvas.magnify(canvas.zoom * 1.4) }
+    Key { sequence: "-"; onActivated: canvas.magnify(canvas.zoom / 1.4) }
+    Key { sequence: "H"; onActivated: canvas.move(-1, 0) }
+    Key { sequence: "J"; onActivated: canvas.move(0, 1) }
+    Key { sequence: "K"; onActivated: canvas.move(0, -1) }
+    Key { sequence: "L"; onActivated: canvas.move(1, 0) }
+    Key { sequence: "Shift+Up"; onActivated: canvas.dim(canvas.brightness + 10) }
+    Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
+    Key { sequence: "R"; onActivated: canvas.retry() }
+    Key { sequence: "Y"; onActivated: album.copyLink() }
+    Key { sequence: "Alt+M"; onActivated: { album.reveal(); more.open() } }
+    Key { sequence: "O"; enabled: album.ready && album.external; onActivated: Qt.openUrlExternally(album.current) }
+    Key { sequence: "Ctrl+C"; enabled: album.ready && !backend.exporting; onActivated: backend.copyPhoto(album.current) }
+    Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
+    Key { sequence: "Shift+S"; onActivated: album.saveAll() }
+    Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
     Shortcut { sequence: "Z"; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
     Shortcut { sequence: "V"; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
     Shortcut { sequence: "Return"; enabled: album.ready && !!album.note.id; onActivated: album.action("thread", album.note) }
 
-    Flickable {
+    GalleryImage {
         id: canvas
         anchors.fill: parent
-        clip: true
-        contentWidth: width * album.zoom
-        contentHeight: height * album.zoom
-        boundsBehavior: Flickable.StopAtBounds
-        onContentWidthChanged: contentX = (contentWidth - width) / 2
-        onContentHeightChanged: contentY = (contentHeight - height) / 2
-        Item {
-            width: canvas.contentWidth
-            height: canvas.contentHeight
-            Image {
-                id: galleryPoster
-                anchors.fill: parent
-                source: album.visible ? backend.imageSource(album.current) : ""
-                asynchronous: true
-                sourceSize: Qt.size(4096,4096)
-                fillMode: Image.PreserveAspectFit
-                visible: !animation.ready
-            }
-            GifOverlay {
-                id: animation
-                poster: galleryPoster
-                playing: album.ready
-            }
-            TapHandler {
-                onSingleTapped: album.controls ? album.controls = false : album.reveal()
-                onDoubleTapped: album.zoom = album.zoom > 1 ? 1 : 2.5
-            }
-            WheelHandler {
-                onWheel: event => album.zoom = Math.max(1, Math.min(6, album.zoom * (event.angleDelta.y > 0 ? 1.15 : 0.87)))
-            }
-            PinchHandler {
-                target: null
-                property real start: 1
-                onActiveChanged: if (active) start = album.zoom
-                onActiveScaleChanged: album.zoom = Math.max(1, Math.min(6, start * activeScale))
-            }
-        }
+        url: album.visible ? album.current : ""
+        available: album.ready
+        onToggleControls: album.toggle()
+        onHideControls: album.controls = false
+        onNavigate: direction => { album.step(direction); album.controls = false }
     }
+
     component Tool: ToolButton {
+        id: tool
         required property string symbol
         required property string hint
+        property bool social: false
         icon.source: "qrc:/icons/" + symbol + ".svg"
         icon.width: 22
         icon.height: 22
-        icon.color: "white"
-        width: 48; height: 48
+        icon.color: social ? album.tint : album.ink
+        implicitWidth: social ? 56 : 48
+        implicitHeight: implicitWidth
         Accessible.name: hint
         ToolTip.visible: hovered
         ToolTip.text: hint
         ToolTip.delay: 350
         onHoveredChanged: if (hovered) album.reveal()
-        background: Rectangle { radius: 24; color: "#bd162932" }
+        onPressedChanged: if (pressed) album.reveal()
+        background: Rectangle {
+            radius: width / 2
+            color: tool.social ? album.surface : tool.hovered ? Qt.alpha(album.ink, 0.13) : "transparent"
+            border.width: tool.visualFocus ? 2 : 0
+            border.color: theme.light ? "#2479a9" : "#79c4f2"
+        }
+    }
+
+    component Bar: Rectangle {
+        radius: 28
+        height: 48
+        color: Qt.alpha(album.backdrop, 0.55)
     }
     Item {
+        id: chrome
         anchors.fill: parent
-        anchors.margins: 18
         opacity: album.controls ? 1 : 0
         visible: opacity > 0
-        Behavior on opacity { NumberAnimation { duration: 130 } }
-        Tool { symbol: "close"; hint: qsTr("Close"); onClicked: album.close() }
-        Row {
-            anchors.right: parent.right
-            spacing: 8
-            Tool { symbol: "contrast"; hint: qsTr("Switch background"); onClicked: album.light = !album.light }
-            Tool { symbol: "save"; hint: qsTr("Save image"); onClicked: backend.savePhoto(album.current) }
-            Tool { symbol: "copy"; hint: qsTr("Copy image link"); onClicked: streamCache.copy(album.current) }
+        enabled: album.controls
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+        Bar {
+            x: 4
+            y: 8 - (1 - chrome.opacity) * 56
+            width: parent.width - 8
+            RowLayout {
+                anchors.fill: parent
+                spacing: 0
+                Tool { symbol: "close"; hint: qsTr("Close"); onClicked: album.close() }
+                Tool {
+                    visible: !!album.note.author
+                    symbol: "person"
+                    icon.source: ""
+                    hint: qsTr("Open %1’s profile").arg(album.note.name || "")
+                    onClicked: album.action("profile", album.note)
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 36; height: 36; radius: 18
+                        color: album.surface
+                        Label {
+                            anchors.centerIn: parent
+                            text: (album.note.name || "?").slice(0, 1)
+                            textFormat: Text.PlainText
+                            color: album.tint
+                        }
+                        AvatarPicture { url: album.note.avatar || "" }
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                BusyIndicator {
+                    Layout.preferredWidth: 24
+                    Layout.preferredHeight: 24
+                    running: backend.exporting
+                    visible: running
+                }
+                Tool { symbol: "contrast"; hint: qsTr("Switch background"); onClicked: album.contrast() }
+                Tool {
+                    symbol: "save"; hint: qsTr("Save image")
+                    enabled: !backend.exporting
+                    onClicked: backend.savePhoto(album.current)
+                }
+                Tool {
+                    symbol: "copy"; hint: qsTr("Copy image file")
+                    enabled: !backend.exporting
+                    onClicked: backend.copyPhoto(album.current)
+                }
+                Tool {
+                    id: overflow
+                    symbol: "overflow"; hint: qsTr("More image actions")
+                    onClicked: more.open()
+                    Menu {
+                        id: more
+                        width: 232
+                        background: Rectangle { radius: 16; color: album.surface }
+                        y: overflow.height
+                        x: overflow.width - width
+                        MenuItem {
+                            text: qsTr("Save all images")
+                            enabled: album.pictures.length > 1 && !backend.exporting
+                            icon.source: "qrc:/icons/save.svg"
+                            onTriggered: album.saveAll()
+                        }
+                        MenuItem {
+                            text: qsTr("Copy image link")
+                            icon.source: "qrc:/icons/link.svg"
+                            onTriggered: album.copyLink()
+                        }
+                        MenuItem {
+                            text: qsTr("Open in browser")
+                            icon.source: "qrc:/icons/external.svg"
+                            enabled: album.external
+                            onTriggered: Qt.openUrlExternally(album.current)
+                        }
+                    }
+                }
+            }
         }
-        Row {
+        Bar {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8 - (1 - chrome.opacity) * 56
             visible: album.pictures.length > 1
-            spacing: 12
-            Tool { symbol: "previous"; hint: qsTr("Previous image"); enabled: album.index > 0; onClicked: album.step(-1) }
-            Label {
-                anchors.verticalCenter: parent.verticalCenter
-                text: (album.index + 1) + " / " + album.pictures.length
-                color: "white"; padding: 8
-                background: Rectangle { color: "#bd162932"; radius: 10 }
+            width: navigation.width
+            Row {
+                id: navigation
+                spacing: 16
+                Tool { symbol: "previous"; hint: qsTr("Previous image"); enabled: album.index > 0; onClicked: album.step(-1) }
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (album.index + 1) + " / " + album.pictures.length
+                    color: album.ink
+                }
+                Tool { symbol: "next"; hint: qsTr("Next image"); enabled: album.index < album.pictures.length - 1; onClicked: album.step(1) }
             }
-            Tool { symbol: "next"; hint: qsTr("Next image"); enabled: album.index < album.pictures.length - 1; onClicked: album.step(1) }
         }
         Column {
             anchors.right: parent.right
+            anchors.rightMargin: 16
             anchors.bottom: parent.bottom
+            anchors.bottomMargin: (album.pictures.length > 1 ? 72 : 16) - (1 - chrome.opacity) * 56
             visible: !!album.note.id
-            spacing: 10
+            spacing: 12
             Tool {
+                social: true
+                opacity: album.session.wallet ? 1 : 0.38
                 symbol: "bolt"
                 icon.source: ""
-                hint: galleryBolt.label
+                hint: album.session.wallet ? galleryBolt.label : qsTr("Connect wallet")
                 onClicked: album.action("zap", album.note)
                 ZapBolt {
                     id: galleryBolt
                     anchors.centerIn: parent
                     session: album.session
                     note: album.note
-                    tint: "white"
+                    tint: album.tint
                     foreground: album.ready && album.controls
-                    onPendingChanged: if (!pending && album.ready && album.controls) hide.restart()
                 }
             }
             Tool {
+                social: true
                 symbol: "heart"
                 icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
                 hint: albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React")
@@ -202,7 +302,30 @@ Popup {
                     note: album.session.reactionPreview(album.note)
                 }
             }
-            Tool { symbol: "chat"; hint: qsTr("Open thread"); onClicked: album.action("thread", album.note) }
+            Tool { social: true; symbol: "chat"; hint: qsTr("Open thread"); onClicked: album.action("thread", album.note) }
         }
+    }
+    Dialog {
+        id: confirm
+        property var urls: []
+        anchors.centerIn: parent
+        width: Math.min(380, album.width - 32)
+        modal: true
+        focus: true
+        background: Rectangle { radius: 24; color: theme.light ? "#ffffff" : "#10171c" }
+        title: qsTr("Save all images?")
+        onOpened: standardButton(Dialog.Save).forceActiveFocus()
+        Shortcut {
+            sequences: ["Return", "Enter"]
+            enabled: confirm.visible && confirm.standardButton(Dialog.Save).activeFocus
+            onActivated: confirm.accept()
+        }
+        standardButtons: Dialog.Save | Dialog.Cancel
+        contentItem: Label {
+            text: qsTr("Save %1 images to Pictures/Feather? Feather will download any missing images.").arg(confirm.urls.length)
+            wrapMode: Text.Wrap
+        }
+        onAccepted: if (album.visible && !backend.exporting) backend.savePhotos(urls)
+        onClosed: urls = []
     }
 }
