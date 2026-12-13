@@ -196,13 +196,44 @@ function cleanJpeg(data) {
   throw Error('Missing JPEG end marker')
 }
 
+// A WebP can have a lossy VP8 photo, lossless VP8L pixels, or a separate
+// alpha plane. Read chunk headers only, including for files over 20 MiB.
+async function inspectWebp(input, size) {
+  const file = await open(input, 'r')
+  try {
+    const header = Buffer.alloc(12)
+    requireMedia((await file.read(header, 0, 12, 0)).bytesRead === 12)
+    const end = header.readUInt32LE(4) + 8
+    requireMedia(end <= size)
+    let offset = 12, animated = false, lossless = false, photo = false
+    for (let count = 0; offset < end; count++) {
+      requireMedia(count < 16384 && end - offset >= 8)
+      const { bytesRead } = await file.read(header, 0, 9, offset)
+      requireMedia(bytesRead >= 8)
+      const type = header.toString('latin1', 0, 4)
+      const length = header.readUInt32LE(4)
+      offset += 8 + length + (length & 1)
+      requireMedia(offset <= end)
+      if (type === 'VP8X') {
+        requireMedia(length === 10 && bytesRead === 9)
+        animated ||= !!(header[8] & 2)
+        lossless ||= !!(header[8] & 16)
+      }
+      animated ||= type === 'ANIM' || type === 'ANMF'
+      lossless ||= type === 'VP8L' || type === 'ALPH'
+      photo ||= type === 'VP8 '
+    }
+    return { animated, lossless: lossless || !photo }
+  } finally { await file.close() }
+}
+
 async function prepareImage(input, dir, format, size, screenshot, signal, report) {
   const limits = ['-limit', 'memory', '192MiB', '-limit', 'map', '256MiB', '-limit', 'disk', '256MiB',
     '-limit', 'thread', '2', '-limit', 'time', '90', '-limit', 'list-length', '10000']
   const options = { timeout: 95000, signal, maxBuffer: 65536 }
   const image = format + ':' + input + '[0]'
-  const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %[channels]', image], options)
-  const [w, h, orientation, channels] = stdout.split(' ')
+  const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %z %[channels]', image], options)
+  const [w, h, orientation, depth, channels] = stdout.split(' ')
   requireMedia(+w > 0 && +h > 0 && +w * +h <= 100000000)
   if (size > imageLimit && format === 'png') {
     // ImageMagick may report only the first frame of an APNG. Inspect the
@@ -222,17 +253,19 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
       requireMedia(pixels)
     } finally { await handle.close() }
   }
+  const webp = format === 'webp' ? await inspectWebp(input, size) : null
+  if (webp?.animated && size > imageLimit) fail('Animated pictures must be at most 20 MB.')
   const rotated = !['Undefined', 'TopLeft'].includes(orientation)
   const clean = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif }[format]
   let stripped
   if (clean && size <= imageLimit) {
     const { bytes, animated } = clean(await readFile(input))
-    if (animated && rotated) fail('Cannot safely rotate an animated picture.')
+    if ((animated || webp?.animated) && rotated) fail('Cannot safely rotate an animated picture.')
     if (!rotated) {
       const path = join(dir, 'clean.' + format)
       await writeFile(path, bytes)
       stripped = { path, mime: 'image/' + format, width: +w, height: +h }
-      if (animated || bytes.length <= 2 * mb) return stripped
+      if (animated || webp?.animated || bytes.length <= 2 * mb) return stripped
     }
   }
   // Larger animation containers must not silently collapse to one frame.
@@ -241,21 +274,32 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
     const { stdout: frames } = await run('magick', ['identify', ...limits, '-ping', '-format', '%n ', format + ':' + input], options)
     requireMedia(frames.trim() === '1')
   }
-  const lossless = screenshot || ['png', 'webp'].includes(format) || channels?.includes('a')
-  const target = lossless ? 'png' : 'jpeg'
-  const path = join(dir, 'optimized.' + target)
-  try {
-    report({ stage: 'Compressing image', size })
-    const resize = size > 2 * mb && !lossless ? ['-resize', '2560x2560>'] : []
-    const { stdout: dimensions } = await run('magick', [...limits, image, '-auto-orient', ...resize,
-      '-strip', '-define', 'png:exclude-chunk=all', '-quality', '85', '-write', path, '-format', '%w %h', 'info:'], options)
-    const [width, height] = dimensions.trim().split(' ').map(Number)
-    requireMedia(width > 0 && height > 0)
-    if (stripped && (await stat(stripped.path)).size <= (await stat(path)).size) return stripped
-    return { path, mime: 'image/' + target, width, height, compressed: true }
-  } catch (error) {
-    if (!stripped || signal?.aborted) throw error
-    return stripped
+  const optimize = size > 2 * mb
+  const lossless = screenshot || format === 'png' || webp?.lossless || channels?.endsWith('a')
+  // WebP stores 8-bit channels. Keep higher precision and very wide
+  // screenshots in PNG, and never shrink transparent or lossless artwork.
+  const useWebp = lossless && optimize && +depth <= 8 && Math.max(+w, +h) <= 16383
+  const resize = optimize && !lossless ? ['-resize', '2560x2560>'] : []
+  report({ stage: 'Compressing image', size })
+  for (const target of useWebp ? ['webp', 'png'] : [lossless ? 'png' : 'jpeg']) {
+    const path = join(dir, 'optimized.' + target)
+    const encoding = target === 'webp' ? ['-define', 'webp:lossless=true', '-define', 'webp:exact=true']
+      : target === 'png' ? ['-define', 'png:exclude-chunk=all'] : ['-quality', optimize ? '85' : '95']
+    try {
+      const { stdout: dimensions } = await run('magick', [...limits, image, '-auto-orient', ...resize,
+        '-strip', ...encoding, '-write', path, '-format', '%w %h', 'info:'], options)
+      const [width, height] = dimensions.trim().split(' ').map(Number)
+      requireMedia(width > 0 && height > 0)
+      const output = (await stat(path)).size
+      requireMedia(output > 0)
+      if (stripped && (await stat(stripped.path)).size <= output) return stripped
+      if (target === 'webp' && output > imageLimit) continue
+      return { path, mime: 'image/' + target, width, height, compressed: optimize && output < size }
+    } catch (error) {
+      if (signal?.aborted) throw error
+      if (stripped) return stripped
+      if (target !== 'webp') throw error
+    }
   }
 }
 
