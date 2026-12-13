@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "NoticeContext.js" as NoticeContext
 
 // Queue user intentions. Only the head gets a snapshot, immediately before
 // dispatch. The bridge independently refreshes and verifies each version.
@@ -12,8 +13,8 @@ Item {
     property var queue: []
     property string ticket: ""
     property bool confirmCreate: false
-    property string message: ""
-    property var undo: null
+    signal notice(string message, bool warning, string details, var reverseEdit)
+    signal invalidateUndo(string target)
     property var contacts: null
     property var committed: []
     property string snapshot: ""
@@ -30,8 +31,8 @@ Item {
         }
         return Array.from(entries).sort()
     }
-    readonly property string status: message || (!head ? "" : head.tag === "word"
-        ? qsTr("Syncing muted words…") : head.kind === 3 ? qsTr("Syncing follows…") : qsTr("Syncing mutes…"))
+    readonly property string status: !head ? "" : head.tag === "word"
+        ? qsTr("Syncing muted words…") : head.kind === 3 ? qsTr("Syncing follows…") : qsTr("Syncing mutes…")
 
     onOwnerChanged: {
         contacts = null
@@ -44,40 +45,47 @@ Item {
         ticket = ""
         queue = []
         committed = []
-        undo = null
         confirmCreate = false
-        message = ""
         snapshot = ""
-        clear.stop()
         resume.stop()
     }
     onPausedChanged: if (!paused) resume.restart()
     Timer { id: resume; interval: 50; onTriggered: edits.dispatch() }
-    Timer { id: clear; interval: 6500; onTriggered: { edits.message = ""; edits.undo = null } }
-    function notify(text, reverse = null) {
-        undo = reverse
-        message = text
-        clear.restart()
+    function reverse(edit) {
+        if (!edit || edit.owner !== owner || edit.kind !== 3 || edit.add) return
+        if (following.includes(edit.target)) {
+            invalidateUndo(edit.target)
+            return
+        }
+        enqueue(3, "p", edit.target, true, edit.label)
     }
-    function reverse() {
-        const previous = undo
-        if (!previous) return
-        if (enqueue(3, "p", previous.target, true, previous.label)) notify(qsTr("Following again…"))
+    function failure(edit, reason) {
+        let action
+        if (edit.kind === 3) action = edit.add ? qsTr("Follow %1") : qsTr("Unfollow %1")
+        else if (edit.tag === "word") action = edit.add ? qsTr("Mute word “%1”") : qsTr("Unmute word “%1”")
+        else action = edit.add ? qsTr("Mute %1") : qsTr("Unmute %1")
+        const message = action.arg(edit.label) + ": " + reason
+        // Keep private mute phrases out of clipboard diagnostics.
+        const details = edit.tag === "word" ? "" : message + "\n\n" + qsTr("Target: %1").arg(edit.target)
+        notice(message, true, details, null)
     }
     function enqueue(kind, tag, target, add, label) {
         if (!owner || !bridge || bridge.preview || !target || (tag === "p" && target === owner)) return false
         if (tag === "word" && add && (target.length > 256 || /nsec1/i.test(target))) {
-            notify(qsTr("Choose a shorter phrase without a private key."))
+            notice(qsTr("Choose a shorter phrase without a private key."), true, "", null)
             return false
         }
         if (tag === "p" && (kind === 3 ? pendingFollows : pendingMutes).includes(target)) return false
+        const name = tag === "word" ? NoticeContext.preview(target) || qsTr("private phrase")
+            : NoticeContext.profileName(target, label === target ? "" : label)
+        const edit = {owner, kind, tag, target, add, label: name}
         if (queue.filter(e => e.kind === kind && e.tag === tag).length >= 16) {
-            notify(qsTr("16 changes are pending. Try again when one finishes."))
+            failure(edit, qsTr("16 changes are pending. Try again when one finishes."))
             return false
         }
         if (kind === 10000 && tag === "p") backend.previewMute(target, add ? 1 : 0)
-        if (kind === 3 && undo?.target === target) notify("")
-        queue = queue.concat([{kind, tag, target, add, label}])
+        if (kind === 3) invalidateUndo(target)
+        queue = queue.concat([edit])
         dispatch()
         return true
     }
@@ -150,7 +158,7 @@ Item {
         }
         const event = result.event
         if (result.error || result.missing || !event || event.pubkey !== owner) {
-            notify(result.error || qsTr("No list found. Nothing was changed."))
+            failure(edit, result.error || qsTr("No list found. Nothing was changed."))
         } else {
             if (edit.tag === "word") {
                 committed = committed.filter(item => item.target !== edit.target).concat([
@@ -160,8 +168,8 @@ Item {
             adopt(event)
             backend.published(event)
             if (result.privateTags) backend.unlock(event.id, result.privateTags)
-            if (edit.kind === 3 && !edit.add) notify(qsTr("Unfollowed %1").arg(edit.label), edit)
-            else if (!undo && queue.length === 1) notify(qsTr("List updated"))
+            if (edit.kind === 3 && !edit.add && !following.includes(edit.target))
+                notice(qsTr("Unfollowed %1").arg(edit.label), false, "", edit)
         }
         if (edit.kind === 10000 && edit.tag === "p") backend.previewMute(edit.target, -1)
         queue = queue.slice(1)
