@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
+### Added
+
+- Open a conversation to see earlier notes above the one you picked. Lines between avatars connect replies. Press `.` at the dots to expand a branch or look for a missing parent.
+- Posts now groups up to three notes when an author replies to themselves. These previews use cached replies.
+- Feather keeps track of the last eight conversations you opened so it can rebuild them from the local cache.
+- A deleted note leaves a trash icon in its place. If there’s an eye beside it, press `Enter` to show or hide the cached text.
+
+### Fixed
+
+- A quote could count as a reply, and nested comments could appear directly under the original post.
+- Feather checks the author’s signature before hiding a deleted note. Deleting an article no longer hides a later revision at the same address.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added
@@ -155,7 +169,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...v0.9.0

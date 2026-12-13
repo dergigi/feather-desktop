@@ -43,6 +43,14 @@ Feather checks the signed relay lists of people you follow. It asks up to two of
 
 The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
+## Conversations
+
+In Posts, you’ll see up to three notes together when someone continues their own story. Feather uses replies it already has. Press `Enter` on any note to see what came before it and who replied.
+
+Follow the [line between avatars](docs/conversation.png) to read one exchange. A break in the line marks another branch. Press `.` on three dots to see more replies or load earlier notes. Feather remembers the last eight conversations on this device so you can reopen them while the relays catch up. Some replies may still be missing.
+
+A trash icon means the author deleted a note. If you also see an eye, press `Enter` to read or hide the cached text. Feather won’t fetch a deleted note for this preview or load its media.
+
 ## Settings
 
 Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile.
@@ -115,6 +123,8 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
+| `.` | Expand a branch or load earlier notes at the dots |
+| `Enter` on the eye | Show or hide cached text |
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
