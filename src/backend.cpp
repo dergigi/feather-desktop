@@ -372,8 +372,8 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
             // Keep the entire pointer, including relay hints. Opening an naddr
             // must resolve the current version even if an old one was quoted.
             const auto key = ref.address.isEmpty() ? ref.key : ref.address;
-            if (!web || !ref.address.isEmpty()) {
-                auto pointer = web ? QUrl(token).path().section('/', -1) : token;
+            if (!web) {
+                auto pointer = token;
                 if (pointer.startsWith("nostr:", Qt::CaseInsensitive)) pointer.remove(0, 6);
                 href = "nostr:" + pointer;
             }

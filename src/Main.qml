@@ -62,7 +62,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -331,6 +331,8 @@ ApplicationWindow {
             engagement.close()
             settingsSheet.close()
             lists.close()
+            passageMenu.close()
+            passageMenu.clear()
             postMenu.close()
             postMenu.row = ({})
             postMenu.passage = ""
@@ -453,7 +455,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -462,7 +464,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -559,8 +561,13 @@ ApplicationWindow {
     TrackerKey { sequence: "Alt+1"; onActivated: win.browseIssues("open", win.issueCount) }
     TrackerKey { sequence: "Alt+2"; onActivated: win.browseIssues("closed", win.issueCount) }
     TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
-    Key { sequence: "N"; onActivated: account.compose() }
-    Key { sequence: "Ctrl+O"; onActivated: account.compose(true) }
+    function compose(pick = false) {
+        const person = profilePage && backend.target !== account.pubkey
+            ? {author: backend.target, name: backend.profile.name || ""} : null
+        account.compose(pick, person)
+    }
+    Key { sequences: ["N", "Ctrl+N"]; autoRepeat: false; onActivated: win.compose() }
+    Key { sequence: "Ctrl+O"; onActivated: win.compose(true) }
     Key {
         sequence: "Ctrl+V"
         onActivated: if (!incomingMedia.pasteFiles()) win.notify(qsTr("Copy files from your file manager first."))
@@ -599,7 +606,17 @@ ApplicationWindow {
         }
     }
     component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
-    ActionKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
+    readonly property var replyTarget: focusedCell?.post?.selectionRow || current
+    NoteKey {
+        sequence: "R"
+        enabled: win.picked && win.canAct(win.replyTarget)
+        onActivated: account.reply(win.replyTarget, win.focusedCell?.selection || "")
+    }
+    NoteKey {
+        sequence: "Shift+Q"
+        enabled: win.picked && win.canAct(win.replyTarget)
+        onActivated: account.quote(win.replyTarget)
+    }
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
     readonly property bool canHoldDelete: picked && canDelete(current) && !account.busy
     Connections {
@@ -633,7 +650,14 @@ ApplicationWindow {
         onConfirmed: if (win.canHoldDelete && actionKey === win.current.id) account.removePost(win.current)
         Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
     }
-    NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true, focusedCell?.selection || "") }
+    NoteKey {
+        sequence: "Menu"
+        onActivated: {
+            const post = win.focusedCell?.post
+            if (post?.selection) post.context(win.replyTarget, post.selectedEditor, "", true)
+            else postMenu.openFor(win.current, true)
+        }
+    }
     NoteKey {
         sequence: "Ctrl+T"
         onActivated: translation.request(current, focusedCell?.selection || "")
@@ -706,6 +730,15 @@ ApplicationWindow {
         ink: win.ink
         onNotice: message => win.notify(message, true)
     }
+    PassageMenu {
+        id: passageMenu
+        panel: win.panel
+        blue: win.blue
+        onReply: (note, selection) => account.reply(note, selection)
+        onQuote: note => account.quote(note)
+        onCopied: win.notify(qsTr("Copied"))
+        onTranslate: (note, selection) => translation.request(note, selection)
+    }
     Menu {
         id: postMenu
         property string passage: ""
@@ -720,8 +753,9 @@ ApplicationWindow {
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
         }
+        MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Reply"); onTriggered: account.reply(postMenu.row, postMenu.passage) }
+        MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Quote post"); onTriggered: account.quote(postMenu.row) }
         MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Note activity"); onTriggered: engagement.show(postMenu.row, "") }
-        MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
         MenuItem { enabled: win.canAct(postMenu.row); text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
         MenuItem {
             visible: translation.eligible(postMenu.row)
@@ -1583,6 +1617,8 @@ ApplicationWindow {
                     }
                     LinkBody {
                         id: biography
+                        onCopied: win.notify(qsTr("Copied"))
+                        onContextRequested: (editor, link) => passageMenu.show(null, editor, link, false, false)
                         width: parent.width
                         visible: win.profilePage && !!backend.profile.about
                         unit: win.unit
@@ -1858,7 +1894,22 @@ ApplicationWindow {
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
-                    readonly property string selection: (claim.item as AttestationCard)?.selection || body.selectedText
+                    property var selectedEditor: null
+                    property var selectedNote: null
+                    property bool contextHandled: false
+                    readonly property string selection: selectedEditor?.visible && selectedNote?.id === selectedEditor.ownerId
+                        ? selectedEditor.plainSelection : ""
+                    readonly property var selectionRow: selection ? selectedNote : null
+                    function selectText(row, editor) {
+                        selectedNote = row
+                        selectedEditor = editor
+                        list.currentIndex = index
+                    }
+                    function context(row, editor, link, centered = false) {
+                        if (!editor || editor.ownerId !== row.id) return
+                        list.currentIndex = index
+                        passageMenu.show(row, editor, link, win.canAct(row), translation.eligible(row), centered)
+                    }
                     readonly property var directory: collectionView.item
                     readonly property NoteDetails detailsPanel: detailsLoader.item as NoteDetails
                     readonly property int photoIndex: pictures.currentIndex
@@ -1907,10 +1958,13 @@ ApplicationWindow {
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
-                        onTapped: {
+                        onPressedChanged: if (pressed) cell.contextHandled = false
+                        onTapped: Qt.callLater(() => {
+                            if (!cell || cell.contextHandled || !win.reading) return
                             list.currentIndex = cell.index
-                            postMenu.openFor(cell.note, false, cell.selection)
-                        }
+                            if (cell.selection) cell.context(cell.selectionRow, cell.selectedEditor, "")
+                            else postMenu.openFor(cell.note)
+                        })
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -2302,6 +2356,10 @@ ApplicationWindow {
                                 onNavigate: key => win.openReference(key)
                                 onProfile: key => win.go("profile", key)
                                 onLink: url => body.navigate(url)
+                                onTextSelected: (entry, editor) => cell.selectText(entry, editor)
+                                onContextHandled: cell.contextHandled = true
+                                onContextRequested: (entry, editor, link) => cell.context(entry, editor, link)
+                                onCopied: win.notify(qsTr("Copied"))
                             }
                         }
                         LinkBody {
@@ -2320,7 +2378,10 @@ ApplicationWindow {
                             previews: preferences.linkPreviews
                             parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? []
                                 : cell.translated ? backend.translatedParts(cell.note, cell.translated) : cell.note.parts || []
-                            onSelectedTextChanged: if (selectedText) list.currentIndex = cell.index
+                            onTextSelected: editor => cell.selectText(cell.note, editor)
+                            onContextHandled: cell.contextHandled = true
+                            onContextRequested: (editor, link) => cell.context(cell.note, editor, link)
+                            onCopied: win.notify(qsTr("Copied"))
                             mentions: cell.note.mentions || ({})
                             selected: cell.host.ListView.isCurrentItem
                             controller: playback
@@ -2392,9 +2453,17 @@ ApplicationWindow {
                                             onNavigate: key => win.openReference(key)
                                             onProfile: key => win.go("profile", key)
                                             onLink: url => body.navigate(url)
+                                            onTextSelected: (entry, editor) => cell.selectText(entry, editor)
+                                            onContextHandled: cell.contextHandled = true
+                                            onContextRequested: (entry, editor, link) => cell.context(entry, editor, link)
+                                            onCopied: win.notify(qsTr("Copied"))
                                         }
                                     }
                                     LinkBody {
+                                        onTextSelected: editor => cell.selectText(preview.modelData, editor)
+                                        onContextHandled: cell.contextHandled = true
+                                        onContextRequested: (editor, link) => cell.context(preview.modelData, editor, link)
+                                        onCopied: win.notify(qsTr("Copied"))
                                         previewLines: 8
                                         interactiveFold: false
                                         visible: !quotedClaim.active
@@ -2496,7 +2565,7 @@ ApplicationWindow {
                             x: (more.visible ? 50 : body.x) - 12
                             width: parent.width - x + 12
                             spacing: 2
-                            IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
+                            IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.selectionRow || cell.note, cell.selection) }
                             ActivityCount { note: cell.note; category: "replies"; label: qsTr("Replies") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
                             SocialButton {
@@ -2619,8 +2688,11 @@ ApplicationWindow {
                 id: composeFab
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
-                visible: !win.tracker
-                readonly property bool picture: backend.mode === "photos"
+                visible: !win.tracker && !(win.profilePage && backend.target === account.pubkey)
+                opacity: list.moving ? 0 : 1
+                enabled: opacity > 0.5
+                Behavior on opacity { NumberAnimation { duration: win.animate ? 160 : 0 } }
+                readonly property bool picture: !win.profilePage && backend.mode === "photos"
                 glyph: picture ? "photo" : "compose"
                 hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
                 icon.source: picture ? "qrc:/icons/photo.svg" : "qrc:/feather-desktop.svg"
@@ -2634,7 +2706,7 @@ ApplicationWindow {
                 icon.width: 33; icon.height: 33
                 selected: true
                 width: 56; height: 56
-                onClicked: account.compose()
+                onClicked: win.compose()
             }
         }
     }
@@ -2819,6 +2891,7 @@ ApplicationWindow {
                         ["Y / ⇧ Y", qsTr("Copy note / author link")],
                         ["Ctrl+R", qsTr("Refresh")],
                         ["N / R", qsTr("New note / reply")],
+                        ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+V", qsTr("Paste copied files")],
                         ["Ctrl+Enter", qsTr("Send draft")],

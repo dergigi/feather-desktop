@@ -19,6 +19,10 @@ Rectangle {
     signal navigate(string key)
     signal profile(string key)
     signal link(string url)
+    signal textSelected(var entry, var editor)
+    signal contextHandled()
+    signal contextRequested(var entry, var editor, string link)
+    signal copied()
 
     implicitHeight: content.implicitHeight + 24
     radius: 16
@@ -125,6 +129,10 @@ Rectangle {
             noteId: prose.entry.id || ""
             controller: card.controller
             selected: false
+            onTextSelected: editor => card.textSelected(prose.entry, editor)
+            onContextHandled: card.contextHandled()
+            onContextRequested: (editor, link) => card.contextRequested(prose.entry, editor, link)
+            onCopied: card.copied()
             onActivated: prose.open()
             onNavigate: url => card.link(url)
         }
