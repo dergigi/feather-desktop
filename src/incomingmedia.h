@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QUrl>
+#include <QVariantList>
 
 // The receiving window chooses the account and draft. Opening a link
 // never sends anything and cannot supply credentials or signer commands.
@@ -14,7 +15,8 @@ public:
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE bool pasteShared();
-    Q_INVOKABLE void chooseProfileApp(const QString &key);
+    Q_INVOKABLE void chooseApp(const QString &uri);
+    Q_INVOKABLE void openApp(const QString &uri, const QString &id);
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
 
 public slots:
@@ -22,6 +24,7 @@ public slots:
     Q_SCRIPTABLE void OpenLink(const QString &raw);
 
 signals:
+    void applicationsFound(QString uri, QVariantList apps);
     void received(const QList<QUrl> &urls);
     void linkReceived(const QString &raw);
     void rejected(const QString &message);
