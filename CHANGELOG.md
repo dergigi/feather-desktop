@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-13
+
+### Added
+
+- On Linux, you can skip ahead in a video or audio clip while it downloads from a compatible HTTPS server. MP4 videos with the index at the end can start playing sooner, too.
+
 ## [0.114.0] - 2026-12-13
 
 ### Added
@@ -1304,7 +1310,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.114.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.115.0...HEAD
+[0.115.0]: https://github.com/dergigi/feather-desktop/compare/v0.114.0...v0.115.0
 [0.114.0]: https://github.com/dergigi/feather-desktop/compare/v0.113.0...v0.114.0
 [0.113.0]: https://github.com/dergigi/feather-desktop/compare/v0.112.4...v0.113.0
 [0.112.4]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...v0.112.4
