@@ -67,7 +67,7 @@ Rectangle {
             active: !!card.entry.audio && (card.entry.kind === 1222 || card.entry.kind === 1244)
             visible: active
             sourceComponent: VoiceNote {
-                note: card.entry
+                note: card.translated ? Object.assign({}, card.entry, {title: card.translated}) : card.entry
                 controller: card.controller
                 selected: card.selected
                 compact: true
@@ -81,6 +81,7 @@ Rectangle {
             active: card.entry.kind === 30023
             visible: active
             sourceComponent: ArticleSummary {
+                translated: card.translated
                 note: card.entry
                 unit: card.unit
             }

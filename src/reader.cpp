@@ -1540,6 +1540,8 @@ void Reader::update() {
             || !Content::readable(it->kind) || Content::collection(it->kind)) return nullptr;
         return &it.value();
     };
+    QSet<QString> nearbyPosts;
+    QHash<QString, QVariantMap> zapCards;
     if (mode != "notifications" && !visible.isEmpty()) {
         auto subjects = visible;
         for (int i = 0; i < visible.size(); ++i) {
@@ -1547,7 +1549,10 @@ void Reader::update() {
             const auto *post = zapPost(visible.at(i));
             subjects[i] = post ? *post : Nostr::Event{};
         }
-        activityStore.touch(subjects.mid(first, 2 * activityStep));
+        const auto window = subjects.mid(first, 2 * activityStep);
+        activityStore.touch(window);
+        for (const auto &post : window)
+            if (!post.id.isEmpty() && !Content::collection(post.kind)) nearbyPosts.insert(post.id);
         evidence = activityStore.evidence(subjects, view, deletions);
         applyVisibility(evidence, scope, hidden);
         for (const auto &e : std::as_const(evidence)) {
@@ -1697,8 +1702,16 @@ void Reader::update() {
         if (mode != "notifications" && (e.zap.isEmpty() || cited)) {
             const auto &post = cited ? *cited : e;
             const bool inspect = expanded == post.id;
-            const bool nearby = !Content::collection(post.kind) && items.size() >= first
-                && items.size() < first + 2 * activityStep;
+            // Many receipts can refer to one event. Project it once per
+            // snapshot, even when only a later receipt is near the cursor.
+            if (cited && zapCards.contains(post.id)) {
+                auto card = zapCards.value(post.id);
+                if (card.value("key") != zapKey(e)) card["key"] = zapKey(e);
+                item["quotes"] = QVariantList{card};
+                items.append(item);
+                continue;
+            }
+            const bool nearby = nearbyPosts.contains(post.id);
             if (nearby && !activity.contains(post.id)) activity.append(post.id);
             const auto events = engagement.value(post.id);
             if (nearby || inspect || threadId == post.id) appActivity.watch(post, events, muted);
@@ -1711,6 +1724,7 @@ void Reader::update() {
                 card = embeds.preview(post, zapKey(e), false);
                 card["zapTarget"] = true;
                 card["original"] = signedFields(post);
+                card["saved"] = saved.contains(post.id);
                 const auto author = identity(post.author);
                 card["lud06"] = author.value("lud06");
                 card["lud16"] = author.value("lud16");
@@ -1718,7 +1732,10 @@ void Reader::update() {
             }
             Engagement::populate(cited ? card : item, post, context, events, replies.value(post.id),
                 active && (expanded.isEmpty() ? nearby : inspect), inspect, people);
-            if (cited) item["quotes"] = QVariantList{card};
+            if (cited) {
+                zapCards.insert(post.id, card);
+                item["quotes"] = QVariantList{card};
+            }
         }
         items.append(item);
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
