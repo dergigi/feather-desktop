@@ -87,7 +87,17 @@ void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const 
         QJsonArray routes;
         for (const auto &url : urls)
             routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
-        const auto writers = RelayPlan::parse(routes).write.mid(0, post.kind == 1621 ? 2 : 4);
+        auto writers = RelayPlan::parse(routes).write.mid(0, post.kind == 1621 ? 2 : 4);
+        // Zapstore supplements the four normal routes. Comments carry their
+        // own signed scope even when a draft outlives its parent in cache.
+        // Reactions, reposts and their undos instead need the journal target.
+        const auto kind = original["kind"].toInt();
+        const bool social = post.kind == 7 || post.kind == 6 || post.kind == 16 || post.kind == 5;
+        if (post.appDiscussion() || (social && (kind == 32267 || kind == 1111)
+                                     && Nostr::verify(original).appDiscussion())) {
+            const QUrl zapstore("wss://relay.zapstore.dev");
+            if (!writers.contains(zapstore)) writers.append(zapstore);
+        }
         if (writers.isEmpty()) {
             complete(job);
             return;

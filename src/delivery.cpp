@@ -175,7 +175,6 @@ QList<QUrl> Delivery::destinations(const QJsonObject &target) const {
     auto urls = relays.value(owner).write.mid(0, 2)
         + relays.value(target["pubkey"].toString()).read.mid(0, 2);
     const auto kind = target["kind"].toInt();
-    if (kind == 32267) urls.append(QUrl("wss://relay.zapstore.dev"));
     if (kind == 1621) urls << QUrl("wss://relay.ngit.dev") << QUrl("wss://gitnostr.com");
     urls += fallback;
     urls += RelayPlan::seeds().mid(0, 4);
