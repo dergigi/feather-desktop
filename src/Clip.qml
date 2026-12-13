@@ -205,7 +205,24 @@ Item {
         radius: self.expanded ? 0 : 14
         clip: true
         readonly property color ink: self.audioOnly && theme.light ? "#293945" : "#e5edf2"
-        readonly property bool showTools: self.audioOnly || self.controls || self.paused || !self.ready || !!self.error || timeline.pressed
+        readonly property var gestures: gestureLoader.item
+        readonly property bool showTools: !surface.gestures?.dragging && (self.audioOnly || self.controls
+            || self.paused || !self.promoted || !self.ready || !!self.error || timeline.pressed)
+        readonly property bool hasTracks: self.expanded && self.ready && !!self.player?.subtitleTracks.length
+        function nextSubtitle() {
+            if (!hasTracks) return
+            const tracks = self.player.subtitleTracks
+            const index = self.player.subtitleTrack + 1
+            self.player.subtitleTrack = index < tracks.length ? index : -1
+            self.feedback(self.player.subtitleTrack < 0 ? qsTr("Subtitles off")
+                : qsTr("Subtitles · %1").arg(tracks[self.player.subtitleTrack]))
+        }
+        Shortcut { sequence: "C"; enabled: surface.hasTracks; onActivated: surface.nextSubtitle() }
+        Shortcut {
+            sequence: "X"
+            enabled: self.expanded && self.ready
+            onActivated: { self.nextRate(); self.feedback(self.rate + "×") }
+        }
         Image {
             anchors.fill: parent
             visible: !self.ready && !self.audioOnly
@@ -230,6 +247,12 @@ Item {
                 if (self.player && self.player.ratio > 0)
                     self.ratio = Math.max(0.2, Math.min(4, self.player.ratio))
             }
+        }
+        Loader {
+            id: gestureLoader
+            anchors.fill: parent
+            active: self.expanded
+            sourceComponent: VideoGestures { ownerClip: self }
         }
         HoverHandler {
             onPointChanged: self.reveal()
@@ -275,7 +298,15 @@ Item {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 12
+                Action {
+                    visible: surface.hasTracks
+                    symbol: "subtitles"
+                    icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
+                    hint: qsTr("Cycle subtitles") + "  C"
+                    onClicked: surface.nextSubtitle()
+                }
                 Action { symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
+                Action { symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
                 Action { symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
                 Action { symbol: "close"; hint: qsTr("Exit fullscreen"); onClicked: self.controller.close() }
             }
@@ -299,8 +330,9 @@ Item {
             spacing: 4
             visible: surface.showTools
             Action {
-                symbol: !self.transport.token || self.transport.paused || self.transport.error ? "play" : "pause"
-                hint: self.transport.error ? qsTr("Retry") : self.transport.paused || !self.transport.token ? qsTr("Play") : qsTr("Pause")
+                readonly property bool canPlay: !self.transport.promoted || self.transport.paused || !!self.transport.error
+                symbol: canPlay ? "play" : "pause"
+                hint: self.transport.error ? qsTr("Retry") : canPlay ? qsTr("Play") : qsTr("Pause")
                 onClicked: self.toggle()
             }
             Text {
@@ -362,7 +394,7 @@ Item {
         }
         Label {
             id: toast
-            visible: toastTimer.running
+            visible: toastTimer.running && !surface.gestures?.dragging
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 32)
             horizontalAlignment: Text.AlignHCenter
