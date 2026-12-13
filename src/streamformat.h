@@ -8,9 +8,14 @@ inline bool mediaUrl(const QUrl &url) {
         && url.port(443) == 443 && url.userInfo().isEmpty() && url.toEncoded().size() <= 2048;
 }
 
+inline bool transportStream(QByteArrayView data) {
+    return data.size() >= 3 * 188 && data[0] == 0x47 && data[188] == 0x47 && data[376] == 0x47;
+}
+
 // Only hand standalone media to the native player. In particular an HTML
 // response or a playlist must never cause the decoder to open another URL.
 inline QString extension(QByteArrayView b) {
+    if (transportStream(b)) return "ts";
     if (b.size() < 12) return {};
     if (b.sliced(4, 4) == "ftyp") return b.sliced(8, 3) == "M4A" ? "m4a" : "mp4";
     if (b.startsWith("\x1a\x45\xdf\xa3")) return "webm";
