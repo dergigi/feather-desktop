@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-13
+
+### Added
+
+- Open the GIF picker or preview attachments while files upload. Press `Esc` to return to the draft without interrupting the upload.
+- Remove a queued file before Feather starts uploading it. Files in the current batch stay in place until the upload finishes or you cancel it.
+- In Photos, the plus tile shows upload progress and file size. In notes and replies, the upload stage appears beside the progress ring.
+
 ## [0.127.0] - 2026-12-13
 
 ### Added
@@ -1423,7 +1431,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...HEAD
+[0.128.0]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...v0.125.0

@@ -200,9 +200,9 @@ Press `R` to reply. Above the editor, you’ll see the author and a line from th
 
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
-Press `Ctrl+M` while writing to preview your attachments. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
+Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
 
-In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. Opening a pasted HTTPS image or video link in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy.
+In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. Opening a pasted HTTPS image or video link in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy. You can remove a queued file before its upload starts. For files in the current batch, wait for the upload to finish or cancel it first.
 
 On Linux, linked videos can start playing while they download. The same [streaming limits](#video) apply as in the feed. Draft previews stay out of desktop media controls and don’t change where you left off in the feed.
 
@@ -220,7 +220,7 @@ Files you paste, share from another app or restore from a draft wait for `Ctrl+U
 
 Turn off **Auto-upload picked files to Blossom (public)** in Settings to make all files wait for `Ctrl+U` or **Send**. This also hides the public drop target. Feather remembers your choice for this account on this computer.
 
-The ring shows the current file’s upload percentage. Click it or press `Esc` to stop uploading and keep writing. To stop uploading and close the draft, click × or press `Ctrl+W`. Pending files stay in the draft. Files already on Blossom remain public. Feather reuses their links when you send.
+The ring shows the current file’s upload percentage. In Photos, look for it in the plus tile. Click it or press `Esc` to stop uploading and keep writing. To stop uploading and close the draft, click × or press `Ctrl+W`. Pending files stay in the draft. Files already on Blossom remain public. Feather reuses their links when you send.
 
 In notes and replies, Feather puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
@@ -232,7 +232,7 @@ If you move or replace a local file, Feather still sends the confirmed link. To 
 
 **Uploaded files are public.** Closing the draft or removing a thumbnail leaves the file on Blossom.
 
-Press `Ctrl+G` while writing to add a GIF. You can choose a local file with `Ctrl+O` at any time. To search online, register a client at [gifs.nostr.build](https://gifs.nostr.build/developers/) and set `GIFS_NOSTR_BUILD_API_KEY` in Feather’s launch environment. Quit and reopen Feather after setting the key.
+Press `Ctrl+G` to add a GIF while you write or wait for an upload. Press `Esc` to close the GIF picker or attachment preview and leave the upload running. You can choose a local file with `Ctrl+O` at any time. To search online, register a client at [gifs.nostr.build](https://gifs.nostr.build/developers/) and set `GIFS_NOSTR_BUILD_API_KEY` in Feather’s launch environment. Quit and reopen Feather after setting the key.
 
 With search enabled, opening the picker asks gifs.nostr.build for “gm”. Feather sends your search terms after a short pause. Press `↓` to enter the results, move with the arrow keys or `H J K L`, and press `Enter` to choose a GIF. Use `Ctrl+F` to search again.
 
@@ -593,6 +593,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
 | `B` in an uploaded attachment’s preview | Switch between the local file and its verified Blossom copy |
+| `Ctrl+W` in the composer | Stop uploading and keep the draft |
 | `Ctrl+U` in the composer | Upload attached files while you write |
 | `Ctrl+G` | Open the GIF picker while writing |
 | `Ctrl+M`, `←` / `→`, `Delete` | Preview draft attachments, switch files or remove one from the draft |
