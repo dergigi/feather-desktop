@@ -114,7 +114,7 @@ A gray trash icon means the author deleted a note. If you also see an eye, press
 
 ## Settings
 
-Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile. On the main feed bar, hold it to open notifications or press `3`. A gold ring means your NWC wallet is connected.
+Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar at the top right to open your profile. On the main feed, hold it to open notifications or press `3`. A gold ring means your NWC wallet is connected.
 
 Your signer can sync three preferences with Feather on Android. They cover sensitive content, proof of work and notification filters. Feather saves changes locally first. It asks your signer to encrypt them to your own key and sign the update. If sync fails, reopen Settings to retry.
 
@@ -126,7 +126,9 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 ## Reading and posting
 
-Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad. The feed selector reappears briefly, then returns to its previous position. Click the feather to scroll to the top.
+The feed selector sits at the bottom of the window. Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad or touchscreen. A swipe inside a photo carousel stays there, even at the last photo.
+
+Drag the selector to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top. In wide windows you can also click the feather at the upper left.
 
 Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
 

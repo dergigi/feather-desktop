@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-13
+
+### Changed
+
+- The main feed selector now floats at the bottom, as it does on Android. Its icons move, grow and fade together as you switch feeds. Profile tabs stay below the bio.
+- In narrow windows, Compose sits beside the selector so it leaves the note actions clear.
+
+### Added
+
+- Swipe left or right on a touchscreen to change feeds. Swipes inside a photo carousel only change photos.
+
 ## [0.74.0] - 2026-12-13
 
 ### Added
@@ -806,7 +817,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...v0.72.0
