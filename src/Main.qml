@@ -335,7 +335,7 @@ ApplicationWindow {
         if (i >= list.count-6) backend.more()
     }
     function stepNote(direction) {
-        const row = list.currentItem
+        const row = win.focusedCell
         const next = list.currentIndex + direction
         if (row?.focusNote && row.note.kind === 30023) {
             // A whole article is one list item. Read through it before
@@ -349,6 +349,16 @@ ApplicationWindow {
                 return
             }
             if (next < 0 || next >= list.count) return
+        }
+        // Coming back from the first reply should land on the last paragraph.
+        if (direction < 0 && next >= 0 && win.detailNote.kind === 30023
+                && backend.get(next).id === backend.profile.threadId) {
+            actionsFor = ""
+            keyboard = true
+            list.pinHeader = false
+            list.currentIndex = next
+            list.positionViewAtIndex(next, ListView.End)
+            return
         }
         jump(next)
     }
