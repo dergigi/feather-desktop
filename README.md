@@ -144,6 +144,8 @@ Photos, clips and quotes appear below the text in the order the author mentioned
 
 Press `6` for articles or `Ctrl+9` for recipes. Open one with `Enter`. Click a picture in the article to see it full size, or press `M` to open the gallery. Feather loads up to 32 inline images through the media cache as you scroll. If you copy a passage that includes an image, you get its description or, if the author left that blank, its link.
 
+The clock beside an article’s timestamp shows how long it takes to read. Feather estimates 200 words a minute using the full article. Hover over the clock for the estimate in minutes. Recipes show prep time, cooking time and servings when the author includes them.
+
 A note can quote a post without a link in the text. Feather shows up to three quotes, with those extra posts last. If a post hasn’t arrived yet, click its short ID to open the thread. [Missing articles](docs/pending-quotes.png) show the author named in the link when available. After 12 seconds the spinner turns into an article icon. You can open the reference at any time.
 
 Articles show [quoted posts](docs/article-quotes.png) where the author mentioned them. Press `O` to open the first quote, or `Shift+O` to choose one. Move with `J` and `K` or the arrow keys, then press `Enter`. The list follows the order of the text. Feather can show up to 16 quotes in an article and three in an issue or app description. Further references stay clickable.
