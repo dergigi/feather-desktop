@@ -669,7 +669,7 @@ Item {
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        padding: compactReaction || (reply && height < 400) ? 12 : reply ? 24 : 22
+        padding: compactReaction || (reply && height < 440) ? 12 : reply ? 24 : 22
         closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
@@ -708,7 +708,7 @@ Item {
         }
         contentItem: ColumnLayout {
             id: body
-            spacing: sheet.compactReaction ? 5 : 12
+            spacing: sheet.compactReaction || (sheet.reply && sheet.height < 440) ? 5 : 12
             RowLayout {
                 visible: self.writing
                 Layout.fillWidth: true

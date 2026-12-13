@@ -358,8 +358,8 @@ Item {
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         autoRepeat: false
-        enabled: self.visible && self.canSend && !preview.visible && !gifPicker.visible
-        onActivated: self.submit()
+        enabled: self.visible && !preview.visible && !gifPicker.visible
+        onActivated: if (self.canSend) self.submit()
     }
     Shortcut {
         sequence: "Escape"
@@ -395,7 +395,7 @@ Item {
                     Layout.row: self.picture ? 0 : 1
                     Layout.fillWidth: true
                     Layout.preferredHeight: self.picture ? (strip.count ? 200 : 180) : 88
-                    Layout.maximumHeight: dropZone.height * 0.62
+                    Layout.maximumHeight: self.picture ? dropZone.height * 0.62 : Math.min(dropZone.height * 0.45, Math.max(48, dropZone.height - 110))
                     visible: self.picture || strip.count > 0
                     ListView {
                         id: strip
@@ -587,7 +587,10 @@ Item {
                         font.pixelSize: 17
                         background: Item {}
                         Keys.onPressed: event => {
-                            if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
+                            // A second compose shortcut must leave the current draft and caret alone.
+                            if (event.key === Qt.Key_N && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)))
+                                event.accepted = true
+                            else if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
                                 event.accepted = true
                             else mentions.handle(event)
                         }
@@ -652,6 +655,7 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
+            spacing: 12
             ToolButton {
                 visible: !self.busy
                 enabled: self.editable
@@ -679,7 +683,7 @@ Item {
                     : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
             }
             ToolButton {
-                visible: !self.picture
+                visible: !self.picture && !self.busy
                 enabled: self.editable
                 Accessible.name: qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
