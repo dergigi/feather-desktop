@@ -20,8 +20,7 @@ DropArea {
     signal imageDropped(var image, bool upload)
     function pixelFormat(event) {
         if (!acceptPixels || event.hasUrls) return ""
-        if (event.formats.includes("image/png")) return "image/png"
-        return event.formats.includes("image/jpeg") ? "image/jpeg" : ""
+        return incomingMedia.imageMime(event.formats)
     }
 
     onEntered: event => {

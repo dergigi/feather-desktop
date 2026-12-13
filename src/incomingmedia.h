@@ -17,6 +17,7 @@ public:
     bool forward(const QStringList &files, const QString &link);
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool shiftDrop() const { return shift; }
+    Q_INVOKABLE static QString imageMime(const QStringList &formats);
     Q_INVOKABLE bool pasteFiles(bool allowUpload);
     Q_INVOKABLE bool pasteShared();
     void offerFile(const QString &key, const QString &path);

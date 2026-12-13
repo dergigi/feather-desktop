@@ -1,5 +1,6 @@
 // File picker adapted from Omacut (MIT, copyright David Heinemeier Hansson).
 #include "attachmentpicker.h"
+#include "apng.h"
 #include "incomingmedia.h"
 #include "nostr.h"
 #include "linklayout.h"
@@ -168,7 +169,8 @@ void pruneImages(const QString &path) {
         for (const auto &item : saved.toVariant().toMap().value("attachments").toList())
             keep.insert(item.toMap().value("source").toString());
     }
-    for (const auto &image : folder.entryInfoList({"Screenshot-*.png"}, QDir::Files | QDir::NoSymLinks))
+    const QStringList copies{"Screenshot-*.png", "Image-*.gif", "Image-*.webp", "Image-*.apng"};
+    for (const auto &image : folder.entryInfoList(copies, QDir::Files | QDir::NoSymLinks))
         if (!keep.contains(QUrl::fromLocalFile(image.absoluteFilePath()).toString(QUrl::FullyEncoded)))
             folder.remove(image.fileName());
     if (folder.isEmpty()) QDir().rmdir(folder.path());
@@ -366,16 +368,21 @@ void AttachmentPicker::pasteImage(uint request, const QString &account, const QS
     const auto pixels = drop.value("pixels").value<QImage>();
     const auto mime = drop.value("format").toString();
     QByteArray bytes = drop.value("bytes").toByteArray(), format;
-    if (mime == "image/png") format = "png";
-    else if (mime == "image/jpeg") format = "jpeg";
+    if (mime == "image/apng") format = "png";
+    else if (!IncomingMedia::imageMime({mime}).isEmpty()) format = mime.mid(6).toLatin1();
     constexpr qint64 limit = 128 * 1024 * 1024;
     if (bytes.size() > limit) bytes.clear();
     QMetaObject::invokeMethod(storage, [this, pixels, bytes, format, path, request, upload] {
         QImage image = pixels;
+        QString original;
         if (!format.isEmpty() && !bytes.isEmpty()) {
             QBuffer buffer;
             buffer.setData(bytes);
             buffer.open(QIODevice::ReadOnly);
+            // Keep the original frames in the private draft. The uploader
+            // validates the container and strips metadata before sharing.
+            if (format == "gif" || format == "webp") original = QString::fromLatin1(format);
+            else if (format == "png" && Apng::animated(buffer)) original = "apng";
             QImageReader reader(&buffer, format);
             reader.setAutoDetectImageFormat(false);
             reader.setAutoTransform(true);
@@ -388,7 +395,7 @@ void AttachmentPicker::pasteImage(uint request, const QString &account, const QS
             return;
         }
         const QString folder = path + ".media";
-        QTemporaryFile file(folder + "/Screenshot-XXXXXX.png");
+        QTemporaryFile file(folder + (original.isEmpty() ? "/Screenshot-XXXXXX.png" : "/Image-XXXXXX." + original));
         if (!QDir().mkpath(folder) || QFileInfo(folder).isSymLink()
                 || !QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)
                 || !file.open()
@@ -398,7 +405,8 @@ void AttachmentPicker::pasteImage(uint request, const QString &account, const QS
         }
         QImageWriter writer(&file, "png");
         writer.setCompression(10);
-        if (!writer.write(image) || !file.flush()) {
+        const bool saved = original.isEmpty() ? writer.write(image) : file.write(bytes) == bytes.size();
+        if (!saved || !file.flush()) {
             emit imageReady(request, {}, false);
             return;
         }

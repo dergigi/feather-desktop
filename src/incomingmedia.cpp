@@ -68,6 +68,13 @@ bool IncomingMedia::pasteShared() {
     return true;
 }
 
+QString IncomingMedia::imageMime(const QStringList &formats) {
+    // Apps can offer both an animation and a still PNG of its first frame.
+    for (const auto *mime : {"image/apng", "image/gif", "image/webp", "image/png", "image/avif", "image/jpeg"})
+        if (formats.contains(mime)) return mime;
+    return {};
+}
+
 bool IncomingMedia::pasteFiles(bool allowUpload) {
     const auto *data = QGuiApplication::clipboard()->mimeData();
     if (!data) return false;
@@ -76,8 +83,8 @@ bool IncomingMedia::pasteFiles(bool allowUpload) {
     if (!data->hasUrls() && !data->hasText()) {
         // Snapshot the offer before a focus change opens the composer.
         QVariantMap image;
-        if (data->hasFormat("image/png") || data->hasFormat("image/jpeg")) {
-            const QString mime = data->hasFormat("image/png") ? "image/png" : "image/jpeg";
+        const auto mime = imageMime(data->formats());
+        if (!mime.isEmpty()) {
             image = {{"format", mime}, {"bytes", data->data(mime)}};
         } else if (data->hasImage()) {
             image.insert("pixels", QGuiApplication::clipboard()->image());
