@@ -1,0 +1,48 @@
+#pragma once
+
+#include "nostr.h"
+#include <QJsonArray>
+#include <QLockFile>
+#include <QSqlDatabase>
+#include <QTimer>
+#include <QUrl>
+#include <memory>
+
+class AccountBridge;
+class Publisher;
+
+class IssuePublisher final : public QObject {
+    Q_OBJECT
+public:
+    explicit IssuePublisher(AccountBridge *bridge);
+    ~IssuePublisher() override;
+    Q_INVOKABLE void session(QString key);
+    Q_INVOKABLE QVariantMap load(QString repository, QString type);
+    Q_INVOKABLE bool save(QString repository, QString type, QString title, QString body);
+    Q_INVOKABLE void send(QString repository, QString type, QString title, QString body, QStringList relays);
+    Q_INVOKABLE void cancel();
+
+signals:
+    void sessionEnding();
+    void progress(QString stage);
+    void failed(QString message);
+    void published(QVariantMap event);
+    void sent(QString gitWorkshopUrl);
+
+private:
+    bool open();
+    void close();
+    void fail(const QString &message);
+    void signedIssue(const QVariantMap &data);
+    void publish();
+    QString owner, path, ticket, draftKey, text, subject, content;
+    QJsonArray tags;
+    qint64 created = 0;
+    QSqlDatabase db;
+    std::unique_ptr<QLockFile> sending;
+    Nostr::Event issue;
+    QList<QUrl> writers;
+    AccountBridge *bridge;
+    Publisher *publisher;
+    QTimer timeout;
+};

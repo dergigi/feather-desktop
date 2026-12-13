@@ -22,7 +22,7 @@ bool publicAddress(const QHostAddress &ip) {
 }
 
 bool publishable(int kind) {
-    return kind == 1 || kind == 20 || kind == 1111 || kind == 7 || kind == 5 || kind == 6 || kind == 16;
+    return kind == 1621 || kind == 1 || kind == 20 || kind == 1111 || kind == 7 || kind == 5 || kind == 6 || kind == 16;
 }
 
 QString frame(const QJsonObject &event) {
@@ -87,7 +87,7 @@ void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const 
         QJsonArray routes;
         for (const auto &url : urls)
             routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
-        const auto writers = RelayPlan::parse(routes).write.mid(0, 4);
+        const auto writers = RelayPlan::parse(routes).write.mid(0, post.kind == 1621 ? 2 : 4);
         if (writers.isEmpty()) {
             complete(job);
             return;
