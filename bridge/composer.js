@@ -3,8 +3,8 @@ import { fail, serverList, upload } from './blossom.js'
 import { hex, note, now } from './signer.js'
 
 function references(tags, text) {
-  function add(name, value) {
-    if (!tags.some(tag => tag[0] === name && tag[1] === value)) tags.push([name, value])
+  function add(name, value, ...extra) {
+    if (!tags.some(tag => tag[0] === name && tag[1] === value)) tags.push([name, value, ...extra])
   }
   for (const match of text.matchAll(/(?:^|\s)#([\p{L}\p{M}\p{N}_]+)/gu)) add('t', match[1].toLowerCase())
   for (const match of text.matchAll(/\bnostr:((?:npub|nprofile|note|nevent)1[a-z0-9]{6,2048})\b/gi)) {
@@ -14,7 +14,14 @@ function references(tags, text) {
       if (type === 'nprofile') add('p', data.pubkey)
       if (type === 'note') add('q', data)
       if (type === 'nevent') {
-        add('q', data.id)
+        const hint = data.relays?.find(raw => {
+          const url = URL.parse(raw)
+          return url?.protocol === 'wss:' && url.hostname && !url.username && !url.password &&
+            !url.search && !url.hash && url.pathname === '/' && !/(^|\.)damus\.io\.?$/i.test(url.hostname)
+        })
+        if (data.author) add('q', data.id, hint || '', data.author)
+        else if (hint) add('q', data.id, hint)
+        else add('q', data.id)
         if (data.author) add('p', data.author)
       }
     } catch { /* Leave unrecognized links as ordinary text. */ }
