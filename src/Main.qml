@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Effects
 import QtCore
 
 ApplicationWindow {
@@ -365,36 +364,6 @@ ApplicationWindow {
             radius: height/2
             color: control.hovered || control.selected ? win.wash : "transparent"
         }
-    }
-    component Avatar: Rectangle {
-        id: avatar
-        required property var person
-        width: 38
-        height: width
-        radius: width/2
-        color: win.wash
-        Text {
-            anchors.centerIn: parent
-            font.pixelSize: avatar.width * 0.42
-            color: win.blue
-            textFormat: Text.PlainText
-            text: (avatar.person.name || "").slice(0,1).toUpperCase()
-        }
-        Image {
-            anchors.fill: parent
-            source: backend.imageSource(avatar.person.avatar || "")
-            asynchronous: true
-            sourceSize: Qt.size(96,96)
-            fillMode: Image.PreserveAspectCrop
-            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && status === Image.Ready
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: mask
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1
-            }
-        }
-        Rectangle { id: mask; anchors.fill: parent; radius: width/2; layer.enabled: true; visible: false }
     }
 
     Item {
