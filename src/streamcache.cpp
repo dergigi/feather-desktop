@@ -37,7 +37,8 @@ using StreamFormat::extension;
 
 struct Transfer : QObject {
     QSet<int> tokens, localOnly;
-    QString path, suffix, account;
+    QString path, requestPath, suffix, account;
+    int generation = 0;
     Blossom::Source blob;
     QCryptographicHash digest{QCryptographicHash::Sha256};
     QTimer connecting;
@@ -61,7 +62,7 @@ struct Transfer : QObject {
     bool encrypted = false;
     // A flat cache hit would lose the audio menu and could serve a
     // previously chosen language as the default on a later visit.
-    bool temporary() const { return encrypted || (hls && hls->tracks.urls.size() > 1); }
+    bool temporary() const { return encrypted || (hls && hls->tracks.urls.size() > 1 && path == requestPath); }
     QString playbackPath() const {
         return temporary() && output ? output->fileName() : path;
     }
@@ -209,7 +210,10 @@ public:
         }
         const bool switching = !tracks.urls.isEmpty();
         const auto path = switching ? disk.path(account, QStringLiteral("hls:%1:").arg(id) + source)
-            : blob.valid() ? disk.path(account, source) : disk.path(account, url);
+            : blob.valid() ? disk.path(account, source)
+            : url.path().endsWith(".m3u8", Qt::CaseInsensitive)
+                ? disk.path(account, "playlist:" + QString::fromLatin1(url.toEncoded()))
+                : disk.path(account, url);
         warm.takeOver(account, source);
         auto *job = downloads.value(path);
         if (job) {
@@ -231,7 +235,8 @@ public:
         }
         job = new Transfer;
         job->setParent(this);
-        job->path = path;
+        job->requestPath = job->path = path;
+        job->generation = disk.generation();
         job->account = account;
         job->source = source;
         job->blob = std::move(blob);
@@ -247,17 +252,7 @@ public:
             emit soundtracks(id, tracks.names, tracks.selected);
             return begin(job, tracks.video);
         }
-        QFile cached(path);
-        if (!QFileInfo(path).isSymLink() && cached.open(QIODevice::ReadOnly) && cached.size() <= fileLimit) {
-            job->suffix = extension(cached.peek(564));
-            if (!job->suffix.isEmpty() && (!job->blob.valid() || verifiedFile(cached, job->blob))) {
-                disk.touch(cached);
-                job->complete = true;
-                emit available(id, QUrl::fromLocalFile(path), {});
-                return;
-            }
-        }
-        cached.close();
+        if (reuse(job)) return;
         if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
             fail(job, tr("Media unavailable"));
             return;
@@ -287,7 +282,7 @@ public:
         job->tokens.remove(id);
         job->localOnly.remove(id);
         if (!job->tokens.isEmpty()) return;
-        downloads.remove(job->path);
+        downloads.remove(job->requestPath);
         cancel(job);
         disk.release(job->path);
         job->deleteLater();
@@ -595,6 +590,41 @@ private:
         });
     }
 
+    bool reuse(Transfer *job) {
+        QFile cached(job->path);
+        if (QFileInfo(job->path).isSymLink() || !cached.open(QIODevice::ReadOnly) ||
+            cached.size() > fileLimit) return false;
+        job->suffix = extension(cached.peek(564));
+        if (job->suffix.isEmpty() || (job->blob.valid() && !verifiedFile(cached, job->blob))) return false;
+        disk.touch(cached);
+        job->output.reset();
+        job->complete = true;
+        for (int id : std::as_const(job->tokens))
+            emit available(id, QUrl::fromLocalFile(job->path), {});
+        return true;
+    }
+
+    // Re-read the playlists to recover the current menu and distinguish
+    // recordings from live streams. Hash both final URLs and both lists so
+    // different languages and changed segment lists never share a file.
+    bool reuseSoundtrack(Transfer *job, const QUrl &base, const QByteArray &manifest) {
+        const auto &video = *job->hls;
+        if (video.tracks.urls.size() < 2 || video.live || job->track().readingList()
+            || job->generation != disk.generation()) return false;
+        job->digest.addData(base.toEncoded() + '\0');
+        job->digest.addData(manifest);
+        job->digest.addData(QByteArrayView("\0", 1));
+        if (!video.audio.isEmpty() && !job->fetchingAudio) return false;
+        const auto path = disk.path(job->account, "soundtrack:" + QString::fromLatin1(job->digest.result().toHex()));
+        if (!disk.prepare(path)) return false;
+        for (const auto *other : std::as_const(downloads))
+            if (other->path == path) return false; // Another lease owns the cache entry.
+        disk.release(job->path);
+        job->path = path;
+        disk.hold(path);
+        return reuse(job);
+    }
+
     void commit(Transfer *job) {
         if (!job->output->flush() || !disk.prepare(job->path))
             return fail(job, tr("Cannot write media cache"));
@@ -737,6 +767,7 @@ private:
             if (!video.audio.isEmpty() && !job->audio && !video.readingList()) splitAudio(job);
             if (job->fetchingAudio && track.live != video.live)
                 return fail(job, tr("Invalid video playlist"));
+            if (reuseSoundtrack(job, base, bytes)) return;
             if (job->mux && track.done()) job->mux->finish(job->fetchingAudio);
         } else {
             const auto error = track.validate(bytes);
