@@ -12,6 +12,7 @@ bool collection(int kind);
 bool displayable(const Nostr::Event &event);
 bool readable(int kind);
 bool video(int kind);
+bool hlsMime(const QString &normalizedMime);
 void parse(Nostr::Event &event);
 QJsonArray kinds(const QString &feed);
 bool matches(const Nostr::Event &event, const QString &feed);

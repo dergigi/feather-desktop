@@ -131,6 +131,10 @@ QString markdown(const QString &text) {
 
 bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind == 34236; }
 
+bool hlsMime(const QString &mime) {
+    return mime == "application/x-mpegurl" || mime == "application/vnd.apple.mpegurl";
+}
+
 bool readable(int kind) {
     switch (kind) {
     case 1: case 20: case 1068: case 1111: case 1222: case 1244: case 9802: case 30023:
@@ -272,16 +276,20 @@ void parse(Nostr::Event &e) {
         // Prefer signed imeta types over extensions. On ordinary notes, only
         // metadata matching the URL in the body can supply a poster.
         const bool image = mime.startsWith("image/");
-        const bool movie = mime.startsWith("video/");
+        const bool playlist = hlsMime(mime);
+        const bool movie = mime.startsWith("video/") || playlist;
         const bool audio = mime.startsWith("audio/");
         const bool inferred = !image && !movie && !audio;
         if (voice || audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
             if (e.audio.isEmpty()) e.audio = url;
         } else if (image || (inferred && QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
             if (e.photos.size() < 32) e.photos << url;
-        } else if (movie || QStringList{"mp4","m4v","mov","webm"}.contains(ext)
+        } else if (movie || QStringList{"mp4","m4v","mov","webm","m3u8"}.contains(ext)
                    || (video(e.kind) && (types.contains(url) || url == legacyVideo))) {
-            if (e.video.isEmpty()) e.video = url;
+            if (e.video.isEmpty()) {
+                e.video = url;
+                e.hls = playlist || ext == "m3u8";
+            }
         } else if (e.kind == 20 && types.contains(url) && e.photos.size() < 32) {
             e.photos << url;
         }
@@ -296,6 +304,7 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     QVariantMap data{{"photos", e.photos}, {"clip", e.video}, {"audio", e.audio}, {"poster", e.poster},
         {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
     if (e.videoRatio > 0) data.insert("videoRatio", e.videoRatio);
+    if (e.hls) data.insert("hls", true);
     const auto &tags = e.tags;
     auto title = tags.value("title", tags.value("name", tags.value("subject")));
     if (e.kind == 31871) {

@@ -61,7 +61,7 @@ QString page(QString raw) {
 
 bool media(const QString &url) {
     static const QRegularExpression extensions(
-        R"(\.(jpg|jpeg|png|gif|webp|avif|svg|mp4|m4v|mov|webm|mp3|wav|ogg|opus|aac|flac|m4a|pdf|zip|apk)$)",
+        R"(\.(jpg|jpeg|png|gif|webp|avif|svg|mp4|m4v|mov|webm|m3u8|mp3|wav|ogg|opus|aac|flac|m4a|pdf|zip|apk)$)",
         QRegularExpression::CaseInsensitiveOption);
     return extensions.match(QUrl(url).path()).hasMatch();
 }
