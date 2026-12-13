@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+M` on a profile to open the avatar and banner in the gallery. Use the arrow keys to switch pictures.
+
+### Changed
+
+- Profile banners span the column and fade behind the avatar, as they do on Android.
+
+### Fixed
+
+- The Follow button in a profile or hashtag header acts on the person or tag shown there, even when another account’s controls are open.
+
 ## [0.129.0] - 2026-12-13
 
 ### Changed
@@ -1451,7 +1465,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...HEAD
+[0.130.0]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...v0.128.0

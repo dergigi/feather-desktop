@@ -496,6 +496,8 @@ Feather keeps the last 32 signed reports per account on this device. If a relay 
 
 Press `P` to open the author’s [profile](docs/profile.png). Press `Shift+W` to visit their website or `Shift+Z` to copy their Lightning address. The toolbar lets you copy their npub, open the profile in another Nostr app or copy a share link.
 
+Click the avatar or banner to open it at full size. Press `Ctrl+M` on a profile to open the first picture, then use `←` and `→` to switch between the two.
+
 Use `[` and `]` to switch profile tabs. The blue line marks the current tab. Once you scroll past the bio, switching tabs keeps the posts in view. Click the selected tab or press `G` to see the bio again.
 
 A green check means the domain lists the profile’s public key for that name. Two checks mark a root identity such as `_@example.org`. Feather displays it as `example.org`. A warning means the claim failed verification. An info icon means Feather couldn’t check it. Click the indicator or press `Shift+I` to inspect and copy the record details.
@@ -598,6 +600,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+W` in the composer | Stop uploading and keep the draft |
 | `Ctrl+U` in the composer | Upload attached files while you write |
 | `Ctrl+G` | Open the GIF picker while writing |
+| `Ctrl+M` on a profile | Open the avatar and banner in the gallery |
 | `Ctrl+M`, `←` / `→`, `Delete` | Preview draft attachments, switch files or remove one from the draft |
 | `Space`, `U`, `Shift+←` / `Shift+→` | Play or pause a video preview, mute or skip five seconds |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
