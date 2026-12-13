@@ -37,6 +37,12 @@ Feather keeps a payment record on this device for each account and wallet, even 
 
 On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, local bookmarks and images stay on disk in separate caches for each account.
 
+## Where notes come from
+
+Feather checks the signed relay lists of people you follow. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
+
+The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
+
 ## Settings
 
 Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile.
@@ -123,7 +129,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `/` / `Ctrl+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |
-| `Ctrl+R` | Refresh |
+| `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
 | `Ctrl+O` | Attach photos or video to a draft |
 | `Ctrl+Enter` | Ask the signer to sign and publish the draft |

@@ -4,6 +4,22 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
+### Added
+
+- Feather checks the signed relay lists of people you follow and saves them for the next launch. Threads also look for replies on the author’s read relays.
+- Open a shared note, profile or article using the relay hints in its link. Copied note links can use the author’s write relays when the cache has no record of where the note came from.
+
+### Changed
+
+- The reader favors relays that cover several authors. It tries another route when a connection fails and waits two minutes before trying that relay again.
+- Scrolling loads older notes from the cache first. A small spinner at the bottom shows when Feather is waiting for relays. Empty feeds stay quiet.
+
+### Fixed
+
+- Reaching the same point in a feed repeatedly no longer requests the same page. Press `Ctrl+R` to refresh and return to the newest notes.
+
 ## [0.9.0] - 2026-12-13
 
 ### Added
@@ -126,7 +142,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...v0.7.0
