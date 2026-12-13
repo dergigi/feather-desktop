@@ -372,6 +372,7 @@ ApplicationWindow {
             }
         }
         function onUpdated() {
+            list.requesting = false
             const saved = win.restore || {}
             bar.fraction = saved.toolbar ?? 1
             list.forceLayout()
@@ -425,6 +426,7 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
+            list.requesting = false
             gifSearch.forget()
             notices.clear()
             readerStatus.close()
@@ -708,11 +710,14 @@ ApplicationWindow {
         notify(preferences.carousel ? qsTr("Carousel") : qsTr("Stacked photos"))
     } }
     function refreshFeed() {
+        if (!backend.loggedIn || win.lookup || list.refreshing) return
+        if (alerts.visible && sync.warning) sync.refresh(true)
         if (backend.mode !== "thread") restore = {top: true}
+        list.requesting = true
         backend.visit(backend.mode, backend.target)
     }
     Key { sequence: "Alt+D"; autoRepeat: false; onActivated: readerStatus.show() }
-    Key { sequence: "Ctrl+R"; onActivated: win.refreshFeed() }
+    Key { sequence: "Ctrl+R"; autoRepeat: false; onActivated: win.refreshFeed() }
     Key { sequence: "Ctrl+I"; onActivated: win.openTracker(featherRepository) }
     Key { sequence: "Ctrl+Shift+I"; onActivated: win.newIssue(false) }
     Key { sequence: "I"; onActivated: win.openTracker(current.issue?.repository || (current.kind === 30617 ? current.address : "")) }
@@ -1899,11 +1904,23 @@ ApplicationWindow {
                 cacheBuffer: 0
                 displayMarginBeginning: 160
                 displayMarginEnd: 200
-                readonly property bool canPull: win.tracker || alerts.visible || (backend.mode === "home" && !win.hashtag)
+                // Keep the gesture on the outer list. A short or empty page
+                // still needs vertical drags even when there is no scroll range.
+                flickableDirection: Flickable.VerticalFlick
+                readonly property bool remote: !win.lookup && backend.mode !== "saved" && backend.mode !== "search"
+                property bool requesting: false
+                readonly property bool refreshing: remote && (requesting || !!backend.profile.refreshing)
+                readonly property bool canPull: remote && !refreshing && !backend.profile.restoring
+                readonly property real pull: canPull && dragging ? Math.max(0, -verticalOvershoot) : 0
                 property bool releaseToRefresh: false
+                Accessible.role: Accessible.List
+                Accessible.description: remote ? qsTr("Refresh (Ctrl+R)") : ""
+                Accessible.onPressAction: if (canPull && win.reading) win.refreshFeed()
+                Accessible.onToggleAction: bar.fraction = 1
+                onCanPullChanged: if (!canPull) releaseToRefresh = false
                 boundsBehavior: canPull ? Flickable.DragOverBounds : Flickable.StopAtBounds
                 boundsMovement: Flickable.StopAtBounds
-                onVerticalOvershootChanged: if (dragging) {
+                onVerticalOvershootChanged: if (canPull && dragging) {
                     if (verticalOvershoot < 0) bar.fraction = 1
                     releaseToRefresh = verticalOvershoot <= -64
                 }
@@ -1981,12 +1998,12 @@ ApplicationWindow {
                     previousY = contentY
                     if (!moving || win.restore) return
                     followScroll(delta)
-                    if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
+                    if (!requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
                 }
                 onMovementEnded: {
                     const i = indexAt(10, contentY + cover + 40)
                     if (i >= 0) currentIndex = i
-                    if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
+                    if (!requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
                 }
                 header: Item {
                     width: list.width
@@ -3366,17 +3383,46 @@ ApplicationWindow {
                 onSubmit: query => win.go("search", query)
                 onProfile: key => win.go("profile", key)
             }
-            Label {
+            Rectangle {
+                id: refreshIndicator
+                z: 5
                 anchors.horizontalCenter: list.horizontalCenter
-                anchors.top: list.top
-                anchors.topMargin: list.cover + 8
-                visible: list.canPull && list.dragging && list.verticalOvershoot < -12
-                text: list.releaseToRefresh ? qsTr("Release to refresh") : qsTr("Pull to refresh")
-                color: list.releaseToRefresh ? win.blue : win.muted
-                padding: 8
-                leftPadding: 16
-                rightPadding: 16
-                background: Rectangle { radius: height / 2; color: win.panel }
+                y: (win.profilePage ? bar.y + bar.height : list.cover) + 10
+                width: 40
+                height: width
+                radius: 20
+                color: win.panel
+                border.width: 1
+                border.color: Qt.alpha(win.blue, 0.24)
+                readonly property real fraction: Math.min(1, list.pull / 64)
+                visible: list.refreshing ? list.count > 0 && !defer.running : list.pull > 8
+                scale: !win.animate || list.refreshing ? 1 : 0.65 + 0.35 * fraction
+                Accessible.role: Accessible.ProgressBar
+                Accessible.name: list.refreshing ? qsTr("Loading notes") :
+                    list.releaseToRefresh ? qsTr("Release to refresh") : qsTr("Pull to refresh")
+                Timer { id: defer; interval: 150 }
+                Connections {
+                    target: list
+                    function onRefreshingChanged() {
+                        if (list.refreshing) defer.restart()
+                        else defer.stop()
+                    }
+                }
+                ControlsImpl.IconImage {
+                    anchors.centerIn: parent
+                    visible: !list.refreshing
+                    source: "qrc:/icons/sync.svg"
+                    sourceSize: Qt.size(22, 22)
+                    color: list.releaseToRefresh ? win.blue : win.muted
+                    rotation: win.animate ? -180 * (1 - refreshIndicator.fraction) : 0
+                }
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    width: 30
+                    height: width
+                    running: refreshIndicator.visible && list.refreshing
+                    visible: running
+                }
             }
             Label {
                 anchors.centerIn: list
