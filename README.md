@@ -11,7 +11,7 @@ Widen the window to see more feeds side by side. Open a thread in one column and
 ## Build on Omarchy
 
 ```sh
-sudo pacman -S --needed base-devel cmake openssl glib2 wayland wayland-protocols qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick zxing-cpp md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
+sudo pacman -S --needed base-devel cmake openssl glib2 wayland wayland-protocols qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg libavif imagemagick zxing-cpp md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
 git clone https://github.com/dergigi/feather-desktop.git
 cd feather-desktop
 npm ci --prefix bridge --ignore-scripts
