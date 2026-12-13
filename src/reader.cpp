@@ -1710,6 +1710,10 @@ void Reader::update() {
         auto item = row(e);
         if (e.kind == 1621) item["issueStatus"] = issues.status(e);
         item.insert(attributes);
+        if (mode != "notifications" && (mode == "thread"
+            ? e.id == threadId && (attributes.contains("parentMissing") || !parents.contains(e.id))
+            : !attributes.value("railAbove").toBool()))
+            embeds.parentSummary(item, e, mode == "thread");
         if (mode == "home" && topic.isEmpty() && e.kind == 1 && !hashtags.isEmpty())
             item["matchedTags"] = Hashtags::followed(e, hashtags);
         if (!e.zap.isEmpty() || e.kind == 7 || e.kind == 6 || e.kind == 16)

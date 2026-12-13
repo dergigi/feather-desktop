@@ -278,7 +278,7 @@ bool matches(const Nostr::Event &e, const QString &feed) {
     if (feed == "home") return e.kind == 1 && e.parent.isEmpty();
     if (feed == "photos") return !e.photos.isEmpty();
     if (feed == "videos") return !e.video.isEmpty();
-    if (feed == "replies") return !e.parent.isEmpty() || !e.parentAddress.isEmpty();
+    if (feed == "replies") return e.kind == 1111 || e.kind == 1244 || !e.parent.isEmpty();
     if (feed == "articles" || feed == "recipes") return e.recipe == (feed == "recipes");
     return true;
 }

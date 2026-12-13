@@ -195,3 +195,79 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
     if (!suppressed.isEmpty()) item["hiddenQuotes"] = suppressed;
     return previews;
 }
+
+// As in Android's ReplyContextRow, a comment can point to an external
+// resource. Never fetch that URL while building the timeline.
+void Embeds::parentSummary(QVariantMap &item, const Nostr::Event &event, bool thread) {
+    if (event.kind != 1 && event.kind != 1111 && event.kind != 1244) return;
+    const auto key = event.parentAddress.isEmpty() ? event.parent : event.parentAddress;
+    if (key.isEmpty()) {
+        if (event.kind == 1) return;
+        for (const auto &value : event.raw["tags"].toArray()) {
+            const auto tag = value.toArray();
+            if (tag.at(0) != "i" || tag.size() < 2) continue;
+            for (int i : {1, 2}) {
+                const QUrl url(tag.at(i).toString(), QUrl::StrictMode);
+                if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()
+                    || url.authority().contains('@')) continue;
+                item["parentUrl"] = url.toString(QUrl::FullyEncoded);
+                item["parentSummary"] = url.toString(QUrl::FullyEncoded);
+                return;
+            }
+            break;
+        }
+        return;
+    }
+    if (key == event.id) return;
+    QString author = key.section(':', 1, 1);
+    bool known = false;
+    int kind = (author.isEmpty() ? event.parentKind : key.section(':', 0, 0)).toInt(&known);
+    const auto parent = view.constFind(versions.value(key, key));
+    if (parent != view.cend()) {
+        author = parent->author;
+        kind = parent->kind;
+        known = true;
+    } else if (author.isEmpty()) {
+        QString fallback;
+        for (const auto &value : event.raw["tags"].toArray()) {
+            const auto tag = value.toArray();
+            if (tag.at(0) == "e" && tag.at(1) == key) {
+                const auto hint = tag.at(event.kind == 1 ? 4 : 3).toString();
+                if (Nostr::isId(hint)) { author = hint; break; }
+            }
+            if (event.kind != 1 && tag.at(0) == "p" && fallback.isEmpty() && Nostr::isId(tag.at(1).toString()))
+                fallback = tag.at(1).toString();
+        }
+        if (author.isEmpty()) author = fallback;
+    }
+    if (!allowed(key, author)) return;
+    if (known && !Content::readable(kind)) {
+        const auto pointer = Nostr::isId(key) ? Nostr::encode(key, false) : Nostr::encodeAddress(key, true);
+        if (pointer.isEmpty()) return;
+        item["parentUrl"] = "https://njump.to/" + pointer;
+    } else {
+        item["parentKey"] = key;
+        // The thread graph owns its missing-parent deadline and retry budget.
+        if (!thread && parent == view.cend()) request(key, false, {event.parentHint});
+    }
+    if (!author.isEmpty() && people.size() < 160 && !people.contains(author)) people.append(author);
+    QString summary = author.isEmpty() ? key.left(8) + "…" + key.right(4) : identity(author).value("name").toString();
+    bool audio = Content::voice(kind), video = Content::video(kind), photo = kind == 20;
+    if (parent != view.cend() && Content::readable(kind) && !Content::collection(kind)) {
+        QString text = parent->tags.value("title").trimmed();
+        if (text.isEmpty() && !Content::voice(kind)) {
+            text = parent->text.left(4096);
+            for (const auto &media : parent->attachments)
+                if (media.kind != Nostr::Event::Attachment::Unknown && !media.url.isEmpty()) text.remove(media.url);
+        }
+        text.remove(QChar::ObjectReplacementCharacter);
+        text = text.simplified().left(240);
+        if (!text.isEmpty()) summary += " · " + text;
+        audio |= !parent->audio.isEmpty();
+        video |= !parent->video.isEmpty();
+        photo |= !parent->photos.isEmpty();
+    }
+    item["parentSummary"] = summary;
+    item["parentIcon"] = audio ? "voice" : video ? "play" : kind == 30023 ? "article"
+        : kind == 9802 ? "highlight" : photo ? "photo" : "reply";
+}

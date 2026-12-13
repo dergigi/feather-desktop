@@ -178,7 +178,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
     if (!missingSince.contains(requestedGap)) requestedGap.clear();
     const auto parent = parents.value(selected);
     if (!parent.isEmpty() && !members.contains(parent) && members.contains(selected)) {
-        attributes[selected]["parentSummary"] = tr("Reply");
+        attributes[selected]["parentMissing"] = true;
         attributes[selected]["parentPending"] = missingSince.contains(parent);
     }
 

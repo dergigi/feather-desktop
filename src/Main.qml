@@ -328,6 +328,10 @@ ApplicationWindow {
         backend.copy(id, profile)
         notify(qsTr("Copied"))
     }
+    function openParent(row) {
+        if (row.parentUrl) Qt.openUrlExternally(row.parentUrl)
+        else if (row.parentKey) openReference(row.parentKey)
+    }
     function summary(row) {
         if (row.gap || (!row.parentPending && !row.parentSummary)) return ""
         return row.parentSummary?.trim() || qsTr("Reply")
@@ -767,6 +771,7 @@ ApplicationWindow {
         sequence: "Alt+P"
         onActivated: if (current.highlight?.author) go("profile", current.highlight.author)
     }
+    NoteKey { sequence: "Alt+Up"; onActivated: win.openParent(current) }
     NoteKey { sequence: "Shift+O"; onActivated: { quotePicker.fromBio = false; quotePicker.show() } }
     Shortcut {
         sequence: "Ctrl+Shift+O"
@@ -2807,7 +2812,7 @@ ApplicationWindow {
                         }
                         Item {
                             id: parentHint
-                            readonly property string summary: cell.focusNote ? win.summary(cell.note) : ""
+                            readonly property string summary: win.summary(cell.note)
                             property string last: ""
                             property real shown: 0
                             onSummaryChanged: {
@@ -2832,18 +2837,30 @@ ApplicationWindow {
                                 enabled: win.animate
                                 NumberAnimation { duration: 180 }
                             }
-                            x: 50
+                            x: cell.focusNote ? 0 : 50
                             width: parent.width - x
-                            height: Math.max(20, summaryText.implicitHeight) * shown
+                            height: Math.max(48, summaryText.implicitHeight) * shown
                             visible: shown > 0
                             opacity: shown
                             clip: true
+                            Accessible.role: Accessible.Link
+                            Accessible.name: summary
+                            Accessible.onPressAction: win.openParent(cell.note)
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: !!parentHint.summary
+                                cursorShape: Qt.PointingHandCursor
+                                hoverEnabled: true
+                                ToolTip.visible: containsMouse && !!cell.note.parentUrl
+                                ToolTip.text: cell.note.parentUrl || ""
+                                onClicked: win.openParent(cell.note)
+                            }
                             ControlsImpl.IconImage {
                                 visible: !cell.note.parentPending
-                                source: "qrc:/icons/chat.svg"
-                                sourceSize: Qt.size(15, 15)
+                                source: "qrc:/icons/" + (cell.note.parentIcon || "reply") + ".svg"
+                                sourceSize: Qt.size(18, 18)
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: win.muted
+                                color: win.blue
                             }
                             BusyIndicator {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -2854,7 +2871,7 @@ ApplicationWindow {
                             }
                             Text {
                                 id: summaryText
-                                x: 26
+                                x: 28
                                 width: parent.width - x
                                 anchors.verticalCenter: parent.verticalCenter
                                 color: win.muted
@@ -3695,6 +3712,7 @@ ApplicationWindow {
                         ["L → Enter", qsTr("Open thread")],
                         ["X / ⇧ X", qsTr("Expand or collapse note / bio")],
                         ["Ctrl+Shift+O", qsTr("Quoted posts in biography")],
+                        ["Alt+↑", qsTr("Open the parent post or web page")],
                         [".", qsTr("Load earlier posts or more replies")],
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
