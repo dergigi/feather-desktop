@@ -77,9 +77,11 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             previews.append(card);
         }
     }
+    QSet<QString> shown;
     for (auto it = event.quotes.cbegin(); it != event.quotes.cend(); ++it) {
         const auto &key = it.value();
-        if (!allowed(key, event.quoteAuthors.value(it.key()))) continue;
+        if (!allowed(key, event.quoteAuthors.value(it.key())) || shown.contains(key)) continue;
+        shown.insert(key);
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
             request(key, false, Nostr::decode(it.key()).relays.value(0));

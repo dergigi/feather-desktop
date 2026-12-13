@@ -6,6 +6,7 @@
         <file>Account.qml</file>
         <file>AccountSettings.qml</file>
         <file>Album.qml</file>
+        <file>AttestationCard.qml</file>
         <file>Avatar.qml</file>
         <file>Catalog.qml</file>
         <file>Clip.qml</file>
@@ -69,6 +70,7 @@
         <file>icons/help.svg</file>
         <file>icons/highlight.svg</file>
         <file>icons/hourglass.svg</file>
+        <file>icons/info.svg</file>
         <file>icons/inline-box.svg</file>
         <file>icons/issue-closed.svg</file>
         <file>icons/issue-draft.svg</file>

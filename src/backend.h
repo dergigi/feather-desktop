@@ -43,7 +43,7 @@ public:
     QVariantMap profile() const { return metadata; }
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
-    Q_INVOKABLE QString addressLink(QString value) const { return Nostr::encodeAddress(value); }
+    Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
     Q_INVOKABLE bool isAddress(QString link) const {
         const auto ref = Nostr::decode(link);
         return !ref.address.isEmpty() || !ref.key.isEmpty();

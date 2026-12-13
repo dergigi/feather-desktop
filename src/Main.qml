@@ -101,6 +101,17 @@ ApplicationWindow {
     function openTopic(tag, author = "") {
         go("home", "#" + tag + (author ? " " + author : ""))
     }
+    function openReference(key) {
+        if (!key) return
+        if (!key.includes(":")) { go("thread", key); return }
+        const pointer = backend.addressLink(key)
+        if (pointer) go("search", pointer)
+        else {
+            const external = backend.addressLink(key, true)
+            if (external) Qt.openUrlExternally("https://njump.me/" + external)
+            else notify(qsTr("Unsupported address"))
+        }
+    }
     function openNote(row) {
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
@@ -108,7 +119,9 @@ ApplicationWindow {
             if (row.zap.id) go("thread", row.zap.id)
             else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
             else go("profile", row.zap.recipient)
-        } else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
+        } else if (row.attestation && backend.mode !== "thread" && backend.mode !== "saved"
+                && backend.addressLink(row.address)) openReference(row.address)
+        else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
     }
     function position() {
         let i = list.indexAt(10, list.contentY + list.cover + 1)
@@ -443,6 +456,8 @@ ApplicationWindow {
     Key { sequence: "Shift+M"; autoRepeat: false; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: selectFeed("hashtags") }
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
+    Key { sequence: "Ctrl+8"; onActivated: selectFeed("attestations") }
+    Key { sequence: "Ctrl+9"; onActivated: selectFeed("recipes") }
     component FilterKey: Shortcut { enabled: win.reading && alerts.visible }
     FilterKey { sequence: "Alt+1"; onActivated: alerts.toggle(1) }
     FilterKey { sequence: "Alt+2"; onActivated: alerts.toggle(2) }
@@ -498,7 +513,10 @@ ApplicationWindow {
         enabled: win.reading && !!win.current.gap
         onActivated: win.focusedCell.item.activate()
     }
-    NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
+    NoteKey {
+        sequence: "O"
+        onActivated: win.openReference(current.attestation?.subject || current.quotes?.[0]?.key || current.quotes?.[0]?.id)
+    }
     Shortcut {
         sequence: "P"
         enabled: win.reading && win.current.gap === "muted" && !!win.focusedCell?.item?.revealed
@@ -1643,7 +1661,7 @@ ApplicationWindow {
                     readonly property bool focusNote: host.focusNote
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
-                    readonly property string selection: body.selectedText
+                    readonly property string selection: (claim.item as AttestationCard)?.selection || body.selectedText
                     readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
                     function overCarousel(x, y) {
@@ -2060,6 +2078,26 @@ ApplicationWindow {
                             lineHeight: 1.16
                             TapHandler { onTapped: win.openNote(cell.note) }
                         }
+                        Loader {
+                            id: claim
+                            x: body.x
+                            width: body.width
+                            active: !!cell.note.attestation && !alertRow.active
+                            visible: active
+                            sourceComponent: AttestationCard {
+                                note: cell.note
+                                compact: !cell.focusNote
+                                controller: playback
+                                unit: win.unit
+                                onActivated: {
+                                    list.currentIndex = cell.index
+                                    win.openNote(cell.note)
+                                }
+                                onNavigate: key => win.openReference(key)
+                                onProfile: key => win.go("profile", key)
+                                onLink: url => body.navigate(url)
+                            }
+                        }
                         LinkBody {
                             id: body
                             noteId: cell.note.id
@@ -2068,7 +2106,7 @@ ApplicationWindow {
                             visible: parts.length > 0
                             unit: win.unit * (cell.focusNote ? 1.16 : 1)
                             previews: preferences.linkPreviews
-                            parts: cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? [] : cell.note.parts || []
+                            parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? [] : cell.note.parts || []
                             mentions: cell.note.mentions || ({})
                             selected: cell.host.ListView.isCurrentItem
                             controller: playback
@@ -2078,7 +2116,7 @@ ApplicationWindow {
                             }
                             onGallery: url => win.showAlbum({photos: [url]}, 0)
                             onNavigate: link => {
-                                if (link.startsWith("https://") && backend.isAddress(link)) win.go("search", link)
+                                if (/^https:\/\//i.test(link) && backend.isAddress(link)) win.go("search", link)
                                 else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
                                 else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
                             }
@@ -2130,15 +2168,32 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                    Loader {
+                                        id: quotedClaim
+                                        width: parent.width
+                                        active: !!preview.modelData.attestation
+                                        visible: active
+                                        sourceComponent: AttestationCard {
+                                            note: preview.modelData
+                                            compact: true
+                                            controller: playback
+                                            unit: win.unit
+                                            onActivated: win.openReference(preview.modelData.key || preview.modelData.id)
+                                            onNavigate: key => win.openReference(key)
+                                            onProfile: key => win.go("profile", key)
+                                            onLink: url => body.navigate(url)
+                                        }
+                                    }
                                     LinkBody {
+                                        visible: !quotedClaim.active
                                         width: parent.width
                                         unit: win.unit
                                         previews: preferences.linkPreviews
-                                        parts: preview.modelData.parts || []
+                                        parts: quotedClaim.active ? [] : preview.modelData.parts || []
                                         noteId: preview.modelData.id
                                         controller: playback
                                         selected: cell.host.ListView.isCurrentItem
-                                        onActivated: win.go("thread", preview.modelData.id)
+                                        onActivated: win.openReference(preview.modelData.key || preview.modelData.id)
                                         onGallery: url => body.gallery(url)
                                         onNavigate: link => body.navigate(link)
                                     }
@@ -2514,7 +2569,7 @@ ApplicationWindow {
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
                         ["⇧ T", qsTr("Cycle timestamp format")],
-                        ["O", qsTr("Open first quote")],
+                        ["O", qsTr("Open attested note or first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
@@ -2548,6 +2603,7 @@ ApplicationWindow {
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
                         ["Ctrl+7", qsTr("Zap activity")],
+                        ["Ctrl+8  Ctrl+9", qsTr("Attestations and recipes")],
                         ["Ctrl+F / Esc", qsTr("Search notifications / finish editing")],
                         ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
