@@ -42,7 +42,9 @@ ApplicationWindow {
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
-    readonly property bool picked: reading && !!current.id
+    readonly property bool picked: reading && !!current.id && !current.gap
+    readonly property color rail: theme.light ? "#b9cdd8" : "#425864"
+    readonly property bool animate: Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
     property var history: []
     property var restore: null
     property string feedback: ""
@@ -59,9 +61,10 @@ ApplicationWindow {
         return [6, 7, 16].includes(row.kind) ? row.parent : row.id
     }
     function canAct(row) {
-        return !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
+        return !row.gap && !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
     }
     function openNote(row) {
+        if (row.gap) return
         if (row.zap) {
             if (row.zap.id) go("thread", row.zap.id)
             else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
@@ -71,6 +74,10 @@ ApplicationWindow {
     function position() {
         let i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 1)
         if (i < 0) i = list.currentIndex
+        // The top gap can disappear or grow into a full parent. Anchor the
+        // first visible post below it to keep its offset through that swap.
+        if (backend.mode === "thread" && i >= 0 && ["missing", "earlier"].includes(backend.get(i).gap)
+                && list.itemAtIndex(i + 1)) ++i
         const first = list.itemAtIndex(i)
         return {page: backend.mode, arg: backend.target, id: current.id || "", first: first ? backend.get(i).id || "" : "",
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
@@ -89,7 +96,10 @@ ApplicationWindow {
     function go(page, arg = "") {
         if (page === "notifications") arg = sync.filterArg
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
-        if (page === backend.mode && arg === backend.target) { jump(0); return }
+        if (page === backend.mode && arg === backend.target) {
+            jump(page === "thread" ? Math.max(0, backend.locate(backend.profile.threadId || "")) : 0)
+            return
+        }
         history = history.slice(-23).concat([position()])
         restore = {id: page === "thread" ? arg : "", top: page !== "thread"}
         backend.visit(page, arg)
@@ -115,7 +125,7 @@ ApplicationWindow {
     function scroll(direction) {
         list.pinHeader = false
         const y = list.contentY + direction * list.height * 0.85
-        list.contentY = Math.max(list.originY, Math.min(list.originY + list.contentHeight - list.height, y))
+        list.contentY = Math.max(list.originY, Math.min(list.originY + list.contentHeight + list.bottomMargin - list.height, y))
         list.forceLayout()
         const i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 20)
         if (i >= 0) list.currentIndex = i
@@ -140,29 +150,53 @@ ApplicationWindow {
         return new Date(seconds*1000).toLocaleDateString(Qt.locale(), "d MMM")
     }
 
+    function summary(row) {
+        if (row.gap || (!row.parentPending && !row.parentSummary)) return ""
+        return row.parentSummary?.trim() || qsTr("Reply")
+    }
+
     Connections {
         target: backend
+        function onChanged() {
+            if (postMenu.visible) {
+                const i = backend.locate(postMenu.row.id)
+                if (i < 0 || backend.get(i).gap) postMenu.close()
+            }
+        }
         function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable")) }
         function onBeforeUpdate() {
-            if (!win.restore) win.restore = win.position()
+            if (!win.restore) {
+                win.restore = win.position()
+                if (backend.mode === "thread") {
+                    const i = backend.locate(backend.profile.threadId || "")
+                    if (i >= 0) list.previousSummary = win.summary(backend.get(i))
+                }
+            }
         }
         function onUpdated() {
             const saved = win.restore || {}
             win.restore = null
             list.forceLayout()
-            const i = backend.locate(saved.id || "")
-            list.currentIndex = list.count ? Math.max(0, i) : -1
+            const thread = backend.mode === "thread"
+            const focus = thread ? backend.locate(backend.profile.threadId || "") : -1
             const first = backend.locate(saved.first || "")
-            list.pinHeader = !!saved.top || !list.count
+            const selected = backend.locate(saved.id || "")
+            const i = selected >= 0 ? selected : Math.max(0, focus)
+            list.currentIndex = list.count ? i : -1
+            list.entryIndex = focus
+            list.tailSpace = focus >= 0 ? list.height : 0
+            list.pinHeader = (!thread && !!saved.top) || !list.count
             if (list.pinHeader) list.positionViewAtBeginning()
             else {
-                const anchor = first >= 0 ? first : Math.max(0, i)
+                const anchor = first >= 0 ? first : focus >= 0 ? focus : i
                 list.positionViewAtIndex(anchor, ListView.Beginning)
                 list.forceLayout()
                 const cell = list.itemAtIndex(anchor)
-                if (cell && first >= 0) list.contentY = cell.y + saved.offset
+                list.fitThread()
+                if (cell) list.contentY = cell.y + (first >= 0 ? saved.offset : 0)
                 list.returnToBounds()
             }
+            list.previousSummary = ""
         }
     }
 
@@ -206,7 +240,7 @@ ApplicationWindow {
             function onChanged() {
                 if (!engagement.visible) return
                 const index = backend.locate(engagement.noteId)
-                if (index >= 0) engagement.refresh(backend.get(index))
+                if (index >= 0 && !backend.get(index).gap) engagement.refresh(backend.get(index))
                 else engagement.close()
             }
         }
@@ -310,6 +344,16 @@ ApplicationWindow {
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Return"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
+    Shortcut {
+        sequence: "."
+        enabled: win.reading && (!!win.current.moreBranch || ["earlier", "missing"].includes(win.current.gap))
+        onActivated: win.focusedCell.expand()
+    }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: win.reading && !!win.current.gap
+        onActivated: win.focusedCell.item.activate()
+    }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
     NoteKey { sequence: "P"; onActivated: if (current.author) go("profile", current.author) }
     component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
@@ -351,7 +395,7 @@ ApplicationWindow {
         else if (picked) editPerson(current, true)
     }
     function canDelete(row) {
-        return row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
+        return !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
     }
     Menu {
         id: postMenu
@@ -359,6 +403,7 @@ ApplicationWindow {
         width: 234
         background: Rectangle { radius: 16; color: win.panel; border.color: win.wash }
         function openFor(note, centered = false) {
+            if (note.gap) return
             row = note
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
@@ -624,7 +669,24 @@ ApplicationWindow {
                 function alignHeader() {
                     if (pinHeader && !moving && headerItem?.visible) positionViewAtBeginning()
                 }
-                onContentHeightChanged: Qt.callLater(alignHeader)
+                // Short conversations need just enough room below the final
+                // reply for the entry note to sit at the top of the viewport.
+                property int entryIndex: -1
+                property real tailSpace: 0
+                property string previousSummary: ""
+                bottomMargin: tailSpace
+                function fitThread() {
+                    if (entryIndex < 0 || !count) return
+                    const start = itemAtIndex(entryIndex)
+                    const end = itemAtIndex(count - 1)
+                    if (start) tailSpace = end ? Math.max(0, height - (end.y + end.height - start.y)) : 0
+                    else if (end) tailSpace = 0
+                }
+                onContentHeightChanged: {
+                    Qt.callLater(alignHeader)
+                    Qt.callLater(fitThread)
+                }
+                onHeightChanged: Qt.callLater(fitThread)
                 readonly property var profileHeader: headerItem
                 property real previousY: 0
                 onMovementStarted: {
@@ -755,18 +817,148 @@ ApplicationWindow {
                     }
                     Item { width: 1; height: win.profilePage ? categories.height : 18 }
                 }
-                delegate: Item {
-                    id: cell
+                delegate: Loader {
+                    id: threadDelegate
                     required property int index
                     required property var note
                     readonly property bool focusNote: backend.mode === "thread" && backend.profile.threadId === note.id
-                    readonly property bool branch: backend.mode === "thread" && !focusNote
-                    readonly property bool article: note.kind === 30023 && !focusNote
+                    readonly property var post: item as PostRow
+                    readonly property string selection: post?.selection || ""
+                    readonly property var directory: post?.directory || null
+                    readonly property int photoIndex: post?.photoIndex || 0
+                    width: list.width
+                    sourceComponent: note.gap ? gapDelegate : postDelegate
+                    Component { id: gapDelegate; GapRow { host: threadDelegate } }
+                    Component { id: postDelegate; PostRow { host: threadDelegate } }
+                    function expand() {
+                        if (note.loading) return
+                        list.currentIndex = index
+                        if (backend.mode === "thread") backend.expandThread(note.id)
+                        else if (!note.gap) win.openNote(note)
+                    }
+                    Rectangle {
+                        width: 3
+                        height: Math.max(22, parent.height - 44)
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: win.blue
+                        radius: 1
+                        visible: threadDelegate.ListView.isCurrentItem && win.keyboard
+                    }
+                    Rectangle {
+                        visible: !!threadDelegate.note.railAbove
+                        x: 40
+                        width: 2
+                        height: threadDelegate.note.gap ? 6 : 12
+                        color: win.rail
+                    }
+                }
+                component GapRow: Item {
+                    id: gap
+                    required property var host
+                    readonly property var note: host.note
+                    readonly property bool earlier: ["earlier", "missing"].includes(note.gap)
+                    readonly property bool cached: note.gap === "deleted" && !!note.deletedText
+                    property bool revealed: false
+                    onCachedChanged: if (!cached) revealed = false
+                    implicitHeight: 56 + preview.height
+                    function activate() {
+                        list.currentIndex = host.index
+                        if (cached) revealed = !revealed
+                        else explain()
+                    }
+                    function explain() {
+                        if (earlier) host.expand()
+                        else if (note.gap === "unsupported" && note.externalUrl) Qt.openUrlExternally(note.externalUrl)
+                        else win.notify(reason.hint)
+                    }
+                    Rectangle {
+                        visible: !!gap.note.railBelow
+                        x: 40; y: 50
+                        width: 2
+                        height: parent.height - y
+                        color: win.rail
+                    }
+                    IconButton {
+                        id: reason
+                        x: 19; y: 6
+                        glyph: gap.earlier ? "thread-more" : gap.note.gap === "deleted" ? "trash"
+                            : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
+                        hint: gap.note.loading ? qsTr("Loading earlier conversation")
+                            : gap.earlier ? qsTr("Load earlier conversation")
+                            : gap.note.gap === "deleted" ? qsTr("Note deleted by its author")
+                            : gap.note.gap === "unsupported" ? qsTr("Open parent in browser")
+                            : gap.note.gap === "cycle" ? qsTr("Invalid reply chain") : qsTr("Parent note hidden")
+                        enabled: !gap.note.loading
+                        tint: !enabled ? "transparent" : hovered ? win.blue : gap.earlier ? win.rail : win.muted
+                        onClicked: gap.explain()
+                        BusyIndicator {
+                            anchors.centerIn: parent
+                            width: 20; height: 20
+                            running: !!gap.note.loading
+                            visible: running
+                        }
+                    }
+                    IconButton {
+                        x: 67; y: 6
+                        visible: gap.cached
+                        glyph: "eye"
+                        selected: gap.revealed
+                        hint: selected ? qsTr("Hide cached version") : qsTr("Show cached version")
+                        onClicked: gap.activate()
+                    }
+                    IconButton {
+                        x: gap.cached ? 115 : 67
+                        y: 6
+                        visible: !!gap.note.moreBranch
+                        glyph: "thread-more"
+                        hint: qsTr("Load more replies")
+                        tint: hovered ? win.blue : win.rail
+                        onClicked: gap.host.expand()
+                    }
+                    Item {
+                        id: preview
+                        x: 72; y: 56
+                        width: parent.width - x - 22
+                        height: gap.revealed && gap.cached ? cachedText.implicitHeight + 16 : 0
+                        visible: height > 0
+                        clip: true
+                        Behavior on height { enabled: win.animate; NumberAnimation { duration: 180 } }
+                        Column {
+                            id: cachedText
+                            width: parent.width
+                            spacing: 8
+                            Text {
+                                width: parent.width
+                                color: win.muted
+                                font.pixelSize: win.unit * 0.84
+                                wrapMode: Text.Wrap
+                                text: qsTr("Cached version · Deleted by author")
+                            }
+                            TextEdit {
+                                width: parent.width
+                                readOnly: true
+                                selectByMouse: true
+                                textFormat: TextEdit.PlainText
+                                text: preview.visible || gap.revealed ? gap.note.deletedText || "" : ""
+                                wrapMode: TextEdit.Wrap
+                                color: win.ink
+                                font.pixelSize: win.unit
+                            }
+                        }
+                    }
+                }
+                component PostRow: Item {
+                    id: cell
+                    required property var host
+                    readonly property var note: host.note
+                    readonly property int index: host.index
+                    readonly property bool focusNote: host.focusNote
+                    readonly property bool branch: (backend.mode === "thread" || !!note.railBelow || !!note.moreBranch) && !focusNote
+                    readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     readonly property string selection: body.selectedText
                     readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
-                    width: list.width
-                    height: alertRow.active ? alertRow.height : article ? tile.height + 32 : content.height + 32
+                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 32 : content.height + 32
                     Loader {
                         id: alertRow
                         z: 1
@@ -781,20 +973,22 @@ ApplicationWindow {
                         }
                     }
                     Rectangle {
-                        width: 3
-                        height: parent.height - 44
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: win.blue
-                        radius: 1
-                        visible: cell.ListView.isCurrentItem && win.keyboard
-                    }
-                    Rectangle {
-                        visible: backend.mode === "thread" && cell.index > 0
-                        x: 40
-                        y: -16
+                        visible: !!cell.note.railBelow || more.visible
+                        x: 40; y: 58
                         width: 2
-                        height: 32
-                        color: win.wash
+                        height: Math.max(0, (more.visible ? more.y : parent.height) - y)
+                        color: win.rail
+                    }
+                    IconButton {
+                        id: more
+                        visible: !!cell.note.moreBranch
+                        x: 19
+                        y: content.y + actions.y
+                        z: 1
+                        glyph: "thread-more"
+                        hint: qsTr("Load more replies")
+                        tint: hovered ? win.blue : win.rail
+                        onClicked: cell.host.expand()
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -931,7 +1125,7 @@ ApplicationWindow {
                                 visible: active
                                 Layout.rightMargin: -6
                                 sourceComponent: DeliveryIndicator {
-                                    row: cell
+                                    row: cell.host
                                     viewport: list
                                     publishing: !!cell.note.publishing
                                     foreground: win.reading
@@ -942,6 +1136,65 @@ ApplicationWindow {
                                 text: win.stamp(cell.note.time)
                                 color: win.muted
                                 font.pixelSize: win.unit * 0.82
+                            }
+                        }
+                        Item {
+                            id: parentHint
+                            readonly property string summary: cell.focusNote ? win.summary(cell.note) : ""
+                            property string last: ""
+                            property real shown: 0
+                            onSummaryChanged: {
+                                if (summary) last = summary
+                                shown = summary ? 1 : 0
+                            }
+                            Component.onCompleted: {
+                                if (summary) last = summary
+                                else if (cell.focusNote && list.previousSummary && win.animate) {
+                                    last = list.previousSummary
+                                    fade.start()
+                                }
+                            }
+                            NumberAnimation {
+                                id: fade
+                                target: parentHint
+                                property: "shown"
+                                from: 1; to: 0
+                                duration: 180
+                            }
+                            Behavior on shown {
+                                enabled: win.animate
+                                NumberAnimation { duration: 180 }
+                            }
+                            x: 50
+                            width: parent.width - x
+                            height: Math.max(20, summaryText.implicitHeight) * shown
+                            visible: shown > 0
+                            opacity: shown
+                            clip: true
+                            ControlsImpl.IconImage {
+                                visible: !cell.note.parentPending
+                                source: "qrc:/icons/chat.svg"
+                                sourceSize: Qt.size(15, 15)
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: win.muted
+                            }
+                            BusyIndicator {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 18; height: 18
+                                running: !!cell.note.parentPending && parentHint.visible
+                                visible: running
+                                Accessible.name: qsTr("Loading earlier conversation")
+                            }
+                            Text {
+                                id: summaryText
+                                x: 26
+                                width: parent.width - x
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: win.muted
+                                font.pixelSize: win.unit * 0.88
+                                text: parentHint.last.replace(/[\r\n]+/g, " ")
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
                             }
                         }
                         Text {
@@ -1055,7 +1308,7 @@ ApplicationWindow {
                             previews: preferences.linkPreviews
                             parts: cell.article || alertRow.active ? [] : cell.note.parts || []
                             mentions: cell.note.mentions || ({})
-                            selected: cell.ListView.isCurrentItem
+                            selected: cell.host.ListView.isCurrentItem
                             controller: playback
                             onActivated: {
                                 list.currentIndex = cell.index
@@ -1101,7 +1354,7 @@ ApplicationWindow {
                                         parts: preview.modelData.parts || []
                                         noteId: preview.modelData.id
                                         controller: playback
-                                        selected: cell.ListView.isCurrentItem
+                                        selected: cell.host.ListView.isCurrentItem
                                         onActivated: win.go("thread", preview.modelData.id)
                                         onGallery: url => body.gallery(url)
                                         onNavigate: link => body.navigate(link)
@@ -1140,7 +1393,7 @@ ApplicationWindow {
                                 audioOnly: !cell.note.clip
                                 poster: backend.imageSource(cell.note.poster || "")
                                 controller: playback
-                                selected: cell.ListView.isCurrentItem
+                                selected: cell.host.ListView.isCurrentItem
                             }
                         }
                         Loader {
@@ -1151,7 +1404,7 @@ ApplicationWindow {
                             sourceComponent: Poll {
                                 poll: cell.note.poll || ({})
                                 busy: account.busy
-                                current: win.picked && cell.ListView.isCurrentItem
+                                current: win.picked && cell.host.ListView.isCurrentItem
                                 onVote: choices => account.sendPoll(cell.note, choices)
                                 onProfile: key => win.go("profile", key)
                                 onVotersOpenChanged: win.pollOverlay = votersOpen
@@ -1170,15 +1423,16 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
+                            id: actions
                             visible: win.canAct(cell.note)
-                            x: body.x - 12
-                            width: body.width + 24
+                            x: (more.visible ? 50 : body.x) - 12
+                            width: parent.width - x + 12
                             spacing: 2
                             IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
                             ActivityCount { note: cell.note; category: "replies"; label: qsTr("Replies") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
                             SocialButton {
-                                row: cell
+                                row: cell.host
                                 pending: !!cell.note.pendingRepost
                                 publishing: !!cell.note.publishingRepost
                                 glyph: "repost"
@@ -1199,7 +1453,7 @@ ApplicationWindow {
                             }
                             Item { Layout.fillWidth: true }
                             SocialButton {
-                                row: cell
+                                row: cell.host
                                 pending: !!cell.note.pendingReaction
                                 publishing: !!cell.note.publishingReaction
                                 glyph: "heart"
@@ -1244,7 +1498,7 @@ ApplicationWindow {
                 }
                 footer: Item {
                     width: list.width
-                    height: 72
+                    height: backend.mode === "thread" ? 0 : 72
                     BusyIndicator {
                         anchors.centerIn: parent
                         width: 28
@@ -1339,6 +1593,8 @@ ApplicationWindow {
                         ["Space / ⇧ Space", qsTr("Page down / up")],
                         ["G / ⇧ G", qsTr("First / last note")],
                         ["L → Enter", qsTr("Open thread")],
+                        [".", qsTr("Load earlier posts or more replies")],
+                        ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
                         ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
