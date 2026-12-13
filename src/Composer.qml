@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
+import QtQuick.Controls.Material
 
 Item {
     id: self
@@ -17,11 +18,10 @@ Item {
     // present in the draft are saved, previewed or sent.
     property var localFiles: []
     property var attachments: []
-    property var failedCopies: ({})
     readonly property var failedServers: {
         const hosts = []
         for (const file of attachments)
-            for (const host of failedCopies[file.source] || [])
+            for (const host of file.failedServers || [])
                 if (!hosts.includes(host)) hosts.push(host)
         return hosts
     }
@@ -116,7 +116,6 @@ Item {
         field.clear()
         draft = ({})
         localFiles = []
-        failedCopies = ({})
         gifs = []
         gifPicker.close()
         preview.close()
@@ -230,7 +229,6 @@ Item {
         save()
         progress = ({})
         cancelling = false
-        failedCopies = ({})
         batchSize = attachments.length
     }
     function appendUpload(url) {
@@ -253,12 +251,13 @@ Item {
         progress = info
         if (info.index === undefined) return
         const source = info.source || attachments[info.index]?.source
-        if (info.failedServers && source)
-            failedCopies = Object.assign({}, failedCopies, {[source]: info.failedServers})
-        if (info.media && source) {
-            const inText = uploadingDraft && !picture && appendUpload(info.media.url)
-            localFiles = localFiles.map(file => file.source === source
-                ? Object.assign({}, file, {upload: info.media, inText}) : file)
+        if (source && (info.media || info.failedServers)) {
+            const patch = {failedServers: info.failedServers || []}
+            if (info.media) {
+                patch.upload = info.media
+                patch.inText = uploadingDraft && !picture && appendUpload(info.media.url)
+            }
+            localFiles = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
             save()
         }
         const index = attachments.findIndex(file => file.source === source)
@@ -268,6 +267,9 @@ Item {
         if (cancelling) return qsTr("Cancelling…")
         const labels = {
             "Looking up servers": qsTr("Finding your Blossom servers…"),
+            "Reading attachment": qsTr("Reading attachment…"),
+            "Compressing image": qsTr("Compressing image…"),
+            "Waiting for server": qsTr("Waiting for server…"),
             "Removing metadata": qsTr("Removing metadata…"),
             "Waiting for signer": qsTr("Approve upload in your signer"),
             "Connecting": qsTr("Connecting…"),
@@ -287,7 +289,7 @@ Item {
 
     function uploadSize(file) {
         const after = sizeLabel(file.size)
-        if (!(file.originalSize > 0)) return after
+        if (!(file.originalSize > file.size)) return after
         const before = sizeLabel(file.originalSize)
         return before === after ? after : qsTr("%1 → %2").arg(before).arg(after)
     }
@@ -469,19 +471,6 @@ Item {
                                 ToolTip.delay: 450
                                 onClicked: self.inspect(tile.index)
                                 background: Item {}
-                            }
-                            Label {
-                                anchors.bottom: parent.bottom
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: Math.min(implicitWidth, parent.width)
-                                wrapMode: Text.Wrap
-                                horizontalAlignment: Text.AlignHCenter
-                                visible: !!tile.modelData.upload
-                                color: "white"
-                                padding: 3
-                                font.pixelSize: 11
-                                background: Rectangle { radius: 4; color: "#b0000000" }
-                                text: tile.modelData.upload ? self.uploadSize(tile.modelData.upload) : ""
                             }
                             ToolButton {
                                 anchors.right: parent.right
@@ -680,6 +669,7 @@ Item {
                 color: self.ink
                 opacity: 0.8
                 text: self.picture ? "" : self.busy ? self.status()
+                    + (self.progress.size > 0 ? "\n" + self.uploadSize(self.progress) : "")
                     : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
             }
             ToolButton {
@@ -711,6 +701,16 @@ Item {
                     width: 32
                     height: 32
                     running: self.busy
+                    readonly property bool mining: running && self.progress.stage === "mining"
+                    Material.accent: mining ? "#ff8a00" : self.ink
+                    Accessible.name: self.status()
+                    RotationAnimator on rotation {
+                        running: self.busy && self.progress.stage === "mining"
+                        from: 0
+                        to: 360
+                        duration: 2400
+                        loops: Animation.Infinite
+                    }
                 }
                 icon.source: self.busy ? "" : "icons/send.svg"
                 icon.color: theme.light ? "#ffffff" : "#18232b"

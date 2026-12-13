@@ -16,7 +16,7 @@ Popup {
     readonly property string source: serverCopy && receipt
         ? "draft-upload:" + receipt.hash + ":" + receipt.size + ":" + receipt.url
         : file.gif?.url || file.source || ""
-    readonly property bool video: serverCopy && receipt ? receipt.mime.startsWith("video/") : !!file.video
+    readonly property bool video: serverCopy && receipt ? (receipt.mime || "").startsWith("video/") : !!file.video
     readonly property bool photo: visible && !video
     readonly property bool linked: serverCopy || !!file.linked || !!file.gif
     property bool controls: true

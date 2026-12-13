@@ -192,7 +192,7 @@ function cleanJpeg(data) {
   throw Error('Missing JPEG end marker')
 }
 
-async function prepareImage(input, dir, format, size, screenshot, signal) {
+async function prepareImage(input, dir, format, size, screenshot, signal, report) {
   const limits = ['-limit', 'memory', '192MiB', '-limit', 'map', '256MiB', '-limit', 'disk', '256MiB',
     '-limit', 'thread', '2', '-limit', 'time', '90', '-limit', 'list-length', '10000']
   const options = { timeout: 95000, signal, maxBuffer: 65536 }
@@ -241,13 +241,14 @@ async function prepareImage(input, dir, format, size, screenshot, signal) {
   const target = lossless ? 'png' : 'jpeg'
   const path = join(dir, 'optimized.' + target)
   try {
+    report({ stage: 'Compressing image', size })
     const resize = size > 2 * mb && !lossless ? ['-resize', '2560x2560>'] : []
     const { stdout: dimensions } = await run('magick', [...limits, image, '-auto-orient', ...resize,
       '-strip', '-define', 'png:exclude-chunk=all', '-quality', '85', '-write', path, '-format', '%w %h', 'info:'], options)
     const [width, height] = dimensions.trim().split(' ').map(Number)
     requireMedia(width > 0 && height > 0)
     if (stripped && (await stat(stripped.path)).size <= (await stat(path)).size) return stripped
-    return { path, mime: 'image/' + target, width, height }
+    return { path, mime: 'image/' + target, width, height, compressed: true }
   } catch (error) {
     if (!stripped || signal?.aborted) throw error
     return stripped
@@ -268,7 +269,7 @@ async function prepareVideo(input, dir, demux, signal) {
   return { path, mime: webm ? 'video/webm' : 'video/mp4' }
 }
 
-async function prepare(source, dir, picture, signal) {
+async function prepare(source, dir, picture, signal, report) {
   const path = fileURLToPath(source)
   const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
   const input = join(dir, 'input')
@@ -278,6 +279,7 @@ async function prepare(source, dir, picture, signal) {
     const info = await handle.stat()
     if (!info.isFile() || !info.size || info.size > stagingLimit) fail('Choose a non-empty local file up to 250 MB.')
     originalSize = info.size
+    report({ stage: 'Reading attachment', size: originalSize })
     await handle.read(head, 0, head.length, 0)
     await pipeline(handle.createReadStream({ start: 0, end: info.size - 1 }), createWriteStream(input, { flags: 'wx' }), { signal })
   } finally { await handle.close() }
@@ -293,14 +295,15 @@ async function prepare(source, dir, picture, signal) {
   const screenshot = /screen[ _-]?(?:shot|capture)/i.test(path)
   if (!format && picture) fail('Photo posts require pictures.')
   if (!format && type !== 'ftyp' && magic !== 0x1a45dfa3) fail('Choose JPEG, PNG, GIF, WebP, HEIC, AVIF, MP4, MOV or WebM.')
-  const result = format ? await prepareImage(input, dir, format, originalSize, screenshot, signal)
+  report({ stage: 'Removing metadata', size: originalSize })
+  const result = format ? await prepareImage(input, dir, format, originalSize, screenshot, signal, report)
     : await prepareVideo(input, dir, type === 'ftyp' ? 'mov' : 'matroska', signal)
   const { size } = await stat(result.path)
   if (!size || size > (format ? imageLimit : stagingLimit))
     fail(format ? 'The cleaned picture exceeds 20 MB.' : 'The cleaned video exceeds 250 MB.')
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(result.path, { signal })) hash.update(chunk)
-  return { ...result, size, originalSize, hash: hash.digest('hex') }
+  return { ...result, size, originalSize: result.compressed ? originalSize : undefined, hash: hash.digest('hex') }
 }
 
 async function put(server, file, authorization, mirror, progress, signal) {
@@ -310,9 +313,10 @@ async function put(server, file, authorization, mirror, progress, signal) {
   async function* bytes() {
     for await (const chunk of createReadStream(file.path, { signal: abort })) {
       sent += chunk.length
-      const next = Math.min(99, Math.floor(100 * sent / file.size))
+      const next = Math.min(98, Math.floor(100 * sent / file.size))
       if (percent !== next) progress('Uploading', percent = next)
       yield chunk
+      if (sent === file.size) progress('Waiting for server', 99)
     }
   }
   const body = mirror ? JSON.stringify({ url: mirror }) : bytes()
@@ -345,8 +349,8 @@ export async function upload({ account, source, servers, picture, progress: repo
   const dir = await mkdtemp(join(tmpdir(), 'feather-blossom-'))
   pending.add(dir)
   try {
-    report({ stage: 'Removing metadata' })
-    const file = await prepare(source, dir, picture, signal).catch(error => {
+    report({ stage: 'Reading attachment' })
+    const file = await prepare(source, dir, picture, signal, report).catch(error => {
       if (error.publicMessage || signal?.aborted) throw error
       if (error.code === 'ENOENT' && error.syscall?.startsWith('spawn'))
         fail('Install ImageMagick and FFmpeg to prepare attachments.')
@@ -354,8 +358,9 @@ export async function upload({ account, source, servers, picture, progress: repo
     })
     signal?.throwIfAborted()
     const { path, ...media } = file
-    const progress = (stage, percent, confirmed) => report({
-      stage, percent, size: media.size, originalSize: media.originalSize, media: confirmed
+    const progress = (stage, percent, confirmed, failedServers) => report({
+      stage, percent, size: media.size, originalSize: media.originalSize,
+      media: confirmed, failedServers
     })
     const created_at = now() - 1
     const tags = [['t', 'upload'], ['x', file.hash], ['expiration', String(created_at + 1800)],
@@ -367,23 +372,23 @@ export async function upload({ account, source, servers, picture, progress: repo
       .catch(() => fail('The signer did not approve this upload.'))
     const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
     let url
-    const failures = new Set()
+    // Keep an accurate list even if the user cancels during mirroring.
+    const pendingCopies = new Set(servers)
     for (const server of servers) {
       signal?.throwIfAborted()
       progress(url ? 'Mirroring' : 'Connecting')
       try {
         const result = await put(server, file, token, url, progress, signal)
-        if (!url) {
-          url = result
-          progress('Uploaded', 100, { ...media, url })
-        }
+        pendingCopies.delete(server)
+        const first = !url
+        url ||= result
+        const hosts = [...new Set([...pendingCopies].map(address => new URL(address).host))]
+        progress('Uploaded', 100, first ? { ...media, url } : undefined, hosts)
       } catch {
         signal?.throwIfAborted()
-        failures.add(new URL(server).host)
       }
     }
     if (!url) fail('No Blossom server confirmed the upload. Check your server list and try again.')
-    if (failures.size) report({ stage: 'Uploaded', percent: 100, failedServers: [...failures] })
     return { ...media, url }
   } finally {
     await rm(dir, { recursive: true, force: true })

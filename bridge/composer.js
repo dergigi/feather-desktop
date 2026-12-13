@@ -69,7 +69,9 @@ export async function uploadAttachments({ pool, account, outbox, attachments, pi
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
     const progress = info => output({ progress: { index, source: attachment.source, ...info } })
-    if (confirmed(attachment.upload, picture)) {
+    if (attachment.upload != null) {
+      // Never replace a saved upload with whatever now occupies its local path.
+      if (!confirmed(attachment.upload, picture)) fail('Remove the invalid upload and attach the file again.')
       uploads.set(attachment.upload.url, attachment.upload)
       continue
     }
