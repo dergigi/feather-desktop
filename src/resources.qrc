@@ -55,6 +55,7 @@
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
         <file>VideoGestures.qml</file>
+        <file>VoiceNote.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>

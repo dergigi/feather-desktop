@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Controls.impl as ControlsImpl
 
 Item {
     id: manager
@@ -16,6 +17,52 @@ Item {
     property real audioRate: 1
     function nextSpeed(rate) {
         return speeds.find(speed => speed > rate) ?? speeds[0]
+    }
+    readonly property bool choosingSpeed: speedMenu.visible
+    function openSpeeds(button) {
+        const point = button.mapToItem(speedMenu.parent, button.width, button.height)
+        speedMenu.popup(point.x - speedMenu.width, point.y)
+    }
+    Menu {
+        id: speedMenu
+        parent: dock.parent
+        width: 132
+        margins: 8
+        modal: true
+        dim: false
+        background: Rectangle {
+            radius: 16
+            color: theme.light ? "#f0f9ff" : "#172d3a"
+            border.color: theme.light ? "#c9e2f0" : "#34505e"
+        }
+        onOpened: currentIndex = manager.speeds.indexOf(manager.audioRate)
+        Repeater {
+            model: manager.speeds
+            delegate: MenuItem {
+                id: choice
+                required property real modelData
+                text: modelData + "×"
+                height: 42
+                Accessible.checkable: true
+                Accessible.checked: modelData === manager.audioRate
+                contentItem: Text {
+                    leftPadding: 8
+                    text: choice.text
+                    color: theme.light ? "#293945" : "#e5edf2"
+                    verticalAlignment: Text.AlignVCenter
+                }
+                ControlsImpl.IconImage {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: choice.Accessible.checked
+                    source: "qrc:/icons/check.svg"
+                    sourceSize: Qt.size(20, 20)
+                    color: theme.light ? "#2479a9" : "#79c4f2"
+                }
+                onTriggered: manager.audioRate = modelData
+            }
+        }
     }
     property var clips: []
     property var pinned: null
@@ -49,12 +96,15 @@ Item {
     }
     function toggleAudio(clip) {
         if (!available || !clip.sourceUrl) return
-        if (audio.sourceUrl !== clip.sourceUrl) {
+        if (audio.sourceUrl !== clip.sourceUrl || audio.noteId !== clip.noteId) {
             stopAudio()
             audio.sourceUrl = clip.sourceUrl
         }
         audio.title = clip.title || qsTr("Audio")
         audio.artist = clip.artist
+        audio.poster = clip.poster
+        audio.avatar = clip.avatar
+        audio.durationMs = clip.durationMs
         audio.noteId = clip.noteId
         audio.toggle()
         plan()
@@ -65,6 +115,9 @@ Item {
         audio.noteId = ""
         audio.title = ""
         audio.artist = ""
+        audio.poster = ""
+        audio.avatar = ""
+        audio.durationMs = 0
         audio.position = 0
         plan()
     }
@@ -83,16 +136,16 @@ Item {
     }
     function artwork() {
         const clip = sessionClip
-        if (!session || !clip || clip.audioOnly) return
+        if (!session || !clip) return
         session.artwork(String(clip.token), identity, clip.leasedUrl, clip.poster,
-                        clip.player?.videoSink || null, clip.avatar, theme.light)
+                        clip.audioOnly ? null : clip.player?.videoSink || null, clip.avatar, theme.light)
     }
     function publish() {
         if (!session) return
         const clip = sessionClip
         if (!clip) { session.clear(); return }
         session.update(String(clip.token), caption(clip.title, clip.audioOnly ? qsTr("Audio") : qsTr("Video")),
-                       caption(clip.artist, "Feather"), clip.player?.duration || 0, clip.position,
+                       caption(clip.artist, "Feather"), clip.player?.duration || clip.durationMs, clip.position,
                        !!clip.player?.playing, !!clip.player?.seekable, clip.rate, clip.audible ? clip.level : 0)
     }
     onSessionClipChanged: { publish(); artwork() }
@@ -165,9 +218,9 @@ Item {
     function remember(clip) {
         if (!clip.token || !identity || !clip.watched) return
         const url = clip.leasedUrl
-        const state = { url: url, position: clip.position, paused: clip.paused,
+        const state = { url: url, audioOnly: clip.audioOnly, position: clip.position, paused: clip.paused,
                         rate: clip.rate, volume: clip.level, audible: audible === clip }
-        histories = histories.filter(h => h.url !== url).slice(-63).concat([state])
+        histories = histories.filter(h => h.url !== url || h.audioOnly !== clip.audioOnly).slice(-63).concat([state])
     }
     function registerClip(clip) {
         if (!clips.includes(clip)) clips = clips.concat([clip])
@@ -192,7 +245,7 @@ Item {
         audible = clip
     }
     function prepare(clip) {
-        if (!clip.token) clip.begin(histories.find(h => h.url === clip.sourceUrl))
+        if (!clip.token) clip.begin(histories.find(h => h.url === clip.sourceUrl && h.audioOnly === clip.audioOnly))
     }
     function start(clip) {
         if (!available || !clip.sourceUrl) return
@@ -254,7 +307,7 @@ Item {
             warm()
         }
         inlineAudio = !!audio?.token && clips.some(c => c && c.audioOnly
-            && c.sourceUrl === audio.sourceUrl && distance(c) >= 0)
+            && c.sourceUrl === audio.sourceUrl && c.noteId === audio.noteId && distance(c) >= 0)
         // Keep only the selected media session when another window takes focus.
         const background = !available && !suspended && identity ? sessionClip : null
         for (const clip of clips) {
@@ -317,6 +370,7 @@ Item {
     onAvailableChanged: plan()
     onSuspendedChanged: if (!available) Qt.callLater(plan)
     onIdentityChanged: {
+        speedMenu.close()
         warming = []
         streamCache.prefetch("", [])
         if (audio?.sourceUrl) stopAudio()
@@ -440,7 +494,7 @@ Item {
         background: Rectangle { color: "black" }
         contentItem: Item {}
     }
-    component MediaKey: Shortcut { enabled: manager.available && !!manager.current }
+    component MediaKey: Shortcut { enabled: manager.available && !manager.choosingSpeed && !!manager.current }
     component ScreenKey: Shortcut { enabled: manager.fullscreen }
     Shortcut {
         sequence: "Ctrl+Shift+Space"

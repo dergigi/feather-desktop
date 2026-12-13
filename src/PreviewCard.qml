@@ -47,15 +47,6 @@ Item {
         backend.copySelection(text)
         copied()
     }
-    function duration(ms) {
-        const s = Math.floor(ms / 1000)
-        if (!(ms > 0)) return ""
-        const mins = Math.floor(s / 60)
-        const hours = Math.floor(mins / 60)
-        const pad = n => String(n).padStart(2, "0")
-        return (hours ? hours + ":" + pad(mins % 60) : String(mins)) + ":" + pad(s % 60)
-    }
-
     Loader {
         id: content
         width: card.width
@@ -179,12 +170,12 @@ Item {
                 ItemDelegate {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    Layout.preferredHeight: Math.max(48, title.implicitHeight + 8)
+                    Layout.preferredHeight: Math.max(48, episodeTitle.implicitHeight + 8)
                     focusPolicy: Qt.NoFocus
                     padding: 0
-                    Accessible.name: title.text
+                    Accessible.name: episodeTitle.text
                     contentItem: Caption {
-                        id: title
+                        id: episodeTitle
                         text: card.metadata.title || card.metadata.site || card.host || qsTr("Podcast episode")
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
@@ -215,37 +206,20 @@ Item {
                     Accessible.onPressAction: card.gallery(url)
                     TapHandler { onTapped: card.gallery(cover.url) }
                 }
-                Column {
+                Clip {
                     id: controls
                     x: cover.width ? cover.width + 8 : 0
                     width: playerRow.width - x
-                    spacing: 6
-                    Clip {
-                        id: player
-                        width: parent.width
-                        sourceUrl: card.audioUrl
-                        noteId: card.noteId
-                        title: card.metadata.title || qsTr("Podcast episode")
-                        artist: card.metadata.site || card.host
-                        controller: card.controller
-                        selected: card.selected
-                        audioOnly: true
-                        poster: ""
-                    }
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-                        Caption {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            text: card.metadata.site || card.host
-                        }
-                        Caption {
-                            readonly property string total: card.duration(player.transport.player?.duration || card.metadata.duration)
-                            text: player.transport.position ? card.duration(player.transport.position) + (total ? " / " + total : "") : total
-                        }
-                        TapHandler { onTapped: card.thread() }
-                    }
+                    sourceUrl: card.audioUrl
+                    noteId: card.noteId
+                    title: card.metadata.title || qsTr("Podcast episode")
+                    artist: card.metadata.site || card.host
+                    byline: artist === title ? "" : artist
+                    durationMs: card.metadata.duration || 0
+                    controller: card.controller
+                    selected: card.selected
+                    audioOnly: true
+                    poster: card.imageUrl ? backend.imageSource(card.imageUrl) : ""
                 }
             }
         }

@@ -63,7 +63,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -1941,6 +1941,7 @@ ApplicationWindow {
                     readonly property bool focusNote: host.focusNote
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
+                    readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
                     readonly property bool articleDetail: note.kind === 30023 && focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     property var selectedEditor: null
@@ -2317,7 +2318,7 @@ ApplicationWindow {
                         }
                         Text {
                             width: parent.width
-                            visible: !!text && !(cell.articleDetail && cell.note.photo)
+                            visible: !!text && !cell.voice && !(cell.articleDetail && cell.note.photo)
                             maximumLineCount: cell.note.issue && !cell.focusNote ? 2 : 2147483647
                             elide: Text.ElideRight
                             text: cell.note.title || ""
@@ -2569,6 +2570,19 @@ ApplicationWindow {
                                             onCopied: win.notify(qsTr("Copied"))
                                         }
                                     }
+                                    Loader {
+                                        width: parent.width
+                                        active: !!preview.modelData.audio
+                                        visible: active
+                                        sourceComponent: VoiceNote {
+                                            note: preview.modelData
+                                            controller: playback
+                                            selected: cell.host.ListView.isCurrentItem
+                                            compact: true
+                                            unit: win.unit
+                                            onGallery: url => body.gallery(url)
+                                        }
+                                    }
                                     LinkBody {
                                         onTextSelected: editor => cell.selectText(preview.modelData, editor)
                                         onContextHandled: cell.contextHandled = true
@@ -2614,8 +2628,22 @@ ApplicationWindow {
                             galleryUrl: gallery.current
                             onOpen: index => win.showAlbum(cell.note, index)
                         }
+                        Loader {
+                            x: body.x
+                            width: body.width
+                            visible: active
+                            active: !alertRow.active && cell.voice
+                            sourceComponent: VoiceNote {
+                                note: cell.note
+                                controller: playback
+                                selected: cell.host.ListView.isCurrentItem
+                                compact: !cell.focusNote
+                                unit: win.unit
+                                onGallery: url => body.gallery(url)
+                            }
+                        }
                         Repeater {
-                            model: alertRow.active ? 0 : Number(!!cell.note.clip) + Number(!!cell.note.audio)
+                            model: alertRow.active || cell.voice ? 0 : Number(!!cell.note.clip) + Number(!!cell.note.audio)
                             delegate: Clip {
                                 required property int index
                                 x: body.x

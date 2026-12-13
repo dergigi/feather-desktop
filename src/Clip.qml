@@ -19,13 +19,17 @@ Item {
     property bool live: false
     property bool promoted: false
     property bool restoreSound: false
+    property var waveform: []
+    property int durationMs: 0
+    property string byline: ""
     property string title: ""
     property string artist: ""
     property bool persistent: false
     // Inline audio controls follow the window's player. The delegate can be
     // recycled without owning or releasing that player's download or decoder.
     readonly property var transport: audioOnly && !persistent && sourceUrl
-        && controller?.audioStream?.sourceUrl === sourceUrl ? controller.audioStream : self
+        && controller?.audioStream?.sourceUrl === sourceUrl && controller.audioStream.noteId === noteId
+        ? controller.audioStream : self
     readonly property bool expanded: controller && controller.pinned === self
     readonly property bool audible: controller && controller.audible === self
     readonly property var player: movie.item
@@ -45,7 +49,7 @@ Item {
     readonly property real ratio: controller?.videoRatios?.[sourceUrl] || declaredRatio || 16 / 9
     property bool initialized: false
     visible: !!sourceUrl
-    height: visible ? (audioOnly ? 64 : width / ratio) : 0
+    height: visible ? (audioOnly ? 88 + (waveform.length ? 28 : 0) : width / ratio) : 0
 
     function begin(history) {
         if (token) return
@@ -168,7 +172,10 @@ Item {
     }
     function time(ms) {
         const sec = Math.max(0, Math.floor(ms / 1000))
-        return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0")
+        const pad = n => String(n).padStart(2, "0")
+        const minutes = Math.floor(sec / 60)
+        return (minutes >= 60 ? Math.floor(minutes / 60) + ":" + pad(minutes % 60) : minutes)
+            + ":" + pad(sec % 60)
     }
     function save() {
         if (live) { feedback(qsTr("Live streams can’t be saved")); return }
@@ -242,7 +249,7 @@ Item {
         parent: self.expanded ? self.controller.stage : self
         anchors.fill: parent
         color: self.audioOnly ? (theme.light ? "#e1f2fc" : "#203846") : "#10171c"
-        radius: self.expanded ? 0 : 14
+        radius: self.expanded ? 0 : self.audioOnly ? 20 : 14
         clip: true
         readonly property color ink: self.audioOnly && theme.light ? "#293945" : "#e5edf2"
         readonly property var gestures: gestureLoader.item
@@ -347,11 +354,38 @@ Item {
                 GradientStop { position: 1; color: "#c8000000" }
             }
         }
+        Canvas {
+            id: waveformView
+            visible: self.audioOnly && self.waveform.length > 0
+            x: 20
+            y: 8
+            width: Math.max(0, parent.width - 40)
+            height: 28
+            readonly property var samples: self.waveform
+            readonly property color ink: theme.light ? "#2479a9" : "#79c4f2"
+            onSamplesChanged: requestPaint()
+            onInkChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                if (!samples.length) return
+                const peak = Math.max(1, ...samples)
+                const step = width / samples.length
+                const stroke = Math.max(1, step * 0.55)
+                ctx.fillStyle = ink
+                samples.forEach((value, i) => {
+                    const h = Math.max(2, height * (value / peak))
+                    ctx.fillRect((i + 0.5) * step - stroke / 2, (height - h) / 2, stroke, h)
+                })
+            }
+        }
         RowLayout {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: self.expanded ? 18 : 8
+            anchors.bottomMargin: self.audioOnly ? 32 : self.expanded ? 18 : 8
             height: 48
             spacing: 4
             visible: surface.showTools
@@ -371,7 +405,7 @@ Item {
             }
             ProgressBar {
                 Layout.fillWidth: true
-                visible: !self.transport.error && !self.transport.ready
+                visible: !self.audioOnly && !self.transport.error && !self.transport.ready
                 indeterminate: !!self.transport.token && !self.transport.fraction
                 value: self.transport.fraction
                 Material.accent: "#79c4f2"
@@ -388,18 +422,20 @@ Item {
                 id: timeline
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
-                visible: self.transport.ready && !self.transport.error && !self.transport.segmented
-                enabled: !!self.transport.player?.seekable
-                Material.accent: "#79c4f2"
+                visible: (self.audioOnly || self.transport.ready) && !self.transport.error && !self.transport.segmented
+                enabled: self.transport.ready && !!self.transport.player?.seekable
+                Material.accent: waveformView.ink
                 from: 0
-                to: self.transport.player?.duration || 1
+                to: self.transport.player?.duration || self.durationMs || 1
                 value: self.transport.position
-                onMoved: self.transport.seekTo(value)
+                live: !self.audioOnly
+                onMoved: if (!self.audioOnly || !pressed) self.transport.seekTo(value)
+                onPressedChanged: if (!pressed && self.audioOnly && enabled) self.transport.seekTo(value)
                 Accessible.name: qsTr("Seek")
             }
             Text {
                 color: surface.ink
-                visible: !self.title && !self.transport.segmented && self.transport.ready && !self.transport.error && surface.width > 330
+                visible: !self.audioOnly && !self.title && !self.transport.segmented && self.transport.ready && !self.transport.error && surface.width > 330
                 text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }
@@ -420,14 +456,71 @@ Item {
             Action {
                 symbol: self.transport.audible ? "volume" : "mute"
                 hint: self.transport.audible ? qsTr("Mute") : qsTr("Unmute")
-                visible: !self.audioOnly || self.transport.ready
+                visible: !self.audioOnly
                 onClicked: self.sound()
             }
             Action {
-                symbol: self.audioOnly ? "save" : "fullscreen"
-                hint: self.audioOnly ? qsTr("Save audio") : qsTr("Fullscreen")
-                visible: !self.expanded && (!self.audioOnly || self.transport.ready)
-                onClicked: self.audioOnly ? self.transport.save() : self.controller.expand(self)
+                symbol: "fullscreen"
+                hint: qsTr("Fullscreen")
+                visible: !self.expanded && !self.audioOnly
+                onClicked: self.controller.expand(self)
+            }
+        }
+        RowLayout {
+            visible: self.audioOnly
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.bottomMargin: 6
+            height: 26
+            spacing: 6
+            Action {
+                visible: self.transport.ready
+                Layout.preferredHeight: 26
+                Layout.preferredWidth: 28
+                icon.width: 16
+                icon.height: 16
+                symbol: self.transport.audible ? "volume" : "mute"
+                hint: self.transport.audible ? qsTr("Mute") : qsTr("Unmute")
+                onClicked: self.sound()
+            }
+            Action {
+                visible: self.transport.ready && !self.transport.live
+                Layout.preferredHeight: 26
+                Layout.preferredWidth: 28
+                icon.width: 16
+                icon.height: 16
+                symbol: "save"
+                hint: qsTr("Save audio")
+                onClicked: self.transport.save()
+            }
+            Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: self.byline
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pixelSize: 12
+                color: surface.ink
+                opacity: 0.8
+            }
+            BusyIndicator {
+                Layout.preferredWidth: 20
+                Layout.preferredHeight: 20
+                running: parent.visible && !!self.transport.token && !self.transport.ready
+                    && !self.transport.error && !self.transport.paused
+                visible: running
+            }
+            Label {
+                readonly property int total: self.transport.player?.duration || self.durationMs
+                readonly property int elapsed: timeline.pressed ? Math.round(timeline.position * timeline.to)
+                    : self.transport.position
+                text: self.time(elapsed) + (total > 0 ? " / " + self.time(total) : "")
+                font.pixelSize: 12
+                color: surface.ink
+                opacity: 0.8
             }
         }
         Label {

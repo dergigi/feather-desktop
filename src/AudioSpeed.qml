@@ -12,22 +12,7 @@ ToolButton {
     Material.foreground: theme.light ? "#2479a9" : "#79c4f2"
     Accessible.name: qsTr("Playback speed %1").arg(text)
     ToolTip.text: qsTr("Change audio speed (Ctrl+Shift+Space)")
-    ToolTip.visible: hovered && !menu.visible
+    ToolTip.visible: hovered && !controller.choosingSpeed
     ToolTip.delay: 450
-    onClicked: menu.popup()
-    Menu {
-        id: menu
-        width: 136
-        onOpened: currentIndex = button.controller.speeds.indexOf(button.controller.audioRate)
-        Repeater {
-            model: button.controller.speeds
-            delegate: MenuItem {
-                required property real modelData
-                text: modelData + "×"
-                checkable: true
-                checked: modelData === button.controller.audioRate
-                onTriggered: button.controller.audioRate = modelData
-            }
-        }
-    }
+    onClicked: controller.openSpeeds(button)
 }
