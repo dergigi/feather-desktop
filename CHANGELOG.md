@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-13
+
+### Added
+
+- Press `0` for recent hashtags. On a profile, pick a tag to read that author’s posts. Inside a hashtag feed, press `0` again to see related tags.
+- Press `Shift+H` to see which tags brought a post to Home. Remembered sessions can keep unlocked hashtag names in the desktop keyring until you sign out.
+- Photos now has a three-column grid. Use the arrows to pick an image, `Enter` to open the gallery and `L` to read the post.
+
+### Changed
+
+- Home groups reposts with the original and keeps its timestamp. Press `Shift+P` to see who reposted it. Another repost won’t move a card while you read.
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through feeds. Each tab remembers your place.
+- `Ctrl+F` opens profile search outside Notifications. Use `Ctrl+Shift+F` for cached notes.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added
@@ -178,7 +192,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...v0.11.0

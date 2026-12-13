@@ -69,7 +69,11 @@ Photo layout and cache size stay on this device. The default cache holds up to 1
 
 ## Reading and posting
 
-Press `[` or `]` to move through feeds. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person's posts.
+Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person's posts.
+
+A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
+
+Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
 
 Press `N` to write a note. In Photos, `N` starts a photo post. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
 
@@ -111,19 +115,21 @@ Zap activity shows the amount on a public invoice or the face value of a nutzap 
 
 ## Follows and mutes
 
-Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. Followed hashtags appear on Home. Press `0` to read just those tags.
+Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
+
+Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to keep browsing that author. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.
 
 Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Hashtags or Muted words, type a new entry and press `Ctrl+Enter` to review it. To mute a phrase from a post, select the text and press `Shift+M`.
 
-Your signer encrypts new mutes. A blue dot on your avatar means a list has private entries. Press `A` to unlock them for this session. Private mutes only take effect once unlocked. Relays can see the hashtags Feather requests, including tags from an unlocked list.
+Your signer encrypts new mutes. A blue dot on your avatar means a list has private entries. Press `A` to unlock them. Private mutes stay in memory until you sign out. If you remember your session, unlocking private hashtags saves up to 256 names and the list ID in your desktop keyring. Feather uses them only for the same signed list. Signing out clears the saved connection and its tags. Relays can see the hashtags Feather requests, including tags from an unlocked list.
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
 
 ## Search
 
-Press `/` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
+Press `/` or `Ctrl+F` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
 
-Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
+Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
 
 ## Keys
 
@@ -138,8 +144,11 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
-| `0` | Followed hashtags |
-| `1` / `2` / `3` / `4` | Home / photos / notifications / saved locally |
+| `0` | Recent, profile or related hashtags |
+| `Shift+H` / `Shift+P` | Matching followed tags / people who reposted |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle tabs in either direction |
+| `←` / `→`, `Enter`, `L` | In Photos, select an image, open the gallery or read the post |
+| `1` / `2` / `3` / `4` | Posts / photos / notifications / saved locally |
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
 | `Ctrl+1` / `Ctrl+2` | Reactions / podcasts |
 | `Ctrl+3` / `Ctrl+4` | Public bookmarks / people |
@@ -150,7 +159,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `O` | Open the first quoted note |
-| `/` / `Ctrl+F` | Search people on Vertex / search cached notes |
+| `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |
 | `Ctrl+R` | Refresh and jump to the newest notes |
