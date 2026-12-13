@@ -16,7 +16,9 @@
 #include <QHostInfo>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
-#include <QSaveFile>
+#include "progressivedevice.h"
+#include "videowarm.h"
+#include <QMediaPlayer>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTemporaryFile>
@@ -38,7 +40,13 @@ struct Transfer : QObject {
     QCryptographicHash digest{QCryptographicHash::Sha256};
     QTimer connecting;
     int lookupId = -1;
-    std::unique_ptr<QSaveFile> output;
+    std::unique_ptr<QTemporaryFile> output;
+    std::shared_ptr<ProgressiveFile> growing;
+    VideoWarm::Prefix prefix;
+    bool ranged = false;
+    bool accepted = false;
+    qint64 expected = 0;
+    QString source;
     QNetworkReply *reply = nullptr;
     int redirects = 0;
     bool complete = false;
@@ -147,12 +155,19 @@ struct ClipExport {
 class StreamWorker : public QObject {
     Q_OBJECT
 public:
-    explicit StreamWorker(Blossom::Directory *directory) : directory(directory) {}
+    explicit StreamWorker(Blossom::Directory *directory) : directory(directory), warm(this, &disk, directory) {}
     Blossom::Directory *directory;
     MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 768};
+    VideoWarm warm;
     QHash<QString, Transfer *> downloads;
     QHash<int, Transfer *> leases;
     QNetworkAccessManager *network = nullptr;
+
+    void prefetch(const QString &account, QStringList sources) {
+        for (auto *job : std::as_const(downloads))
+            if (job->account == account) sources.removeAll(job->source);
+        warm.update(account, sources);
+    }
 
     void acquire(int id, const QString &account, const QString &source) {
         const QUrl url(source, QUrl::StrictMode);
@@ -166,12 +181,14 @@ public:
             return;
         }
         const auto path = blob.valid() ? disk.path(account, source) : disk.path(account, url);
+        warm.takeOver(account, source);
         auto *job = downloads.value(path);
         if (job) {
             leases.insert(id, job);
             job->tokens.insert(id);
             if (job->complete) emit available(id, QUrl::fromLocalFile(path), {});
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
+            else if (job->growing) emit playable(id, job->growing);
             return;
         }
         if (downloads.size() >= 3 || !disk.prepare(path)) {
@@ -182,6 +199,7 @@ public:
         job->setParent(this);
         job->path = path;
         job->account = account;
+        job->source = source;
         job->blob = std::move(blob);
         job->tokens.insert(id);
         leases.insert(id, job);
@@ -202,6 +220,7 @@ public:
             fail(job, tr("Media unavailable"));
             return;
         }
+        job->prefix = warm.prefix(account, source);
         QTimer::singleShot(180000, job, [this, job] {
             if (!job->complete && !job->failed) fail(job, tr("Media download timed out"));
         });
@@ -224,16 +243,24 @@ public:
     }
 
     void enqueue(ExportRequest request) {
+        const auto *job = leases.value(request.token);
+        if (job && job->growing && !job->complete && !job->failed) {
+            waiting.insert(request.token, request);
+            return;
+        }
         pending.enqueue(request);
         schedule();
     }
 
     void cancelExport(int token) {
+        waiting.remove(token);
         if (!pending.isEmpty() && pending.head().token == token) current.reset();
         pending.removeIf([token](const auto &request) { return request.token == token; });
     }
 
     void shutdown() {
+        warm.update({}, {});
+        waiting.clear();
         pending.clear();
         current.reset();
         for (auto *job : std::as_const(downloads)) {
@@ -244,11 +271,13 @@ public:
     }
 
 signals:
+    void playable(int token, std::shared_ptr<ProgressiveFile> file);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     void finishedExport(int token, quint64 serial, bool sharing, QString path);
 
 private:
+    QHash<int, ExportRequest> waiting;
     QQueue<ExportRequest> pending;
     std::unique_ptr<ClipExport> current;
     bool scheduled = false;
@@ -294,6 +323,7 @@ private:
             job->reply->deleteLater();
             job->reply = nullptr;
         }
+        if (job->growing && !job->complete) job->growing->cancel();
         job->output.reset(); // Discard any uncommitted attempt.
     }
 
@@ -301,13 +331,17 @@ private:
         if (job->failed || job->complete) return;
         job->failed = true;
         cancel(job);
-        for (int id : std::as_const(job->tokens)) emit available(id, {}, message);
+        for (int id : std::as_const(job->tokens)) {
+            if (waiting.contains(id)) enqueue(waiting.take(id));
+            emit available(id, {}, message);
+        }
     }
 
     void begin(Transfer *job, const QUrl &url) {
-        job->output = std::make_unique<QSaveFile>(job->path);
-        job->output->setDirectWriteFallback(false);
-        if (!job->output->open(QIODevice::WriteOnly)) {
+        job->accepted = false;
+        job->expected = 0;
+        job->output = std::make_unique<QTemporaryFile>(job->path + ".XXXXXX");
+        if (!job->output->open()) {
             fail(job, tr("Cannot write media cache"));
             return;
         }
@@ -354,11 +388,51 @@ private:
         });
     }
 
+    void retryWhole(Transfer *job, const QUrl &url) {
+        cancel(job);
+        job->prefix = {};
+        job->header.clear();
+        job->digest.reset();
+        job->bytes = 0;
+        begin(job, url);
+    }
+
+    void append(Transfer *job, const QByteArray &data) {
+        job->bytes += data.size();
+        if (job->bytes > fileLimit || (job->expected > 0 && job->bytes > job->expected))
+            return unavailable(job, tr("Invalid media size"));
+        if (job->blob.valid()) {
+            if (job->blob.size && job->bytes > job->blob.size) return nextServer(job);
+            job->digest.addData(data);
+        }
+        if (job->header.size() < 32) job->header += data.left(32 - job->header.size());
+        if (job->header.size() >= 12 && extension(job->header).isEmpty())
+            return unavailable(job, tr("Unsupported media"));
+        if (job->output->write(data) != data.size()) return fail(job, tr("Cannot write media cache"));
+
+        // A Blossom hash covers the complete object. Only ordinary HTTPS
+        // downloads of known length can be decoded before completion.
+        if (job->blob.valid() || job->expected <= 0 || job->bytes < 256 * 1024) return;
+        const bool start = !job->growing && job->bytes < job->expected;
+        if (!start && !job->growing) return;
+        if (!job->output->flush()) return fail(job, tr("Cannot write media cache"));
+        if (start) job->growing = ProgressiveFile::create(*job->output, job->expected);
+        if (!job->growing) return;
+        job->growing->publish(job->bytes);
+        if (start) for (int id : std::as_const(job->tokens)) emit playable(id, job->growing);
+    }
+
     void download(Transfer *job, const QUrl &url) {
         if (!network) network = new QNetworkAccessManager(this);
         QNetworkRequest query(url);
         query.setTransferTimeout(job->blob.valid() ? 8000 : 15000);
-        if (job->blob.valid()) query.setRawHeader("Accept-Encoding", "identity");
+        query.setRawHeader("Accept-Encoding", "identity");
+        job->ranged = !job->prefix.data.isEmpty() && (job->blob.valid() ||
+            (job->prefix.url == url && !job->prefix.etag.isEmpty()));
+        if (job->ranged) {
+            query.setRawHeader("Range", "bytes=" + QByteArray::number(job->prefix.data.size()) + "-");
+            if (!job->blob.valid()) query.setRawHeader("If-Range", job->prefix.etag);
+        }
         query.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         query.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
         query.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
@@ -367,44 +441,46 @@ private:
         reply->setReadBufferSize(512 * 1024);
         connect(reply, &QNetworkReply::metaDataChanged, job, [this, job, reply] {
             const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (!job->blob.valid() || code < 200) return;
+            if (job->accepted || code < 200 || (code >= 300 && code < 400)) return;
             job->connecting.stop();
-            bool known = false;
-            const auto length = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong(&known);
-            if (code != 200) {
-                // Redirects are resolved and checked again in finished().
-                if (code < 300 || code >= 400) nextServer(job);
-                return;
-            }
-            if (known && length >= 0 && (length > fileLimit || (job->blob.size && job->blob.size != length)))
-                nextServer(job);
+            const auto length = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+            const auto encoding = reply->rawHeader("Content-Encoding").toLower();
+            if (!encoding.isEmpty() && encoding != "identity")
+                return unavailable(job, tr("Unsupported media"));
+            if (code == 206 && job->ranged) {
+                // A server ignoring If-Range must never join two different files.
+                static const QRegularExpression range(R"(^bytes ([0-9]+)-([0-9]+)/([0-9]+)$)");
+                const auto match = range.match(QString::fromLatin1(reply->rawHeader("Content-Range")));
+                const auto offset = job->prefix.data.size();
+                const auto total = match.captured(3).toLongLong();
+                if (!match.hasMatch() || match.captured(1).toLongLong() != offset ||
+                    total <= offset || total > fileLimit || match.captured(2).toLongLong() != total - 1 ||
+                    (job->prefix.total > 0 && total != job->prefix.total) ||
+                    (job->blob.size && job->blob.size != total) ||
+                    (!job->blob.valid() && reply->rawHeader("ETag") != job->prefix.etag) ||
+                    (length > 0 && length != total - offset))
+                    return retryWhole(job, reply->url());
+                job->expected = total;
+                job->accepted = true;
+                const auto prefix = std::exchange(job->prefix, {});
+                append(job, prefix.data);
+            } else if (code == 200) {
+                job->prefix = {};
+                job->ranged = false;
+                if (length > fileLimit || (job->blob.size && length > 0 && length != job->blob.size))
+                    return unavailable(job, tr("Invalid media size"));
+                job->expected = length;
+                job->accepted = true;
+            } else if (job->ranged) retryWhole(job, reply->url());
+            else unavailable(job, tr("Media unavailable"));
         });
         connect(reply, &QIODevice::readyRead, job, [this, job, reply] {
-            if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
-                reply->readAll();
-                return;
-            }
             const auto data = reply->readAll();
-            const auto total = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
-            job->bytes += data.size();
-            if (job->bytes > fileLimit || total > fileLimit) {
-                unavailable(job, tr("Clip exceeds 256 MiB"));
-                return;
-            }
-            if (job->blob.valid()) {
-                if (job->blob.size && job->bytes > job->blob.size) return nextServer(job);
-                job->digest.addData(data);
-            }
-            if (job->header.size() < 32) job->header += data.left(32 - job->header.size());
-            if (job->header.size() >= 12 && extension(job->header).isEmpty()) {
-                unavailable(job, tr("Unsupported media"));
-                return;
-            }
-            if (job->output->write(data) != data.size()) fail(job, tr("Cannot write media cache"));
+            if (job->accepted && !data.isEmpty()) append(job, data);
         });
-        connect(reply, &QNetworkReply::downloadProgress, job, [this, job](qint64 bytes, qint64 total) {
-            if (total > 0) for (int id : std::as_const(job->tokens))
-                emit progress(id, qBound(0., double(bytes) / total, 1.));
+        connect(reply, &QNetworkReply::downloadProgress, job, [this, job](qint64, qint64) {
+            if (job->expected > 0) for (int id : std::as_const(job->tokens))
+                emit progress(id, qBound(0., double(job->bytes) / job->expected, 1.));
         });
         connect(reply, &QNetworkReply::finished, job, [this, job, reply] {
             job->connecting.stop();
@@ -419,16 +495,24 @@ private:
             const bool mismatch = job->blob.valid() &&
                 ((job->blob.size && job->bytes != job->blob.size) || job->digest.result() != job->blob.hash);
             if (reply->error() != QNetworkReply::NoError || job->suffix.isEmpty() || mismatch ||
-                reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
-                unavailable(job, tr("Media unavailable"));
-                return;
+                !job->accepted || (job->expected > 0 && job->bytes != job->expected)) {
+                if (job->ranged && !job->growing) return retryWhole(job, reply->url());
+                return unavailable(job, tr("Media unavailable"));
             }
-            if (!job->output->commit()) {
-                fail(job, tr("Cannot write media cache"));
-                return;
-            }
+            if (!job->output->flush() || !disk.prepare(job->path))
+                return fail(job, tr("Cannot write media cache"));
+            // An existing file here failed the cache validation in acquire().
+            if (QFileInfo::exists(job->path) && !QFile::remove(job->path))
+                return fail(job, tr("Cannot write media cache"));
+            if (!job->output->rename(job->path))
+                return fail(job, tr("Cannot write media cache"));
+            job->output->setAutoRemove(false);
+            job->output.reset();
             job->complete = true;
-            for (int id : std::as_const(job->tokens)) emit available(id, QUrl::fromLocalFile(job->path), {});
+            for (int id : std::as_const(job->tokens)) {
+                if (!job->growing) emit available(id, QUrl::fromLocalFile(job->path), {});
+                if (waiting.contains(id)) enqueue(waiting.take(id));
+            }
             disk.stored(job->path, job->bytes);
         });
     }
@@ -438,6 +522,11 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     : QObject(parent), worker(new StreamWorker(directory)) {
     worker->moveToThread(&thread);
     connect(&thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file) {
+        if (!active.contains(id)) return;
+        streams.insert(id, std::move(file));
+        emit available(id, {}, {});
+    });
     connect(worker, &StreamWorker::available, this, &StreamCache::available);
     connect(worker, &StreamWorker::progress, this, &StreamCache::progress);
     connect(worker, &StreamWorker::finishedExport, this, [this](int id, quint64 serial, bool sharing, QString path) {
@@ -465,11 +554,28 @@ StreamCache::~StreamCache() {
 
 int StreamCache::acquire(QString account, QString source) {
     const auto id = ++serial;
+    active.insert(id);
     QMetaObject::invokeMethod(worker, [this, id, account, source] { worker->acquire(id, account, source); });
     return id;
 }
 
+void StreamCache::prefetch(QString account, QStringList sources) {
+    QMetaObject::invokeMethod(worker, [this, account, sources] { worker->prefetch(account, sources); });
+}
+
+bool StreamCache::attach(int id, QObject *object) {
+    auto *player = qobject_cast<QMediaPlayer *>(object);
+    if (!player || !streams.contains(id) || devices.value(id)) return false;
+    auto *device = new ProgressiveDevice(streams.take(id), player);
+    devices.insert(id, device);
+    player->setSourceDevice(device);
+    return true;
+}
+
 void StreamCache::release(int id) {
+    active.remove(id);
+    streams.remove(id);
+    if (auto device = devices.take(id)) device->cancel();
     cancelExport(id);
     QMetaObject::invokeMethod(worker, [this, id] { worker->release(id); });
 }

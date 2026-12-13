@@ -76,11 +76,11 @@ Item {
         token = 0
         promoted = false
         leasedUrl = ""
+        streamCache.release(lease)
         player?.pause()
         movie.active = false
         file = ""
         if (clearError) error = ""
-        streamCache.release(lease)
     }
     function pause() {
         paused = true
@@ -155,7 +155,7 @@ Item {
         return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0")
     }
     function save() {
-        if (file.toString()) streamCache.save(token, audioOnly)
+        if (ready && token) streamCache.save(token, audioOnly)
     }
     function share() {
         if (expanded && ready) streamCache.share(token)

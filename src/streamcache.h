@@ -1,11 +1,16 @@
 #pragma once
 
 #include <QHash>
+#include <QPointer>
+#include <QSet>
+#include <memory>
 #include <QObject>
 #include <QThread>
 #include <QUrl>
 
 class MediaDisk;
+class ProgressiveFile;
+class ProgressiveDevice;
 class StreamWorker;
 namespace Blossom { class Directory; }
 
@@ -16,6 +21,8 @@ class StreamCache : public QObject {
 public:
     explicit StreamCache(Blossom::Directory *directory, QObject *parent = nullptr);
     ~StreamCache() override;
+    Q_INVOKABLE void prefetch(QString account, QStringList sources);
+    Q_INVOKABLE bool attach(int token, QObject *player);
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE void release(int token);
     Q_INVOKABLE void save(int token, bool audio);
@@ -34,6 +41,9 @@ private:
     QHash<int, quint64> exports;
     quint64 exportSerial = 0;
     int budgetMiB = 512;
+    QSet<int> active;
+    QHash<int, std::shared_ptr<ProgressiveFile>> streams;
+    QHash<int, QPointer<ProgressiveDevice>> devices;
     StreamWorker *worker;
     QThread thread;
     int serial = 0;

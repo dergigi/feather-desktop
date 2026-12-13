@@ -28,7 +28,8 @@ Item {
     property bool started: false
     function open(owner, file) {
         ownerClip = owner
-        player.source = file
+        if (file.toString()) player.source = file
+        else if (!streamCache.attach(owner.token, player)) owner.error = qsTr("Can't play this clip")
     }
     function play() { player.play() }
     function pause() { player.pause() }
