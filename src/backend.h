@@ -1,20 +1,50 @@
 #pragma once
+#include "reader.h"
+#include <QAbstractListModel>
+#include <QThread>
+#include <QColor>
 
-#include <QObject>
-
-class Backend : public QObject {
+class Backend : public QAbstractListModel {
     Q_OBJECT
-    Q_PROPERTY(int count READ count NOTIFY countChanged)
-
+    Q_PROPERTY(QString mode READ mode NOTIFY changed)
+    Q_PROPERTY(QString target READ target NOTIFY changed)
+    Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
+    Q_PROPERTY(bool online READ online NOTIFY changed)
+    Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
+    Q_PROPERTY(QVariantMap profile READ profile NOTIFY changed)
 public:
-    explicit Backend(QObject *parent = nullptr) : QObject(parent) {}
-
-    int count() const { return m_count; }
-    Q_INVOKABLE void primaryAction();
-
+    explicit Backend(QObject *parent = nullptr);
+    Backend(QString path, QList<QUrl> urls);
+    ~Backend() override;
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "note"}}; }
+    QString mode() const { return page; }
+    QString target() const { return argument; }
+    bool loggedIn() const { return !account.isEmpty(); }
+    bool online() const { return connected; }
+    bool cacheError() const { return failed; }
+    QVariantMap profile() const { return metadata; }
+    Q_INVOKABLE void login(QString key);
+    Q_INVOKABLE void logout();
+    Q_INVOKABLE void visit(QString view, QString target = {});
+    Q_INVOKABLE void more();
+    Q_INVOKABLE void bookmark(QString id);
+    Q_INVOKABLE void copy(QString id, bool profile);
+    Q_INVOKABLE QVariantMap get(int i) const { return rows.value(i).toMap(); }
+    Q_INVOKABLE QString format(QString text, QColor linkColor) const;
+    Q_INVOKABLE int locate(QString id) const;
 signals:
-    void countChanged();
-
+    void changed();
+    void beforeUpdate();
+    void updated();
 private:
-    int m_count = 0;
+    void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error);
+    QString page = "home", argument, account;
+    QVariantList rows;
+    QVariantMap metadata;
+    int generation = 0;
+    bool connected = false, failed = false;
+    Reader *reader;
+    QThread thread;
 };

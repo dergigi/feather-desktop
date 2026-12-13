@@ -1,7 +1,19 @@
 {
-  "%Ln presses": { "one": "%Ln tryk", "other": "%Ln tryk" },
-  "Count": "Tæl",
-  "Count one more": "Tæl en mere",
-  "Quit": "Afslut",
-  "Show or hide the shortcuts": "Vis eller skjul genvejene"
+  "Account": "Konto",
+  "Back": "Tilbage",
+  "Home": "Hjem",
+  "Photos": "Billeder",
+  "Mentions": "Omtaler",
+  "Saved": "Gemt",
+  "Search": "Søg",
+  "Open thread": "Åbn tråd",
+  "Keyboard shortcuts": "Tastaturgenveje",
+  "Reply": "Svar",
+  "Close": "Luk",
+  "Connect your signer": "Forbind din signeringsapp",
+  "Connect": "Forbind",
+  "Write a note": "Skriv en note",
+  "Send": "Send",
+  "Log out": "Log ud",
+  "Copied": "Kopieret"
 }

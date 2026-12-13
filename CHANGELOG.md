@@ -12,3 +12,4 @@ Changes follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Pair with an external signer by QR code or bunker link. The signer approves posts, replies and reactions.
 - Zap a note with 21 sats through Nostr Wallet Connect. Check the invoice against the signed zap request and the payment proof against the invoice.
 - Read the account’s signed relay list and publish to its advertised write relays.
+- Navigate the home feed, mentions, photos, profiles and conversations by keyboard. Search cached notes, open hashtag feeds and bookmark notes on this device.

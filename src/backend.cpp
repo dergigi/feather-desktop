@@ -1,6 +1,137 @@
 #include "backend.h"
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QStandardPaths>
+#include <QRegularExpression>
 
-void Backend::primaryAction() {
-    ++m_count;
-    emit countChanged();
+Backend::Backend(QObject *parent)
+    : Backend(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
+              {QUrl("wss://relay.damus.io"), QUrl("wss://nos.lol"),
+               QUrl("wss://relay.primal.net"), QUrl("wss://relay.nostr.band")}) {
+    setParent(parent);
+}
+
+Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
+    connect(reader, &Reader::snapshot, this, &Backend::apply);
+    connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
+    reader->moveToThread(&thread);
+    thread.start();
+}
+
+Backend::~Backend() {
+    QMetaObject::invokeMethod(reader, &Reader::stop, Qt::BlockingQueuedConnection);
+    thread.quit();
+    thread.wait();
+}
+
+QVariant Backend::data(const QModelIndex &index, int role) const {
+    return role == Qt::UserRole ? rows.value(index.row()) : QVariant{};
+}
+
+int Backend::locate(QString id) const {
+    for (int i = 0; i < rows.size(); ++i)
+        if (get(i)["id"] == id)
+            return i;
+    return -1;
+}
+
+void Backend::login(QString key) {
+    if (account == key)
+        return;
+    logout();
+    if (Nostr::isId(key)) {
+        account = key;
+        visit("home");
+    }
+}
+
+void Backend::logout() {
+    ++generation;
+    QMetaObject::invokeMethod(reader, &Reader::stop);
+    beginResetModel();
+    account.clear();
+    page = "home";
+    argument.clear();
+    rows.clear();
+    metadata.clear();
+    connected = failed = false;
+    endResetModel();
+    emit changed();
+}
+
+void Backend::visit(QString view, QString target) {
+    if (account.isEmpty())
+        return;
+    if (view == "search") {
+        target = target.trimmed().left(2048);
+        if (target.isEmpty() || target.contains("nsec1", Qt::CaseInsensitive))
+            return;
+        const auto ref = Nostr::decode(target);
+        if (!ref.key.isEmpty()) {
+            view = ref.profile ? "profile" : "thread";
+            target = ref.key;
+        }
+    }
+    if ((view == "thread" || view == "profile") && !Nostr::isId(target))
+        return;
+    page = view;
+    argument = target;
+    const auto serial = ++generation;
+    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target] {
+        worker->visit(serial, key, view, target);
+    });
+    emit changed();
+}
+
+void Backend::more() {
+    if (!rows.isEmpty())
+        QMetaObject::invokeMethod(reader, [worker = reader, oldest = get(rows.size() - 1)["time"].toLongLong()] {
+            worker->more(oldest);
+        });
+}
+
+void Backend::bookmark(QString id) {
+    QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->bookmark(id); });
+}
+
+void Backend::copy(QString id, bool profile) {
+    if (loggedIn() && Nostr::isId(id))
+        QGuiApplication::clipboard()->setText("nostr:" + Nostr::encode(id, profile));
+}
+
+void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error) {
+    if (serial != generation || account.isEmpty())
+        return;
+    emit beforeUpdate();
+    metadata = profile;
+    connected = online;
+    failed = error;
+    if (rows != items) {
+        beginResetModel();
+        rows = std::move(items);
+        endResetModel();
+    }
+    emit changed();
+    emit updated();
+}
+
+QString Backend::format(QString text, QColor linkColor) const {
+    // Escape the entire note, including link captions and attributes. Rich text must
+    // never turn relay-provided markup into images, styling or local file links.
+    static const QRegularExpression link(
+        R"((?:https://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
+    QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
+    int last = 0;
+    for (auto it = link.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        html += text.mid(last, match.capturedStart() - last).toHtmlEscaped();
+        const auto url = match.captured();
+        const auto ref = Nostr::decode(url);
+        const auto caption = ref.key.isEmpty() ? url : url.mid(6, 14) + "…";
+        html += "<a style=\"text-decoration:none;color:" + linkColor.name() + "\" href=\""
+            + url.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
+        last = match.capturedEnd();
+    }
+    html += text.mid(last).toHtmlEscaped();
+    return html.replace('\n', "<br>") + "</div>";
 }

@@ -4,5 +4,21 @@
         <file alias="feather-desktop.svg">../share/feather-desktop.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file>Account.qml</file>
+        <file>icons/back.svg</file>
+        <file>icons/bell.svg</file>
+        <file>icons/birdhouse.svg</file>
+        <file>icons/bolt.svg</file>
+        <file>icons/bookmark.svg</file>
+        <file>icons/chat.svg</file>
+        <file>icons/close.svg</file>
+        <file>icons/compose.svg</file>
+        <file>icons/copy.svg</file>
+        <file>icons/heart.svg</file>
+        <file>icons/help.svg</file>
+        <file>icons/login.svg</file>
+        <file>icons/person.svg</file>
+        <file>icons/photo.svg</file>
+        <file>icons/search.svg</file>
     </qresource>
 </RCC>

@@ -219,12 +219,6 @@ private slots:
         reader.stop();
     }
 
-    void primaryActionCounts() {
-        Backend backend;
-        backend.primaryAction();
-        QCOMPARE(backend.count(), 1);
-    }
-
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());
@@ -418,7 +412,20 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend;
+        Backend backend(dir.path(), {});
+        const auto now = QDateTime::currentSecsSinceEpoch();
+        auto a = Fixture::event(1, now - 240, "The first block went out over the radio at sunrise.\n\nWe got the second one with a coat hanger for an antenna.");
+        auto b = Fixture::event(2, now - 780, "Last light on the ridge. I took the long way home.");
+        auto c = Fixture::event(3, now - 3700, "A little thing I love about Nostr: my public key works everywhere. I moved my notes to another relay over breakfast and kept every conversation.");
+        auto d = Fixture::event(1, now - 4500, "Anyone around for the Sunday ride?");
+        auto reply = Fixture::event(3, now - 120, "What frequency did you use?", {QJsonArray{"e", a["id"], "", "root"}});
+        const auto key = a["pubkey"].toString();
+        QJsonArray events{a, b, c, d, reply,
+            Fixture::event(1, now - 5000, R"({"name":"Maya","about":"Building radios by the sea."})", {}, 0),
+            Fixture::event(2, now - 5000, R"({"name":"Theo"})", {}, 0),
+            Fixture::event(3, now - 5000, R"({"name":"Jun"})", {}, 0),
+            Fixture::event(1, now - 5000, "", {QJsonArray{"p", b["pubkey"]}, QJsonArray{"p", c["pubkey"]}}, 3)};
+        QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{{"events", events}}).toJson()));
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -437,19 +444,48 @@ private slots:
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
 
-        auto *count = item(window->contentItem(), "count");
-        QVERIFY(count);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("1 press"));
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(count->property("text").toString(), QString("2 presses"));
-        QCOMPARE(backend.count(), 2);
-
-        // The caption reads on the accent: black on the fallback yellow.
-        auto *button = item(window->contentItem(), "countButton");
-        QVERIFY(button);
-        QCOMPARE(button->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
-                 theme.accentForeground());
+        auto *feed = item(window->contentItem(), "feed");
+        QVERIFY(feed);
+        QCOMPARE(backend.rowCount(), 0);
+        backend.visit("home");
+        QVERIFY(!backend.loggedIn());
+        QTest::keyClick(window, Qt::Key_Return);
+        auto *account = window->findChild<QObject *>("account");
+        QVERIFY(account);
+        QTRY_VERIFY(account->property("active").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!account->property("active").toBool());
+        account->setProperty("pubkey", key);
+        QTRY_COMPARE(backend.rowCount(), 4);
+        QTRY_COMPARE(feed->property("currentIndex").toInt(), 0);
+        QTest::keyClick(window, Qt::Key_J);
+        QCOMPARE(feed->property("currentIndex").toInt(), 1);
+        if (const auto path = qEnvironmentVariable("FEATHER_TEST_SHOT"); !path.isEmpty()) {
+            QTest::qWait(250);
+            QVERIFY(window->grabWindow().save(path));
+        }
+        QTest::keyClick(window, Qt::Key_P);
+        QTRY_COMPARE(backend.mode(), "profile");
+        QTRY_COMPARE(backend.rowCount(), 1);
+        QTest::keyClick(window, Qt::Key_H);
+        QTRY_COMPARE(backend.rowCount(), 4);
+        QTRY_COMPARE(feed->property("currentIndex").toInt(), 1);
+        QTest::keyClick(window, Qt::Key_K);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(backend.mode(), "thread");
+        QTRY_COMPARE(backend.rowCount(), 2);
+        QTest::keyClick(window, Qt::Key_B);
+        QTRY_VERIFY(backend.get(0)["saved"].toBool());
+        QTest::keyClick(window, Qt::Key_4);
+        QTRY_COMPARE(backend.rowCount(), 1);
+        QTest::keyClick(window, Qt::Key_Slash);
+        auto *input = item(window->contentItem(), "query");
+        QTRY_VERIFY(input && input->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_J);
+        QCOMPARE(input->property("text").toString(), "j");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!input->hasActiveFocus());
+        QTRY_VERIFY(window->property("quiet").toBool());
 
         auto *help = window->findChild<QObject *>("help");
         QTest::keyClick(window, '?');
@@ -458,6 +494,9 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        account->setProperty("pubkey", "");
+        QVERIFY(!backend.loggedIn());
+        QCOMPARE(backend.rowCount(), 0);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }
