@@ -68,7 +68,7 @@ ApplicationWindow {
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
     readonly property bool quiet: !introducing && unobstructed
-    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -520,7 +520,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -529,7 +529,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -3083,51 +3083,13 @@ ApplicationWindow {
         muted: win.muted
         accent: win.blue
         onRefresh: win.refreshFeed()
-    }
-    Sheet {
-        id: previousCrash
+        onDraftReport: details => issueForm.show(false, "", details)
         property bool offered: false
-        readonly property bool available: !!crashNotice.details && backend.loggedIn && !account.active && !issueForm.visible
-        onAvailableChanged: if (available && !offered) {
+        readonly property bool offerCrash: !!crashNotice.details && backend.loggedIn
+            && !account.active && !issueForm.visible && !visible
+        onOfferCrashChanged: if (offerCrash && !offered) {
             offered = true
-            open()
-        }
-        onClosed: if (backend.loggedIn) crashNotice.dismiss()
-        contentItem: ColumnLayout {
-            spacing: 14
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Feather stopped unexpectedly")
-                font.pixelSize: 19
-                font.weight: Font.DemiBold
-                wrapMode: Text.Wrap
-            }
-            Label {
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                text: crashNotice.details
-                color: win.muted
-                lineHeight: 1.25
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                IconButton {
-                    glyph: "bug-report"
-                    hint: qsTr("Draft a bug report")
-                    onClicked: {
-                        const details = crashNotice.details
-                        previousCrash.close()
-                        issueForm.show(false, "", details)
-                    }
-                }
-                IconButton {
-                    glyph: "copy"
-                    hint: qsTr("Copy diagnostics")
-                    onClicked: { backend.copySelection(crashNotice.details); win.notify(qsTr("Copied")) }
-                }
-                Item { Layout.fillWidth: true }
-                Button { text: qsTr("Close"); flat: true; onClicked: previousCrash.close() }
-            }
+            showCrash(crashNotice.details)
         }
     }
     Search {

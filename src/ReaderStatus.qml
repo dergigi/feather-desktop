@@ -14,6 +14,8 @@ Popup {
     required property color accent
     required property color surface
     signal refresh()
+    signal draftReport(string details)
+    property bool crash: false
     property string title: ""
     property string captured: ""
     property bool copied: false
@@ -35,6 +37,14 @@ Popup {
         : offline ? qsTr("Offline")
         : !rows ? qsTr("No notes yet") : qsTr("Reader status")
     readonly property string glyph: problem ? "warning" : hidden ? "muted-person" : "info"
+    function showCrash(details) {
+        crash = true
+        title = qsTr("Feather stopped unexpectedly")
+        captured = details
+        copied = false
+        retry = false
+        open()
+    }
     function show() {
         if (!backend.loggedIn || visible) return
         title = heading
@@ -70,6 +80,8 @@ Popup {
         refresh()
     }
     onClosed: {
+        if (crash && backend.loggedIn) crashNotice.dismiss()
+        crash = false
         captured = ""
         title = ""
         record.deselect()
@@ -123,6 +135,16 @@ Popup {
             StatusButton { glyph: "close"; hint: qsTr("Close details"); onClicked: sheet.close() }
             Item { Layout.fillWidth: true }
             Label { visible: sheet.copied; text: qsTr("Copied"); color: sheet.muted }
+            StatusButton {
+                visible: sheet.crash
+                glyph: "bug-report"
+                hint: qsTr("Draft a bug report")
+                onClicked: {
+                    const details = sheet.captured
+                    sheet.close()
+                    sheet.draftReport(details)
+                }
+            }
             StatusButton { visible: sheet.retry; glyph: "sync"; hint: qsTr("Refresh (Ctrl+R)"); onClicked: sheet.reload() }
             StatusButton { glyph: "copy"; hint: qsTr("Copy details (Y)"); onClicked: sheet.copy() }
         }
