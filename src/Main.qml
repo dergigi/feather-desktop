@@ -251,6 +251,10 @@ ApplicationWindow {
             if (gallery.visible && gallery.gridKeys.length) {
                 if (backend.mode === "photos") gallery.refreshGrid()
                 else gallery.close()
+            } else if (gallery.visible && gallery.note.id) {
+                const currentNote = backend.findNote(gallery.note.id)
+                if (currentNote?.id && win.canAct(currentNote)) gallery.note = currentNote
+                else gallery.close()
             }
             if (postMenu.visible) {
                 const i = backend.locate(postMenu.row.id)
@@ -595,6 +599,7 @@ ApplicationWindow {
     ActionKey { sequence: "D"; onActivated: tile ? engagement.show(current, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
     ActionKey { sequence: "V"; onActivated: account.react(current) }
+    ActionKey { sequence: "Shift+V"; onActivated: account.react(current, true) }
     ActionKey { sequence: "Z"; onActivated: account.zap(current) }
     NoteKey { sequence: "M"; onActivated: {
         if (tile) { openGrid(); return }
@@ -2346,27 +2351,8 @@ ApplicationWindow {
                                 hint: selected ? qsTr("Undo reaction") : qsTr("React")
                                 icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                 onClicked: account.react(cell.note)
-                                Image {
-                                    id: myEmoji
-                                    anchors.centerIn: parent
-                                    width: 22
-                                    height: 22
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    source: cell.note.ownEmojiImage ? backend.imageSource(cell.note.ownEmojiImage) : ""
-                                    visible: status === Image.Ready && implicitWidth > 1
-                                }
-                                Text {
-                                    visible: !!cell.note.ownReaction && !myEmoji.visible
-                                    anchors.centerIn: parent
-                                    color: "#ff8a00"
-                                    font.pixelSize: 18
-                                    textFormat: Text.PlainText
-                                    text: cell.note.ownEmojiImage ? "◌" : cell.note.ownEmoji === "+" ? "♥" : cell.note.ownEmoji || ""
-                                    width: 38
-                                    horizontalAlignment: Text.AlignHCenter
-                                    elide: Text.ElideRight
-                                }
+                                onPressAndHold: account.react(cell.note, true)
+                                OwnReaction { anchors.centerIn: parent; note: cell.note }
                             }
                             ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
@@ -2641,6 +2627,7 @@ ApplicationWindow {
                         ["Alt+Y", qsTr("Copy selected relay address")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
+                        ["⇧ V", qsTr("Search emoji")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Hold to request deletion of your post")],
                         ["0", qsTr("Browse hashtags")],
@@ -2685,7 +2672,7 @@ ApplicationWindow {
         }
         onAction: (command, row) => {
             if (command === "zap") account.zap(row)
-            else if (command === "react") account.react(row)
+            else if (command === "react" || command === "emoji") account.react(row, command === "emoji")
             else { close(); win.go("thread", row.id) }
         }
     }

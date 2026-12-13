@@ -56,7 +56,6 @@ Item {
     property string emoji: "🧡"
     property string emojiImage: ""
     property var suggestions: []
-    property var recent: []
     readonly property bool social: ["react", "repost", "undoRepost"].includes(mode)
     readonly property var matchingIds: (row.ownChoices || []).find(item =>
         item.content === emoji && (item.image || "") === emojiImage)?.ids || []
@@ -189,17 +188,22 @@ Item {
     function previousReaction(target) {
         return {content: target.ownEmoji || "+", image: target.ownEmojiImage || ""}
     }
-    function react(target) {
-        if (busy) return
+    function showEmojiPicker() {
+        if (busy || !sheet.visible || mode !== "react" || emojiPicker.visible) return
+        emojiPicker.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
+                         row.ownChoices || [], {content: emoji, image: emojiImage})
+    }
+    function react(target, full = false) {
+        if (busy || active) return
         // Keep choices stable during review, even if a new event arrives.
         const sent = target.ownChoices || []
         const options = sent.concat(backend.profile.suggestions || [], backend.profile.recentReactions || [])
         const choices = options.filter((choice, index) => options.findIndex(item =>
             item.content === choice.content && item.image === choice.image) === index)
         suggestions = choices.slice(0, 6)
-        recent = choices.slice(6, 66)
-        chooseReaction(target.ownReaction ? previousReaction(target) : suggestions[0] || {content: "🧡"})
+        chooseReaction(target.ownReaction ? previousReaction(target) : {content: "🧡"})
         open("react", target)
+        if (full) Qt.callLater(showEmojiPicker)
     }
     function repost(target) { open(target.ownRepost ? "undoRepost" : "repost", target) }
     function removePost(target) {
@@ -310,8 +314,18 @@ Item {
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: sheet.visible && (self.social || self.managing || self.mode === "zap") && !self.busy
+        enabled: sheet.visible && !emojiPicker.visible && (self.social || self.managing || self.mode === "zap") && !self.busy
         onActivated: self.submit()
+    }
+
+    EmojiPicker {
+        id: emojiPicker
+        onChosen: choice => self.chooseReaction(choice)
+    }
+    Shortcut {
+        sequence: "Ctrl+F"
+        enabled: sheet.visible && self.mode === "react" && !self.busy && !emojiPicker.visible
+        onActivated: self.showEmojiPicker()
     }
 
     component ReactionButton: ToolButton {
@@ -380,7 +394,7 @@ Item {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         padding: 22
-        closePolicy: self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        closePolicy: emojiPicker.visible ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
             if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
@@ -390,7 +404,7 @@ Item {
             }
             self.code = ""
             self.suggestions = []
-            self.recent = []
+            if (emojiPicker.visible) emojiPicker.close()
             self.emojiImage = ""
             if (!self.busy) self.row = ({})
             self.review = ({})
@@ -459,40 +473,20 @@ Item {
                         Layout.preferredWidth: 46
                         Shortcut {
                             sequence: "Alt+" + (suggestion.index + 1)
-                            enabled: sheet.visible && self.mode === "react" && !self.busy
+                            enabled: sheet.visible && self.mode === "react" && !self.busy && !emojiPicker.visible
                             onActivated: self.chooseReaction(suggestion.modelData)
                         }
                     }
                 }
-            }
-            GridView {
-                id: historyGrid
-                visible: self.mode === "react" && !self.busy && count > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(2, Math.ceil(count / columns)) * cellHeight
-                readonly property int columns: Math.max(1, Math.floor((width - 10) / 46))
-                cellWidth: Math.max(46, (width - 10) / columns)
-                cellHeight: 46
-                model: self.recent
-                clip: true
-                activeFocusOnTab: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-                Accessible.name: qsTr("Recent reactions")
-                Keys.onReturnPressed: if (currentItem) self.chooseReaction(self.recent[currentIndex])
-                Keys.onEnterPressed: if (currentItem) self.chooseReaction(self.recent[currentIndex])
-                highlight: Rectangle {
-                    visible: historyGrid.activeFocus
-                    radius: height / 2
-                    border.color: self.blue
-                    color: "transparent"
-                }
-                delegate: ReactionButton {
-                    width: historyGrid.cellWidth
-                    height: historyGrid.cellHeight
-                    focusPolicy: Qt.NoFocus
-                    onPressed: historyGrid.currentIndex = index
-                    required property int index
+                ToolButton {
+                    Layout.preferredWidth: 42
+                    Layout.minimumWidth: 32
+                    icon.source: "qrc:/icons/plus.svg"
+                    icon.color: self.blue
+                    Accessible.name: qsTr("Search emoji")
+                    ToolTip.visible: hovered || visualFocus
+                    ToolTip.text: qsTr("Search emoji") + " · Ctrl+F"
+                    onClicked: self.showEmojiPicker()
                 }
             }
             Label {
@@ -507,6 +501,11 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 visible: self.mode === "react" && !self.busy
+                OwnReaction {
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 28
+                    note: ({ownReaction: !!self.emoji, ownEmoji: self.emoji, ownEmojiImage: self.emojiImage})
+                }
                 TextField {
                     id: custom
                     Layout.fillWidth: true

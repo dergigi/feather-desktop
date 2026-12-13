@@ -75,6 +75,7 @@ Popup {
     Shortcut { sequence: "Y"; enabled: album.ready; onActivated: streamCache.copy(album.current) }
     Shortcut { sequence: "S"; enabled: album.ready; onActivated: backend.savePhoto(album.current) }
     Shortcut { sequence: "Z"; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
+    Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
     Shortcut { sequence: "V"; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
     Shortcut { sequence: "Return"; enabled: album.ready && !!album.note.id; onActivated: album.action("thread", album.note) }
 
@@ -168,7 +169,14 @@ Popup {
             visible: !!album.note.id
             spacing: 10
             Tool { symbol: "bolt"; hint: qsTr("Zap"); onClicked: album.action("zap", album.note) }
-            Tool { symbol: "heart"; hint: qsTr("React"); onClicked: album.action("react", album.note) }
+            Tool {
+                symbol: "heart"
+                icon.source: album.note.ownReaction ? "" : "qrc:/icons/heart.svg"
+                hint: album.note.ownReaction ? qsTr("Undo reaction") : qsTr("React")
+                onClicked: album.action("react", album.note)
+                onPressAndHold: album.action("emoji", album.note)
+                OwnReaction { anchors.centerIn: parent; note: album.note }
+            }
             Tool { symbol: "chat"; hint: qsTr("Open thread"); onClicked: album.action("thread", album.note) }
         }
     }
