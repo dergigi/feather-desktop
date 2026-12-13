@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-13
+
+### Changed
+
+- Click a video in the feed to hide or show the timeline. Sound and fullscreen stay within reach after it fades. Double-click either side to skip ten seconds and see the direction on screen.
+- Inline photos, videos and cover art now have rounded corners even with software rendering. A carousel keeps its outer shape as you swipe between photos.
+
+### Fixed
+
+- When a recording ends, you can still seek or save it. Press `Ctrl+Space` to replay it from the start.
+
 ## [0.96.0] - 2026-12-13
 
 ### Added
@@ -1017,7 +1028,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...HEAD
+[0.97.0]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/dergigi/feather-desktop/compare/v0.94.0...v0.95.0
 [0.94.0]: https://github.com/dergigi/feather-desktop/compare/v0.93.0...v0.94.0

@@ -278,6 +278,8 @@ For video, Feather looks twelve notes ahead and two behind, including clips in q
 
 Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
+Click a [video in the feed](docs/inline-video.png) to show or hide its timeline. Double-click the left or right side to skip ten seconds. Press `U` to toggle sound or `F` to go fullscreen, even when the timeline is hidden.
+
 Press `F` for [fullscreen](docs/video.png). Click the picture or press `H` to hide or show the controls. Press `Space` to pause. Double-click the left or right side of the picture to skip back or ahead ten seconds. The arrow keys do the same.
 
 Press `A` for the audio tracks in the file, `Shift+C` for [subtitles](docs/video-subtitles.png) or `Shift+X` for playback speed. Move with `J` and `K`, then press `Enter` to choose or `Esc` to go back. Switching audio tracks keeps a muted clip muted. Press `U` to hear it. You can still cycle subtitles with `C` and speed with `X`.
@@ -300,7 +302,7 @@ If the video is still downloading, Feather waits for it to finish before copying
 
 Feather shows [a preview](docs/previews.png) where a link sits on its own line or ends a paragraph. If the site doesn’t supply a preview, the link stays clickable.
 
-Press `9` for [voice notes](docs/voice-note.png) or `Ctrl+2` for podcasts. Press `Ctrl+Space` to play or pause. You can play a quoted voice note right inside the post. When the author includes a waveform or duration, Feather shows it before you download the recording.
+Press `9` for [voice notes](docs/voice-note.png) or `Ctrl+2` for podcasts. Press `Ctrl+Space` to play or pause. You can play a quoted voice note right inside the post. When a recording ends, drag the slider to revisit a passage or press `Ctrl+Space` to play it again. When the author includes a waveform or duration, Feather shows it before you download the recording.
 
 Click **1×** to pick a speed or press `Ctrl+Shift+Space` to cycle from 0.75× to 3×. You can choose a speed before you press play. Voice notes and podcasts share that speed until you quit or sign out.
 
