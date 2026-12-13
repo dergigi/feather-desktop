@@ -12,6 +12,8 @@ Item {
     property string quote: ""
     property bool ready: false
     property var attachments: []
+    property var incoming: []
+    property bool pickWhenReady: false
     property var progress: ({})
     property bool cancelling: false
     readonly property bool picture: target === "picture"
@@ -41,6 +43,8 @@ Item {
         attachmentPicker.save(account, target, text || attachments.length ? {text, attachments, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {
+        incoming = []
+        pickWhenReady = false
         attachmentPicker.cancel()
         if (sent) attachmentPicker.save(account, target, {})
         else save()
@@ -52,6 +56,17 @@ Item {
         attachments = []
         preview.close()
     }
+    // Draft restoration runs on a worker. Append only after its text, mentions
+    // and saved attachments are back, even for an already open reply.
+    function receive(files) {
+        if (busy) return
+        if (ready) { add(files); return }
+        const pending = incoming.slice()
+        for (const file of files)
+            if (!pending.some(item => item.source === file.source)) pending.push(file)
+        if (pending.length > 32) { warning(qsTr("Attach at most 32 files.")); return }
+        incoming = pending
+    }
     function add(files) {
         if (!editable) return
         const fresh = attachments.slice()
@@ -59,7 +74,7 @@ Item {
         for (const file of files) {
             if (fresh.some(item => item.source === file.source)) continue
             if (picture && file.video) { message = qsTr("Choose pictures for a photo post."); continue }
-            if (fresh.length >= 32) { message = qsTr("Attach at most 32 files."); break }
+            if (fresh.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
             fresh.push(file)
         }
         attachments = fresh
@@ -128,6 +143,14 @@ Item {
             mentions.editedAt = -1
             field.cursorPosition = field.length
             field.forceActiveFocus()
+            if (self.incoming.length) {
+                self.add(self.incoming)
+                self.incoming = []
+            }
+            if (self.pickWhenReady) {
+                self.pickWhenReady = false
+                attachmentPicker.open(self.picture)
+            }
         }
         function onSelected(files) { self.add(files) }
         function onFailed(message) { self.warning(message) }
@@ -157,8 +180,8 @@ Item {
             onEntered: drag => drag.accepted = self.editable && drag.hasUrls
             onDropped: drop => {
                 if (self.editable && drop.hasUrls) {
-                    self.add(attachmentPicker.files(drop.urls))
-                    drop.acceptProposedAction()
+                    incomingMedia.receive(drop.urls)
+                    drop.accept(Qt.CopyAction)
                 }
             }
             Rectangle {

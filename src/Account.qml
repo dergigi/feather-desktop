@@ -165,7 +165,7 @@ Item {
         awaitingBridge = true
         bridge.send(request)
     }
-    function open(action, target = {}, selected = "") {
+    function open(action, target = {}, selected = "", draftId = "") {
         if (busy) return
         finish.stop()
         review = ({})
@@ -175,7 +175,7 @@ Item {
         message = ""
         code = ""
         secret.clear()
-        if (writing) editor.openDraft(pubkey, row.id || (backend.mode === "photos" ? "picture" : "compose"), selected)
+        if (writing) editor.openDraft(pubkey, row.id || draftId || (backend.mode === "photos" ? "picture" : "compose"), selected)
         sheet.open()
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
@@ -204,7 +204,17 @@ Item {
         send("vote", choices)
         row = ({})
     }
-    function compose() { open("compose") }
+    readonly property bool editing: sheet.visible && writing
+    function attach(files) {
+        if (!pubkey || busy) return
+        if (!editing) open("compose", {}, "", "compose")
+        editor.receive(files)
+    }
+    function compose(pick = false) {
+        if (!pubkey || busy || active) return
+        open("compose")
+        if (pick) editor.pickWhenReady = true
+    }
     function chooseReaction(choice) {
         custom.clear()
         emoji = choice.content

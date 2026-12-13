@@ -354,6 +354,16 @@ ApplicationWindow {
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
     }
+    ShareInbox {
+        id: shares
+        anchors.fill: parent
+        z: 100
+        session: account
+        quiet: win.quiet
+        blue: win.blue
+        panel: win.panel
+        onNotice: message => win.actionNotice(message)
+    }
     SourcePicker {
         id: sources
         panel: win.panel
@@ -536,6 +546,7 @@ ApplicationWindow {
     TrackerKey { sequence: "Alt+2"; onActivated: win.browseIssues("closed", win.issueCount) }
     TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
     Key { sequence: "N"; onActivated: account.compose() }
+    Key { sequence: "Ctrl+O"; onActivated: account.compose(true) }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -926,6 +937,25 @@ ApplicationWindow {
                 Material.foreground: win.blue
                 font.capitalization: Font.MixedCase
                 onClicked: account.showAccount()
+            }
+            Row {
+                visible: shares.waiting.length > 0
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 6
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: win.muted
+                    text: shares.waiting.length === 1 ? qsTr("One file waiting")
+                        : qsTr("%1 files waiting").arg(shares.waiting.length)
+                }
+                ToolButton {
+                    icon.source: "qrc:/icons/close.svg"
+                    icon.color: win.muted
+                    Accessible.name: qsTr("Discard shared files")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name
+                    onClicked: shares.discard()
+                }
             }
         }
         Item {
