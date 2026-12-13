@@ -4,10 +4,13 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <algorithm>
 
 namespace {
 constexpr int referenceKey = QTextFormat::UserProperty;
 constexpr int labelKey = referenceKey + 1;
+constexpr int authorKey = labelKey + 1;
+constexpr int chosenKey = authorKey + 1;
 
 QString label(QString name) {
     static const QRegularExpression controls(R"([\p{Cc}\p{Cf}])");
@@ -15,10 +18,12 @@ QString label(QString name) {
     return name.isEmpty() ? QString{} : "@" + name;
 }
 
-void write(QTextCursor &cursor, const QString &reference, const QString &name, QColor color) {
+void write(QTextCursor &cursor, const QString &reference, const QString &name, const QString &author, QColor color, bool chosen = false) {
     QTextCharFormat format;
     format.setProperty(referenceKey, reference);
     format.setProperty(labelKey, name);
+    format.setProperty(authorKey, author);
+    format.setProperty(chosenKey, chosen);
     format.setForeground(color);
     cursor.insertText(name, format);
 }
@@ -93,6 +98,15 @@ void Mentions::formatPointers(QTextDocument *document, QColor color, const QVari
         else cursor.joinPreviousEditBlock();
         editing = true;
     };
+    // A single author can have several encodings and relay hints. Resolve
+    // the display name once, keeping each original reference for signing.
+    struct Mention {
+        int position, length;
+        QString reference, author, shown;
+        bool chosen;
+    };
+    QList<Mention> mentions;
+    QHash<QString, QString> choices, previous;
     int remaining = 32;
     if (!restore) {
         QList<QPair<int, int>> plain;
@@ -101,7 +115,15 @@ void Mentions::formatPointers(QTextDocument *document, QColor color, const QVari
                 const auto part = it.fragment();
                 if (!part.charFormat().hasProperty(referenceKey)) continue;
                 const int kept = labelLength(part);
-                if (kept) --remaining;
+                if (kept) {
+                    --remaining;
+                    const auto format = part.charFormat();
+                    const auto author = format.stringProperty(authorKey);
+                    const auto name = format.stringProperty(labelKey);
+                    const bool chosen = format.boolProperty(chosenKey);
+                    if (chosen) choices.insert(author, name);
+                    mentions.append({part.position(), kept, format.stringProperty(referenceKey), author, name, chosen});
+                }
                 if (kept < part.length()) plain.append({part.position() + kept, part.position() + part.length()});
             }
         }
@@ -121,9 +143,7 @@ void Mentions::formatPointers(QTextDocument *document, QColor color, const QVari
         const auto span = item.toMap();
         labels.insert(span.value("position", -1).toInt(), span);
     }
-    struct Replacement { int position; QString reference, name; };
-    QList<Replacement> edits;
-    for (auto it = tokens.globalMatch(text); it.hasNext() && edits.size() < remaining;) {
+    for (auto it = tokens.globalMatch(text); it.hasNext() && remaining > 0;) {
         const auto match = it.next();
         const auto reference = match.captured();
         if (!reference.startsWith('n', Qt::CaseInsensitive)) continue;
@@ -133,21 +153,33 @@ void Mentions::formatPointers(QTextDocument *document, QColor color, const QVari
         cursor.setPosition(position + 1);
         if (cursor.charFormat().hasProperty(referenceKey)) continue;
         const auto span = labels.value(position);
-        QString name;
-        if (span.value("reference") == reference) name = label(span.value("name").toString());
-        if (name.isEmpty()) {
-            const auto profile = profiles.value(ref.key);
-            name = label(profile.value("display_name").toString());
-            if (name.isEmpty()) name = label(profile.value("name").toString());
-            if (name.isEmpty()) name = label(ref.key.left(8) + "…" + ref.key.right(4));
-        }
-        edits.append({position, reference, name});
+        const auto savedName = span.value("reference") == reference ? label(span.value("name").toString()) : QString{};
+        mentions.append({position, int(reference.size()), reference, ref.key, savedName, false});
+        --remaining;
     }
-    for (auto it = edits.crbegin(); it != edits.crend(); ++it) {
+    for (const auto &mention : mentions) {
+        const auto &key = mention.author;
+        if (mention.shown.isEmpty() || mention.shown == label(key.left(8) + "…" + key.right(4))) continue;
+        previous.insert(key, mention.shown);
+    }
+    std::sort(mentions.begin(), mentions.end(), [](const Mention &a, const Mention &b) { return a.position > b.position; });
+    QHash<QString, QString> resolved;
+    for (const auto &mention : std::as_const(mentions)) {
+        const auto &key = mention.author;
+        auto &name = resolved[key];
+        if (name.isEmpty()) {
+            name = choices.value(key);
+            const auto profile = profiles.value(key);
+            if (name.isEmpty()) name = label(profile.value("display_name").toString());
+            if (name.isEmpty()) name = label(profile.value("name").toString());
+            if (name.isEmpty()) name = previous.value(key);
+            if (name.isEmpty()) name = label(key.left(8) + "…" + key.right(4));
+        }
+        if (!restore && mention.shown == name) continue;
         begin();
-        cursor.setPosition(it->position);
-        cursor.setPosition(it->position + it->reference.size(), QTextCursor::KeepAnchor);
-        write(cursor, it->reference, it->name, color);
+        cursor.setPosition(mention.position);
+        cursor.setPosition(mention.position + mention.length, QTextCursor::KeepAnchor);
+        write(cursor, mention.reference, name, key, color, mention.chosen);
     }
     if (editing) cursor.endEditBlock();
 }
@@ -177,7 +209,7 @@ int Mentions::insert(QQuickTextDocument *field, int start, int end, QVariantMap 
     cursor.beginEditBlock();
     cursor.setPosition(start);
     cursor.setPosition(end, QTextCursor::KeepAnchor);
-    write(cursor, reference, name, color);
+    write(cursor, reference, name, key, color, true);
     cursor.insertText(" ", QTextCharFormat{});
     cursor.endEditBlock();
     return cursor.position();
