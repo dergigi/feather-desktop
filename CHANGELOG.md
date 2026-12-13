@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.132.1] - 2026-12-13
+
+### Fixed
+
+- When a Blossom server rejects a file, Feather shows the server and the reason, such as a size limit or an expired request. If another server accepted the upload, its link stays in your draft.
+- Feather now tells you when the server’s receipt doesn’t match the file.
+
 ## [0.132.0] - 2026-12-13
 
 ### Added
@@ -1489,7 +1496,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...HEAD
+[0.132.1]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...v0.132.0
 [0.131.1]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...v0.131.1
 [0.131.0]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...v0.131.0
