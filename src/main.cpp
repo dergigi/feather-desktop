@@ -31,11 +31,12 @@
 #include "theme.h"
 #include "translator.h"
 #include "translations.h"
+#include "identities.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.27.0");
+    app.setApplicationVersion("0.28.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -60,6 +61,7 @@ int main(int argc, char *argv[]) {
     // re-evaluated when the Omarchy language changes.
     Translator translator;
     app.installTranslator(&translator);
+    Identities identities;
     Translations translations;
     translations.setLanguage(translator.language());
     QObject::connect(&translator, &Translator::changed, &translations, [&] {
@@ -106,6 +108,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
+    engine.rootContext()->setContextProperty("identities", &identities);
     engine.rootContext()->setContextProperty("translations", &translations);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);

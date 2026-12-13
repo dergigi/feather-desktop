@@ -6,8 +6,13 @@ import QtQuick.Effects
 
 Column {
     id: root
+    required property IdentityDetails identityDetails
     required property var collection
     required property bool expanded
+    required property bool foreground
+    required property real outerTop
+    required property real outerHeight
+    required property real covered
     signal profile(string key)
     signal thread(string id)
     signal address(string value)
@@ -77,7 +82,7 @@ Column {
             required property int index
             readonly property var entry: root.entries[index] || ({})
             readonly property string primary: entry.name || entry.label || ""
-            readonly property string detail: entry.excerpt || (entry.handle ? "@" + entry.handle
+            readonly property string detail: claimBadge.label || entry.excerpt || (entry.handle ? "@" + entry.handle
                 : entry.name && entry.name !== entry.label ? entry.label : "") || ""
             width: rows.width - (rows.interactive ? 9 : 0)
             height: root.rowHeight
@@ -146,14 +151,31 @@ Column {
                         color: root.muted
                     }
                 }
+                IdentityBadge {
+                    id: claimBadge
+                    compact: true
+                    details: root.identityDetails
+                    claim: root.people ? item.entry.nip05 || "" : ""
+                    author: item.entry.key || ""
+                    readonly property real offset: item.y - rows.contentY
+                    readonly property real claimY: root.outerTop + rows.y + offset
+                    exposed: root.foreground && offset + item.height > 0 && offset < rows.height
+                        && claimY < root.outerHeight && claimY + item.height > root.covered
+                    Shortcut {
+                        sequence: "Alt+I"
+                        enabled: claimBadge.visible && claimBadge.exposed && root.expanded && item.ListView.isCurrentItem
+                        onActivated: claimBadge.click()
+                    }
+                }
                 ToolButton {
-                    visible: root.people && (backend.profile.following || []).includes(item.entry.key)
-                    icon.source: "qrc:/icons/person-check.svg"
+                    visible: root.people
+                    readonly property bool following: (backend.profile.following || []).includes(item.entry.key)
+                    icon.source: following ? "qrc:/icons/person-check.svg" : "qrc:/icons/person.svg"
                     icon.width: 20
                     icon.height: 20
-                    icon.color: root.blue
+                    icon.color: following ? root.blue : root.muted
                     focusPolicy: Qt.NoFocus
-                    Accessible.name: qsTr("Following")
+                    Accessible.name: following ? qsTr("Following") : qsTr("Not following")
                     onClicked: root.visit(item.entry)
                 }
             }

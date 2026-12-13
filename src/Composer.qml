@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: self
+    required property IdentityDetails identityDetails
     required property color ink
     required property color blue
     required property bool busy
@@ -369,6 +370,7 @@ Item {
         }
         MentionPicker {
             id: mentions
+            identityDetails: self.identityDetails
             editor: field
             accent: self.blue
             Layout.fillWidth: true

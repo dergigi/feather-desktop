@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
 
 ColumnLayout {
     id: picker
+    required property IdentityDetails identityDetails
     required property TextArea editor
     required property color accent
     required property bool available
@@ -115,16 +117,30 @@ ColumnLayout {
                 }
                 Label {
                     Layout.maximumWidth: row.width * 0.4
-                    text: row.modelData.nip05 || row.modelData.handle || ""
+                    text: claimBadge.label || row.modelData.handle || ""
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     opacity: 0.65
                 }
-                Image {
-                    visible: !!backend.profile.following?.includes(row.modelData.author)
-                    source: "icons/person-check.svg"
+                IdentityBadge {
+                    id: claimBadge
+                    compact: true
+                    details: picker.identityDetails
+                    claim: row.modelData.nip05 || ""
+                    author: row.modelData.author
+                    exposed: picker.visible && row.y + row.height > people.contentY && row.y < people.contentY + people.height
+                    Shortcut {
+                        sequence: "Alt+I"
+                        enabled: claimBadge.visible && claimBadge.exposed && row.highlighted && !picker.identityDetails.visible
+                        onActivated: claimBadge.click()
+                    }
+                }
+                ControlsImpl.IconImage {
+                    readonly property bool following: !!backend.profile.following?.includes(row.modelData.author)
+                    source: following ? "icons/person-check.svg" : "icons/person.svg"
+                    color: following ? picker.accent : theme.light ? "#647582" : "#a8bac6"
                     sourceSize: Qt.size(18,18)
-                    Accessible.name: qsTr("Following")
+                    Accessible.name: following ? qsTr("Following") : qsTr("Not following")
                 }
             }
         }

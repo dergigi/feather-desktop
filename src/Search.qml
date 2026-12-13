@@ -8,6 +8,7 @@ import QtQuick.Effects
 
 Popup {
     id: sheet
+    required property IdentityDetails identityDetails
     property var mutedAccounts: backend.profile.muted || []
     signal profile(string key)
     signal submit(string query)
@@ -296,7 +297,7 @@ Popup {
                         Label {
                             Layout.fillWidth: true
                             visible: !!text
-                            text: row.modelData.nip05 || (row.modelData.handle ? "@" + row.modelData.handle : "")
+                            text: claimBadge.label || (row.modelData.handle ? "@" + row.modelData.handle : "")
                             color: sheet.muted
                             font.pixelSize: 12
                             textFormat: Text.PlainText
@@ -308,6 +309,19 @@ Popup {
                         source: "qrc:/icons/muted-person.svg"
                         color: theme.light ? "#a83838" : "#f1a4a4"
                         sourceSize: Qt.size(20, 20)
+                    }
+                    IdentityBadge {
+                        id: claimBadge
+                        compact: true
+                        details: sheet.identityDetails
+                        claim: row.modelData.nip05 || ""
+                        author: row.modelData.author
+                        exposed: sheet.visible && row.y + row.height > rows.contentY && row.y < rows.contentY + rows.height
+                        Shortcut {
+                            sequence: "Alt+I"
+                            enabled: claimBadge.visible && claimBadge.exposed && row.highlighted && !sheet.identityDetails.visible
+                            onActivated: claimBadge.click()
+                        }
                     }
                     ControlsImpl.IconImage {
                         source: row.following ? "qrc:/icons/person-check.svg" : "qrc:/icons/person.svg"

@@ -62,7 +62,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -319,8 +319,13 @@ ApplicationWindow {
     }
     onActiveChanged: if (active && sync) sync.refresh()
 
+    IdentityDetails {
+        id: verification
+        onCopied: win.notify(qsTr("Copied"))
+    }
     Account {
         id: account
+        identityDetails: verification
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
@@ -343,6 +348,8 @@ ApplicationWindow {
             postMenu.passage = ""
             translation.close()
             translations.reset()
+            verification.close()
+            identities.reset()
             alerts.query = ""
             win.places = ({})
             bar.fraction = 1
@@ -442,7 +449,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || translation.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -451,7 +458,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -862,6 +869,12 @@ ApplicationWindow {
         }
     }
 
+    component ProfileAction: IconButton {
+        width: page.width < 504 ? 36 : 42
+        height: 40
+        tint: win.blue
+    }
+
     component PersonTap: TapHandler {
         required property string token
         required property var person
@@ -1158,7 +1171,7 @@ ApplicationWindow {
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 58
-                    width: parent.width - 172
+                    width: parent.width - toolbarActions.width - 78
                     font.pixelSize: win.unit * 1.15
                     font.weight: Font.DemiBold
                     textFormat: Text.PlainText
@@ -1168,12 +1181,29 @@ ApplicationWindow {
                         list.headerItem.y + list.profileHeader.identityBottom <= list.contentY
                 }
                 Row {
+                    id: toolbarActions
                     visible: !win.tracker
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     spacing: 6
+                    Row {
+                        visible: win.profilePage
+                        IconButton {
+                            glyph: "copy"; hint: qsTr("Copy npub")
+                            onClicked: { backend.copyNpub(backend.target, false); win.notify(qsTr("Copied")) }
+                        }
+                        IconButton {
+                            glyph: "external"; hint: qsTr("Open in another Nostr app")
+                            onClicked: if (!Qt.openUrlExternally("nostr:" + backend.npub(backend.target)))
+                                win.notify(qsTr("No app could open this profile"))
+                        }
+                        IconButton {
+                            glyph: "link"; hint: qsTr("Copy share link")
+                            onClicked: { backend.copyNpub(backend.target, true); win.notify(qsTr("Copied")) }
+                        }
+                    }
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
                     IconButton {
                         visible: win.profilePage
@@ -1447,26 +1477,47 @@ ApplicationWindow {
                             token: win.profileToken
                         }
                         ColumnLayout {
+                            id: names
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: 4
-                            PersonTap {
-                                enabled: win.profilePage
-                                token: win.profileToken
-                                person: backend.profile
-                                onOpen: win.togglePerson(win.profileToken, backend.profile)
-                            }
+                            spacing: 2
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 font.pixelSize: win.unit * 1.3
                                 font.weight: Font.DemiBold
                                 color: win.ink
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
                                 text: win.profilePage ? backend.profile.name || "" : backend.target
+                                PersonTap {
+                                    enabled: win.profilePage
+                                    token: win.profileToken
+                                    person: backend.profile
+                                    onOpen: win.togglePerson(win.profileToken, backend.profile)
+                                }
+                            }
+                            IdentityBadge {
+                                id: identity
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                details: verification
+                                claim: win.profilePage ? backend.profile.nip05 || "" : ""
+                                author: backend.profile.author === backend.target ? backend.target : ""
+                                readonly property real claimY: (list.headerItem?.y || 0) + identityRow.y + names.y + y - list.contentY
+                                exposed: win.reading && claimY < list.height && claimY + height > bar.y + bar.height
+                                    && (claimY < categories.y || claimY + height > categories.y + categories.height)
+                                Shortcut {
+                                    sequence: "Shift+I"
+                                    enabled: identity.visible && identity.exposed
+                                    onActivated: identity.click()
+                                }
                             }
                             Text {
-                                visible: win.profilePage && !!backend.profile.handle
+                                visible: win.profilePage && !identity.claim && !!backend.profile.handle
+                                    && backend.profile.handle !== backend.profile.name
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                                 text: "@" + (backend.profile.handle || "")
@@ -1474,47 +1525,56 @@ ApplicationWindow {
                                 color: win.muted
                             }
                         }
-                    }
-                    RowLayout {
-                        visible: win.profilePage && win.actionsFor !== win.profileToken
-                        width: parent.width
-                        spacing: 3
-                        IconButton {
-                            visible: backend.target !== account.pubkey
-                            readonly property bool active: win.following(backend.target)
-                            hint: active ? qsTr("Unfollow") : qsTr("Follow")
-                            enabled: !listEdits.pendingFollows.includes(backend.target)
-                            glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
-                            tint: win.blue
-                            onClicked: win.followHere()
-                        }
-                        IconButton {
-                            visible: win.isMuted(backend.target)
-                            hint: qsTr("Muted account")
-                            glyph: "muted-person"
-                            tint: win.moderation
-                            onClicked: win.togglePerson(win.profileToken, backend.profile)
-                        }
-                        Item { Layout.fillWidth: true }
-                        IconButton {
-                            glyph: "copy"; hint: qsTr("Copy npub")
-                            onClicked: { backend.copyNpub(backend.target, false); win.notify(qsTr("Copied")) }
-                        }
-                        IconButton {
-                            glyph: "external"; hint: qsTr("Open in another Nostr app")
-                            onClicked: if (!Qt.openUrlExternally("nostr:" + backend.npub(backend.target)))
-                                win.notify(qsTr("No app could open this profile"))
-                        }
-                        IconButton {
-                            glyph: "link"; hint: qsTr("Copy share link")
-                            onClicked: { backend.copyNpub(backend.target, true); win.notify(qsTr("Copied")) }
-                        }
-                        Button {
-                            visible: win.profilePage && backend.target === account.pubkey
-                            flat: true
-                            text: qsTr("Manage lists")
-                            Material.foreground: win.blue
-                            onClicked: lists.show("following")
+                        Row {
+                            visible: win.profilePage && win.actionsFor !== win.profileToken
+                            ProfileAction {
+                                visible: win.isMuted(backend.target)
+                                hint: qsTr("Muted account")
+                                glyph: "muted-person"
+                                tint: win.moderation
+                                onClicked: win.togglePerson(win.profileToken, backend.profile)
+                            }
+                            ProfileAction {
+                                visible: backend.target !== account.pubkey
+                                readonly property bool active: win.following(backend.target)
+                                hint: active ? qsTr("Unfollow") : qsTr("Follow")
+                                enabled: !listEdits.pendingFollows.includes(backend.target)
+                                glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
+                                onClicked: win.followHere()
+                            }
+                            ProfileAction {
+                                visible: backend.target === account.pubkey
+                                glyph: "people"
+                                hint: qsTr("Manage lists")
+                                onClicked: lists.show("following")
+                            }
+                            ProfileAction {
+                                id: website
+                                visible: !!backend.profile.website
+                                glyph: "website"
+                                hint: qsTr("Open profile homepage") + " (Shift+W)"
+                                onClicked: win.openTextLink(backend.profile.website)
+                                Shortcut {
+                                    sequence: "Shift+W"
+                                    enabled: win.reading && website.visible
+                                    onActivated: website.click()
+                                }
+                            }
+                            ProfileAction {
+                                id: lightning
+                                visible: !!backend.profile.lightning
+                                glyph: "bolt"
+                                hint: qsTr("Copy Lightning address") + " (Shift+Z)"
+                                onClicked: {
+                                    backend.copySelection(backend.profile.lightning)
+                                    win.notify(qsTr("Lightning address copied"))
+                                }
+                                Shortcut {
+                                    sequence: "Shift+Z"
+                                    enabled: win.reading && lightning.visible
+                                    onActivated: lightning.click()
+                                }
+                            }
                         }
                     }
                     LinkBody {
@@ -2156,6 +2216,11 @@ ApplicationWindow {
                             visible: active
                             sourceComponent: Collection {
                                 collection: cell.note.collection || ({})
+                                identityDetails: verification
+                                foreground: win.reading
+                                outerTop: cell.host.y + content.y + collectionView.y - list.contentY
+                                outerHeight: list.height
+                                covered: list.cover
                                 expanded: cell.focusNote
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
@@ -2698,6 +2763,7 @@ ApplicationWindow {
     }
     Search {
         id: search
+        identityDetails: verification
         onSubmit: query => win.go("search", query)
         onProfile: key => win.go("profile", key)
     }
@@ -2729,6 +2795,8 @@ ApplicationWindow {
                         ["Ctrl+T", qsTr("Translate a note or selection offline")],
                         ["O", qsTr("Open attested note or first quote")],
                         ["P / M", qsTr("Author / photo")],
+                        ["⇧ I", qsTr("Profile verification details")],
+                        ["⇧ W / ⇧ Z", qsTr("Profile website / copy Lightning address")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],

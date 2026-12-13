@@ -6,6 +6,7 @@ import QtQuick.Controls.Material
 
 Item {
     id: self
+    required property IdentityDetails identityDetails
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
     readonly property bool active: sheet.visible || reports.visible
     property string pubkey: ""
@@ -629,6 +630,7 @@ Item {
             }
             Composer {
                 id: editor
+                identityDetails: self.identityDetails
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: self.writing

@@ -20,6 +20,9 @@
         <file>FeedSelector.qml</file>
         <file>GifOverlay.qml</file>
         <file>HoldAction.qml</file>
+        <file>IdentityBadge.qml</file>
+        <file>IdentityDetails.qml</file>
+        <file>IdentityWatch.qml</file>
         <file>IssueBadge.qml</file>
         <file>IssueComposer.qml</file>
         <file>LinkBody.qml</file>
@@ -66,6 +69,7 @@
         <file>icons/compose.svg</file>
         <file>icons/contrast.svg</file>
         <file>icons/copy.svg</file>
+        <file>icons/double-check.svg</file>
         <file>icons/emoji.svg</file>
         <file>icons/expand.svg</file>
         <file>icons/external.svg</file>
@@ -123,6 +127,7 @@
         <file>icons/volume.svg</file>
         <file>icons/wallet.svg</file>
         <file>icons/warning.svg</file>
+        <file>icons/website.svg</file>
         <file>emoji/UNICODE-LICENSE.txt</file>
         <file>emoji/emoji-search.tsv</file>
     </qresource>
