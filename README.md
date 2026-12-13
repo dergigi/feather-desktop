@@ -68,7 +68,11 @@ Feather checks the link against your content filters. For a valid event or addre
 
 ## Share a thread or profile
 
-Press `Alt+L` to copy a web link. Issues use GitWorkshop. Other posts and profiles use njump.to. Press `Ctrl+Shift+Y` for the Nostr reference or the profile’s npub. A post reference can include a public relay hint so another client knows where to look.
+Click the share button or press `Ctrl+Shift+S` to show a QR code and a link. Scan the code with your phone or press `Enter` to copy the link. You can also drag the share button into a chat or document.
+
+On Linux, use `J` or `K` to choose an installed email app and press `Enter`. Feather passes the link to the app with the recipient left blank. You choose who gets it and when to send it.
+
+Press `Alt+L` to copy a web link directly. Issues use GitWorkshop. Other posts and profiles use njump.to. Press `Ctrl+Shift+Y` for the Nostr reference or the profile’s npub. A post reference can include a public relay hint so another client knows where to look.
 
 The toolbar follows the post that opened the conversation. If you’ve moved down to a reply, `Y` copies that reply’s link. Press `Alt+M` to see the actions for the opening post.
 
@@ -401,6 +405,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Home` | Return to your place in Posts from another main tab |
 | `Shift+Home` | Return to the post that opened the thread |
 | `Alt+M` | Show thread or profile actions |
+| `Ctrl+Shift+S` | Share the opening post or profile |
 | `Alt+L` | Copy the web link for the opening post or profile |
 | `Ctrl+Shift+Y` | Copy the opening post’s Nostr reference or the profile’s npub |
 | `Alt+O` on a thread or profile | Choose another Nostr app |

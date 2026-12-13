@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-13
+
+### Added
+
+- Drag the share button from a thread or profile into another app to drop a web link.
+- Click the button or press `Ctrl+Shift+S` to copy the link, scan a QR code or choose an email app on Linux. Feather generates the code locally. `Alt+L` still copies the link directly.
+
 ## [0.77.0] - 2026-12-13
 
 ### Added
@@ -831,7 +838,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...v0.75.0
