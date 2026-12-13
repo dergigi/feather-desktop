@@ -58,6 +58,29 @@ QJsonObject signedFields(const Nostr::Event &event) {
     return original;
 }
 
+int notificationType(const Nostr::Event &event) {
+    if (event.kind == 7) return 2;
+    if (!event.zap.isEmpty()) return 4;
+    if (event.kind == 6 || event.kind == 16) return 8;
+    return event.parent.isEmpty() && event.parentAddress.isEmpty() && event.kind == 1 ? 16 : 1;
+}
+
+QJsonArray zapFilters(const QStringList &authors, int limit, qint64 until = 0) {
+    QJsonArray requests;
+    for (int i = 0; i < authors.size(); i += 250) {
+        const auto batch = QJsonArray::fromStringList(authors.mid(i, 250));
+        for (const auto &field : {"#p", "#P", "authors"}) {
+            const QString key(field);
+            const auto kinds = key == "#p" ? QJsonArray{9735, 9321}
+                               : key == "#P" ? QJsonArray{9735} : QJsonArray{9321};
+            QJsonObject filter{{"kinds", kinds}, {key, batch}, {"limit", limit}};
+            if (until) filter["until"] = until;
+            requests.append(filter);
+        }
+    }
+    return requests;
+}
+
 bool newer(const Nostr::Event &a, const Nostr::Event &b) {
     return a.time == b.time ? a.id < b.id : a.time > b.time;
 }
@@ -117,6 +140,7 @@ void Reader::stop() {
     following.clear();
     decrypted.clear();
     activeMuteList.clear();
+    notificationQuery.clear();
     mutedText.clear();
     sensitive = false;
     categories.clear();
@@ -306,6 +330,13 @@ void Reader::unlock(QString eventId, QJsonArray privateTags) {
     update();
 }
 
+void Reader::searchNotifications(QString query) {
+    query = query.trimmed().left(256);
+    if (query == notificationQuery) return;
+    notificationQuery = query;
+    if (mode == "notifications") update();
+}
+
 void Reader::requestContacts(QStringList keys) {
     if (account.isEmpty() || visibleContacts == keys) return;
     visibleContacts = keys.mid(0, 48);
@@ -337,6 +368,7 @@ void Reader::published(const QJsonObject &raw) {
 }
 
 void Reader::retain(Nostr::Event event) {
+    if (event.kind == 9734) return; // Only used to verify a receipt's nested request.
     if (event.kind == 1018) {
         // Busy polls must not evict the timeline or the account's contact list.
         pollOrder.removeOne(event.parent);
@@ -433,7 +465,7 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("id", event.id);
     // Relay-added properties have no signature coverage. Forward only the
     // verified event fields when the user explicitly chooses to repost.
-    if (!Content::collection(event.kind)) result.insert("original", signedFields(event));
+    if (!Content::collection(event.kind) && event.zap.isEmpty()) result.insert("original", signedFields(event));
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
@@ -539,6 +571,11 @@ void Reader::update() {
         if (mutedText.value(e.id)) hidden.insert(e.id);
     }
     for (const auto &e : std::as_const(cache)) {
+        if (!e.zap.isEmpty()) {
+            if (muted.contains(e.zap.value("sender").toString()) || muted.contains(e.zap.value("recipient").toString())
+                || hidden.contains(e.zap.value("id").toString())) hidden.insert(e.id);
+            continue;
+        }
         if (e.kind != 6 && e.kind != 7 && e.kind != 16) continue;
         QString author;
         for (const auto &entry : e.raw["tags"].toArray()) {
@@ -562,6 +599,11 @@ void Reader::update() {
         return latestVersion.value(e.parentAddress, e.parent);
     };
     const bool profile = mode == "profile" || (mode != "thread" && mode != "search" && Nostr::isId(target));
+    const auto belongs = [&](const Nostr::Event &e) {
+        const auto includes = [&](const QString &key) { return profile ? key == target : following.contains(key); };
+        if (e.zap.isEmpty()) return includes(e.author);
+        return includes(e.zap.value("recipient").toString()) || includes(e.zap.value("sender").toString());
+    };
     QList<QUrl> routes = relays;
     if (mode == "recipes") routes.prepend(QUrl("wss://pantry.zap.cooking"));
     QStringList outbox;
@@ -622,13 +664,13 @@ void Reader::update() {
     }
     static const QStringList tabs{"photos", "videos", "voice", "polls", "highlights",
         "articles", "recipes", "replies", "reposts", "issues", "projects", "attestations",
-        "people", "bookmarks", "reactions", "apps", "emoji", "podcasts"};
+        "people", "bookmarks", "reactions", "apps", "emoji", "podcasts", "zaps"};
     auto missing = tabs;
     if (profile) missing << "hashtags";
     for (const auto &tab : std::as_const(discovered)) missing.removeOne(tab);
     for (const auto &e : std::as_const(cache)) {
         if (missing.isEmpty()) break;
-        if (profile ? target != e.author : !following.contains(e.author)) continue;
+        if (!belongs(e)) continue;
         if (hidden.contains(e.id) || (!e.address.isEmpty() && latestVersion.value(e.address) != e.id)) continue;
         if ((e.kind == 6 || e.kind == 16) && hidden.contains(e.parent)) continue;
         for (int i = missing.size() - 1; i >= 0; --i) {
@@ -703,7 +745,7 @@ void Reader::update() {
                 {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
                 {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
             };
-            QJsonArray requests;
+            QJsonArray requests = zapFilters(sample, 4);
             for (const auto &kinds : groups)
                 requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
             requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
@@ -733,8 +775,25 @@ void Reader::update() {
             }
         }
         if (mode == "recipes") filter["#t"] = QJsonArray{"zapcooking", "nostrcooking"};
-        if (mode == "notifications")
-            filter["#p"] = QJsonArray{account};
+        if (mode == "notifications") {
+            QJsonArray windows, older;
+            for (const auto &kind : Content::kinds(mode)) {
+                QJsonObject window{{"kinds", QJsonArray{kind}}, {"#p", QJsonArray{account}}, {"limit", 100}};
+                windows.append(window);
+                if (until) { window["until"] = until; older.append(window); }
+            }
+            filters.insert("notifications", windows);
+            if (until) filters.insert("older-notifications", older);
+        }
+        if (mode == "zaps") {
+            const auto current = zapFilters(authors, 80);
+            const auto older = until ? zapFilters(authors, 80, until) : QJsonArray{};
+            for (int i = 0; i < current.size(); i += 3) {
+                const auto sub = "zaps-" + QString::number(i / 3);
+                filters.insert(sub, {current.at(i), current.at(i+1), current.at(i+2)});
+                if (until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
+            }
+        }
         const bool tagSearch = mode == "search" && target.startsWith('#');
         QSet<QString> searchTags;
         if (tagSearch && !hashtag(target).isEmpty()) {
@@ -749,8 +808,8 @@ void Reader::update() {
                 filters.insert("older-topics", {topics});
             }
         }
-        if (mode != "saved" && (mode != "hashtags" || profile) && (mode != "search" || !searchTags.isEmpty())) {
-            const bool global = mode == "notifications" || mode == "search" || (mode == "recipes" && !profile);
+        if (mode != "notifications" && mode != "zaps" && mode != "saved" && (mode != "hashtags" || profile) && (mode != "search" || !searchTags.isEmpty())) {
+            const bool global = mode == "search" || (mode == "recipes" && !profile);
             filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
             if (until) {
                 filter["until"] = until;
@@ -759,6 +818,32 @@ void Reader::update() {
         }
         for (const auto &e : std::as_const(cache)) {
             if (hidden.contains(e.id)) continue;
+            if (mode == "notifications") {
+                if (!Content::kinds(mode).contains(e.kind) || e.author == account || e.zap.value("sender") == account) continue;
+                const int mask = target.toInt();
+                if (mask && !(mask & notificationType(e))) continue;
+                bool addressed = false;
+                for (const auto &entry : e.raw["tags"].toArray()) {
+                    const auto tag = entry.toArray();
+                    if (tag.at(0) == "p" && tag.at(1) == account) { addressed = true; break; }
+                }
+                if (!addressed || (!e.zap.isEmpty() && e.zap.value("recipient") != account)) continue;
+                if (!notificationQuery.isEmpty()) {
+                    const auto actor = e.zap.isEmpty() ? e.author : e.zap.value("sender").toString();
+                    auto text = e.zap.isEmpty() ? e.text : e.zap.value("comment").toString();
+                    const auto ref = cache.value(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
+                    if (Content::readable(ref.kind) && !Content::collection(ref.kind) && !hidden.contains(ref.id))
+                        text += " " + ref.text;
+                    if (!text.contains(notificationQuery, Qt::CaseInsensitive)
+                        && !identity(actor).value("name").toString().contains(notificationQuery, Qt::CaseInsensitive)) continue;
+                }
+                visible << e;
+                continue;
+            }
+            if (!e.zap.isEmpty()) {
+                if (mode == "zaps" && belongs(e)) visible << e;
+                continue;
+            }
             if (e.kind == 7) {
                 if (mode == "reactions" && (profile ? target == e.author : following.contains(e.author)))
                     visible << e;
@@ -782,11 +867,7 @@ void Reader::update() {
                     || identity(e.author)["name"].toString().contains(target, Qt::CaseInsensitive);
             else if (mode == "saved")
                 include = saved.contains(e.id);
-            else if (mode == "notifications") {
-                for (const auto &tag : e.raw["tags"].toArray())
-                    if (tag.toArray().at(0) == "p" && tag.toArray().at(1) == account && e.author != account)
-                        include = true;
-            } else if (profile ? target == e.author : (mode == "recipes" || following.contains(e.author)))
+            else if (profile ? target == e.author : (mode == "recipes" || following.contains(e.author)))
                 include = Content::matches(e, mode);
             if (include)
                 visible << e;
@@ -866,6 +947,38 @@ void Reader::update() {
     QJsonArray reactionTargets, bookmarkTargets;
     for (const auto &e : std::as_const(visible)) {
         auto item = row(e);
+        if (!e.zap.isEmpty() || e.kind == 7 || e.kind == 6 || e.kind == 16)
+            item["saved"] = saved.contains(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
+        if (mode == "notifications") {
+            static const QMap<int, QString> names{{1,"reply"},{2,"reaction"},{4,"zap"},{8,"repost"},{16,"mention"}};
+            item["notification"] = names.value(notificationType(e));
+            if (e.kind == 6 || e.kind == 16) item["text"] = "";
+        }
+        if (!e.zap.isEmpty()) {
+            auto zap = e.zap;
+            const auto sender = zap.value("sender").toString(), recipient = zap.value("recipient").toString();
+            const auto actor = sender.isEmpty() ? QVariantMap{{"name", tr("Anonymous")}, {"author", ""}} : identity(sender);
+            zap["senderPerson"] = actor;
+            zap["recipientPerson"] = identity(recipient);
+            item["author"] = sender;
+            item["name"] = actor.value("name");
+            item["avatar"] = actor.value("avatar");
+            item["text"] = zap.value("caption");
+            item["photos"] = zap.value("photos");
+            for (const auto &key : {sender, recipient})
+                if (!key.isEmpty() && people.size() < 160 && !people.contains(key)) people << key;
+            const auto id = latestVersion.value(zap.value("address").toString(), zap.value("id").toString());
+            if (!id.isEmpty() && !hidden.contains(id)) {
+                const auto cited = cache.value(id);
+                if (cited.id.isEmpty() && reactionTargets.size() < 160) reactionTargets << id;
+                else if (Content::readable(cited.kind) && !Content::collection(cited.kind)) {
+                    zap["targetName"] = identity(cited.author)["name"];
+                    zap["excerpt"] = cited.tags.value("title", cited.text).simplified().left(320);
+                    item["excerpt"] = zap["excerpt"];
+                }
+            }
+            item["zap"] = zap;
+        }
         if (Content::collection(e.kind)) {
             auto collection = item.value("collection").toMap();
             const bool expanded = mode == "thread" && e.id == threadId;
@@ -927,12 +1040,13 @@ void Reader::update() {
         }
         item.insert("mentions", mentions);
         QVariantList previews;
-        if (e.kind == 7) {
+        if (e.kind == 7 || e.kind == 6 || e.kind == 16) {
             const auto cited = cache.value(e.parent);
             if (cited.id.isEmpty()) {
                 if (reactionTargets.size() < 160) reactionTargets.append(e.parent);
             } else if (Content::readable(cited.kind) && !Content::collection(cited.kind)) {
                 if (people.size() < 160 && !people.contains(cited.author)) people << cited.author;
+                item["excerpt"] = cited.tags.value("title", cited.text).simplified().left(320);
                 previews.append(QVariantMap{{"id", cited.id}, {"token", ""},
                     {"name", identity(cited.author)["name"]}, {"text", cited.tags.value("title", cited.text).left(440)}});
             }
@@ -955,7 +1069,7 @@ void Reader::update() {
         }
         item.insert("quotes", previews);
         item.insert("replies", replies.value(e.id).size());
-        const bool nearby = items.size() >= first && activity.size() < 2 * activityStep;
+        const bool nearby = e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
         if (nearby) activity.append(e.id);
         QSet<QString> repostAuthors;
         QSet<QPair<QString, QString>> reactions;
@@ -988,7 +1102,7 @@ void Reader::update() {
         item.insert("ownReactionIds", reactionIds);
         item.insert("ownEmoji", emoji);
         items.append(item);
-        if (people.size() < 160 && !people.contains(e.author))
+        if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
     if (!activity.isEmpty()) {

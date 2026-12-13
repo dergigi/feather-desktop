@@ -15,7 +15,7 @@ const QMap<QString, QJsonArray> feeds{
     {"people", {3, 30000}}, {"bookmarks", {10003, 30003}}, {"reactions", {7}},
     {"apps", {32267}}, {"emoji", {30030}}, {"podcasts", Podcasts::kinds()},
     {"issues", {1621}}, {"projects", {30617}}, {"attestations", {31871}},
-    {"notifications", {1, 20, 1111, 1244}}, {"profile", {1, 6, 16, 20, 1111}},
+    {"zaps", {9735, 9321}}, {"notifications", {1, 1111, 1244, 6, 16, 7, 9735, 9321}}, {"profile", {1, 6, 16, 20, 1111}},
     {"search", {1, 20, 21, 22, 30023, 1111}}
 };
 
@@ -81,7 +81,7 @@ bool displayable(const Nostr::Event &e) {
 
 bool supported(int kind) {
     return readable(kind) || accountList(kind) || kind == 0 || kind == 5 || kind == 6
-        || kind == 7 || kind == 16 || kind == 1018;
+        || kind == 7 || kind == 16 || kind == 1018 || kind == 9734 || kind == 9735 || kind == 9321;
 }
 
 QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 20}); }

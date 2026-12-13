@@ -31,6 +31,7 @@ public:
     bool loggedIn() const { return !account.isEmpty(); }
     bool sensitive() const { return allowSensitive; }
     void setSensitive(bool enabled);
+    Q_INVOKABLE void searchNotifications(QString query);
     Q_INVOKABLE void requestContacts(QStringList keys);
     Q_INVOKABLE void unlock(QString eventId, QVariantList tags);
     bool online() const { return connected; }

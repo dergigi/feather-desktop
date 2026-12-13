@@ -16,6 +16,7 @@ public:
     Reader(QString directory, QList<QUrl> relays);
     void visit(int generation, QString key, QString mode, QString target);
     void unlock(QString eventId, QJsonArray privateTags);
+    void searchNotifications(QString query);
     void requestContacts(QStringList keys);
     void showSensitive(bool enabled);
     void cacheProfile(const QJsonObject &raw);
@@ -63,7 +64,7 @@ private:
     QSet<QString> following, saved;
     QHash<QString, QJsonArray> decrypted;
     bool sensitive = false;
-    QString activeMuteList;
+    QString activeMuteList, notificationQuery;
     QHash<QString, bool> mutedText;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles, visibleContacts;

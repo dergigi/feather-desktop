@@ -1,5 +1,6 @@
 #include "nostr.h"
 #include "content.h"
+#include "zapactivity.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -128,6 +129,11 @@ Event verify(const QJsonObject &o) {
                 if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
             }
         }
+    }
+    if (e.kind == 9735 || e.kind == 9321) {
+        e.zap = ZapActivity::parse(e);
+        if (e.zap.isEmpty()) return {};
+        e.sensitive |= e.zap.value("sensitive").toBool();
     }
     Content::parse(e);
     return e;

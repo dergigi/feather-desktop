@@ -76,6 +76,11 @@ void Backend::setSensitive(bool enabled) {
     emit changed();
 }
 
+void Backend::searchNotifications(QString query) {
+    if (loggedIn())
+        QMetaObject::invokeMethod(reader, [worker = reader, query] { worker->searchNotifications(query); });
+}
+
 void Backend::requestContacts(QStringList keys) {
     if (loggedIn())
         QMetaObject::invokeMethod(reader, [worker = reader, keys] { worker->requestContacts(keys); });

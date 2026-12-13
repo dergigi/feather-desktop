@@ -3,10 +3,12 @@
 #include <QJsonObject>
 #include <QString>
 #include <QMap>
+#include <QVariantMap>
 
 namespace Nostr {
 struct Event {
     QJsonObject raw;
+    QVariantMap zap;
     QMap<QString, QString> mentions, quotes, quoteAuthors, tags;
     QStringList photos;
     QString video, audio, poster, address, parentAddress, rootAddress;
