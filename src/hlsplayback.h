@@ -23,7 +23,9 @@ public:
     bool live = false, ended = false;
     QUrl playlist, audio;
     Soundtracks tracks;
-    bool soundtrack = false;
+    bool soundtrack = false, captions = false;
+    qint64 edgeMs() const;
+    void seekCaptions(qint64 position);
     qint64 elapsedMs = 0;
     bool done() const { return readingList() && ended; }
     QDeadlineTimer refresh;
@@ -32,7 +34,7 @@ public:
     int remaining() const { return queue.size(); }
 private:
     QByteArray key;
-    QList<Part> queue;
+    QList<Part> queue, recording;
     Part init;
     qint64 last = -1;
     int depth = 0, unchanged = 0;

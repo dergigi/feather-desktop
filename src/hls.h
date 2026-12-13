@@ -19,7 +19,14 @@ struct Part {
     Encryption encryption;
 };
 
+struct Subtitles {
+    QList<QUrl> urls;
+    QStringList names;
+};
+
 struct Soundtracks {
+    Subtitles subtitles;
+    bool separate() const { return urls.size() > 1 || !subtitles.urls.isEmpty(); }
     QUrl video;
     QList<QUrl> urls;
     QStringList names;

@@ -68,7 +68,7 @@ bool setRange(Hls::Part &part, const QString &range, const QList<Hls::Part> &par
 
 struct Variant {
     QUrl url;
-    QString audio;
+    QString audio, subtitles;
     qint64 height, bitrate;
     bool muxed;
 
@@ -93,6 +93,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
     QList<Variant> variants;
     struct Audio { QUrl url; int rank; QString name; };
     QHash<QString, QList<Audio>> audioGroups;
+    QHash<QString, Subtitles> subtitleGroups;
     qint64 durationMs = 0;
     Attributes stream;
     Encryption encryption;
@@ -120,7 +121,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
                 const bool sound = codecs.contains(audio);
                 const bool picture = height || codecs.contains(video);
                 if (picture || !sound)
-                    variants.append({url, stream.value("AUDIO"), height, rate, sound && picture});
+                    variants.append({url, stream.value("AUDIO"), stream.value("SUBTITLES"), height, rate, sound && picture});
                 stream.clear();
             } else {
                 if (!duration || result.parts.size() >= 2048) return fail();
@@ -143,7 +144,19 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
             const auto attrs = attributes(data);
             if (attrs.isEmpty()) return fail();
             if (tag == "#EXT-X-STREAM-INF") stream = attrs;
-            else if (attrs.value("TYPE") == "AUDIO") {
+            else if (attrs.value("TYPE") == "SUBTITLES") {
+                const auto group = attrs.value("GROUP-ID");
+                const auto url = resolve(base, attrs.value("URI"));
+                if (group.isEmpty() || url.isEmpty() || url == base) continue;
+                auto &choices = subtitleGroups[group];
+                if (choices.urls.size() >= 64 || choices.urls.contains(url)) continue;
+                auto name = attrs.value("NAME").simplified().left(96);
+                if (name.isEmpty()) name = attrs.value("LANGUAGE").simplified().left(32);
+                if (name.isEmpty()) name = QObject::tr("Track %1").arg(choices.urls.size() + 1);
+                if (choices.names.contains(name)) name += QStringLiteral(" (%1)").arg(choices.urls.size() + 1);
+                choices.urls.append(url);
+                choices.names.append(name);
+            } else if (attrs.value("TYPE") == "AUDIO") {
                 const auto group = attrs.value("GROUP-ID");
                 if (group.isEmpty()) return fail();
                 const auto url = resolve(base, attrs.value("URI"));
@@ -229,6 +242,7 @@ Hls::Playlist Hls::parse(const QByteArray &bytes, const QUrl &base) {
         result.variant = best->url;
         auto &tracks = result.tracks;
         tracks.video = best->url;
+        tracks.subtitles = subtitleGroups.value(best->subtitles);
         int rank = -1;
         for (const auto &choice : audioGroups.value(best->audio)) {
             if (choice.url == base || choice.url == best->url) continue;

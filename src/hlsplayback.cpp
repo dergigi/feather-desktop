@@ -80,12 +80,16 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     if (!list.error.isEmpty()) return list.error;
     refresh = QDeadlineTimer();
     if (!list.variant.isEmpty()) {
-        if (started || ++depth > 3 || list.variant == base) return tr("Invalid video playlist");
+        if (captions || started || ++depth > 3 || list.variant == base) return tr("Invalid video playlist");
         if (!list.tracks.urls.isEmpty()) {
             if (soundtrack || !tracks.urls.isEmpty()) return tr("Invalid video playlist");
-            tracks = list.tracks;
+            tracks.urls = list.tracks.urls;
+            tracks.names = list.tracks.names;
+            tracks.selected = list.tracks.selected;
+            tracks.video = list.variant;
             audio = tracks.urls.at(tracks.selected);
         }
+        if (!soundtrack && tracks.subtitles.urls.isEmpty()) tracks.subtitles = list.tracks.subtitles;
         playlist = list.variant;
         return {};
     }
@@ -115,6 +119,7 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
         }
         queue.append(next);
     }
+    if (captions && !live && !started) recording = queue;
     started = true;
     total = queue.size();
     if (queue.isEmpty() && !ended && ++unchanged > 8) return tr("Live stream stopped updating");
@@ -123,9 +128,27 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     return {};
 }
 
+qint64 Playback::edgeMs() const {
+    qint64 edge = elapsedMs;
+    for (const auto &part : queue) edge += part.durationMs;
+    return edge;
+}
+
+void Playback::seekCaptions(qint64 position) {
+    if (recording.isEmpty() || (!queue.isEmpty() && queue.first().init)) return;
+    clearKey();
+    elapsedMs = 0;
+    queue = recording;
+    while (!queue.isEmpty() && (queue.first().init || elapsedMs + queue.first().durationMs <= position)) {
+        elapsedMs += queue.first().durationMs;
+        queue.removeFirst();
+    }
+}
+
 qint64 Playback::limit() const {
     if (readingList()) return 512 * 1024;
     if (needsKey()) return 16;
+    if (captions) return 512 * 1024;
     return (part().init ? 2 : 32) * 1024 * 1024;
 }
 
@@ -134,6 +157,7 @@ QString Playback::validate(QByteArray &data) const {
     if (data.isEmpty() || data.size() > limit()) return bad;
     if (!part().encryption.key.isEmpty() && !decrypt(part(), key, data))
         return tr("Couldn’t decrypt this video segment");
+    if (captions) return data.isValidUtf8() ? QString{} : bad;
     if (!init.url.isEmpty()) return fragment(data, part().init) ? QString{} : bad;
 
     // Some TS encoders prefix timed ID3 metadata. Strip only complete tags.

@@ -62,7 +62,7 @@ struct Transfer : QObject {
     bool encrypted = false;
     // A flat cache hit would lose the audio menu and could serve a
     // previously chosen language as the default on a later visit.
-    bool temporary() const { return encrypted || (hls && hls->tracks.urls.size() > 1 && path == requestPath); }
+    bool temporary() const { return encrypted || (hls && hls->tracks.separate() && path == requestPath); }
     QString playbackPath() const {
         return temporary() && output ? output->fileName() : path;
     }
@@ -212,7 +212,7 @@ public:
         const auto path = switching ? disk.path(account, QStringLiteral("hls:%1:").arg(id) + source)
             : blob.valid() ? disk.path(account, source)
             : url.path().endsWith(".m3u8", Qt::CaseInsensitive)
-                ? disk.path(account, "playlist:" + QString::fromLatin1(url.toEncoded()))
+                ? disk.path(account, "playlist-v2:" + QString::fromLatin1(url.toEncoded()))
                 : disk.path(account, url);
         warm.takeOver(account, source);
         auto *job = downloads.value(path);
@@ -609,7 +609,7 @@ private:
     // different languages and changed segment lists never share a file.
     bool reuseSoundtrack(Transfer *job, const QUrl &base, const QByteArray &manifest) {
         const auto &video = *job->hls;
-        if (video.tracks.urls.size() < 2 || video.live || job->track().readingList()
+        if (!video.tracks.separate() || video.live || job->track().readingList()
             || job->generation != disk.generation()) return false;
         job->digest.addData(base.toEncoded() + '\0');
         job->digest.addData(manifest);
