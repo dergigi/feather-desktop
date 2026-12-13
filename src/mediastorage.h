@@ -15,6 +15,7 @@ class MediaDisk : public QObject {
 public:
     MediaDisk(QObject *owner, QString root, int defaultMiB);
     QString path(const QString &account, const QUrl &url) const;
+    QString path(const QString &account, const QString &raw) const;
     bool prepare(const QString &file) const;
     void touch(QFile &file);
     void stored(const QString &file, qint64 bytes);

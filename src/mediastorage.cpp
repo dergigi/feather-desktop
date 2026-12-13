@@ -20,10 +20,14 @@ MediaDisk::MediaDisk(QObject *owner, QString directory, int defaultMiB)
     : QObject(owner), root(QDir::cleanPath(directory)), limit(defaultMiB * MiB) {}
 
 QString MediaDisk::path(const QString &account, const QUrl &url) const {
+    return path(account, QString::fromLatin1(url.toEncoded()));
+}
+
+QString MediaDisk::path(const QString &account, const QString &raw) const {
     if (!Nostr::isId(account) || !QDir::isAbsolutePath(root) || QFileInfo(root).isSymLink()) return {};
     const auto folder = root + "/" + account;
     if (QFileInfo(folder).isSymLink()) return {};
-    const auto hash = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
+    const auto hash = QCryptographicHash::hash(raw.toUtf8(), QCryptographicHash::Sha256).toHex();
     return folder + "/" + QString::fromLatin1(hash);
 }
 
