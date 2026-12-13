@@ -22,6 +22,52 @@
 
 namespace {
 constexpr int activityStep = 16;
+const QUrl zapstore("wss://relay.zapstore.dev");
+
+// The ordinary activity batch may mix app comments with unrelated notes and
+// includes a signed-in author filter. Build a separate, public catalog scope.
+struct AppActivity {
+    QJsonArray ids, addresses, actions;
+
+    void watch(const Nostr::Event &event, const Engagement::Events &events, const QSet<QString> &muted) {
+        if (!event.appDiscussion() || ids.contains(event.id)) return;
+        ids.append(event.id);
+        const auto &address = event.kind == 32267 ? event.address : event.rootAddress;
+        if (address.startsWith("32267:") && address.toUtf8().size() <= 512
+            && !muted.contains(address.section(':', 1, 1)) && !addresses.contains(address))
+            addresses.append(address);
+        for (const auto *action : events) {
+            if (actions.size() == 128) break;
+            actions.append(action->id);
+        }
+    }
+
+    void subscribe(RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) const {
+        if (ids.isEmpty()) return;
+        auto &names = special[zapstore];
+        QJsonArray deletions = ids;
+        for (const auto &id : actions) deletions.append(id);
+        QJsonArray requests{
+            QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", ids}, {"limit", 300}},
+            QJsonObject{{"kinds", QJsonArray{1111}}, {"#E", ids}, {"limit", 128}},
+            QJsonObject{{"kinds", QJsonArray{6, 7, 16}}, {"#e", ids}, {"limit", 300}},
+            QJsonObject{{"kinds", QJsonArray{9735}}, {"#e", ids}, {"limit", 300}},
+            QJsonObject{{"kinds", QJsonArray{5}}, {"#e", deletions}, {"limit", 256}}
+        };
+        filters.insert("app-activity", requests);
+        names.insert("app-activity");
+        if (addresses.isEmpty()) return;
+        // An older Zapstore comment may name just the uppercase root scope,
+        // with no e tag at all. Query these addresses on base relays too.
+        filters.insert("app-comments", {
+            QJsonObject{{"kinds", QJsonArray{1111}}, {"#A", addresses}, {"limit", 200}},
+            QJsonObject{{"kinds", QJsonArray{1111}}, {"#a", addresses}, {"limit", 200}},
+            QJsonObject{{"kinds", QJsonArray{5}}, {"#a", addresses}, {"limit", 256}}
+        });
+        names.insert("app-comments");
+    }
+};
+
 constexpr auto maxPolls = 12;
 constexpr auto maxBallotBytes = 2 * 1024 * 1024;
 constexpr auto maxEvent = 512 * 1024;
@@ -255,7 +301,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     }
     mode = page;
     target = argument;
-    if (!ref.relays.isEmpty() || !ref.author.isEmpty()) {
+    if (ref.appHint || !ref.relays.isEmpty() || !ref.author.isEmpty()) {
         pointerOrder.removeOne(target);
         pointerOrder.append(target);
         pointers.insert(target, ref);
@@ -739,6 +785,7 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
         if (hints.size() == 2) break;
     }
     // Keep actual provenance separate from advertised fallback hints.
+    if (hints.isEmpty() && event.kind == 32267) hints << zapstore.toString();
     if (hints.isEmpty()) {
         for (const auto &url : relayBook.lists().value(event.author).write) {
             const auto hint = relayHint(url);
@@ -763,6 +810,7 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
             (parts.at(0) == "A" && !event.rootAddress.isEmpty() && parts.at(1) == event.rootAddress)))
             rootHint = relayHint(QUrl(parts.at(2).toString(), QUrl::StrictMode));
     }
+    if (rootHint.isEmpty() && event.rootAddress.startsWith("32267:")) rootHint = zapstore.toString();
     result.insert("rootHint", rootHint);
     result.insert("rootAddress", event.rootAddress);
     result.insert("rootKind", event.rootKind);
@@ -1110,7 +1158,7 @@ void Reader::update() {
                 };
                 filters.insert("issue-discovery", authorsFilter(authors, {{"kinds", QJsonArray{1621}}, {"limit", 4}}));
                 filters.insert("app-discovery", authorsFilter(authors, {{"kinds", QJsonArray{32267}}, {"limit", 4}}));
-                special[QUrl("wss://relay.zapstore.dev")].insert("app-discovery");
+                special[zapstore].insert("app-discovery");
                 for (const auto &url : Issues::grasp()) special[url].insert("issue-discovery");
                 QJsonArray requests = zapFilters(sample, 4);
                 for (const auto &kinds : groups)
@@ -1333,8 +1381,10 @@ void Reader::update() {
         return qAbs(a - focus) < qAbs(b - focus);
     });
     if (mode == "recipes") special[QUrl("wss://pantry.zap.cooking")] = {"feed", "older"};
-    if (mode == "apps" || (mode == "thread" && target.startsWith("32267:")))
-        special[QUrl("wss://relay.zapstore.dev")] = mode == "apps" ? QSet<QString>{"feed", "older"} : QSet<QString>{"address"};
+    if (mode == "apps") special[zapstore].unite({"feed", "older"});
+    if (mode == "thread" && target.startsWith("32267:")) special[zapstore].insert("address");
+    if (mode == "thread" && pointers.value(target).appHint && Nostr::isId(target))
+        special[zapstore].insert(target);
     for (int index : polls.mid(0, 8)) {
         // A repost's timeline timestamp is not the start of the poll.
         const auto &poll = view.value(visible.at(index).id);
@@ -1404,6 +1454,7 @@ void Reader::update() {
         }
     }
     QJsonArray activity;
+    AppActivity appActivity;
     QStringList ownIds, otherIds;
     const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
     // Fetch evidence for the entire loaded page. Moving the focus window
@@ -1558,6 +1609,7 @@ void Reader::update() {
         const bool nearby = mode != "notifications" && e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
         if (nearby) activity.append(e.id);
         const auto events = engagement.value(e.id);
+        if (nearby || inspect || threadId == e.id) appActivity.watch(e, events, muted);
         if (nearby || inspect) {
             for (const auto *event : events) (event->author == account ? ownIds : otherIds).append(event->id);
         }
@@ -1569,6 +1621,7 @@ void Reader::update() {
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
+    appActivity.subscribe(filters, special);
     if (!expanded.isEmpty() && view.contains(expanded) && !hidden.contains(expanded)) {
         QJsonArray detail;
         for (const auto &kinds : {QJsonArray{1, 1111, 1244}, QJsonArray{6, 16}, QJsonArray{7}, QJsonArray{9735}})

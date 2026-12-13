@@ -77,6 +77,7 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
     shared.removeIf([](auto it) {
         return it.key().startsWith("issue-scope-") || it.key() == "issue-discovery" || it.key() == "app-discovery";
     });
+    shared.remove("app-activity"); // base relays already receive these IDs via activity and undos
     shared.remove("notifications");
     shared.remove("older-notifications");
 

@@ -159,9 +159,14 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             lookupDeadline->start(qMax(1, wait));
         attributes[id]["loading"] = true;
         filters.insert(name, Nostr::isId(id) ? QJsonArray{QJsonObject{{"ids", QJsonArray{id}}}} : addressRequest(id));
-        if (id == selected || special.size() >= 2) continue;
+        if (id.startsWith("32267:"))
+            special[QUrl("wss://relay.zapstore.dev")].insert(name);
+        if (id == selected) continue;
         for (const auto &child : std::as_const(visible)) {
-            if (parents.value(child.id) != id || child.parentHint.isEmpty()) continue;
+            if (parents.value(child.id) != id) continue;
+            if (child.appDiscussion() && Nostr::isId(id))
+                special[QUrl("wss://relay.zapstore.dev")].insert(name);
+            if (special.size() >= 2 || child.parentHint.isEmpty()) continue;
             const auto urls = RelayPlan::parse({QJsonArray{"r", child.parentHint}}).read;
             if (!urls.isEmpty()) special[urls.first()].insert(name);
             break;
