@@ -166,6 +166,17 @@ Column {
                             color: root.muted
                         }
                     }
+                    Image {
+                        visible: !!item.entry.cover && item.width >= 248
+                        source: visible ? backend.imageSource(item.entry.cover) : ""
+                        asynchronous: true
+                        sourceSize: Qt.size(192, 192)
+                        Layout.preferredWidth: 64
+                        Layout.preferredHeight: 64
+                        clip: true
+                        fillMode: Image.PreserveAspectCrop
+                        MediaCorners { surround: theme.light ? "#ffffff" : "#10171c" }
+                    }
                 }
             }
         }

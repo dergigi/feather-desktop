@@ -24,6 +24,9 @@
 
 namespace {
 constexpr int activityStep = 16;
+// Leave room for the visible cards and twelve upcoming clips before
+// advancing the 24-entry bookmark window.
+constexpr int bookmarkStep = 8;
 const QUrl zapstore("wss://relay.zapstore.dev");
 
 // The ordinary activity batch may mix app comments with unrelated notes and
@@ -1723,7 +1726,8 @@ void Reader::update() {
         header["bioQuotes"] = bioQuotes;
         header["bioParts"] = parts;
     }
-    const int referenceStart = qMax(0, focus / activityStep * activityStep - 4);
+    const int referenceStart = mode == "bookmarks" ? qMax(0, focus / bookmarkStep * bookmarkStep - 2)
+                                                   : qMax(0, focus / activityStep * activityStep - 4);
     int remainingReferences = 5000;
     for (const auto &e : std::as_const(visible)) {
         if (mode == "bookmarks" || mode == "people") {
@@ -1846,8 +1850,12 @@ void Reader::update() {
                 const auto id = versions.value(key, key);
                 const auto author = entry.value("author").toString();
                 if (!embeds.allowed(key, author)) continue;
+                const bool nearby = expanded && entries.size() >= first && entries.size() < first + 24;
                 if (expanded && entry.value("type") == "profile") publicDirectory.insert(key);
-                if (++total > 3 && !expanded) continue;
+                if (!expanded && entries.size() >= 3) {
+                    ++total;
+                    continue;
+                }
                 if (entry.value("type") == "profile") {
                     if (profiles.contains(key)) {
                         const auto person = identity(key);
@@ -1857,16 +1865,27 @@ void Reader::update() {
                     if (entries.size() < 3 && people.size() < 160 && !people.contains(key)) people << key;
                 } else if (view.contains(id)) {
                     const auto cited = view.value(id);
-                    if (muted.contains(cited.author)) continue;
+                    if (muted.contains(cited.author) || !Content::displayable(cited)) continue;
                     entry.remove("browser");
                     entry["id"] = id;
-                    entry["name"] = identity(cited.author).value("name");
-                    if (!Content::collection(cited.kind) && Content::readable(cited.kind))
+                    const auto person = identity(cited.author);
+                    entry["name"] = person.value("name");
+                    if (nearby || !expanded) {
+                        if (people.size() < 160 && !people.contains(cited.author)) people << cited.author;
+                        entry["avatar"] = person.value("avatar");
+                        if (cited.kind == 30023) entry["cover"] = safeImage(cited.photo);
+                    }
+                    if (cited.kind == 30023) {
+                        auto title = cited.tags.value("title").trimmed();
+                        if (title.isEmpty() && (nearby || !expanded))
+                            title = Content::presentation(cited, false).value("title").toString();
+                        entry["excerpt"] = title.left(160);
+                    } else if (!Content::collection(cited.kind))
                         entry["excerpt"] = cited.tags.value("title", cited.text).simplified().left(160);
                 }
-                if (expanded && !collection.value("people").toBool()
-                    && entries.size() >= first && entries.size() < first + 24)
+                if (nearby && !collection.value("people").toBool())
                     embeds.requestBookmark(entry);
+                ++total;
                 entries << entry;
             }
             collection["entries"] = entries;
@@ -2112,7 +2131,8 @@ void Reader::update() {
 
 void Reader::focusIndex(int index) {
     if (index < 0 || index == focus) return;
-    const bool newWindow = index / activityStep != focus / activityStep;
+    const int step = mode == "bookmarks" ? bookmarkStep : activityStep;
+    const bool newWindow = index / step != focus / step;
     focus = index;
     if ((mode == "thread" || trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
 }
