@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-13
+
+### Added
+
+- On Linux, press `Alt+O` on a gallery photo or fullscreen video to choose an app. Feather opens a temporary copy and leaves your clipboard alone.
+
+### Fixed
+
+- Fullscreen video now receives keyboard shortcuts, including `Esc` to return to the feed and `Space` to pause.
+- The toolbar returns when you switch feeds and restores its previous position when you go back.
+
 ## [0.69.0] - 2026-12-13
 
 ### Changed
@@ -765,7 +776,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/dergigi/feather-desktop/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/dergigi/feather-desktop/compare/v0.67.0...v0.67.1

@@ -144,6 +144,8 @@ Press `Space` for gallery controls. Double-click to zoom in at the pointer, then
 
 Press `S` to save the original to **Pictures/Feather**. `Shift+S` asks before saving the whole gallery. In Photos, this includes pictures from other posts. Feather fetches missing files one at a time. Press `Shift+S` again or close the gallery to stop. Files already saved stay in Pictures.
 
+On Linux, press `Alt+O` to [open the photo in another app](docs/open-file.png). Pick an app with `J` or `K` and press `Enter`. Press `Esc` to return to the gallery. Feather gives the app a temporary copy and leaves the clipboard alone. Save your changes elsewhere if you want to keep them.
+
 Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
 
 Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
@@ -228,7 +230,7 @@ On Linux, ordinary HTTPS videos and audio can start playing while they download 
 
 Feather plays HLS recordings and [live streams](docs/live-video.png) in the feed. It favors a rendition near 720p. On Linux, if the sound comes from a separate playlist, Feather selects the default track and combines it with the video using FFmpeg. Feather fetches both tracks and passes the media bytes to FFmpeg through local pipes. The playlist can point to several hosts, each of which can see your IP address. Feather skips known playlists when it preloads videos ahead of you.
 
-Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4) when the playlist links to a key over HTTPS. The key server can see your IP address. Feather keeps the keys in memory. It uses a temporary file for decrypted recordings and removes it when the last player releases the clip. Saving or copying the file creates an unencrypted copy.
+Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4) when the playlist links to a key over HTTPS. The key server can see your IP address. Feather keeps the keys in memory. It uses a temporary file for decrypted recordings and removes it when the last player releases the clip. Saving, copying or opening the file in another app creates an unencrypted copy.
 
 On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
 
@@ -242,7 +244,9 @@ Press `F` for [fullscreen](docs/video.png). Drag horizontally to preview a new p
 
 Fullscreen and unmuted videos stay available in Linux media controls when you switch windows. Other apps on the session bus can see the artist and a temporary copy of the artwork. Feather tries a cached thumbnail first, then a video frame, the author’s avatar and finally the Feather icon.
 
-Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save or copy a video. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder. Stay in fullscreen until the copy finishes.
+On Linux, press `Alt+O` in fullscreen to open a temporary copy in another player or editor. Wait for the download to finish first. Live streams have no file to open.
+
+Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save, copy or open a video in another app. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder. Stay in fullscreen until the copy finishes.
 
 ## Voice notes, links and podcasts
 
@@ -383,7 +387,8 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Alt+M` | Show thread or profile actions |
 | `Alt+L` | Copy the web link for the opening post or profile |
 | `Ctrl+Shift+Y` | Copy the opening post’s Nostr reference or the profile’s npub |
-| `Alt+O` | Choose another Nostr app |
+| `Alt+O` on a thread or profile | Choose another Nostr app |
+| `Alt+O` in the gallery or fullscreen video | Open the file in another app on Linux |
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
 | `.` | Expand a branch or load earlier notes at the dots |
