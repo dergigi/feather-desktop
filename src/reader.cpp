@@ -995,7 +995,10 @@ void Reader::applyVisibility(const ActivityStore::Events &view, const Audience &
         QString author;
         for (const auto &entry : e.raw["tags"].toArray()) {
             const auto tag = entry.toArray();
-            if (tag.at(0) == "p" && tag.size() >= 2) author = tag.at(1).toString();
+            if (tag.at(0) == "p" && tag.size() >= 2) {
+                author = tag.at(1).toString();
+                if (e.kind != 7) break;
+            }
         }
         if (hidden.contains(e.parent) || muted.contains(author.toLower())) hidden.insert(e.id);
     };
@@ -1418,7 +1421,7 @@ void Reader::update() {
             }
             const auto groups = homeFeed.compose(visible, shares, view, target, mode != "reposts",
                                                  pool->awaiting("feed") || pool->awaiting("topics"));
-            if (mode == "home" && target.isEmpty()) homeFeed.remember(groups, shares, view);
+            if (mode == "home" && target.isEmpty()) homeFeed.remember(groups, view);
             visible.clear();
             cachedPage = groups.size() > limit;
             visibleBoundary = 0;
@@ -1435,6 +1438,7 @@ void Reader::update() {
                     original.id = group.id;
                     attributes["id"] = group.id;
                     attributes["gap"] = "repost";
+                    attributes["shareId"] = group.newestShare;
                 }
                 visible.append(original);
             }
@@ -1707,6 +1711,10 @@ void Reader::update() {
             attributes["reposterKey"] = reposters.constFirst();
         }
         if (attributes.contains("gap")) {
+            if (attributes.value("gap") == "repost") {
+                const auto share = view.constFind(attributes.take("shareId").toString());
+                if (share != view.cend()) attributes["reference"] = embeds.missingActivity(*share, e.id);
+            }
             items.append(attributes);
             continue;
         }
@@ -1809,6 +1817,8 @@ void Reader::update() {
         item.insert("mentions", mentions);
         auto quotes = embeds.project(item, source, reactionTargets);
         if (markdown) document.links.render(item, mentions, quotes);
+        if (mode != "notifications" && item.value("zap").toMap().value("unresolved").toBool())
+            quotes.append(embeds.missingActivity(e, zapKey(e)));
         item.insert("quotes", quotes);
         if (e.zap.isEmpty() && mode != "notifications")
             LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId

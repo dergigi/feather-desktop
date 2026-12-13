@@ -124,7 +124,7 @@ QHash<qsizetype, Nostr::Event> Reader::initialHome(const QJsonArray &events, con
     }
     const auto groups = homeFeed.compose(posts, shares, view, {}, false, false);
     if (groups.isEmpty()) return checked;
-    homeFeed.remember(groups, shares, view);
+    homeFeed.remember(groups, view);
     QVariantList items;
     for (const auto &group : groups) {
         const auto &event = *view.constFind(group.id);

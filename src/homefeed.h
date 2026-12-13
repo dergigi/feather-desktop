@@ -11,10 +11,11 @@ public:
         QString id;
         qint64 activityTime;
         QStringList reposters;
+        QString newestShare;
     };
 
     static constexpr int window = 120;
-    void remember(const QList<Group> &groups, const QList<const Nostr::Event *> &shares,
+    void remember(const QList<Group> &groups,
                   const QHash<QString, Nostr::Event> &view);
     bool protects(const Nostr::Event &event) const;
     void begin(const QString &scope, bool refresh);

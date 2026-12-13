@@ -158,6 +158,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
             if (k == "e" && parts.size() >= 2 && (e.kind == 7 || e.parent.isEmpty())) {
                 if (e.kind != 7 && !isId(value)) return {};
                 e.parent = value;
+                e.parentHint = parts.at(2).toString();
             }
             continue;
         }

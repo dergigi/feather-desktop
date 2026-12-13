@@ -167,6 +167,10 @@ ApplicationWindow {
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
         if (row.project?.url) { Qt.openUrlExternally(row.project.url); return }
+        if (row.quotes?.[0]?.unresolved && (row.zap || row.kind === 7)) {
+            openQuote(row.quotes[0])
+            return
+        }
         if (row.zap) {
             if (row.zap.id) go("thread", row.zap.id)
             else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
@@ -766,6 +770,11 @@ ApplicationWindow {
         sequences: ["Return", "Enter"]
         enabled: win.reading && !!win.current.gap
         onActivated: win.focusedCell.item.activate()
+    }
+    Shortcut {
+        sequences: ["O", "Right", "L"]
+        enabled: win.reading && win.current.gap === "repost"
+        onActivated: win.openQuote(win.current.reference)
     }
     QuotePicker {
         id: quotePicker
@@ -2451,18 +2460,20 @@ ApplicationWindow {
                             topPadding: 16
                             bottomPadding: 16
                             spacing: 8
-                            function activate() { win.go("thread", threadDelegate.note.id) }
+                            function activate() { win.openQuote(threadDelegate.note.reference) }
                             Attribution {
                                 x: 22
                                 width: parent.width - 44
                                 people: threadDelegate.note.reposters || []
                             }
-                            ItemDelegate {
-                                width: parent.width
-                                leftPadding: 52
-                                focusPolicy: Qt.NoFocus
-                                text: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
-                                onClicked: parent.activate()
+                            ReaderQuote {
+                                x: 24
+                                width: parent.width - 48
+                                delegateItem: threadDelegate
+                                ownerToken: threadDelegate.note.id
+                                entry: threadDelegate.note.reference || ({})
+                                selected: threadDelegate.ListView.isCurrentItem
+                                Accessible.description: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
                             }
                         }
                     }
@@ -3249,7 +3260,7 @@ ApplicationWindow {
                                 const entries = []
                                 if (note.zap) {
                                     if (note.photos?.length) entries.push({type: "photo"})
-                                    if (note.quotes?.[0]?.zapTarget) entries.push({type: "quote", index: 0})
+                                    if (note.quotes?.[0]?.zapTarget || note.quotes?.[0]?.unresolved) entries.push({type: "quote", index: 0})
                                     return entries
                                 }
                                 if (!note.markdown)
@@ -3352,14 +3363,6 @@ ApplicationWindow {
                                 onOpenApp: address => win.openReference(address)
                                 onCopyRelay: relay => { backend.copyRelay(relay); win.notify(qsTr("Copied")) }
                             }
-                        }
-                        Button {
-                            width: body.width
-                            x: body.x
-                            visible: !!cell.note.zap?.unresolved && !alertRow.active
-                            text: qsTr("Open referenced post")
-                            onClicked: win.openNote(cell.note)
-                            background: Rectangle { radius: 14; color: win.wash }
                         }
                         Loader {
                             id: actions

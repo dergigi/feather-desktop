@@ -19,7 +19,7 @@ void HomeFeed::clear() {
     opening.invalidate();
 }
 
-void HomeFeed::remember(const QList<Group> &groups, const QList<const Nostr::Event *> &shares,
+void HomeFeed::remember(const QList<Group> &groups,
                         const QHash<QString, Nostr::Event> &view) {
     homeIds.clear();
     homeAuthors.clear();
@@ -29,18 +29,12 @@ void HomeFeed::remember(const QList<Group> &groups, const QList<const Nostr::Eve
         const auto original = view.constFind(group.id);
         if (original != view.cend()) homeAuthors.insert(original->author);
     }
-    // A heavily reposted note should not monopolize the retention budget.
-    // Keep its newest qualifying share alongside the original.
-    QHash<QString, const Nostr::Event *> newest;
-    for (const auto *share : shares) {
-        if (!homeIds.contains(share->parent)) continue;
-        const auto *old = newest.value(share->parent);
-        if (!old || old->time < share->time || (old->time == share->time && share->id < old->id))
-            newest.insert(share->parent, share);
-    }
-    for (const auto *share : std::as_const(newest)) {
-        homeIds.insert(share->id);
-        homeAuthors.insert(share->author);
+    // Keep one share per retained original, using the same representative
+    // that supplies the reader with kind, author and relay hints.
+    for (const auto &group : groups) {
+        if (!homeIds.contains(group.id) || group.newestShare.isEmpty()) continue;
+        homeIds.insert(group.newestShare);
+        homeAuthors.insert(group.reposters.first());
     }
 }
 
@@ -71,9 +65,12 @@ QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
         auto group = groups.find(id);
         if (group == groups.end()) {
             chronological.append(id);
-            group = groups.insert(id, Group{id, event->time, {}});
+            group = groups.insert(id, Group{id, event->time, {}, {}});
         }
-        if (share && !group->reposters.contains(event->author)) group->reposters.append(event->author);
+        if (share && !group->reposters.contains(event->author)) {
+            if (group->reposters.isEmpty()) group->newestShare = event->id;
+            group->reposters.append(event->author);
+        }
     }
 
     auto order = chronological;

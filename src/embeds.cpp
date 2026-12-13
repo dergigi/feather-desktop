@@ -111,13 +111,69 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     return result;
 }
 
+// A placeholder carries a navigation key only. Never assign an event ID,
+// verified author, original or action target before signature verification.
+QVariantMap Embeds::missing(const QString &key, const QString &author, int kind, QString token, const QStringList &hints) {
+    const bool article = kind == 30023;
+    if (Nostr::isId(key) && (!article || token.isEmpty())) {
+        QByteArray pointer("\x00\x20", 2);
+        pointer += QByteArray::fromHex(key.toLatin1());
+        for (const auto &hint : hints) {
+            const auto bytes = hint.toUtf8();
+            if (bytes.size() <= 255) pointer.append(char(1)).append(char(bytes.size())).append(bytes);
+        }
+        if (Nostr::isId(author)) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
+        token = Nostr::encodeBech32("nevent", pointer);
+    }
+    QString name = key.left(8) + "…" + key.right(4);
+    if (article && Nostr::isId(author)) {
+        if (people.size() < 160 && !people.contains(author)) people.append(author);
+        name = identity(author).value("name").toString();
+    }
+    return {{"key", key}, {"unresolved", true}, {"articleHint", article}, {"name", name}, {"token", token}};
+}
+
+QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &key) {
+    QString author;
+    int kind = -1;
+    QStringList hints;
+    if (!event.zap.isEmpty()) {
+        // The payment recipient need not be the post's author.
+        if (!Nostr::isId(key)) {
+            author = key.section(':', 1, 1);
+            kind = key.section(':', 0, 0).toInt();
+        }
+    } else {
+        for (const auto &value : event.raw["tags"].toArray()) {
+            const auto tag = value.toArray();
+            if (tag.at(0) == "p" && (event.kind == 7 || author.isEmpty()))
+                author = tag.at(1).toString().toLower();
+            if (tag.at(0) == "k" && kind < 0) kind = tag.at(1).toString().toInt();
+        }
+        if (event.kind == 6) kind = 1;
+        if (!Nostr::isId(author)) author.clear();
+        const auto relay = RelayPlan::canonical(QUrl(event.parentHint));
+        if (!relay.isEmpty()) {
+            hints.append(relay.toString());
+            // A hint may receive only the single-ID repost subscription,
+            // never a batch of unrelated reaction or payment targets.
+            if (filters.contains(key) && (special.size() < 2 || special.contains(relay)))
+                special[relay].insert(key);
+        }
+    }
+    return missing(key, author, kind, {}, hints);
+}
+
 QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets) {
     QVariantList previews;
     attach(item, event, false);
     if (event.kind == 7 || event.kind == 6 || event.kind == 16) {
         const auto it = view.constFind(event.parent);
         if (it == view.cend()) {
-            if (reactionTargets.size() < 160 && !hidden.contains(event.parent)) reactionTargets.append(event.parent);
+            if (allowed(event.parent, {})) {
+                if (reactionTargets.size() < 160) reactionTargets.append(event.parent);
+                if (!item.contains("notification")) previews.append(missingActivity(event, event.parent));
+            }
         } else if (!hidden.contains(it->id) && Content::readable(it->kind) && !Content::collection(it->kind)) {
             const auto card = preview(*it, it->id, false);
             item["excerpt"] = card.value("text").toString().simplified().left(320);
@@ -178,27 +234,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         if (cited == view.cend()) {
             request(key, false, ref.hints);
             if (ref.kind >= 0 && !Content::readable(ref.kind)) continue;
-            const bool article = ref.kind == 30023;
-            auto token = ref.token;
-            if (Nostr::isId(key) && !article) {
-                QByteArray pointer("\x00\x20", 2);
-                pointer += QByteArray::fromHex(key.toLatin1());
-                for (const auto &hint : ref.hints) {
-                    const auto bytes = hint.toUtf8();
-                    if (bytes.size() <= 255) pointer.append(char(1)).append(char(bytes.size())).append(bytes);
-                }
-                if (!ref.author.isEmpty()) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(ref.author.toLatin1()));
-                token = Nostr::encodeBech32("nevent", pointer);
-            }
-            // Never provide an event ID, action target or verified author until
-            // the actual signed event arrives. The key is only for navigation.
-            QString name = key.left(8) + "…" + key.right(4);
-            if (article && !ref.author.isEmpty()) {
-                if (people.size() < 160 && !people.contains(ref.author)) people.append(ref.author);
-                name = identity(ref.author).value("name").toString();
-            }
-            previews.append(QVariantMap{{"key", key}, {"unresolved", true}, {"articleHint", article},
-                                        {"name", name}, {"token", token}});
+            previews.append(missing(key, ref.author, ref.kind, ref.token, ref.hints));
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;
