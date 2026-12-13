@@ -1,0 +1,343 @@
+// Adapted from Feather's BlossomUpload, ImagePrivacy and VideoPrivacy (MIT, Gigi).
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { constants, createReadStream, createWriteStream } from 'node:fs'
+import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { verifyEvent } from 'nostr-tools/pure'
+import { approve, now } from './signer.js'
+import { defaults, signerRoutes } from './relays.js'
+
+const run = promisify(execFile)
+const mb = 1024 * 1024
+const stagingLimit = 250 * mb
+const imageLimit = 20 * mb
+const requireMedia = condition => {
+  if (!condition) throw Error('Unsupported or damaged media')
+}
+export function fail(publicMessage) {
+  throw Object.assign(Error(publicMessage), { publicMessage })
+}
+
+function secure(raw) {
+  if (!raw || typeof raw !== 'string' || raw.length > 2048) return
+  const url = URL.parse(raw)
+  if (url?.protocol === 'https:' && url.hostname && !url.username && !url.password) return url
+}
+
+export async function serverList(pool, pubkey, outbox, signal) {
+  const routes = [...new Set([...signerRoutes(outbox || []), ...defaults])].slice(0, 8)
+  const events = await pool.querySync(routes, { kinds: [10063], authors: [pubkey], limit: 1 }, { maxWait: 6000, abort: signal })
+  signal?.throwIfAborted()
+  const latest = events.filter(e => e.kind === 10063 && e.pubkey === pubkey && e.created_at <= now() + 600 &&
+    e.tags.length <= 5000 && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))[0]
+  const servers = new Set()
+  for (const [type, value] of latest?.tags || []) {
+    if (type !== 'server') continue
+    const url = secure(value)
+    if (url && !url.search && !url.hash) servers.add(url.href.replace(/\/+$/, ''))
+  }
+  if (!servers.size) fail('No HTTPS Blossom servers found on your profile. Add a server in your Nostr client first.')
+  if (servers.size > 16) fail('Your Blossom list has more than 16 servers.')
+  return [...servers]
+}
+
+// Preserve animation and compressed pixels. Copy only rendering chunks and stop at
+// the image end marker, even if the source contains an appended thumbnail or video.
+function cleanPng(data) {
+  const keep = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'sBIT', 'acTL', 'fcTL', 'fdAT'])
+  const chunks = [data.subarray(0, 8)]
+  let animated = false, offset = 8
+  for (let i = 0; i < 16384 && offset + 12 <= data.length; i++) {
+    const length = data.readUInt32BE(offset)
+    const type = data.toString('latin1', offset + 4, offset + 8)
+    const end = offset + length + 12
+    requireMedia(end <= data.length && (i || type === 'IHDR'))
+    if (type === 'acTL') animated = true
+    if (keep.has(type)) chunks.push(data.subarray(offset, end))
+    if (type === 'IEND') {
+      requireMedia(length === 0)
+      return { bytes: Buffer.concat(chunks), animated }
+    }
+    offset = end
+  }
+  throw Error('Missing PNG end marker')
+}
+
+function cleanWebp(data) {
+  const chunks = [Buffer.from(data.subarray(0, 12))]
+  const end = data.readUInt32LE(4) + 8
+  requireMedia(end <= data.length)
+  let animated = false
+  function visit(from, to, frame) {
+    let count = 0
+    while (from < to) {
+      requireMedia(++count <= 16384 && from + 8 <= to)
+      const type = data.toString('latin1', from, from + 4)
+      const size = data.readUInt32LE(from + 4)
+      const next = from + 8 + size + (size & 1)
+      requireMedia(next <= to)
+      if (frame) requireMedia(['ALPH', 'VP8 ', 'VP8L'].includes(type))
+      if (type === 'ANMF') {
+        animated = true
+        requireMedia(size > 16)
+        visit(from + 24, from + 8 + size, true)
+      }
+      if (!frame && ['VP8X', 'VP8 ', 'VP8L', 'ALPH', 'ANIM', 'ANMF'].includes(type)) {
+        const chunk = Buffer.from(data.subarray(from, next))
+        if (type === 'VP8X') {
+          requireMedia(size === 10)
+          chunk[8] &= 0xd3
+        }
+        chunks.push(chunk)
+      }
+      from = next
+    }
+  }
+  visit(12, end, false)
+  const bytes = Buffer.concat(chunks)
+  bytes.writeUInt32LE(bytes.length - 8, 4)
+  return { bytes, animated }
+}
+
+function cleanGif(data) {
+  const palette = flags => flags & 128 ? 3 * (2 << (flags & 7)) : 0
+  let offset = 13 + palette(data[10])
+  const chunks = [data.subarray(0, offset)]
+  let frames = 0
+  while (offset < data.length) {
+    const start = offset
+    const marker = data[offset++]
+    if (marker === 59) {
+      requireMedia(frames > 0)
+      chunks.push(data.subarray(start, offset))
+      return { bytes: Buffer.concat(chunks), animated: true }
+    }
+    let extension
+    if (marker === 44) {
+      requireMedia(++frames <= 10000)
+      offset += 10 + palette(data[offset + 8])
+    } else {
+      requireMedia(marker === 33)
+      extension = data[offset++]
+    }
+    while (true) {
+      requireMedia(offset < data.length)
+      const length = data[offset++]
+      if (!length) break
+      offset += length
+    }
+    const block = data.subarray(start, offset)
+    const loop = extension === 255 && block.length === 19 && block[2] === 11 && block[14] === 3 && block[15] === 1 &&
+      ['NETSCAPE2.0', 'ANIMEXTS1.0'].includes(block.toString('latin1', 3, 14))
+    if (marker === 44 || loop || (extension === 249 && block.length === 8 && block[2] === 4)) chunks.push(block)
+  }
+  throw Error('Missing GIF trailer')
+}
+
+function cleanJpeg(data) {
+  const chunks = [data.subarray(0, 2)]
+  let offset = 2
+  while (offset < data.length && chunks.length < 16384) {
+    requireMedia(data[offset] === 0xff)
+    while (data[offset] === 0xff) offset++
+    const marker = data[offset++]
+    if (marker === 0xd9) {
+      chunks.push(data.subarray(offset - 2, offset))
+      return { bytes: Buffer.concat(chunks), animated: false }
+    }
+    requireMedia(marker > 1 && (marker < 0xd0 || marker > 0xd8))
+    const length = data.readUInt16BE(offset)
+    requireMedia(length >= 2 && offset + length <= data.length)
+    const adobe = marker === 0xee && length === 14 && data.toString('latin1', offset + 2, offset + 7) === 'Adobe'
+    if (adobe || ((marker < 0xe0 || marker > 0xef) && marker !== 0xfe))
+      chunks.push(data.subarray(offset - 2, offset + length))
+    offset += length
+    if (marker === 0xda) {
+      const first = offset
+      while (offset < data.length) {
+        if (data[offset] !== 0xff) offset++
+        else if (data[offset + 1] === 0 || (data[offset + 1] >= 0xd0 && data[offset + 1] <= 0xd7)) offset += 2
+        else break
+      }
+      chunks.push(data.subarray(first, offset))
+    }
+  }
+  throw Error('Missing JPEG end marker')
+}
+
+async function prepareImage(input, dir, format, size, screenshot, signal) {
+  const limits = ['-limit', 'memory', '192MiB', '-limit', 'map', '256MiB', '-limit', 'disk', '256MiB',
+    '-limit', 'thread', '2', '-limit', 'time', '90', '-limit', 'list-length', '10000']
+  const options = { timeout: 95000, signal, maxBuffer: 65536 }
+  const image = format + ':' + input + '[0]'
+  const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %[channels]', image], options)
+  const [w, h, orientation, channels] = stdout.split(' ')
+  requireMedia(+w > 0 && +h > 0 && +w * +h <= 100000000)
+  const rotated = !['Undefined', 'TopLeft'].includes(orientation)
+  const clean = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif }[format]
+  let stripped
+  if (clean && size <= imageLimit) {
+    const { bytes, animated } = clean(await readFile(input))
+    if (animated && rotated) fail('Cannot safely rotate an animated picture.')
+    if (!rotated) {
+      const path = join(dir, 'clean.' + format)
+      await writeFile(path, bytes)
+      stripped = { path, mime: 'image/' + format, width: +w, height: +h }
+      if (animated || bytes.length <= 2 * mb) return stripped
+    }
+  }
+  // Larger animation containers must not silently collapse to one frame.
+  if (!stripped && format !== 'jpeg') {
+    if (format === 'gif') fail('Animated pictures must be at most 20 MB.')
+    const { stdout: frames } = await run('magick', ['identify', ...limits, '-ping', '-format', '%n ', format + ':' + input], options)
+    requireMedia(frames.trim() === '1')
+  }
+  const lossless = screenshot || ['png', 'webp'].includes(format) || channels?.includes('a')
+  const target = lossless ? 'png' : 'jpeg'
+  const path = join(dir, 'optimized.' + target)
+  try {
+    const resize = size > 2 * mb && !lossless ? ['-resize', '2560x2560>'] : []
+    const { stdout: dimensions } = await run('magick', [...limits, image, '-auto-orient', ...resize,
+      '-strip', '-define', 'png:exclude-chunk=all', '-quality', '85', '-write', path, '-format', '%w %h', 'info:'], options)
+    const [width, height] = dimensions.trim().split(' ').map(Number)
+    requireMedia(width > 0 && height > 0)
+    if (stripped && (await stat(stripped.path)).size <= (await stat(path)).size) return stripped
+    return { path, mime: 'image/' + target, width, height }
+  } catch (error) {
+    if (!stripped || signal?.aborted) throw error
+    return stripped
+  }
+}
+
+async function prepareVideo(input, dir, demux, signal) {
+  const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', demux, '-i', input]
+  const { stdout } = await run('ffprobe', [...args, '-select_streams', 'V:0', '-show_entries',
+    'stream=codec_name,width,height', '-of', 'json'], { timeout: 30000, signal })
+  const stream = JSON.parse(stdout).streams[0]
+  requireMedia(stream && stream.width > 0 && stream.height > 0)
+  const webm = ['vp8', 'vp9'].includes(stream.codec_name)
+  const path = join(dir, webm ? 'clean.webm' : 'clean.mp4')
+  // Only copy video and audio. Drop chapters, container metadata, subtitles and data tracks.
+  await run('ffmpeg', ['-nostdin', ...args, '-map', '0:V:0', '-map', '0:a:0?', '-map_chapters', '-1',
+    '-map_metadata', '-1', '-map_metadata:s', '-1', '-c', 'copy', path], { timeout: 180000, signal })
+  return { path, mime: webm ? 'video/webm' : 'video/mp4' }
+}
+
+async function prepare(source, dir, picture, signal) {
+  const path = fileURLToPath(source)
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+  const input = join(dir, 'input')
+  const head = Buffer.alloc(32)
+  let originalSize
+  try {
+    const info = await handle.stat()
+    if (!info.isFile() || !info.size || info.size > stagingLimit) fail('Choose a non-empty local file up to 250 MB.')
+    originalSize = info.size
+    await handle.read(head, 0, head.length, 0)
+    await pipeline(handle.createReadStream({ start: 0, end: info.size - 1 }), createWriteStream(input, { flags: 'wx' }), { signal })
+  } finally { await handle.close() }
+  const type = head.toString('latin1', 4, 8)
+  const brand = head.toString('latin1', 8, 12)
+  const magic = head.readUInt32BE(0)
+  let format
+  if ((magic >>> 8) === 0xffd8ff) format = 'jpeg'
+  else if (head.toString('hex', 0, 8) === '89504e470d0a1a0a') format = 'png'
+  else if (head.toString('latin1', 0, 4) === 'RIFF' && brand === 'WEBP') format = 'webp'
+  else if (/^GIF8[79]a$/.test(head.toString('latin1', 0, 6))) format = 'gif'
+  else if (type === 'ftyp' && ['avif', 'heic', 'heix', 'mif1'].includes(brand)) format = 'heic'
+  const screenshot = /screen[ _-]?(?:shot|capture)/i.test(path)
+  if (!format && picture) fail('Photo posts require pictures.')
+  if (!format && type !== 'ftyp' && magic !== 0x1a45dfa3) fail('Choose JPEG, PNG, GIF, WebP, HEIC, AVIF, MP4, MOV or WebM.')
+  const result = format ? await prepareImage(input, dir, format, originalSize, screenshot, signal)
+    : await prepareVideo(input, dir, type === 'ftyp' ? 'mov' : 'matroska', signal)
+  const { size } = await stat(result.path)
+  if (!size || size > (format ? imageLimit : stagingLimit))
+    fail(format ? 'The cleaned picture exceeds 20 MB.' : 'The cleaned video exceeds 250 MB.')
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(result.path, { signal })) hash.update(chunk)
+  return { ...result, size, originalSize, hash: hash.digest('hex') }
+}
+
+async function put(server, file, authorization, mirror, progress, signal) {
+  const timeout = AbortSignal.timeout(mirror ? 15000 : 300000)
+  const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
+  let sent = 0, percent = -1
+  async function* bytes() {
+    for await (const chunk of createReadStream(file.path, { signal: abort })) {
+      sent += chunk.length
+      const next = Math.min(99, Math.floor(100 * sent / file.size))
+      if (percent !== next) progress('Uploading', percent = next)
+      yield chunk
+    }
+  }
+  const body = mirror ? JSON.stringify({ url: mirror }) : bytes()
+  const response = await fetch(server + (mirror ? '/mirror' : '/upload'), {
+    method: 'PUT', redirect: 'error', signal: abort, body, duplex: 'half',
+    headers: { Authorization: authorization, 'X-SHA-256': file.hash,
+      'Content-Type': mirror ? 'application/json' : file.mime,
+      'Content-Length': String(mirror ? Buffer.byteLength(body) : file.size) }
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    if (mirror && [404, 405, 501].includes(response.status)) return put(server, file, authorization, null, progress, signal)
+    throw Error('Blossom server refused the request')
+  }
+  let length = 0
+  const chunks = []
+  for await (const chunk of response.body) {
+    length += chunk.length
+    requireMedia(length <= 32768)
+    chunks.push(chunk)
+  }
+  const descriptor = JSON.parse(Buffer.concat(chunks).toString())
+  const url = secure(descriptor.url)
+  requireMedia(descriptor.sha256 === file.hash && descriptor.size === file.size &&
+    url?.pathname.split('/').pop()?.startsWith(file.hash))
+  return url.href
+}
+
+export async function upload({ account, source, servers, picture, progress, signal }) {
+  const dir = await mkdtemp(join(tmpdir(), 'feather-blossom-'))
+  try {
+    progress('Removing metadata')
+    const file = await prepare(source, dir, picture, signal).catch(error => {
+      if (error.publicMessage || signal?.aborted) throw error
+      if (error.code === 'ENOENT' && error.syscall?.startsWith('spawn'))
+        fail('Install ImageMagick and FFmpeg to prepare attachments.')
+      fail('Cannot prepare this attachment safely. Choose another file.')
+    })
+    signal?.throwIfAborted()
+    const { path, ...media } = file
+    const created_at = now() - 1
+    const tags = [['t', 'upload'], ['x', file.hash], ['expiration', String(created_at + 1800)],
+      ...[...new Set(servers.map(s => new URL(s).hostname))].map(host => ['server', host])]
+    progress('Waiting for signer')
+    const label = file.mime.startsWith('image/') ? 'image' : 'video'
+    const auth = await approve(account, { kind: 24242, created_at, tags, content: 'Upload ' + label + ' to your Blossom servers' })
+      .catch(() => fail('The signer did not approve this upload.'))
+    const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
+    let url
+    for (const server of servers) {
+      signal?.throwIfAborted()
+      progress(url ? 'Mirroring' : 'Connecting')
+      try {
+        const result = await put(server, file, token, url, progress, signal)
+        if (!url) {
+          url = result
+          progress('Uploaded', 100, { ...media, url })
+        }
+      } catch {
+        signal?.throwIfAborted()
+      }
+    }
+    if (!url) fail('No Blossom server confirmed the upload. Check your server list and try again.')
+    return { ...media, url }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
