@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-13
+
+### Added
+
+- Open note details with `D`, move between relays with `Alt+←` and `Alt+→`, and copy an address with `Alt+Y`.
+- Feather now remembers up to twelve relays per event, up from five. It imports the delivery records in your existing cache and keeps them on this device, separately for each account.
+
+### Fixed
+
+- A confirmed post can clear the outbox after a restart even if the timeline no longer has a copy.
+
 ## [0.22.0] - 2026-12-13
 
 ### Added
@@ -287,7 +298,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/dergigi/feather-desktop/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/dergigi/feather-desktop/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/dergigi/feather-desktop/compare/v0.19.0...v0.20.0

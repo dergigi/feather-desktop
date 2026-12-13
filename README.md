@@ -117,7 +117,11 @@ Automatic previews are on by default. Sites you scroll past can see your IP addr
 
 ## Note activity
 
-Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address. When available, Feather includes public relay hints in copied note links, replies, quotes, reposts and reactions.
+Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address, or use `Alt+←` and `Alt+→` to move between relays and `Alt+Y` to copy the selected address.
+
+Feather keeps up to 12 relay addresses per event in a local database for each account. It trims the history to the 16,384 most recent events in batches. The history can outlast the cached notes. If Feather has no record of a delivery, it leaves the relay list empty.
+
+Copied note links, replies, quotes, reposts and reactions can include public relay hints. When Feather hasn’t seen the note arrive, those hints can come from the author’s relay list.
 
 Press `E` or click a count to see the people behind it. Use `1` through `4` for replies, reposts, reactions and zaps. Move with `J` and `K`. Press `Enter` to read a reply or `P` to visit a profile.
 
@@ -221,7 +225,9 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` | Attach photos or video to a draft |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
+| `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |
+| `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
 | `V` / `Z` | Choose or undo a reaction / zap |
 | `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
