@@ -34,45 +34,78 @@ function confirmed(file, picture) {
   return /^image\/(jpeg|png|gif|webp)$/.test(file.mime) || (!picture && /^video\/(mp4|webm)$/.test(file.mime))
 }
 
-export async function compose({ pool, account, action, row, value, outbox, attachments = [], picture = false, output, signal }) {
+const sensitive = /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i
+
+// Picker results are already hosted. Only sign the selected original, never
+// preview URLs, and recheck saved metadata before starting any local uploads.
+function gifMedia(gifs, caption, picture) {
+  const media = new Map()
+  for (const gif of gifs) {
+    const { url, width, height, format, bytes, title = '' } = gif || {}
+    if (typeof url !== 'string' || url.length > 2048 || !url.startsWith('https://gifs.nostr.build/') ||
+        /[\s\\\p{Cc}]/u.test(url) || !URL.canParse(url))
+      fail('Remove the invalid GIF and choose it again.')
+    if ((!picture && !caption.includes(url)) || media.has(url)) continue
+    if (!['gif', 'webp'].includes(format) ||
+        ![width, height].every(n => Number.isSafeInteger(n) && n > 0 && n <= 32768) ||
+        (bytes != null && (!Number.isSafeInteger(bytes) || bytes < 0)) ||
+        typeof title !== 'string' || [...title].length > 300 || /\p{Cc}/u.test(title) ||
+        sensitive.test(url) || sensitive.test(title))
+      fail('Remove the invalid GIF and choose it again.')
+    media.set(url, { url, width, height, mime: 'image/' + format, bytes, title })
+  }
+  return media
+}
+
+export async function compose({ pool, account, action, row, value, outbox, attachments = [], gifs = [], picture = false, output, signal }) {
   const caption = value.trim()
   if (value.length > 8000) fail('Use at most 8,000 characters.')
-  if (/nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(value))
+  if (sensitive.test(value))
     fail('Remove the private key or connection link before publishing.')
-  if (!Array.isArray(attachments) || attachments.length > 32) fail('Attach at most 32 files.')
-  if (picture && (action !== 'compose' || !attachments.length)) fail('Add at least one picture.')
+  if (!Array.isArray(attachments) || !Array.isArray(gifs) || gifs.length > 32) fail('Attach at most 32 files.')
+  const selected = gifMedia(gifs, caption, picture)
+  const count = attachments.length + selected.size
+  if (count > 32) fail('Attach at most 32 files.')
+  if (picture && (action !== 'compose' || !count)) fail('Add at least one picture.')
   if (action === 'reply') note(action, row, '…') // Check the thread before requesting any uploads.
-  const media = []
+  const uploads = new Map()
   let servers
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
     const progress = info => output({ progress: { index, ...info } })
     if (confirmed(attachment.upload, picture)) {
-      media.push(attachment.upload)
+      uploads.set(attachment.upload.url, attachment.upload)
       continue
     }
     if (!servers) {
       progress({ stage: 'Looking up servers' })
       servers = await serverList(pool, account.pubkey, outbox, signal)
     }
-    media.push(await upload({ account, source: attachment.source, servers, picture, progress, signal }))
+    const file = await upload({ account, source: attachment.source, servers, picture, progress, signal })
+    uploads.set(file.url, file)
   }
   signal?.throwIfAborted()
-  const urls = media.map(file => file.url).filter(url => !caption.includes(url))
+  const urls = [...uploads.keys()].filter(url => !caption.includes(url))
   const content = [caption, urls.join('\n')].filter(Boolean).join('\n\n')
   const template = picture ? { kind: 20, created_at: now(), content: caption, tags: [['title', '']] }
     : note(action, row, content)
   const { tags } = template
+  const media = [...new Map([...uploads, ...selected]).values()]
   for (const file of media) {
     const tag = ['imeta', 'url ' + file.url, 'm ' + file.mime]
     if ([file.width, file.height].every(n => Number.isSafeInteger(n) && n > 0)) {
       tag.push('dim ' + file.width + 'x' + file.height)
     }
-    tags.push([...tag, 'x ' + file.hash])
+    if (file.hash) tag.push('x ' + file.hash)
+    else {
+      if (file.bytes != null) tag.push('size ' + file.bytes)
+      if (file.title.trim()) tag.push('alt ' + file.title)
+    }
+    tags.push(tag)
   }
   if (picture) {
     for (const mime of new Set(media.map(file => file.mime))) tags.push(['m', mime])
-    for (const hash of new Set(media.map(file => file.hash))) tags.push(['x', hash])
+    for (const hash of new Set(media.map(file => file.hash).filter(Boolean))) tags.push(['x', hash])
   }
   tags.push(['client', 'Feather'])
   references(tags, caption)

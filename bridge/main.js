@@ -290,7 +290,7 @@ async function publish(request, account, pool, signal) {
   let template
   if (composing) {
     template = await compose({ pool, account, action, row, value, outbox: routes,
-      attachments, picture, output, signal })
+      attachments, gifs: request.gifs, picture, output, signal })
   } else if (action === 'vote') {
     template = vote(row, choices)
     routes = signerRoutes(voteRelays(row, routes))
