@@ -362,7 +362,9 @@ Search runs on your computer using the [Unicode catalog](src/emoji/emoji-search.
 
 Press `3` for notifications. These rows always show relative time, even if you use dates or Bitcoin blocks on posts. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them.
 
-Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
+Press `Ctrl+F` to [search up to 1,000 recent notifications](docs/notification-search.png) on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification. Switch feeds and press `3` to return to the same result.
+
+For a zap without a post, `Enter` opens the sender’s profile if they’re identified. Anonymous profile zaps stay in Notifications. When the original post is missing, Feather can use the relay hint on a reaction or repost to look it up. Opening a reaction to an unsupported kind sends the public note ID to njump.to in your browser.
 
 Press `Ctrl+3` for public bookmarks or `Ctrl+4` for [people lists](docs/people.png). Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
 
@@ -448,7 +450,7 @@ Type or paste a name and pause for a moment. Feather sends the name to Vertex an
 
 Press `Alt+I` to inspect the selected person’s NIP-05 address in Search, the People tab or an open list.
 
-Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
+Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles. Paste a muted account’s `npub` or `nprofile` to open its profile. Its posts stay hidden until you unmute it.
 
 ## Keys
 

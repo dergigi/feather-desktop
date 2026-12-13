@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-13
+
+### Changed
+
+- Press `3` after switching feeds to return to the selected notification. Back also remembers which row you clicked.
+- When a reaction or repost points to a missing post, Feather uses its relay hint on opening. For a reaction to an unsupported kind, the browser opens the public note ID on njump.to.
+
+### Fixed
+
+- A zap to your profile opens the sender’s profile. If the sender is anonymous, you stay in Notifications.
+- Search accepts a muted account’s `npub` or `nprofile` and keeps its posts hidden.
+
 ## [0.103.0] - 2026-12-13
 
 ### Added
@@ -1091,7 +1103,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.103.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.104.0...HEAD
+[0.104.0]: https://github.com/dergigi/feather-desktop/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/dergigi/feather-desktop/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/dergigi/feather-desktop/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...v0.101.0
