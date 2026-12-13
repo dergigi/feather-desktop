@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.4] - 2026-12-13
+
+### Fixed
+
+- The Issues tab and empty issue list use Android’s bug icon. The repository shortcut in Settings uses the same code brackets as Projects.
+
 ## [0.111.3] - 2026-12-13
 
 ### Changed
@@ -1196,7 +1202,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...HEAD
+[0.111.4]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...v0.111.4
 [0.111.3]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...v0.111.1
