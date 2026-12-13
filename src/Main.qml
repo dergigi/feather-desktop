@@ -39,16 +39,65 @@ ApplicationWindow {
         target: Qt.application
         function onAboutToQuit() { issueForm.flush() }
     }
-    readonly property bool tracker: backend.mode === "repository"
-    readonly property string repository: tracker ? backend.target.split("/").slice(2).join("/") : ""
-    readonly property string issueFilter: tracker ? backend.target.split("/")[0] : "all"
-    readonly property int issueCount: tracker ? Number(backend.target.split("/")[1]) : 100
+    // A resize can hide a column, but never the one being read. Keep the
+    // other views alive so widening restores their history and scroll offsets.
+    property int columnIndex: 0
+    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(6, Math.floor(width / 460))) : 1
+    property int firstColumn: 0
+    property int createdColumns: 1
+    function paneAt(index) {
+        const loader = index ? neighbors.itemAt(index - 1) : primary
+        return (loader as Loader)?.item
+    }
+    readonly property var pane: paneAt(columnIndex)
+    function layoutColumns() {
+        if (!backend.loggedIn) { createdColumns = 1; firstColumn = 0; return }
+        firstColumn = Math.max(0, Math.min(firstColumn, createdColumns - columnCount, columnIndex),
+                               columnIndex + 1 - columnCount)
+        createdColumns = Math.max(createdColumns, firstColumn + columnCount)
+        const columns = []
+        for (let i = 0; i < columnCount; ++i) columns.push(firstColumn + i)
+        backend.setColumns(columns, columnIndex)
+    }
+    onColumnCountChanged: Qt.callLater(layoutColumns)
+    function activateColumn(index) {
+        if (index === columnIndex || !backend.loggedIn || !readerAvailable) return
+        if (alerts.editing) alerts.finishSearch()
+        actionsFor = ""
+        expandedId = ""
+        columnIndex = index
+        layoutColumns()
+        backend.focusIndex(list.currentIndex)
+        if (lookup) searchPage.focusQuery()
+        else list.forceActiveFocus()
+    }
+    function stepColumn(direction) {
+        const next = columnIndex - firstColumn + (rtl ? -direction : direction)
+        activateColumn(firstColumn + (next + columnCount) % columnCount)
+    }
+    ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(-1) }
+    ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(1) }
+
+    readonly property var list: pane.feed
+    readonly property var bar: pane.toolbar
+    readonly property var categories: pane.footer
+    readonly property var feedHint: pane.hintBubble
+    readonly property var selector: pane.tabs
+    readonly property var moreReference: pane.moreButton
+    readonly property var shareDrag: pane.dragSource
+    readonly property var composeFab: pane.composeButton
+    readonly property var alerts: pane.filters
+    readonly property var searchPage: pane.discovery
+    readonly property bool tracker: pane.tracker
+    readonly property string repository: pane.repository
+    readonly property string issueFilter: pane.issueFilter
+    readonly property int issueCount: pane.issueCount
     function openTracker(address) {
         if (address && address !== repository) go("repository", "all/100/" + address)
     }
     function browseIssues(filter, count) {
         if (!tracker || count > 600 || (filter === issueFilter && count === issueCount)) return
-        restore = filter === issueFilter ? position() : {top: true}
+        win.pane.restore = filter === issueFilter ? win.pane.position() : {top: true}
         backend.visit("repository", filter + "/" + count + "/" + repository)
     }
     function newIssue(feature) {
@@ -57,24 +106,19 @@ ApplicationWindow {
         issueForm.show(feature, repository, "", hints)
     }
     property Poll pollOverlay: null
-    property var places: ({})
-    readonly property bool profilePage: backend.mode !== "thread" && backend.mode !== "search"
-        && /^[a-f0-9]{64}$/.test(backend.target)
-    readonly property string hashtag: backend.target.startsWith("#") && backend.mode !== "search"
-        ? backend.target.slice(1).split(" ")[0] : ""
-    readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
-    readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
+    readonly property bool profilePage: pane.profilePage
+    readonly property string hashtag: pane.hashtag
+    readonly property bool tagFollowed: pane.tagFollowed
     readonly property bool returning: !!account.bridge?.hasSession
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
-    readonly property bool lookup: backend.mode === "lookup"
+    readonly property bool lookup: pane.lookup
     readonly property bool quiet: !introducing && unobstructed && !playback.compactActive
     readonly property bool unobstructed: !lookup && clearReader
     readonly property bool clearReader: readerAvailable && !(alerts.visible && alerts.editing)
     readonly property bool readerAvailable: !startup.active && !playback.choosingSpeed && !firstFollow.visible && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
-    property int gridColumn: 0
     // A delegate may disappear while its gallery or thread stays open.
     // URLs survive reordering when another attachment finishes loading.
     property var photoSelections: ({})
@@ -87,12 +131,12 @@ ApplicationWindow {
         if (keys.length > 64) delete selections[keys[0]]
         photoSelections = selections
     }
-    readonly property var tile: focusedCell?.note.grid?.[Math.min(gridColumn, focusedCell.note.grid.length - 1)]
+    readonly property var tile: focusedCell?.note.grid?.[Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1)]
     readonly property var current: tile?.note || focusedCell?.note || ({})
     function stepPhoto(direction) {
-        const index = list.currentIndex * 3 + Math.min(gridColumn, focusedCell.note.grid.length - 1) + direction
+        const index = list.currentIndex * 3 + Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1) + direction
         if (index < 0 || !backend.get(Math.floor(index / 3)).grid?.[index % 3]) return
-        gridColumn = index % 3
+        win.pane.gridColumn = index % 3
         jump(Math.floor(index / 3))
     }
     function openGrid() {
@@ -101,15 +145,6 @@ ApplicationWindow {
     readonly property bool picked: reading && !!current.id && !current.gap && !current.tag
     readonly property color rail: theme.light ? "#b9cdd8" : "#425864"
     readonly property bool animate: Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
-    property var history: []
-    property var restore: null
-    property bool keyboard: false
-    // ListView releases offscreen delegates and rebuilds them on a feed reset.
-    property var unfolded: []
-    function toggleProse(id) {
-        unfolded = unfolded.includes(id) ? unfolded.filter(key => key !== id)
-            : [...unfolded.slice(-63), id]
-    }
     property string expandedId: ""
     property string detailPage: backend.mode + "/" + backend.target
     onDetailPageChanged: expandedId = ""
@@ -202,26 +237,6 @@ ApplicationWindow {
                 && backend.addressLink(row.address)) openReference(row.address)
         else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
     }
-    function position() {
-        let i = list.indexAt(10, list.contentY + list.cover + 1)
-        if (i < 0) i = list.currentIndex
-        const first = list.itemAtIndex(i)
-        const saved = {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "",
-                       first: first ? backend.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
-                       top: list.atYBeginning, toolbar: bar.fraction}
-        if (backend.mode === "thread" && first) {
-            // A lookup can replace several gaps at once. Keep only the IDs
-            // and pixel positions already measured in the visible area.
-            saved.anchors = []
-            for (let j = i; j < list.count; ++j) {
-                const cell = list.itemAtIndex(j)
-                if (!cell || cell.y >= list.contentY + list.height) break
-                const row = backend.get(j)
-                saved.anchors.push({id: row.id, offset: list.contentY - cell.y, gap: row.gap || ""})
-            }
-        }
-        return saved
-    }
     function returnToPosts() {
         if (feedHint.visible) preferences.feedHintSeen = true
         if (!bar.floating) return
@@ -230,16 +245,16 @@ ApplicationWindow {
         // directly, in which case the most recent anchor lives in history.
         if (backend.mode !== "home") {
             let previous = null
-            for (let i = history.length - 1; i >= 0; --i) {
-                if (history[i].page === "home" && !history[i].arg) {
-                    previous = history[i]
-                    history = history.slice(0, i)
+            for (let i = win.pane.history.length - 1; i >= 0; --i) {
+                if (win.pane.history[i].page === "home" && !win.pane.history[i].arg) {
+                    previous = win.pane.history[i]
+                    win.pane.history = win.pane.history.slice(0, i)
                     break
                 }
             }
             selectFeed("home", previous)
         }
-        if (restore) restore.toolbar = 1
+        if (win.pane.restore) win.pane.restore.toolbar = 1
         bar.fraction = 1
     }
     function selectFeed(name, anchor = null) {
@@ -255,24 +270,24 @@ ApplicationWindow {
             else jump(0)
             return
         }
-        const here = restore ? Object.assign({}, restore, {page: backend.mode, arg: backend.target}) : position()
+        const here = win.pane.restore ? Object.assign({}, win.pane.restore, {page: backend.mode, arg: backend.target}) : win.pane.position()
         const previous = here.page + "/" + here.arg
-        const saved = Object.assign({}, places)
+        const saved = Object.assign({}, win.pane.places)
         delete saved[previous]
         saved[previous] = here
         const keys = Object.keys(saved)
         if (keys.length > 64) delete saved[keys[0]]
-        places = saved
+        win.pane.places = saved
         // The home pages share one floating toolbar, even when their list
         // anchors differ. Horizontal navigation only lifts the selector.
-        restore = Object.assign({}, anchor || places[pageId + "/" + key] || {top: true})
+        win.pane.restore = Object.assign({}, anchor || win.pane.places[pageId + "/" + key] || {top: true})
         if (bar.floating && (!key || pageId === "notifications")) {
-            restore.toolbar = pageId === "lookup" ? 1 : here.toolbar ?? bar.fraction
+            win.pane.restore.toolbar = pageId === "lookup" ? 1 : here.toolbar ?? bar.fraction
             categories.reveal()
         } else if (key === backend.target && (profilePage || hashtag)) {
-            restore.toolbar = here.toolbar ?? bar.fraction
+            win.pane.restore.toolbar = here.toolbar ?? bar.fraction
         }
-        if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) history = history.slice(-23).concat([here])
+        if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
@@ -287,21 +302,21 @@ ApplicationWindow {
         // Reopening a pointer can supply a new relay for a missing event.
         // Refresh the lookup without adding the same destination to Back.
         if (page !== "search" || !backend.isCurrentReference(arg))
-            history = history.slice(-23).concat([position()])
-        restore = {id: page === "thread" ? arg : "", top: page !== "thread"}
+            win.pane.history = win.pane.history.slice(-23).concat([win.pane.position()])
+        win.pane.restore = {id: page === "thread" ? arg : "", top: page !== "thread"}
         backend.visit(page, arg)
     }
     function back() {
         if (actionsFor) { actionsFor = ""; return }
-        if (!history.length) return
-        restore = history[history.length - 1]
-        history = history.slice(0, -1)
-        backend.visit(restore.page, restore.page === "notifications" ? sync.filterArg : restore.arg)
+        if (!win.pane.history.length) return
+        win.pane.restore = win.pane.history[win.pane.history.length - 1]
+        win.pane.history = win.pane.history.slice(0, -1)
+        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg)
     }
     function focusThread() {
         const index = backend.locate(backend.profile.threadId || "")
-        if (index < 0 || restore) return
-        keyboard = true
+        if (index < 0 || win.pane.restore) return
+        win.pane.keyboard = true
         list.cancelFlick()
         bar.fraction = 1
         list.pinHeader = false
@@ -316,7 +331,7 @@ ApplicationWindow {
         if (!list.count) return
         const before = list.contentY
         list.pinHeader = i <= 0
-        keyboard = true
+        win.pane.keyboard = true
         list.currentIndex = Math.max(0, Math.min(i, list.count-1))
         list.positionViewAtIndex(list.currentIndex, ListView.Contain)
         if (i <= 0) list.showBeginning()
@@ -357,7 +372,7 @@ ApplicationWindow {
         if (direction < 0 && next >= 0 && win.detailNote.kind === 30023
                 && backend.get(next).id === backend.profile.threadId) {
             actionsFor = ""
-            keyboard = true
+            win.pane.keyboard = true
             list.pinHeader = false
             list.currentIndex = next
             list.positionViewAtIndex(next, ListView.End)
@@ -451,54 +466,7 @@ ApplicationWindow {
         }
         function onPhotoCopied(ok) { win.notify(ok ? qsTr("Image file copied") : qsTr("Could not copy image file"), !ok) }
         function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable"), !path) }
-        function onBeforeUpdate() {
-            if (!win.restore) {
-                win.restore = win.position()
-                if (backend.mode === "thread") {
-                    win.restore.floorId = list.entryId
-                    win.restore.floorOffset = list.entryOffset
-                    const i = backend.locate(backend.profile.threadId || "")
-                    if (i >= 0) list.previousSummary = win.summary(backend.get(i))
-                }
-            }
-        }
-        function onUpdated() {
-            list.requesting = false
-            const saved = win.restore || {}
-            bar.fraction = saved.toolbar ?? 1
-            list.forceLayout()
-            const thread = backend.mode === "thread"
-            const focus = thread ? backend.locate(backend.profile.threadId || "") : -1
-            let first = backend.locate(saved.first || "")
-            let offset = saved.offset || 0
-            if (thread && saved.anchors) {
-                for (const candidate of saved.anchors) {
-                    const index = backend.locate(candidate.id)
-                    if (index < 0 || (backend.get(index).gap || "") !== candidate.gap) continue
-                    first = index
-                    offset = candidate.offset
-                    break
-                }
-            }
-            const selected = backend.locate(saved.id || "")
-            const i = selected >= 0 ? selected : Math.max(0, focus)
-            win.gridColumn = backend.mode === "photos" && selected >= 0 ? backend.photoIndex(saved.id) % 3 : 0
-            list.currentIndex = list.count ? i : -1
-            // Back establishes a new scroll limit at the saved reading
-            // position. Live snapshots retain it even as row indices change.
-            const floor = thread && saved.floorId ? backend.locate(saved.floorId) : -1
-            const returning = thread && !saved.floorId && first >= 0
-            list.setEntry(floor >= 0 ? floor : returning ? first : focus,
-                          floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
-            list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
-            if (list.pinHeader) list.showBeginning()
-            else {
-                const anchor = first >= 0 ? first : focus >= 0 ? focus : i
-                list.alignRow(anchor, first >= 0 ? offset : -list.cover)
-            }
-            win.restore = null
-            list.previousSummary = ""
-        }
+
     }
 
     function closeReaderOverlays() {
@@ -538,34 +506,30 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
-            list.requesting = false
             gifSearch.forget()
             notices.clear()
             readerStatus.defer()
             playback.videoRatios = ({})
             issuePublisher.session(pubkey)
             win.actionsFor = ""
-            win.unfolded = []
             win.photoSelections = ({})
-            win.history = []
-            win.restore = null
             win.closeReaderOverlays()
             quickSearch.clearSession()
-            searchPage.clearSession()
             win.expandedId = ""
             passageMenu.clear()
             postMenu.row = ({})
             postMenu.passage = ""
             translations.reset()
             identities.reset()
-            alerts.query = ""
-            win.places = ({})
-            bar.fraction = 1
-            categories.resetReveal()
+            win.columnIndex = 0
+            win.firstColumn = 0
+            win.pane.reset()
+            win.createdColumns = 1
             if (pubkey && !win.introducing) preferences.welcomed = true
             if (pubkey) backend.login(pubkey)
             else backend.logout()
             sync.session(pubkey)
+            win.layoutColumns()
         }
         onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
         onActionNotice: (message, warning, details) => notices.push(message, warning, details)
@@ -759,7 +723,7 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
     readonly property bool browsingTabs: win.clearReader && !win.introducing && backend.loggedIn && categories.visible
-    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.history.length ? win.back() : win.returnToPosts() }
+    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.pane.history.length ? win.back() : win.returnToPosts() }
     Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
     // Modified shortcuts remain usable while a feed's search field has focus.
@@ -843,7 +807,7 @@ ApplicationWindow {
     function refreshFeed() {
         if (!backend.loggedIn || win.lookup || list.refreshing) return
         if (alerts.visible && sync.warning) sync.refresh(true)
-        if (backend.mode !== "thread") restore = {top: true}
+        if (backend.mode !== "thread") win.pane.restore = {top: true}
         list.requesting = true
         backend.visit(backend.mode, backend.target)
     }
@@ -1055,7 +1019,7 @@ ApplicationWindow {
     property PersonStrip personControls
     readonly property var revealedPerson: personControls?.visible ? personControls.person : null
     readonly property color moderation: theme.light ? "#a83838" : "#f1a4a4"
-    readonly property string profileToken: "profile/" + backend.target
+    readonly property string profileToken: pane.profileToken
     readonly property string actionToken: profilePage ? profileToken : current.id || ""
     readonly property var actionPerson: profilePage ? backend.profile : current
     function eligible(person) {
@@ -1124,7 +1088,7 @@ ApplicationWindow {
     }
     // Reference actions belong to the page, even when J/K selects a reply.
     readonly property var detailNote: backend.threadNote
-    readonly property string publicPointer: profilePage ? backend.npub(backend.target) : detailNote.pointer || ""
+    readonly property string publicPointer: pane.publicPointer
     readonly property string shareLink: !publicPointer || !backend.loggedIn ? ""
         : (!profilePage && detailNote.kind === 1621 ? "https://gitworkshop.dev/" : "https://njump.to/") + publicPointer
     readonly property string shareTitle: profilePage ? qsTr("Share profile") : qsTr("Share note")
@@ -1405,7 +1369,7 @@ ApplicationWindow {
     }
 
     component ProfileAction: IconButton {
-        width: page.width < 504 ? 36 : 42
+        width: win.width / win.columnCount < 520 ? 36 : 42
         height: 40
         tint: win.blue
     }
@@ -1833,31 +1797,203 @@ ApplicationWindow {
                 onClicked: account.showAccount()
             }
         }
+        Loader { id: primary; readonly property int slot: 0; sourceComponent: readerPane }
+        Repeater {
+            id: neighbors
+            model: 5
+            Loader {
+                required property int index
+                readonly property int slot: index + 1
+                active: slot < win.createdColumns
+                sourceComponent: readerPane
+            }
+        }
+    }
+
+    Component {
+        id: readerPane
         Item {
-            id: page
-            readonly property bool gutters: win.width >= width + 140
-            visible: backend.loggedIn
-            width: Math.min(parent.width - 16, 704)
-            anchors.horizontalCenter: parent.horizontalCenter
-            height: parent.height
+            id: lane
+            readonly property var host: parent
+            readonly property int slot: host?.slot ?? 0
+            readonly property var view: backend.column(slot)
+            readonly property bool selected: win.columnIndex === slot
+            readonly property bool multiple: win.columnCount > 1
+            readonly property bool gutters: !multiple && win.width >= width + 140
+            readonly property int offset: slot - win.firstColumn
+            readonly property real available: win.width / win.columnCount
+            visible: backend.loggedIn && offset >= 0 && offset < win.columnCount
+            width: Math.floor(Math.min(available - 16, 704))
+            x: Math.round((win.rtl ? win.columnCount - offset - 1 : offset) * available + (available - width) / 2)
+            height: win.height
+            property var history: []
+            property var restore: null
+            property var places: ({})
+            // Keep expansions local even if two columns show the same note.
+            property var unfolded: []
+            function toggleProse(id) {
+                unfolded = unfolded.includes(id) ? unfolded.filter(key => key !== id)
+                    : [...unfolded.slice(-63), id]
+            }
+            property int gridColumn: 0
+            property bool keyboard: false
+            readonly property bool tracker: view.mode === "repository"
+            readonly property string repository: tracker ? view.target.split("/").slice(2).join("/") : ""
+            readonly property string issueFilter: tracker ? view.target.split("/")[0] : "all"
+            readonly property int issueCount: tracker ? Number(view.target.split("/")[1]) : 100
+            readonly property bool profilePage: view.mode !== "thread" && view.mode !== "search"
+                && /^[a-f0-9]{64}$/.test(view.target)
+            readonly property string profileToken: "profile/" + view.target
+            readonly property string hashtag: view.target.startsWith("#") && view.mode !== "search"
+                ? view.target.slice(1).split(" ")[0] : ""
+            readonly property string topicAuthor: hashtag ? view.target.split(" ")[1] || "" : ""
+            readonly property bool tagFollowed: !!hashtag && !!view.profile.hashtags?.includes(hashtag)
+            readonly property bool lookup: view.mode === "lookup"
+            readonly property string publicPointer: profilePage ? backend.npub(view.target) : view.threadNote.pointer || ""
+            readonly property string expandedId: selected ? win.expandedId : ""
+            property alias feed: list
+            property alias toolbar: bar
+            property alias footer: categories
+            property alias hintBubble: feedHint
+            property alias tabs: selector
+            property alias moreButton: moreReference
+            property alias dragSource: shareDrag
+            property alias composeButton: composeFab
+            property alias filters: alerts
+            property alias discovery: searchPage
+            function reset() {
+                list.requesting = false
+                history = []
+                restore = null
+                places = ({})
+                unfolded = []
+                keyboard = false
+                gridColumn = 0
+                searchPage.clearSession()
+                alerts.query = ""
+                bar.fraction = 1
+                categories.resetReveal()
+            }
+            // Select before child controls handle a press. Pass the original
+            // event through so one click can open a note in another column.
+            MouseArea {
+                anchors.fill: parent
+                z: 10
+                acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                onPressed: mouse => {
+                    win.activateColumn(lane.slot)
+                    mouse.accepted = false
+                }
+                onWheel: wheel => {
+                    win.activateColumn(lane.slot)
+                    wheel.accepted = false
+                }
+            }
+            Rectangle {
+                visible: lane.multiple && lane.offset > 0
+                x: win.rtl ? parent.width + 7 : -8
+                width: 1
+                height: parent.height
+                color: Qt.alpha(win.rail, 0.6)
+            }
+            Rectangle {
+                visible: lane.multiple && lane.selected
+                z: 8
+                width: parent.width
+                height: 2
+                color: win.blue
+            }
+            function position() {
+                let i = list.indexAt(10, list.contentY + list.cover + 1)
+                if (i < 0) i = list.currentIndex
+                const first = list.itemAtIndex(i)
+                const note = lane.view.get(list.currentIndex)
+                const saved = {page: lane.view.mode, arg: lane.view.target,
+                               id: note.grid?.[lane.gridColumn]?.key || note.id || "",
+                               first: first ? lane.view.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
+                               top: list.atYBeginning, toolbar: bar.fraction}
+                if (lane.view.mode === "thread" && first) {
+                    // A lookup can replace several gaps at once. Keep only the IDs
+                    // and pixel positions already measured in the visible area.
+                    saved.anchors = []
+                    for (let j = i; j < list.count; ++j) {
+                        const cell = list.itemAtIndex(j)
+                        if (!cell || cell.y >= list.contentY + list.height) break
+                        const row = lane.view.get(j)
+                        saved.anchors.push({id: row.id, offset: list.contentY - cell.y, gap: row.gap || ""})
+                    }
+                }
+                return saved
+            }
+            Connections {
+                target: lane.view
+                function onBeforeUpdate() {
+                    if (!lane.restore) {
+                        lane.restore = lane.position()
+                        if (lane.view.mode === "thread") {
+                            lane.restore.floorId = list.entryId
+                            lane.restore.floorOffset = list.entryOffset
+                            const i = lane.view.locate(lane.view.profile.threadId || "")
+                            if (i >= 0) list.previousSummary = win.summary(lane.view.get(i))
+                        }
+                    }
+                }
+                function onUpdated() {
+                    list.requesting = false
+                    const saved = lane.restore || {}
+                    bar.fraction = saved.toolbar ?? 1
+                    list.forceLayout()
+                    const thread = lane.view.mode === "thread"
+                    const focus = thread ? lane.view.locate(lane.view.profile.threadId || "") : -1
+                    let first = lane.view.locate(saved.first || "")
+                    let offset = saved.offset || 0
+                    if (thread && saved.anchors) {
+                        for (const candidate of saved.anchors) {
+                            const index = lane.view.locate(candidate.id)
+                            if (index < 0 || (lane.view.get(index).gap || "") !== candidate.gap) continue
+                            first = index
+                            offset = candidate.offset
+                            break
+                        }
+                    }
+                    const selected = lane.view.locate(saved.id || "")
+                    const i = selected >= 0 ? selected : Math.max(0, focus)
+                    lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(saved.id) % 3 : 0
+                    list.currentIndex = list.count ? i : -1
+                    // Back establishes a new scroll limit at the saved reading
+                    // position. Live snapshots retain it even as row indices change.
+                    const floor = thread && saved.floorId ? lane.view.locate(saved.floorId) : -1
+                    const returning = thread && !saved.floorId && first >= 0
+                    list.setEntry(floor >= 0 ? floor : returning ? first : focus,
+                                  floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
+                    list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
+                    if (list.pinHeader) list.showBeginning()
+                    else {
+                        const anchor = first >= 0 ? first : focus >= 0 ? focus : i
+                        list.alignRow(anchor, first >= 0 ? offset : -list.cover)
+                    }
+                    lane.restore = null
+                    list.previousSummary = ""
+                }
+            }
             Rectangle {
                 id: bar
                 property real fraction: 1
-                readonly property bool floating: !win.profilePage && !win.hashtag && !win.tracker
-                    && backend.mode !== "thread" && backend.mode !== "search"
+                readonly property bool floating: !lane.profilePage && !lane.hashtag && !lane.tracker
+                    && lane.view.mode !== "thread" && lane.view.mode !== "search"
                 color: floating ? "transparent" : win.color
                 y: (fraction - 1) * height
-                z: win.profilePage ? 5 : 3
+                z: lane.profilePage ? 5 : 3
                 onFloatingChanged: if (!floating) categories.resetReveal()
-                readonly property string route: backend.mode + "/" + backend.target
+                readonly property string route: lane.view.mode + "/" + lane.view.target
                 onRouteChanged: {
-                    bar.fraction = win.restore?.toolbar ?? 1
-                    win.actionsFor = ""
+                    bar.fraction = lane.restore?.toolbar ?? 1
+                    if (lane.selected) win.actionsFor = ""
                 }
                 width: parent.width
-                height: win.hashtag || win.tracker ? 120 : floating ? 64 : 76
+                height: lane.hashtag || lane.tracker ? 120 : floating ? 64 : 76
                 RowLayout {
-                    visible: win.tracker
+                    visible: lane.tracker
                     width: parent.width - 66
                     x: 54
                     y: 12
@@ -1869,7 +2005,7 @@ ApplicationWindow {
                         font.pixelSize: win.unit * 1.24
                         font.weight: Font.DemiBold
                         textFormat: Text.PlainText
-                        text: win.repository.slice(71)
+                        text: lane.repository.slice(71)
                     }
                     IconButton {
                         glyph: "bug-report"; hint: qsTr("Report a bug")
@@ -1881,7 +2017,7 @@ ApplicationWindow {
                     }
                 }
                 Row {
-                    visible: win.tracker
+                    visible: lane.tracker
                     x: 22
                     y: 68
                     spacing: 8
@@ -1890,7 +2026,7 @@ ApplicationWindow {
                         AbstractButton {
                             id: chip
                             required property var modelData
-                            readonly property bool active: win.issueFilter === modelData[0]
+                            readonly property bool active: lane.issueFilter === modelData[0]
                             width: Math.max(66, chipLabel.implicitWidth + 32)
                             height: 34
                             focusPolicy: Qt.NoFocus
@@ -1909,23 +2045,23 @@ ApplicationWindow {
                                 verticalAlignment: Text.AlignVCenter
                                 color: chip.active ? win.blue : win.muted
                             }
-                            onClicked: win.browseIssues(modelData[0], win.issueCount)
+                            onClicked: win.browseIssues(modelData[0], lane.issueCount)
                         }
                     }
                 }
                 RowLayout {
-                    visible: !!win.hashtag
+                    visible: !!lane.hashtag
                     anchors.horizontalCenter: parent.horizontalCenter
                     width: Math.min(parent.width - 8, 460)
                     y: 66
                     spacing: 6
                     Avatar {
-                        visible: !!win.topicAuthor
+                        visible: !!lane.topicAuthor
                         Layout.preferredWidth: 32
                         Layout.preferredHeight: 32
-                        person: backend.profile.topicAuthor || ({})
-                        TapHandler { onTapped: win.go("profile", win.topicAuthor) }
-                        Accessible.name: backend.profile.topicAuthor?.name || ""
+                        person: lane.view.profile.topicAuthor || ({})
+                        TapHandler { onTapped: win.go("profile", lane.topicAuthor) }
+                        Accessible.name: lane.view.profile.topicAuthor?.name || ""
                     }
                     Label {
                         Layout.fillWidth: true
@@ -1934,19 +2070,19 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
                         textFormat: Text.PlainText
-                        text: "#" + win.hashtag
+                        text: "#" + lane.hashtag
                     }
                     IconButton {
-                        selected: win.tagFollowed
+                        selected: lane.tagFollowed
                         glyph: selected ? "check" : "plus"
                         hint: selected ? qsTr("Unfollow hashtag") : qsTr("Follow hashtag")
                         onClicked: win.followHere()
                     }
                 }
                 Image {
-                    visible: !win.history.length && !win.profilePage && backend.mode !== "thread" && (!bar.floating || page.gutters)
+                    visible: !lane.history.length && !lane.profilePage && lane.view.mode !== "thread" && (!bar.floating || lane.gutters)
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: bar.floating ? -54 : 8
                     source: "qrc:/feather-desktop.svg"
@@ -1964,39 +2100,39 @@ ApplicationWindow {
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: bar.floating ? -54 : 0
-                    visible: (!bar.floating || page.gutters) && (!!win.history.length || win.profilePage || backend.mode === "thread")
+                    visible: (!bar.floating || lane.gutters) && (!!lane.history.length || lane.profilePage || lane.view.mode === "thread")
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 58
                     width: parent.width - toolbarActions.width - 78
                     font.pixelSize: win.unit * 1.15
                     font.weight: Font.DemiBold
                     textFormat: Text.PlainText
-                    readonly property bool article: win.detailNote.kind === 30023 && !!win.detailNote.title
-                    text: article ? win.detailNote.title : backend.profile.name || ""
+                    readonly property bool article: lane.view.threadNote.kind === 30023 && !!lane.view.threadNote.title
+                    text: article ? lane.view.threadNote.title : lane.view.profile.name || ""
                     elide: Text.ElideRight
-                    visible: article || (win.profilePage && list.headerItem &&
+                    visible: article || (lane.profilePage && list.headerItem &&
                         list.headerItem.y + list.profileHeader.identityBottom <= list.contentY)
                     TapHandler { enabled: parent.article; onTapped: win.jump(0) }
                 }
                 Row {
                     id: toolbarActions
-                    visible: !win.tracker
+                    visible: !lane.tracker
                     anchors.right: parent.right
-                    anchors.rightMargin: bar.floating && page.gutters ? -58 : 8
+                    anchors.rightMargin: bar.floating && lane.gutters ? -58 : 8
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
                     spacing: 6
                     IconButton {
-                        visible: !!win.publicPointer
+                        visible: !!lane.publicPointer
                         glyph: "share"
                         hint: win.shareTitle + " (Ctrl+Shift+S)"
                         onClicked: appPicker.share()
@@ -2012,21 +2148,21 @@ ApplicationWindow {
                     }
                     IconButton {
                         id: moreReference
-                        visible: !!win.publicPointer
+                        visible: !!lane.publicPointer
                         glyph: "overflow"
                         hint: qsTr("More reference actions (Alt+M)")
                         onClicked: win.referenceActions()
                     }
-                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: !bar.floating && page.width > 488; onClicked: help.open() }
+                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: !bar.floating && lane.width > 488; onClicked: help.open() }
                     IconButton {
-                        visible: win.profilePage
+                        visible: lane.profilePage
                         glyph: "settings"
                         hint: qsTr("Settings")
                         onClicked: settingsSheet.open()
                     }
                     AbstractButton {
                         id: accountButton
-                        visible: !win.profilePage
+                        visible: !lane.profilePage && (lane.selected || !bar.floating)
                         width: 48
                         height: 48
                         padding: 0
@@ -2055,12 +2191,12 @@ ApplicationWindow {
                             Avatar {
                                 width: bar.floating ? 36 : 48
                                 anchors.centerIn: parent
-                                person: backend.profile.self || ({})
+                                person: lane.view.profile.self || ({})
                                 Rectangle {
                                     width: 10; height: 10; radius: 5; z: 2
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
-                                    visible: !!backend.profile.locked?.length
+                                    visible: !!lane.view.profile.locked?.length
                                     color: win.blue
                                     border.color: win.color
                                 }
@@ -2079,7 +2215,7 @@ ApplicationWindow {
                 z: 6
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: categories.y + 8 - height
-                readonly property bool eligible: !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
+                readonly property bool eligible: lane.selected && !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
                 visible: eligible && !hintDelay.running
                 Timer { id: hintDelay; interval: 700; running: feedHint.eligible }
                 text: qsTr("Switch feeds with [ and ].")
@@ -2093,9 +2229,9 @@ ApplicationWindow {
             Rectangle {
                 id: categories
                 width: parent.width
-                height: win.profilePage || bar.floating ? 64 : 76
+                height: lane.profilePage || bar.floating ? 64 : 76
                 z: 4
-                visible: backend.mode !== "thread" && !win.tracker
+                visible: lane.view.mode !== "thread" && !lane.tracker
                 property real lift: 0
                 function resetReveal() {
                     grace.stop()
@@ -2121,16 +2257,16 @@ ApplicationWindow {
                     duration: win.animate ? 240 : 0
                     easing.type: Easing.InOutCubic
                 }
-                color: win.profilePage ? win.color : "transparent"
+                color: lane.profilePage ? win.color : "transparent"
                 readonly property real natural: list.headerItem
                     ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
-                y: win.profilePage ? Math.max(list.cover - height, natural)
-                    : bar.floating ? page.height - Math.max(bar.fraction, lift) * height : bar.y
+                y: lane.profilePage ? Math.max(list.cover - height, natural)
+                    : bar.floating ? lane.height - Math.max(bar.fraction, lift) * height : bar.y
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
-                    anchors.leftMargin: page.gutters ? -54 : 8
-                    visible: bar.floating && (page.gutters || !win.history.length)
+                    anchors.leftMargin: lane.gutters ? -54 : 8
+                    visible: lane.selected && bar.floating && (lane.gutters || !lane.history.length)
                     glyph: "help"; hint: qsTr("Keyboard shortcuts")
                     onClicked: help.open()
                 }
@@ -2138,7 +2274,7 @@ ApplicationWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 8
-                    visible: bar.floating && !page.gutters && !!win.history.length
+                    visible: bar.floating && !lane.gutters && !!lane.history.length
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     background: Rectangle { radius: height / 2; color: win.panel }
                     onClicked: win.back()
@@ -2149,14 +2285,14 @@ ApplicationWindow {
                     color: Qt.alpha(win.panel, bar.floating ? 0.82 : 0.96)
                     tint: win.blue
                     secondary: bar.floating ? win.blue : win.muted
-                    page: win.lookup ? "search" : backend.mode
+                    page: lane.lookup ? "search" : lane.view.mode
                     mainFeed: bar.floating
                     animate: win.animate
                     swiping: feedSwipe.active || touchSwipe.active
                     swipeOffset: touchSwipe.offset
-                    topic: !!win.hashtag
-                    profile: win.profilePage
-                    discovered: backend.profile.categories || []
+                    topic: !!lane.hashtag
+                    profile: lane.profilePage
+                    discovered: lane.view.profile.categories || []
                     onProgressChanged: if (progress !== index) categories.reveal()
                     onNavigate: page => win.selectFeed(page)
                     onReturnToPosts: win.returnToPosts()
@@ -2177,25 +2313,25 @@ ApplicationWindow {
                     id: touchSwipe
                     target: null
                     acceptedDevices: PointerDevice.TouchScreen
-                    enabled: win.browsingTabs
+                    enabled: lane.selected && win.browsingTabs
                     yAxis.enabled: false
                     dragThreshold: 16
                     readonly property real offset: !active ? 0
-                        : Math.max(-1, Math.min(1, (win.rtl ? 1 : -1) * activeTranslation.x / page.width))
+                        : Math.max(-1, Math.min(1, (win.rtl ? 1 : -1) * activeTranslation.x / lane.width))
                     onGrabChanged: (transition, event) => {
                         if (transition !== PointerDevice.UngrabExclusive || event.state !== EventPoint.Released) return
                         const dx = event.scenePosition.x - event.scenePressPosition.x
                         const dy = event.scenePosition.y - event.scenePressPosition.y
-                        if (Math.abs(dx) >= Math.min(96, page.width / 6) && Math.abs(dx) > 2 * Math.abs(dy))
+                        if (Math.abs(dx) >= Math.min(96, lane.width / 6) && Math.abs(dx) > 2 * Math.abs(dy))
                             selector.move((dx < 0 ? 1 : -1) * (win.rtl ? -1 : 1))
                     }
                 }
             }
 
-            // A horizontal touchpad stroke changes one page.
+            // A horizontal touchpad stroke changes one lane.
             WheelHandler {
                 id: feedSwipe
-                enabled: win.browsingTabs
+                enabled: lane.selected && win.browsingTabs
                 orientation: Qt.Horizontal
                 target: null
                 property real distance: 0
@@ -2207,7 +2343,7 @@ ApplicationWindow {
                 function overCarousel(row, x, y) { return row?.post?.overCarousel(x, y) }
                 function accepts(x, y) {
                     if (y < list.cover || (bar.floating && y >= categories.y)) return false
-                    if (win.lookup) return y > 72
+                    if (lane.lookup) return y > 72
                     const row = list.itemAt(x, y + list.contentY)
                     return !overCarousel(row, x, y)
                 }
@@ -2243,21 +2379,21 @@ ApplicationWindow {
             }
             NotificationFilters {
                 id: alerts
-                visible: backend.mode === "notifications" && backend.loggedIn
+                visible: lane.view.mode === "notifications" && backend.loggedIn
                 width: parent.width
                 y: 0
-                accountSpace: page.gutters ? 0 : 60
+                accountSpace: lane.gutters ? 0 : 60
                 z: 2
                 Rectangle { anchors.fill: parent; color: win.color; z: -1 }
-                mask: visible ? Number(backend.target) || 0 : 0
+                mask: visible ? Number(lane.view.target) || 0 : 0
                 searchHost: searchSlot
                 onChange: mask => {
                     if (mask === alerts.mask) return
-                    win.restore = {top: true}
+                    lane.restore = {top: true}
                     sync.edit({filters: mask})
                 }
                 onVisibleChanged: if (visible) sync.refresh(!!sync.warning)
-                onSearch: query => backend.searchNotifications(query)
+                onSearch: query => { if (lane.selected) backend.searchNotifications(query) }
             }
             ListView {
                 id: list
@@ -2269,7 +2405,7 @@ ApplicationWindow {
                     y: list.contentY
                     width: list.width
                     height: list.height
-                    visible: !!win.revealedPerson
+                    visible: lane.selected && !!win.revealedPerson
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onPressed: mouse => {
                         const controls = win.personControls
@@ -2281,8 +2417,8 @@ ApplicationWindow {
                 // The rail runs through the center of the 36 px author picture.
                 readonly property int railX: 24 + 18
                 readonly property int actionHeight: 48
-                visible: !win.lookup
-                anchors.bottomMargin: page.gutters ? 0 : 68
+                visible: !lane.lookup
+                anchors.bottomMargin: lane.gutters ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
                 // Keep the viewport fixed. The scrollable inset lets a reader
@@ -2290,25 +2426,25 @@ ApplicationWindow {
                 // scroll distance twice or interrupting a flick on resize.
                 // Main feeds share a bottom selector. Only the notifications
                 // filters and full-width tiles need an inset above the list.
-                readonly property bool inset: bar.floating && !page.gutters && !alerts.visible
-                    && ["photos", "apps", "zaps", "hashtags", "people"].includes(backend.mode)
+                readonly property bool inset: bar.floating && !lane.gutters && !alerts.visible
+                    && ["photos", "apps", "zaps", "hashtags", "people"].includes(lane.view.mode)
                 topMargin: alerts.visible ? alerts.height : !bar.floating || inset ? bar.height : 0
                 readonly property real startY: (headerItem?.y ?? originY) - topMargin
-                readonly property real travel: bar.height + (win.profilePage ? categories.height : 0)
+                readonly property real travel: bar.height + (lane.profilePage ? categories.height : 0)
                 readonly property real fullCover: bar.floating ? (alerts.visible ? alerts.height : 0) : travel
                 readonly property real cover: bar.floating ? fullCover : travel * bar.fraction
                 clip: true
-                model: backend
+                model: lane.view
                 cacheBuffer: 0
                 displayMarginBeginning: 160
                 displayMarginEnd: 200
                 // Keep the gesture on the outer list. A short or empty page
                 // still needs vertical drags even when there is no scroll range.
                 flickableDirection: Flickable.VerticalFlick
-                readonly property bool remote: !win.lookup && backend.mode !== "saved" && backend.mode !== "search"
+                readonly property bool remote: !lane.lookup && lane.view.mode !== "saved" && lane.view.mode !== "search"
                 property bool requesting: false
-                readonly property bool refreshing: remote && (requesting || !!backend.profile.refreshing)
-                readonly property bool canPull: remote && !refreshing && !backend.profile.restoring
+                readonly property bool refreshing: remote && (requesting || !!lane.view.profile.refreshing)
+                readonly property bool canPull: remote && !refreshing && !lane.view.profile.restoring
                 readonly property real pull: canPull && dragging ? Math.max(0, -verticalOvershoot) : 0
                 property bool releaseToRefresh: false
                 Accessible.role: Accessible.List
@@ -2323,11 +2459,11 @@ ApplicationWindow {
                     releaseToRefresh = verticalOvershoot <= -64
                 }
                 onDragEnded: {
-                    if (canPull && releaseToRefresh) win.refreshFeed()
+                    if (lane.selected && canPull && releaseToRefresh) win.refreshFeed()
                     releaseToRefresh = false
                 }
                 ScrollBar.vertical: ScrollBar {}
-                onCurrentIndexChanged: if (currentIndex >= 0) backend.focusIndex(currentIndex)
+                onCurrentIndexChanged: if (lane.selected && currentIndex >= 0) backend.focusIndex(currentIndex)
                 // Keep a newly opened profile at its banner while image sizes settle.
                 property bool pinHeader: true
                 function showBeginning() {
@@ -2346,10 +2482,10 @@ ApplicationWindow {
                 property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
-                bottomMargin: bar.floating ? (page.gutters ? 76 : 8) : tailSpace
+                bottomMargin: bar.floating ? (lane.gutters ? 76 : 8) : tailSpace
                 function setEntry(index, offset) {
                     entryIndex = index
-                    entryId = index >= 0 ? backend.get(index).id : ""
+                    entryId = index >= 0 ? lane.view.get(index).id : ""
                     entryOffset = offset
                     tailSpace = entryId ? height + entryOffset : 0
                 }
@@ -2380,32 +2516,33 @@ ApplicationWindow {
                 readonly property var profileHeader: headerItem
                 property real previousY: 0
                 onMovementStarted: {
+                    win.activateColumn(lane.slot)
                     if (feedHint.visible) preferences.feedHintSeen = true
                     pinHeader = false
                     win.actionsFor = ""
                     if (alerts.editing) alerts.finishSearch()
-                    win.keyboard = false
+                    lane.keyboard = false
                     previousY = contentY
                 }
                 function followScroll(delta) {
-                    if (win.restore || !travel) return
+                    if (lane.restore || !travel) return
                     bar.fraction = atYBeginning ? 1 : Math.max(0, Math.min(1, bar.fraction - delta / travel))
                 }
                 onContentYChanged: {
                     const delta = contentY - previousY
                     previousY = contentY
-                    if (!moving || win.restore) return
+                    if (!moving || lane.restore) return
                     followScroll(delta)
-                    if (!requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
+                    if (lane.selected && !requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
                 }
                 onMovementEnded: {
                     const i = indexAt(10, contentY + cover + 40)
                     if (i >= 0) currentIndex = i
-                    if (!requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
+                    if (lane.selected && !requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()
                 }
                 header: Item {
                     width: list.width
-                    visible: alerts.visible || win.profilePage || backend.mode === "search"
+                    visible: alerts.visible || lane.profilePage || lane.view.mode === "search"
                     height: alerts.visible ? alerts.searchHeight : heading.height
                     readonly property real identityBottom: heading.identityBottom
                     readonly property var quoteSelection: heading.quoteSelection
@@ -2422,38 +2559,38 @@ ApplicationWindow {
                     readonly property real identityBottom: identityRow.y + identityRow.height
                     width: list.width - 44
                     x: 22
-                    visible: win.profilePage || backend.mode === "search"
+                    visible: lane.profilePage || lane.view.mode === "search"
                     height: visible ? implicitHeight : 0
                     spacing: 10
                     Image {
                         width: parent.width
                         height: visible ? Math.round(width / 3) : 0
-                        visible: win.profilePage && !!backend.profile.banner
-                        source: visible ? backend.imageSource(backend.profile.banner) : ""
+                        visible: lane.profilePage && !!lane.view.profile.banner
+                        source: visible ? backend.imageSource(lane.view.profile.banner) : ""
                         sourceSize: Qt.size(1440,480)
                         asynchronous: true
                         fillMode: Image.PreserveAspectCrop
-                        TapHandler { onTapped: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)}, backend.profile.avatar ? 1 : 0) }
+                        TapHandler { onTapped: win.showAlbum({photos: [lane.view.profile.avatar,lane.view.profile.banner].filter(Boolean)}, lane.view.profile.avatar ? 1 : 0) }
                     }
                     RowLayout {
                         id: identityRow
                         width: parent.width
                         spacing: 14
                         Avatar {
-                            visible: win.profilePage
-                            person: backend.profile
+                            visible: lane.profilePage
+                            person: lane.view.profile
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 56
                             PersonTap {
-                                token: win.profileToken
-                                person: backend.profile
-                                onOpen: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)})
+                                token: lane.profileToken
+                                person: lane.view.profile
+                                onOpen: win.showAlbum({photos: [lane.view.profile.avatar,lane.view.profile.banner].filter(Boolean)})
                             }
                         }
                         PersonStrip {
                             profile: true
-                            person: backend.profile
-                            token: win.profileToken
+                            person: lane.view.profile
+                            token: lane.profileToken
                         }
                         ColumnLayout {
                             id: names
@@ -2470,12 +2607,12 @@ ApplicationWindow {
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
-                                text: win.profilePage ? backend.profile.name || "" : backend.target
+                                text: lane.profilePage ? lane.view.profile.name || "" : lane.view.target
                                 PersonTap {
-                                    enabled: win.profilePage
-                                    token: win.profileToken
-                                    person: backend.profile
-                                    onOpen: win.togglePerson(win.profileToken, backend.profile)
+                                    enabled: lane.profilePage
+                                    token: lane.profileToken
+                                    person: lane.view.profile
+                                    onOpen: win.togglePerson(lane.profileToken, lane.view.profile)
                                 }
                             }
                             IdentityBadge {
@@ -2483,74 +2620,74 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 details: verification
-                                claim: win.profilePage ? backend.profile.nip05 || "" : ""
-                                author: backend.profile.author === backend.target ? backend.target : ""
+                                claim: lane.profilePage ? lane.view.profile.nip05 || "" : ""
+                                author: lane.view.profile.author === lane.view.target ? lane.view.target : ""
                                 readonly property real claimY: (list.headerItem?.y || 0) + identityRow.y + names.y + y - list.contentY
                                 exposed: win.reading && claimY < list.height && claimY + height > bar.y + bar.height
                                     && (claimY < categories.y || claimY + height > categories.y + categories.height)
                                 Shortcut {
                                     sequence: "Shift+I"
-                                    enabled: identity.visible && identity.exposed
+                                    enabled: lane.selected && identity.visible && identity.exposed
                                     onActivated: identity.click()
                                 }
                             }
                             Text {
-                                visible: win.profilePage && !identity.claim && !!backend.profile.handle
-                                    && backend.profile.handle !== backend.profile.name
+                                visible: lane.profilePage && !identity.claim && !!lane.view.profile.handle
+                                    && lane.view.profile.handle !== lane.view.profile.name
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
-                                text: "@" + (backend.profile.handle || "")
+                                text: "@" + (lane.view.profile.handle || "")
                                 textFormat: Text.PlainText
                                 color: win.muted
                             }
                         }
                         Row {
-                            visible: win.profilePage && win.actionsFor !== win.profileToken
+                            visible: lane.profilePage && win.actionsFor !== lane.profileToken
                             ProfileAction {
-                                visible: win.isMuted(backend.target)
+                                visible: win.isMuted(lane.view.target)
                                 hint: qsTr("Muted account")
                                 glyph: "muted-person"
                                 tint: win.moderation
-                                onClicked: win.togglePerson(win.profileToken, backend.profile)
+                                onClicked: win.togglePerson(lane.profileToken, lane.view.profile)
                             }
                             ProfileAction {
-                                visible: backend.target !== account.pubkey
-                                readonly property bool active: win.following(backend.target)
+                                visible: lane.view.target !== account.pubkey
+                                readonly property bool active: win.following(lane.view.target)
                                 hint: active ? qsTr("Unfollow") : qsTr("Follow")
-                                enabled: !listEdits.pendingFollows.includes(backend.target)
+                                enabled: !listEdits.pendingFollows.includes(lane.view.target)
                                 glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
                                 onClicked: win.followHere()
                             }
                             ProfileAction {
-                                visible: backend.target === account.pubkey
+                                visible: lane.view.target === account.pubkey
                                 glyph: "people"
                                 hint: qsTr("Manage lists")
                                 onClicked: lists.show("following")
                             }
                             ProfileAction {
                                 id: website
-                                visible: !!backend.profile.website
+                                visible: !!lane.view.profile.website
                                 glyph: "website"
                                 hint: qsTr("Open profile homepage") + " (Shift+W)"
-                                onClicked: win.openTextLink(backend.profile.website)
+                                onClicked: win.openTextLink(lane.view.profile.website)
                                 Shortcut {
                                     sequence: "Shift+W"
-                                    enabled: win.reading && website.visible
+                                    enabled: lane.selected && win.reading && website.visible
                                     onActivated: website.click()
                                 }
                             }
                             ProfileAction {
                                 id: lightning
-                                visible: !!backend.profile.lightning
+                                visible: !!lane.view.profile.lightning
                                 glyph: "bolt"
                                 hint: qsTr("Copy Lightning address") + " (Shift+Z)"
                                 onClicked: {
-                                    backend.copySelection(backend.profile.lightning)
+                                    backend.copySelection(lane.view.profile.lightning)
                                     win.notify(qsTr("Lightning address copied"))
                                 }
                                 Shortcut {
                                     sequence: "Shift+Z"
-                                    enabled: win.reading && lightning.visible
+                                    enabled: lane.selected && win.reading && lightning.visible
                                     onActivated: lightning.click()
                                 }
                             }
@@ -2560,12 +2697,12 @@ ApplicationWindow {
                         id: biography
                         width: parent.width
                         spacing: 12
-                        visible: win.profilePage && !!backend.profile.about
-                        readonly property string owner: "bio:" + backend.target
-                        readonly property bool expanded: win.unfolded.includes(owner)
-                        readonly property var cards: backend.profile.bioQuotes || []
-                        readonly property var sections: !visible ? [] : expanded && backend.profile.bioParts
-                            ? backend.profile.bioParts : [{text: backend.profile.about}]
+                        visible: lane.profilePage && !!lane.view.profile.about
+                        readonly property string owner: "bio:" + lane.view.target
+                        readonly property bool expanded: lane.unfolded.includes(owner)
+                        readonly property var cards: lane.view.profile.bioQuotes || []
+                        readonly property var sections: !visible ? [] : expanded && lane.view.profile.bioParts
+                            ? lane.view.profile.bioParts : [{text: lane.view.profile.about}]
                         Repeater {
                             model: biography.sections.length
                             delegate: Loader {
@@ -2582,18 +2719,18 @@ ApplicationWindow {
                                         biography: true
                                         Shortcut {
                                             sequence: "Shift+X"
-                                            enabled: win.reading && win.profilePage && section.compact
+                                            enabled: lane.selected && win.reading && lane.profilePage && section.compact
                                             onActivated: profileText.toggleText()
                                         }
                                         hasCards: section.hasQuotes
-                                        onToggleRequested: win.toggleProse(section.bioKey)
+                                        onToggleRequested: lane.toggleProse(section.bioKey)
                                         previewLines: section.compact ? 3 : 0
                                         previews: false
                                         controller: playback
                                         selected: false
                                         noteId: section.bioKey
                                         parts: [section.part]
-                                        mentions: backend.profile.bioMentions || ({})
+                                        mentions: lane.view.profile.bioMentions || ({})
                                         onNavigate: link => win.openTextLink(link)
                                         onCopied: win.notify(qsTr("Copied"))
                                         onContextRequested: (editor, link) => passageMenu.show(null, editor, link, false, false)
@@ -2625,21 +2762,21 @@ ApplicationWindow {
                             glyph: "expand"
                             rotation: 180
                             hint: qsTr("Collapse biography")
-                            onClicked: win.toggleProse(biography.owner)
+                            onClicked: lane.toggleProse(biography.owner)
                         }
                         Shortcut {
                             sequence: "Shift+X"
-                            enabled: win.reading && biography.visible && biography.expanded
-                            onActivated: win.toggleProse(biography.owner)
+                            enabled: lane.selected && win.reading && biography.visible && biography.expanded
+                            onActivated: lane.toggleProse(biography.owner)
                         }
                     }
-                    Item { width: 1; height: win.profilePage ? categories.height : 18 }
+                    Item { width: 1; height: lane.profilePage ? categories.height : 18 }
                 }
                 delegate: Loader {
                     id: threadDelegate
                     required property int index
                     required property var note
-                    readonly property bool focusNote: backend.mode === "thread" && backend.profile.threadId === note.id
+                    readonly property bool focusNote: lane.view.mode === "thread" && lane.view.profile.threadId === note.id
                     readonly property var post: item as PostRow
                     readonly property string selection: post?.selection || ""
                     readonly property var directory: post?.directory || null
@@ -2647,8 +2784,8 @@ ApplicationWindow {
                     width: list.width
                     sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate
                         : note.person ? personDelegate : note.gap === "repost" || note.gap === "bookmarks" ? referenceDelegate
-                        : note.gap && list.count === 1 && backend.mode === "thread" && ["missing", "hidden"].includes(note.gap)
-                            ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
+                        : note.gap && list.count === 1 && lane.view.mode === "thread" && ["missing", "hidden"].includes(note.gap)
+                            ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && lane.expandedId !== note.id
                             && win.actionsFor !== note.id ? projectDelegate : postDelegate
                     Component {
                         id: projectDelegate
@@ -2680,11 +2817,11 @@ ApplicationWindow {
                             accent: win.blue
                             wash: win.wash
                             foreground: win.reading
-                            highlighted: win.keyboard && threadDelegate.ListView.isCurrentItem
-                                ? Math.min(win.gridColumn, tiles.length - 1) : -1
+                            highlighted: lane.selected && lane.keyboard && threadDelegate.ListView.isCurrentItem
+                                ? Math.min(lane.gridColumn, tiles.length - 1) : -1
                             onOpen: column => {
                                 list.currentIndex = threadDelegate.index
-                                win.gridColumn = column
+                                lane.gridColumn = column
                                 gallery.showGrid(tiles[column].key)
                             }
                         }
@@ -2802,7 +2939,7 @@ ApplicationWindow {
                     function expand() {
                         if (note.loading) return
                         list.currentIndex = index
-                        if (backend.mode === "thread") backend.expandThread(note.id)
+                        if (lane.view.mode === "thread") backend.expandThread(note.id)
                         else if (!note.gap) win.openNote(note)
                     }
                     Rectangle {
@@ -2812,7 +2949,7 @@ ApplicationWindow {
                         border.width: 3
                         border.color: win.blue
                         z: 2
-                        visible: !threadDelegate.note.grid && threadDelegate.ListView.isCurrentItem && win.keyboard
+                        visible: !threadDelegate.note.grid && threadDelegate.ListView.isCurrentItem && lane.selected && lane.keyboard
                     }
                     Rectangle {
                         visible: !!threadDelegate.note.railAbove
@@ -2935,7 +3072,7 @@ ApplicationWindow {
                         height: gap.revealed && gap.cached ? cachedText.implicitHeight + 16 : 0
                         visible: height > 0
                         clip: true
-                        onHeightChanged: if (gap.revealed && win.keyboard && list.currentIndex === gap.host.index)
+                        onHeightChanged: if (gap.revealed && lane.selected && lane.keyboard && list.currentIndex === gap.host.index)
                             Qt.callLater(keepVisible)
                         function keepVisible() {
                             if (gap.revealed && list.currentIndex === gap.host.index)
@@ -2980,14 +3117,14 @@ ApplicationWindow {
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
                     readonly property bool threaded: [1, 1111, 1244, 1222].includes(note.kind)
-                        && (backend.mode === "thread" || !!note.railAbove || !!note.railBelow)
+                        && (lane.view.mode === "thread" || !!note.railAbove || !!note.railBelow)
                     readonly property bool rootPost: threaded && !!note.conversationRoot
                     readonly property bool branch: threaded && !focusNote && !rootPost
                     readonly property real avatarTop: content.y + (articleDetail ? readerHeader.y + 6 : authorRow.y + authorPicture.y)
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
-                    readonly property bool appCard: !!note.catalog?.app && backend.mode !== "thread"
-                        && win.expandedId !== note.id && win.actionsFor !== note.id
+                    readonly property bool appCard: !!note.catalog?.app && lane.view.mode !== "thread"
+                        && lane.expandedId !== note.id && win.actionsFor !== note.id
                     readonly property bool articleDetail: note.kind === 30023 && focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     property var selectedEditor: null
@@ -3099,7 +3236,7 @@ ApplicationWindow {
                             win.openNote(cell.note)
                         }
                     }
-                    readonly property real avatarInset: bar.floating && !page.gutters && !list.inset && index === 0 ? 48 : 0
+                    readonly property real avatarInset: bar.floating && !lane.gutters && !list.inset && index === 0 ? 48 : 0
                     Column {
                         id: tile
                         x: 24; y: 20
@@ -3135,9 +3272,9 @@ ApplicationWindow {
                         id: content
                         visible: !cell.article && !alertRow.active
                         x: 24
-                        y: cell.threaded || cell.note.zap ? 12 : win.tracker ? 16 : 24
+                        y: cell.threaded || cell.note.zap ? 12 : lane.tracker ? 16 : 24
                         width: parent.width - 2 * x
-                        spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 12
+                        spacing: cell.articleDetail ? 20 : lane.tracker || cell.note.zap ? 8 : 12
                         Attribution {
                             x: cell.note.railAbove ? 48 : 0
                             width: content.width - x - cell.avatarInset
@@ -3171,7 +3308,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             id: authorRow
-                            visible: !cell.articleDetail && !cell.note.zap && !win.tracker && !cell.appCard
+                            visible: !cell.articleDetail && !cell.note.zap && !lane.tracker && !cell.appCard
                             width: parent.width - cell.avatarInset
                             height: Math.max(48, implicitHeight)
                             spacing: 12
@@ -3393,7 +3530,7 @@ ApplicationWindow {
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
                                 onBookmark: entry => win.openBookmark(entry)
-                                onBookmarkWindow: (listId, first) => backend.focusBookmarks(listId, first)
+                                onBookmarkWindow: (listId, first) => { if (lane.selected) backend.focusBookmarks(listId, first) }
                                 onVisibleKeys: keys => backend.requestContacts(keys)
                             }
                         }
@@ -3403,7 +3540,7 @@ ApplicationWindow {
                             visible: active
                             sourceComponent: Catalog {
                                 catalog: cell.note.catalog || ({})
-                                current: win.picked && cell.host.ListView.isCurrentItem
+                                current: lane.selected && win.picked && cell.host.ListView.isCurrentItem
                                 expanded: cell.focusNote
                                 unit: win.unit
                                 onThread: id => win.go("thread", id)
@@ -3475,10 +3612,10 @@ ApplicationWindow {
                             quoteBuilder: quoteFactory
                             quotes: cell.note.quotes || []
                             previewLines: cell.focusNote ? 0 : 12
-                            expanded: win.unfolded.includes(noteId)
+                            expanded: lane.unfolded.includes(noteId)
                             onToggleRequested: {
                                 list.currentIndex = cell.index
-                                win.toggleProse(noteId)
+                                lane.toggleProse(noteId)
                             }
                             noteId: cell.note.id
                             x: cell.branch ? 48 : 0
@@ -3517,14 +3654,14 @@ ApplicationWindow {
                                     glyph: "home"
                                     label: qsTr("Open app website")
                                     keys: "Alt+W"
-                                    current: win.picked && cell.host.ListView.isCurrentItem
+                                    current: lane.selected && win.picked && cell.host.ListView.isCurrentItem
                                 }
                                 AppLink {
                                     destination: cell.note.catalog?.repository || ""
                                     glyph: "github"
                                     label: qsTr("Open source repository")
                                     keys: "Alt+G"
-                                    current: win.picked && cell.host.ListView.isCurrentItem
+                                    current: lane.selected && win.picked && cell.host.ListView.isCurrentItem
                                 }
                                 Text {
                                     Layout.fillWidth: true
@@ -3659,7 +3796,7 @@ ApplicationWindow {
                                 poll: cell.note.poll || ({})
                                 pending: account.pending("vote", cell.note.id)
                                 busy: account.busy || pending
-                                current: win.picked && cell.host.ListView.isCurrentItem
+                                current: lane.selected && win.picked && cell.host.ListView.isCurrentItem
                                 onVote: choices => account.sendPoll(cell.note, choices)
                                 onProfile: key => win.go("profile", key)
                                 id: pollCard
@@ -3673,12 +3810,12 @@ ApplicationWindow {
                             id: detailsLoader
                             x: body.x
                             width: body.width
-                            active: win.expandedId === cell.note.id && win.canAct(cell.note)
+                            active: lane.expandedId === cell.note.id && win.canAct(cell.note)
                             visible: active
                             sourceComponent: NoteDetails {
                                 id: details
                                 note: cell.note
-                                current: win.picked && cell.host.ListView.isCurrentItem
+                                current: lane.selected && win.picked && cell.host.ListView.isCurrentItem
                                 onRevealRelays: {
                                     const bottom = details.mapToItem(list, 0, details.height).y
                                     const shift = Math.max(list.cover + 32, Math.min(bottom, list.height - 8))
@@ -3694,7 +3831,7 @@ ApplicationWindow {
                         }
                         Loader {
                             id: actions
-                            active: win.canAct(cell.note) && !win.tracker && !cell.appCard
+                            active: win.canAct(cell.note) && !lane.tracker && !cell.appCard
                             visible: active
                             // The 20 px icon's tail sits 8 px left of center.
                             x: more.visible ? 48 : cell.rootPost ? 4 : body.x - 12
@@ -3776,8 +3913,8 @@ ApplicationWindow {
                                     icon.width: 17
                                     icon.height: 17
                                     opacity: hovered ? 1 : 0.6
-                                    rotation: win.expandedId === barActions.post.id ? 180 : 0
-                                    hint: win.expandedId === barActions.post.id ? qsTr("Hide note details") : qsTr("Show note details")
+                                    rotation: lane.expandedId === barActions.post.id ? 180 : 0
+                                    hint: lane.expandedId === barActions.post.id ? qsTr("Hide note details") : qsTr("Show note details")
                                     onClicked: {
                                         list.currentIndex = cell.index
                                         win.toggleDetails(barActions.post)
@@ -3843,24 +3980,24 @@ ApplicationWindow {
                 }
                 footer: Item {
                     width: list.width
-                    height: backend.mode === "thread" ? 0 : 72
+                    height: lane.view.mode === "thread" ? 0 : 72
                     ReaderIndicator {
                         anchors.centerIn: parent
-                        visible: !list.count && (win.profilePage || backend.mode === "search")
+                        visible: !list.count && (lane.profilePage || lane.view.mode === "search")
                             && !loading.running && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline)
                     }
                     IconButton {
                         anchors.centerIn: parent
-                        visible: win.tracker && !!backend.profile.moreIssues
+                        visible: lane.tracker && !!lane.view.profile.moreIssues
                         glyph: "expand"
                         hint: qsTr("Load 100 more issues")
-                        onClicked: win.browseIssues(win.issueFilter, win.issueCount + 100)
+                        onClicked: win.browseIssues(lane.issueFilter, lane.issueCount + 100)
                     }
                     BusyIndicator {
                         anchors.centerIn: parent
                         width: 28
                         height: 28
-                        running: !!backend.profile.loadingHistory
+                        running: !!lane.view.profile.loadingHistory
                         visible: running
                         Accessible.name: qsTr("Loading older notes")
                     }
@@ -3868,14 +4005,14 @@ ApplicationWindow {
             }
             Search {
                 id: searchPage
-                visible: win.lookup
+                visible: lane.lookup
                 feed: true
                 people: true
-                foreground: win.active && win.clearReader && !win.introducing
+                foreground: lane.selected && win.active && win.clearReader && !win.introducing
                 identityDetails: verification
                 anchors.fill: parent
                 anchors.topMargin: 8
-                accountSpace: page.gutters ? 0 : 48
+                accountSpace: lane.gutters ? 0 : 48
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
                 anchors.bottomMargin: categories.height
@@ -3887,7 +4024,7 @@ ApplicationWindow {
                 id: refreshIndicator
                 z: 5
                 anchors.horizontalCenter: list.horizontalCenter
-                y: (win.profilePage ? bar.y + bar.height : list.cover) + 10
+                y: (lane.profilePage ? bar.y + bar.height : list.cover) + 10
                 width: 40
                 height: width
                 radius: 20
@@ -3926,7 +4063,7 @@ ApplicationWindow {
             }
             ControlsImpl.IconImage {
                 anchors.centerIn: list
-                visible: win.tracker && !list.count && !loading.running && !readerStatus.offline && !backend.cacheError
+                visible: lane.tracker && !list.count && !loading.running && !readerStatus.offline && !backend.cacheError
                 source: "qrc:/icons/bug-report.svg"
                 sourceSize: Qt.size(24, 24)
                 color: win.muted
@@ -3945,8 +4082,8 @@ ApplicationWindow {
                 width: 32
                 height: 32
                 visible: running
-                running: !win.lookup && !list.count && !backend.cacheError && !(alerts.visible && emptyAlerts.searching)
-                    && (!!backend.profile.loadingFeed || (alerts.visible && !emptyAlerts.settled))
+                running: !lane.lookup && !list.count && !backend.cacheError && !(alerts.visible && emptyAlerts.searching)
+                    && (!!lane.view.profile.loadingFeed || (alerts.visible && !emptyAlerts.settled))
                 Accessible.name: qsTr("Loading notes")
             }
             IconButton {
@@ -3954,7 +4091,7 @@ ApplicationWindow {
                 anchors.centerIn: list
                 readonly property bool searching: !!alerts.query.trim()
                 property bool settled: false
-                readonly property bool waiting: alerts.visible && !list.count && !backend.profile.loadingFeed
+                readonly property bool waiting: alerts.visible && !list.count && !lane.view.profile.loadingFeed
                     && !backend.cacheError && !searching
                 onWaitingChanged: settled = false
                 visible: alerts.visible && !list.count && !loading.running
@@ -3967,23 +4104,23 @@ ApplicationWindow {
             }
             ReaderIndicator {
                 anchors.centerIn: list
-                visible: !emptyAlerts.visible && !win.lookup && !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
+                visible: lane.selected && !emptyAlerts.visible && !lane.lookup && !list.count && !loading.running && !lane.profilePage && lane.view.mode !== "search"
                     && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline || readerStatus.missing)
             }
             ReaderIndicator {
                 anchors.right: parent.right
                 anchors.bottom: composeFab.top
                 anchors.rightMargin: composeFab.anchors.rightMargin
-                visible: !win.lookup && !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
+                visible: lane.selected && !lane.lookup && !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
             }
             ComposeButton {
                 id: composeFab
-                anchors.rightMargin: page.gutters ? -62 : 12
+                anchors.rightMargin: lane.gutters ? -62 : 12
                 // Dock beside the selector in narrow windows, clear of the bolt.
-                anchors.bottomMargin: !bar.floating ? 16 : page.gutters ? 80 : 6
-                visible: !win.tracker
-                picture: backend.mode === "photos"
-                opacity: list.moving || selector.interacting ? (bar.floating || win.profilePage ? 0.4 : 0) : 1
+                anchors.bottomMargin: !bar.floating ? 16 : lane.gutters ? 80 : 6
+                visible: lane.selected && !lane.tracker
+                picture: lane.view.mode === "photos"
+                opacity: list.moving || selector.interacting ? (bar.floating || lane.profilePage ? 0.4 : 0) : 1
                 enabled: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: win.animate ? 180 : 0 } }
                 onClicked: win.compose()
@@ -4147,6 +4284,7 @@ ApplicationWindow {
                 Label { text: qsTr("Keyboard shortcuts"); font.bold: true; bottomPadding: 8 }
                 Repeater {
                     model: [
+                        ["Ctrl+← / →", qsTr("Previous / next column")],
                         ["J ↓  /  K ↑", qsTr("Next / previous note")],
                         ["Space / ⇧ Space", qsTr("Page down / up")],
                         ["G / ⇧ G", qsTr("First / last note")],
@@ -4281,7 +4419,7 @@ ApplicationWindow {
         onAboutToHide: if (account.pubkey)
             win.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {
-            win.gridColumn = photoIndex % 3
+            win.pane.gridColumn = photoIndex % 3
             win.jump(Math.floor(photoIndex / 3))
         }
         onAction: (command, row) => {

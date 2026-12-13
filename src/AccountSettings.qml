@@ -31,7 +31,7 @@ Item {
         if (values.proofOfWork !== undefined) proofOfWork = values.proofOfWork
         if (values.filters !== undefined && filters !== values.filters) {
             filters = values.filters
-            if (backend.mode === "notifications") backend.visit("notifications", filterArg)
+            backend.setNotificationFilter(filterArg)
         }
     }
     function edit(changes) {

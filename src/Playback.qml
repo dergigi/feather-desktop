@@ -7,6 +7,7 @@ import QtQuick.Controls.impl as ControlsImpl
 Item {
     id: manager
     required property ListView viewport
+    onViewportChanged: Qt.callLater(plan)
     required property real cover
     required property real bottomInset
     readonly property real dockInset: dock.visible ? dock.height + 16 : 0
@@ -362,7 +363,7 @@ Item {
     }
     Timer { id: lookAhead; interval: 80; onTriggered: manager.warm() }
     Connections {
-        target: backend
+        target: backend.currentColumn
         function onUpdated() { manager.plan() }
         function onDataChanged() { if (manager.available && !manager.pinned && !lookAhead.running) lookAhead.start() }
     }
