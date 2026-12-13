@@ -25,6 +25,7 @@ public:
     Soundtracks tracks;
     bool soundtrack = false, captions = false;
     qint64 edgeMs() const;
+    bool startAt(const Playback &source, qint64 position);
     void seekCaptions(qint64 position);
     qint64 elapsedMs = 0;
     bool done() const { return readingList() && ended; }

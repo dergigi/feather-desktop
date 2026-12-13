@@ -23,6 +23,7 @@ public:
     ~StreamCache() override;
     Q_INVOKABLE void prefetch(QString account, QStringList sources);
     Q_INVOKABLE bool attach(int token, QObject *player);
+    Q_INVOKABLE void seekRecording(int token, int position);
     Q_INVOKABLE void waitForFile(int token);
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE int selectCaption(int token, int index, int position);
@@ -40,7 +41,8 @@ signals:
     void subtitleOptions(int token, QStringList names);
     void captionChanged(int request, QString text, bool failed);
     void soundtracks(int token, QStringList names, int selected);
-    void segmented(int token, bool live);
+    void segmented(int token, bool live, int duration);
+    void recordingStart(int token, int offset);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     // A negative percentage means the player is still downloading the file.
@@ -55,6 +57,7 @@ private:
     quint64 exportSerial = 0;
     int budgetMiB = 512;
     QSet<int> active;
+    QHash<int, int> seeks;
     QHash<int, std::shared_ptr<ProgressiveFile>> streams;
     QHash<int, QPointer<ProgressiveDevice>> devices;
     StreamWorker *worker;

@@ -119,7 +119,7 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
         }
         queue.append(next);
     }
-    if (captions && !live && !started) recording = queue;
+    if (!live && !started) recording = queue;
     started = true;
     total = queue.size();
     if (queue.isEmpty() && !ended && ++unchanged > 8) return tr("Live stream stopped updating");
@@ -132,6 +132,21 @@ qint64 Playback::edgeMs() const {
     qint64 edge = elapsedMs;
     for (const auto &part : queue) edge += part.durationMs;
     return edge;
+}
+
+// Start a fresh decoder at a media boundary. Use the same validated playlist
+// and original sequence numbers for encrypted parts, never a shared key.
+bool Playback::startAt(const Playback &source, qint64 position) {
+    if (started || source.recording.isEmpty()) return false;
+    queue = source.recording;
+    if (queue.first().init) init = queue.takeFirst();
+    while (queue.size() > 1 && elapsedMs + queue.first().durationMs <= position)
+        elapsedMs += queue.takeFirst().durationMs;
+    if (queue.isEmpty()) return false;
+    if (init.init) queue.prepend(init);
+    total = queue.size();
+    started = ended = true;
+    return true;
 }
 
 void Playback::seekCaptions(qint64 position) {

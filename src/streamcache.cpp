@@ -47,6 +47,12 @@ struct CaptionReader {
 struct Transfer : QObject {
     std::unique_ptr<CaptionReader> captions;
     qint64 videoPts = -1;
+    int seekRequest = 0, seekOffset = 0;
+    int timeline() const {
+        if (!hls || hls->live) return 0;
+        const auto ms = hls->edgeMs();
+        return ms <= INT_MAX ? int(ms) : 0;
+    }
     QSet<int> tokens, localOnly;
     QString path, requestPath, suffix, account;
     int generation = 0;
@@ -195,7 +201,7 @@ public:
     MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 768};
     VideoWarm warm;
     QHash<QString, Transfer *> downloads;
-    QHash<int, Transfer *> leases, subtitles;
+    QHash<int, Transfer *> leases, subtitles, seeks;
     QNetworkAccessManager *network = nullptr;
 
     void prefetch(const QString &account, QStringList sources) {
@@ -273,7 +279,7 @@ public:
             if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
             else if (job->growing && (!job->hls || job->started)) {
-                if (job->hls) emit segmented(id, job->hls->live);
+                if (job->hls) emit segmented(id, job->hls->live, job->timeline());
                 emit playable(id, job->growing);
             }
             return;
@@ -318,7 +324,39 @@ public:
         } else begin(job, url);
     }
 
+    void discardSeek(int id) {
+        if (auto *job = seeks.take(id)) {
+            job->tokens.clear();
+            cancel(job);
+            job->deleteLater();
+        }
+    }
+
+    void seekRecording(int id, int request, int position) {
+        discardSeek(id);
+        const auto *source = leases.value(id);
+        if (!source || source->complete || source->failed || !source->timeline()) return;
+        // A seek gets a private, auto-removed tail. The original lease stays
+        // in order for other players, captions, exports and the final cache.
+        auto *job = new Transfer;
+        job->setParent(this);
+        job->tokens.insert(id);
+        job->seekRequest = request;
+        seeks.insert(id, job);
+        job->output = std::make_unique<QTemporaryFile>(source->path + ".XXXXXX");
+        job->hls = std::make_unique<Hls::Playback>();
+        if (!job->output->open() || !job->hls->startAt(*source->hls, position)) return discardSeek(id);
+        job->seekOffset = int(job->hls->elapsedMs);
+        if (source->audio) {
+            splitAudio(job);
+            if (!job->audio->startAt(*source->audio, job->seekOffset)) return discardSeek(id);
+        }
+        const auto &track = *job->hls;
+        lookup(job, track.needsKey() ? track.part().encryption.key : track.part().url);
+    }
+
     void waitForFile(int id) {
+        discardSeek(id);
         auto *job = leases.value(id);
         if (!job || job->failed) return;
         if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
@@ -328,6 +366,7 @@ public:
     }
 
     void release(int id) {
+        discardSeek(id);
         selectCaption(0, id, -1, 0);
         auto *job = leases.take(id);
         if (!job) return;
@@ -359,6 +398,7 @@ public:
     }
 
     void shutdown() {
+        for (const int id : seeks.keys()) discardSeek(id);
         for (const int token : subtitles.keys()) selectCaption(0, token, -1, 0);
         warm.update({}, {});
         waiting.clear();
@@ -375,8 +415,8 @@ signals:
     void subtitleOptions(int token, QStringList names);
     void captionChanged(int request, QString text, bool failed);
     void soundtracks(int token, QStringList names, int selected);
-    void segmented(int token, bool live);
-    void playable(int token, std::shared_ptr<ProgressiveFile> file);
+    void segmented(int token, bool live, int duration);
+    void playable(int token, std::shared_ptr<ProgressiveFile> file, int request = 0, int offset = 0);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     void copying(int token, quint64 serial, int percent);
@@ -458,9 +498,13 @@ private:
         if (job->failed || job->complete) return;
         job->failed = true;
         cancel(job);
+        // If a speculative jump fails, the original recording will still
+        // open at the requested time once the full file is ready.
+        if (job->seekRequest) return;
         if (job->captions) return emit captionChanged(job->captions->request, {}, true);
         for (int id : std::as_const(job->tokens)) {
             if (waiting.contains(id)) enqueue(waiting.take(id));
+            discardSeek(id);
             emit available(id, {}, message);
         }
     }
@@ -792,6 +836,7 @@ private:
         cancelRange(job);
         if (!job->hls && job->growing) job->growing->finish();
         for (int id : std::as_const(job->tokens)) {
+            discardSeek(id);
             if (job->hls || !job->growing || job->localOnly.contains(id))
                 emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             if (waiting.contains(id)) enqueue(waiting.take(id));
@@ -859,22 +904,23 @@ private:
             if (job->output->write(bytes) != bytes.size() || !job->output->flush())
                 return fail(job, tr("Cannot write media cache"));
             job->bytes += bytes.size();
-            if (!job->growing && !init && progressive)
+            if (!job->growing && !init && (progressive || job->seekRequest))
                 job->growing = ProgressiveFile::create(*job->output, -1);
             if (job->growing) job->growing->publish(job->bytes);
         }
         if (!job->started && job->growing && !init) {
             job->started = true;
             for (int id : std::as_const(job->tokens)) {
-                emit segmented(id, video.live);
-                emit playable(id, job->growing);
+                if (!job->seekRequest) emit segmented(id, video.live, job->timeline());
+                emit playable(id, job->growing, job->seekRequest, job->seekOffset);
             }
         }
     }
 
     void finishMedia(Transfer *job) {
         if (job->growing) job->growing->finish();
-        if (!job->hls->live) commit(job);
+        if (job->seekRequest) job->output.reset();
+        else if (!job->hls->live) commit(job);
     }
 
     void splitAudio(Transfer *job) {
@@ -992,7 +1038,7 @@ private:
                     return fail(job, tr("Unsupported video segment"));
             } else writeMedia(job, bytes, init, track.remaining() > 0);
             if (job->failed) return;
-            if (!video.live && !job->fetchingAudio)
+            if (!job->seekRequest && !video.live && !job->fetchingAudio)
                 for (int id : std::as_const(job->tokens))
                     emit progress(id, double(video.total - video.remaining()) / video.total);
         }
@@ -1034,16 +1080,18 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(worker, &StreamWorker::captionChanged, this, &StreamCache::captionChanged);
     connect(worker, &StreamWorker::soundtracks, this, &StreamCache::soundtracks);
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);
-    connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file) {
-        if (!active.contains(id)) return;
+    connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file, int request, int offset) {
+        if (!active.contains(id) || seeks.value(id) != request) return;
         streams.insert(id, std::move(file));
+        if (request) emit recordingStart(id, offset);
         emit available(id, {}, {});
     });
     connect(worker, &StreamWorker::available, this, [this](int id, const QUrl &local, const QString &error) {
         if (!active.contains(id)) return;
         // A complete segmented download supersedes its sequential device,
         // even if the asynchronous player loader has yet to attach to it.
-        if (!local.isEmpty()) {
+        if (!local.isEmpty() || !error.isEmpty()) {
+            seeks.remove(id);
             streams.remove(id);
             if (auto device = devices.take(id)) device->cancel();
         }
@@ -1127,7 +1175,19 @@ bool StreamCache::attach(int id, QObject *object) {
     return true;
 }
 
+void StreamCache::seekRecording(int id, int position) {
+    if (!active.contains(id)) return;
+    if (auto device = devices.take(id)) device->cancel();
+    streams.remove(id);
+    const int request = ++serial;
+    seeks.insert(id, request);
+    QMetaObject::invokeMethod(worker, [this, id, request, position] {
+        worker->seekRecording(id, request, position);
+    });
+}
+
 void StreamCache::waitForFile(int id) {
+    seeks.remove(id);
     if (!active.contains(id)) return;
     if (auto device = devices.take(id)) device->cancel();
     streams.remove(id);
@@ -1135,6 +1195,7 @@ void StreamCache::waitForFile(int id) {
 }
 
 void StreamCache::release(int id) {
+    seeks.remove(id);
     active.remove(id);
     streams.remove(id);
     if (auto device = devices.take(id)) device->cancel();
