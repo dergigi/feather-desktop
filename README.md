@@ -37,6 +37,16 @@ Feather keeps a payment record on this device for each account and wallet, even 
 
 On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, local bookmarks and images stay on disk in separate caches for each account.
 
+## Settings
+
+Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile.
+
+Your signer can sync three preferences with Feather on Android. They cover sensitive content, proof of work and notification filters. Feather saves changes locally first. It asks your signer to encrypt them to your own key and sign the update. If sync fails, reopen Settings to retry.
+
+Proof of work is on by default. Feather uses one CPU worker to find a 21-bit proof for posts and replies or a 12-bit proof for reactions. This can add a delay before the approval prompt.
+
+Photo layout and cache size stay on this device. The default cache holds up to 1 GiB across accounts, with a quarter reserved for images. Click the storage icon to clear cached media. Clips in use stay available until playback releases them.
+
 ## Reading and posting
 
 Press `[` or `]` to move through feeds. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person's posts.
@@ -102,12 +112,13 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `V` / `Z` | Choose or undo a reaction / zap |
 | `T` / `Delete` | Review a repost or undo it / review deletion of your post |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
-| `A` | Sign in, open your profile, manage your wallet or log out |
+| `A` | Sign in or open your account |
+| `Ctrl+,` | Open settings |
 | `?` / `Q` | Show shortcuts / quit |
 
 ## What still needs work
 
-Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshot uses fictional accounts.
+Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-13
+
+### Added
+
+- Open Settings with `Ctrl+,`. Sync sensitive content, proof of work and notification filters with Android through your signer.
+- Check media storage, set a cache limit between 128 MiB and 2 GiB or clear cached media.
+- Drag the feed selector to switch categories.
+
+### Changed
+
+- Feather now computes proof of work before asking you to sign a post, reply or reaction. You can turn it off in Settings.
+- Click your avatar to open your profile. Category icons sit below the biography and stay within reach as you scroll. Press `A` for account controls.
+
 ## [0.6.0] - 2026-12-13
 
 ### Added
@@ -91,7 +104,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...v0.4.0

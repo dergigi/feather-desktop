@@ -14,13 +14,14 @@
 #include "accountbridge.h"
 #include "attachmentpicker.h"
 #include "streamcache.h"
+#include "mediastorage.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.6.0");
+    app.setApplicationVersion("0.7.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -43,6 +44,8 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
+    MediaStorage mediaStorage(engine, streamCache);
+    engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
     engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
