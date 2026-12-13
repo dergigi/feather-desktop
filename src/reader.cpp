@@ -266,7 +266,7 @@ void Reader::stop() {
     opening->stop();
     pool->reset();
     base.clear();
-    seedOffset = authorOffset = 0;
+    seedOffset = 0;
     foundPersonal = false;
     trackingPolls = false;
     if (flush->isActive())
@@ -389,7 +389,7 @@ void Reader::save() {
 void Reader::refreshRoutes() {
     if (!active || account.isEmpty() || relays.isEmpty()) return;
     if (!foundPersonal || !pool->online(base)) seedOffset = (seedOffset + 4) % relays.size();
-    authorOffset = (authorOffset + 500 >= following.size()) ? 0 : authorOffset + 500;
+    if (mode == "home" && target.isEmpty() && following.size() > 200) ++discoveryPage;
     update();
 }
 
@@ -925,7 +925,8 @@ void Reader::update() {
                 // subscriptions and each REQ's wire size, even for large follow lists.
                 auto sample = authors;
                 if (!profile && authors.size() > 200) {
-                    // Rotate through all follows on successive visits, always including self.
+                    // Cycle the extra per-kind probes on the discovery timer as well
+                    // as on visits. The main and dedicated feeds use every author.
                     sample.removeOne(account);
                     const int pages = (sample.size() + 198) / 199;
                     sample = sample.mid((discoveryPage % pages) * 199, 199);
@@ -937,7 +938,9 @@ void Reader::update() {
                     {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
                     {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
                 };
-                filters.insert("issue-discovery", {QJsonObject{{"kinds", QJsonArray{1621}}, {"authors", scope}, {"limit", 4}}});
+                filters.insert("issue-discovery", authorsFilter(authors, {{"kinds", QJsonArray{1621}}, {"limit", 4}}));
+                filters.insert("app-discovery", authorsFilter(authors, {{"kinds", QJsonArray{32267}}, {"limit", 4}}));
+                special[QUrl("wss://relay.zapstore.dev")].insert("app-discovery");
                 for (const auto &url : Issues::grasp()) special[url].insert("issue-discovery");
                 QJsonArray requests = zapFilters(sample, 4);
                 for (const auto &kinds : groups)

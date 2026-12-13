@@ -43,15 +43,18 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
     // just the public requests for their own writers or the selected thread.
     auto sample = following.values();
     sample.sort();
-    sample = sample.mid(authorOffset, 500);
     if (!threadAuthor.isEmpty()) sample.prepend(threadAuthor);
     if (!profile.isEmpty()) sample.prepend(profile);
     sample.removeAll(account);
     sample.removeDuplicates();
     auto shared = filters;
-    if (!sample.isEmpty())
-        shared.insert("relay-lists", {QJsonObject{{"kinds", QJsonArray{10002}},
-            {"authors", QJsonArray::fromStringList(sample)}, {"limit", sample.size()}}});
+    QJsonArray lookups;
+    for (int i = 0; i < sample.size(); i += 500) {
+        const auto batch = sample.mid(i, 500);
+        lookups.append(QJsonObject{{"kinds", QJsonArray{10002}},
+            {"authors", QJsonArray::fromStringList(batch)}, {"limit", batch.size()}});
+    }
+    if (!lookups.isEmpty()) shared.insert("relay-lists", lookups);
 
     QStringList writers = authors;
     if (mode == "thread") writers = threadAuthor.isEmpty() ? QStringList{} : QStringList{threadAuthor};
@@ -71,7 +74,7 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
             shared.remove(it.key());
     // Scoped issue requests are already routed to repository-specific relays.
     shared.removeIf([](auto it) {
-        return it.key().startsWith("issue-scope-") || it.key() == "issue-discovery";
+        return it.key().startsWith("issue-scope-") || it.key() == "issue-discovery" || it.key() == "app-discovery";
     });
     shared.remove("notifications");
     shared.remove("older-notifications");
@@ -120,6 +123,21 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         for (auto &requests : routes) {
             for (const auto &name : requests.keys())
                 if (name.startsWith("older")) requests.insert(name + ":" + QString::number(until), requests.take(name));
+        }
+    }
+    // A logical feed can contain many 500-author filters. Keep them on
+    // separate requests so a large follow list cannot overflow a relay message.
+    // Split after scoping, including dedicated catalog and repository routes.
+    for (auto &requests : routes) {
+        for (const auto &name : requests.keys()) {
+            const auto group = requests.value(name);
+            if (group.size() <= 1 || !(timeline(name) || name.startsWith("older:")
+                || name == "relay-lists"
+                || name == "issue-discovery" || name == "app-discovery")) continue;
+            if (!group.first().toObject().contains("authors")) continue;
+            requests.insert(name, {group.first()});
+            for (int i = 1; i < group.size(); ++i)
+                requests.insert(name + "/batch-" + QString::number(i), {group.at(i)});
         }
     }
     pool->reconcile(routes);

@@ -12,7 +12,7 @@ void send(QWebSocket *socket, const QJsonArray &message) {
 }
 
 bool isFeed(const QString &name) {
-    return name == "feed" || name == "notifications" || name == "topics"
+    return name == "feed" || name.startsWith("feed/batch-") || name == "notifications" || name == "topics"
         || name.startsWith("podcast-") || name.startsWith("zaps-");
 }
 }
@@ -69,7 +69,9 @@ bool RelayPool::online(const QList<QUrl> &urls) const {
 }
 
 bool RelayPool::awaiting(const QString &name) const {
-    return std::any_of(initial.cbegin(), initial.cend(), [&](const auto &entry) { return entry.second == name; });
+    return std::any_of(initial.cbegin(), initial.cend(), [&](const auto &entry) {
+        return entry.second == name || (name == "feed" && entry.second.startsWith("feed/batch-"));
+    });
 }
 
 void RelayPool::reconcile(const Routes &routes) {
@@ -169,7 +171,7 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     if (wire.at(0) == "CLOSED") {
         // A refusal of a required route can be worked around by the planner.
         // A relay imposing a limit on optional discovery queries can still carry the feed.
-        if (sub == "feed" || sub == "relays" || sub == "children" || sub == "notifications"
+        if (sub == "feed" || sub.startsWith("feed/batch-") || sub == "relays" || sub == "children" || sub == "notifications"
             || requests.value(url).size() == 1) fail(url);
         return;
     }
@@ -183,7 +185,7 @@ void RelayPool::pauseDiscovery() {
     // sockets alone, but stop discovery and do not open replacements.
     for (auto it = requests.begin(); it != requests.end(); ++it) {
         const auto previous = it.value();
-        it->remove("relay-lists");
+        it->removeIf([](auto filter) { return filter.key().startsWith("relay-lists"); });
         it->remove("relays");
         sync(it.key(), previous, it.value());
     }

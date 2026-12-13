@@ -101,7 +101,7 @@ private:
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;
     QList<QUrl> base;
-    int seedOffset = 0, authorOffset = 0;
+    int seedOffset = 0;
     bool foundPersonal = false;
     struct Ballots {
         QHash<QString, Nostr::Event> events;
