@@ -294,6 +294,7 @@ ApplicationWindow {
             backend.previewMute(key, -1)
             win.pendingMute = ""
         }
+        onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
     }
@@ -494,7 +495,38 @@ ApplicationWindow {
     component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
     ActionKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
-    NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
+    readonly property bool canHoldDelete: picked && canDelete(current) && !account.busy
+    Connections {
+        target: deleteKey
+        function onPressed() {
+            if (!win.canHoldDelete) return
+            clearHold.stop()
+            keyboardTrash.actionKey = win.current.id
+            keyboardTrash.begin(Qt.Key_Delete)
+        }
+        function onReleased(coast) {
+            keyboardTrash.release(Qt.Key_Delete, coast)
+            clearHold.restart()
+        }
+    }
+    Timer { id: clearHold; interval: 670; onTriggered: keyboardTrash.actionKey = "" }
+    HoldAction {
+        id: keyboardTrash
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        z: 20
+        actionKey: ""
+        activeFocusOnTab: false
+        selected: true
+        glyph: "trash"
+        tint: win.moderation
+        label: qsTr("Hold Delete to request deletion")
+        visible: !!actionKey && win.canHoldDelete && actionKey === win.current.id
+        onVisibleChanged: if (!visible) actionKey = ""
+        onConfirmed: if (win.canHoldDelete && actionKey === win.current.id) account.removePost(win.current)
+        Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
+    }
     NoteKey { sequence: "Menu"; onActivated: postMenu.openFor(current, true) }
     ActionKey { sequence: "D"; onActivated: tile ? engagement.show(current, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
@@ -521,7 +553,7 @@ ApplicationWindow {
         return backend.loggedIn && !!person?.author && person.author !== account.pubkey
     }
     function togglePerson(token, person) {
-        actionsFor = eligible(person) && actionsFor !== token ? token : ""
+        actionsFor = (eligible(person) || canDelete(person)) && actionsFor !== token ? token : ""
     }
     function reportPerson(person) {
         if (!eligible(person)) return
@@ -551,7 +583,7 @@ ApplicationWindow {
         else if (picked) editPerson(current, true)
     }
     function canDelete(row) {
-        return !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
+        return backend.loggedIn && !!row?.original && !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
     }
     Menu {
         id: postMenu
@@ -594,8 +626,8 @@ ApplicationWindow {
         MenuItem {
             visible: win.canDelete(postMenu.row)
             height: visible ? implicitHeight : 0
-            text: qsTr("Delete post")
-            onTriggered: account.removePost(postMenu.row)
+            text: qsTr("Show delete control")
+            onTriggered: win.actionsFor = postMenu.row.id
         }
     }
 
@@ -684,6 +716,7 @@ ApplicationWindow {
         required property string token
         required property var person
         signal open()
+        gesturePolicy: TapHandler.ReleaseWithinBounds
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onTapped: (point, button) => {
             if (button === Qt.RightButton) win.togglePerson(token, person)
@@ -705,10 +738,26 @@ ApplicationWindow {
         required property string token
         property bool alert: false
         property bool profile: false
-        visible: win.actionsFor === token && win.eligible(person)
+        readonly property bool own: win.canDelete(person)
+        visible: win.actionsFor === token && (own || win.eligible(person))
+        HoldAction {
+            visible: strip.own
+            enabled: win.reading && !account.busy
+            width: 40
+            height: 40
+            actionKey: strip.token
+            glyph: "trash"
+            label: qsTr("Hold to request deletion")
+            tint: win.moderation
+            onConfirmed: {
+                if (!strip.own || !win.reading || account.busy) return
+                win.actionsFor = ""
+                account.removePost(strip.person)
+            }
+        }
         spacing: 2
         Compact {
-            visible: !strip.alert
+            visible: !strip.own && !strip.alert
             readonly property bool active: win.following(strip.person.author)
             glyph: active ? "person-check" : "plus"
             hint: active ? qsTr("Unfollow") : qsTr("Follow")
@@ -720,7 +769,7 @@ ApplicationWindow {
         }
         Compact {
             id: muteControl
-            visible: strip.alert || strip.profile
+            visible: !strip.own && (strip.alert || strip.profile)
             readonly property bool active: win.isMuted(strip.person.author)
             glyph: "muted-person"
             hint: active ? qsTr("Unmute") : qsTr("Mute")
@@ -737,6 +786,7 @@ ApplicationWindow {
             }
         }
         Compact {
+            visible: !strip.own
             glyph: "report-flag"
             hint: qsTr("Report account")
             tint: win.moderation
@@ -2168,9 +2218,17 @@ ApplicationWindow {
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
                 visible: !win.tracker
-                glyph: "compose"; hint: qsTr("Write a note")
-                icon.source: "qrc:/feather-desktop.svg"
-                icon.color: "transparent"
+                readonly property bool picture: backend.mode === "photos"
+                glyph: picture ? "photo" : "compose"
+                hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
+                icon.source: picture ? "qrc:/icons/photo.svg" : "qrc:/feather-desktop.svg"
+                icon.color: picture ? win.blue : "transparent"
+                Image {
+                    visible: parent.picture
+                    x: 29; y: 25
+                    source: "qrc:/feather-desktop.svg"
+                    sourceSize: Qt.size(22, 22)
+                }
                 icon.width: 33; icon.height: 33
                 selected: true
                 width: 52; height: 52
@@ -2302,7 +2360,7 @@ ApplicationWindow {
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
-                        ["Delete", qsTr("Review deletion of your post")],
+                        ["Delete", qsTr("Hold to request deletion of your post")],
                         ["0", qsTr("Browse hashtags")],
                         ["⇧ H / ⇧ P", qsTr("Matching hashtags / reposted by")],
                         ["Ctrl+Tab / Ctrl+⇧ Tab", qsTr("Cycle feed tabs")],

@@ -1,6 +1,8 @@
 // Feather Desktop, a keyboard-driven Nostr reader.
 
 #include "issuepublisher.h"
+#include "postdeletion.h"
+#include "deletekey.h"
 #include "crashnotice.h"
 #include "issues.h"
 #include <algorithm>
@@ -56,6 +58,8 @@ int main(int argc, char *argv[]) {
     foreground(app.applicationState());
     Mpris mediaSession;
     AccountBridge accountBridge;
+    PostDeletion postDeletion(&accountBridge);
+    DeleteKey deleteKey;
     IssuePublisher issuePublisher(&accountBridge);
     AttachmentPicker attachmentPicker;
     StreamCache streamCache;
@@ -69,6 +73,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
     engine.rootContext()->setContextProperty("mediaSession", &mediaSession);
     engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
+    engine.rootContext()->setContextProperty("deleteKey", &deleteKey);
+    engine.rootContext()->setContextProperty("postDeletion", &postDeletion);
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     engine.rootContext()->setContextProperty("crashNotice", &crashNotice);
     engine.rootContext()->setContextProperty("issuePublisher", &issuePublisher);
@@ -82,6 +88,7 @@ int main(int argc, char *argv[]) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    engine.rootObjects().constFirst()->installEventFilter(&deleteKey);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
