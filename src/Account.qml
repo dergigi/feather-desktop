@@ -791,13 +791,11 @@ Item {
             ReplyContext {
                 Layout.fillWidth: true
                 visible: sheet.reply
-                readonly property string authorName: self.row.name || NoticeContext.shortKey(self.row.author)
-                readonly property string excerpt: self.row.replyExcerpt ?? NoticeContext.preview(self.row.title || self.row.text)
-                summary: excerpt ? authorName + " · " + excerpt : authorName
+                authorName: self.row.name || NoticeContext.shortKey(self.row.author)
+                excerpt: self.row.replyExcerpt ?? NoticeContext.preview(self.row.title || self.row.text)
                 glyph: self.row.replyIcon || "reply"
                 accent: self.blue
                 muted: theme.light ? "#647582" : "#a8bac6"
-                Accessible.name: qsTr("Reply to %1").arg(summary)
             }
             Label {
                 Layout.fillWidth: true

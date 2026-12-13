@@ -401,10 +401,9 @@ void Embeds::parentSummary(QVariantMap &item, const Nostr::Event &event, bool th
         if (!thread && parent == view.cend()) request(key, false, {event.parentHint});
     }
     if (!author.isEmpty() && people.size() < 160 && !people.contains(author)) people.append(author);
-    QString summary = author.isEmpty() ? key.left(8) + "…" + key.right(4) : identity(author).value("name").toString();
+    item["parentName"] = author.isEmpty() ? key.left(8) + "…" + key.right(4) : identity(author).value("name").toString();
     const auto context = replyPreview(kind, parent == view.cend() ? nullptr : &parent.value());
-    if (!context.excerpt.isEmpty()) summary += " · " + context.excerpt;
-    item["parentSummary"] = summary;
+    item["parentExcerpt"] = context.excerpt;
     item["parentIcon"] = context.icon;
 }
 

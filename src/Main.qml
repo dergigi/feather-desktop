@@ -515,7 +515,9 @@ ApplicationWindow {
         else if (row.parentKey) openReference(row.parentKey)
     }
     function summary(row) {
-        if (row.gap || (!row.parentPending && !row.parentSummary)) return ""
+        if (row.gap) return ""
+        if (row.parentName) return row.parentName + (row.parentExcerpt ? " · " + row.parentExcerpt : "")
+        if (!row.parentPending && !row.parentSummary) return ""
         return row.parentSummary?.trim() || qsTr("Reply")
     }
 
@@ -3619,7 +3621,9 @@ ApplicationWindow {
                             ReplyContext {
                                 id: parentRow
                                 anchors.fill: parent
-                                summary: parentHint.last
+                                authorName: cell.note.parentName || ""
+                                excerpt: cell.note.parentExcerpt || ""
+                                fallback: parentHint.last
                                 navigable: !!parentHint.summary
                                 glyph: cell.note.parentIcon || "reply"
                                 url: cell.note.parentUrl || ""
