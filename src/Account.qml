@@ -356,6 +356,15 @@ Item {
                 elide: Text.ElideRight
                 color: self.ink
             }
+            Repeater {
+                model: self.mode === "account" && !self.busy ? backend.profile.locked || [] : []
+                delegate: Button {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: modelData.kind === 10015 ? qsTr("Unlock private hashtags") : qsTr("Unlock private mutes")
+                    onClicked: self.unlockList(modelData)
+                }
+            }
             Button {
                 Layout.fillWidth: true
                 visible: self.mode === "account" && !self.busy

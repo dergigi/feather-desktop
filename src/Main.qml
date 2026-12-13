@@ -80,6 +80,7 @@ ApplicationWindow {
     }
     function jump(i) {
         if (!list.count) return
+        list.pinHeader = i === 0
         keyboard = true
         list.currentIndex = Math.max(0, Math.min(i, list.count-1))
         list.positionViewAtIndex(list.currentIndex, ListView.Contain)
@@ -87,6 +88,7 @@ ApplicationWindow {
         if (i >= list.count-6) backend.more()
     }
     function scroll(direction) {
+        list.pinHeader = false
         const y = list.contentY + direction * list.height * 0.85
         list.contentY = Math.max(list.originY, Math.min(list.originY + list.contentHeight - list.height, y))
         list.forceLayout()
@@ -126,7 +128,8 @@ ApplicationWindow {
             const i = backend.locate(saved.id || "")
             list.currentIndex = list.count ? Math.max(0, i) : -1
             const first = backend.locate(saved.first || "")
-            if (saved.top || !list.count) list.positionViewAtBeginning()
+            list.pinHeader = !!saved.top || !list.count
+            if (list.pinHeader) list.positionViewAtBeginning()
             else {
                 const anchor = first >= 0 ? first : Math.max(0, i)
                 list.positionViewAtIndex(anchor, ListView.Beginning)
@@ -415,6 +418,14 @@ ApplicationWindow {
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
                     Avatar {
                         width: 36
+                        Rectangle {
+                            width: 10; height: 10; radius: 5; z: 2
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            visible: !!backend.profile.locked?.length
+                            color: win.blue
+                            border.color: win.color
+                        }
                         anchors.verticalCenter: parent.verticalCenter
                         person: backend.profile.self || ({})
                         Accessible.name: qsTr("Account")
@@ -438,7 +449,13 @@ ApplicationWindow {
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
                 onCurrentIndexChanged: if (currentIndex >= 0) backend.focusIndex(currentIndex)
-                onMovementStarted: win.keyboard = false
+                // Keep a newly opened profile at its banner while image sizes settle.
+                property bool pinHeader: true
+                function alignHeader() {
+                    if (pinHeader && !moving && headerItem?.visible) positionViewAtBeginning()
+                }
+                onContentHeightChanged: Qt.callLater(alignHeader)
+                onMovementStarted: { pinHeader = false; win.keyboard = false }
                 onContentYChanged: if (moving && atYEnd) backend.more()
                 onMovementEnded: {
                     const i = indexAt(10, contentY+40)
@@ -446,6 +463,7 @@ ApplicationWindow {
                     if (atYEnd) backend.more()
                 }
                 header: Column {
+                    onHeightChanged: Qt.callLater(list.alignHeader)
                     width: list.width - 44
                     x: 22
                     visible: win.profilePage || backend.mode === "search"

@@ -557,7 +557,7 @@ void Reader::update() {
                 const auto tag = entry.toArray();
                 const auto url = QUrl(tag.at(1).toString(), QUrl::StrictMode);
                 const auto marker = tag.at(2).toString();
-                if (url.host() == "damus.io" || url.host().endsWith(".damus.io")) continue;
+                if (url.host().endsWith('.') || url.host() == "damus.io" || url.host().endsWith(".damus.io")) continue;
                 if (tag.at(0) != "r" || !url.isValid() || url.scheme() != "wss" ||
                     url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() ||
                     url.toString().size() > 512 || (!marker.isEmpty() && marker != "read" && marker != "write"))
@@ -911,7 +911,9 @@ void Reader::update() {
     header["words"] = sorted(words);
     header["hashtags"] = sorted(hashtags);
     QVariantList directoryEntries;
-    for (const auto &key : sorted(contacts | muted)) directoryEntries << identity(key);
+    // Lists.qml already has the full keys. Only send display data for known profiles.
+    for (const auto &key : sorted(contacts | muted))
+        if (profiles.contains(key)) directoryEntries << identity(key);
     header["people"] = directoryEntries;
     header["categories"] = discovered;
     header["isProfile"] = profile;
