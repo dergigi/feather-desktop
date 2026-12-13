@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-ColumnLayout {
+Item {
     id: self
     required property color ink
     required property color blue
@@ -139,166 +139,169 @@ ColumnLayout {
         enabled: self.visible && self.uploading && !self.cancelling
         onActivated: self.cancelUpload()
     }
-    DropArea {
-        id: dropZone
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        enabled: self.editable
-        onEntered: drag => drag.accepted = drag.hasUrls
-        onDropped: drop => {
-            if (drop.hasUrls) {
-                self.add(attachmentPicker.files(drop.urls))
-                drop.acceptProposedAction()
-            }
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            radius: 12
-            border.width: dropZone.containsDrag ? 2 : 0
-            border.color: self.blue
-        }
-        ColumnLayout {
-            anchors.fill: parent
-            ListView {
-                id: strip
-                Layout.fillWidth: true
-                Layout.preferredHeight: self.picture ? Math.min(dropZone.height * 0.62, 210) : 98
-                Layout.maximumHeight: dropZone.height * 0.7
-                visible: count > 0
-                clip: true
-                spacing: 8
-                orientation: ListView.Horizontal
-                model: self.attachments
-                ScrollBar.horizontal: ScrollBar {}
-                delegate: Rectangle {
-                    id: tile
-                    required property var modelData
-                    required property int index
-                    height: strip.height
-                    width: self.picture && strip.count === 1 ? strip.width : height
-                    color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
-                    radius: 12
-                    Image {
-                        id: thumb
-                        anchors.fill: parent
-                        source: tile.modelData.video ? "" : tile.modelData.source
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        autoTransform: true
-                        cache: false
-                        sourceSize.width: 600
-                        sourceSize.height: 420
-                    }
-                    Label {
-                        anchors.centerIn: parent
-                        width: parent.width - 8
-                        visible: thumb.status !== Image.Ready
-                        elide: Text.ElideMiddle
-                        textFormat: Text.PlainText
-                        horizontalAlignment: Text.AlignHCenter
-                        text: tile.modelData.name
-                        color: self.ink
-                    }
-                    ToolButton {
-                        anchors.fill: parent
-                        Accessible.name: tile.modelData.name
-                        ToolTip.text: tile.modelData.name
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 450
-                        onClicked: { preview.index = tile.index; preview.open() }
-                        background: Item {}
-                    }
-                    Label {
-                        anchors.bottom: parent.bottom
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        visible: !!tile.modelData.upload
-                        color: "white"
-                        padding: 3
-                        font.pixelSize: 11
-                        background: Rectangle { radius: 4; color: "#b0000000" }
-                        text: tile.modelData.upload ? "✓ " + self.sizeLabel(tile.modelData.upload.size) : ""
-                    }
-                    ToolButton {
-                        anchors.right: parent.right
-                        anchors.margins: 3
-                        implicitHeight: 28
-                        implicitWidth: 28
-                        Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
-                        icon.source: "icons/close.svg"
-                        icon.color: "white"
-                        icon.width: 16
-                        icon.height: 16
-                        background: Rectangle { color: "#99000000"; radius: width / 2 }
-                        onClicked: self.remove(tile.index)
-                    }
-                }
-            }
-            ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                TextArea {
-                    id: field
-                    readOnly: !self.editable
-                    placeholderText: self.picture ? qsTr("Add a caption…") : qsTr("Write a note")
-                    wrapMode: TextEdit.Wrap
-                    textFormat: TextEdit.PlainText
-                    color: self.ink
-                    font.pixelSize: 17
-                    background: Item {}
-                    onTextChanged: if (self.ready) delay.restart()
-                }
-            }
-        }
-    }
-    Label {
-        Layout.fillWidth: true
-        visible: self.sensitive || self.text.length > 7800
-        text: self.sensitive ? qsTr("Remove private keys and connection links to save or send.")
-                             : qsTr("%1 of 8,000 characters").arg(self.text.length)
-        color: self.ink
-        wrapMode: Text.Wrap
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        ToolButton {
+    ColumnLayout {
+        anchors.fill: parent
+        DropArea {
+            id: dropZone
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             enabled: self.editable
-            Accessible.name: self.picture ? qsTr("Add pictures") : qsTr("Attach pictures or videos")
-            ToolTip.text: Accessible.name + " (Ctrl+O)"
-            ToolTip.visible: hovered
-            icon.source: self.picture ? "icons/photo.svg" : "icons/attach.svg"
-            icon.color: self.blue
-            onClicked: attachmentPicker.open(self.picture)
+            onEntered: drag => drag.accepted = drag.hasUrls
+            onDropped: drop => {
+                if (drop.hasUrls) {
+                    self.add(attachmentPicker.files(drop.urls))
+                    drop.acceptProposedAction()
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                radius: 12
+                border.width: dropZone.containsDrag ? 2 : 0
+                border.color: self.blue
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                ListView {
+                    id: strip
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: self.picture ? Math.min(dropZone.height * 0.62, 210) : 98
+                    Layout.maximumHeight: dropZone.height * 0.7
+                    visible: count > 0
+                    clip: true
+                    spacing: 8
+                    orientation: ListView.Horizontal
+                    model: self.attachments
+                    ScrollBar.horizontal: ScrollBar {}
+                    delegate: Rectangle {
+                        id: tile
+                        required property var modelData
+                        required property int index
+                        height: strip.height
+                        width: self.picture && strip.count === 1 ? strip.width : height
+                        color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
+                        radius: 12
+                        Image {
+                            id: thumb
+                            anchors.fill: parent
+                            source: tile.modelData.video ? "" : tile.modelData.source
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            autoTransform: true
+                            cache: false
+                            sourceSize.width: 600
+                            sourceSize.height: 420
+                        }
+                        Label {
+                            anchors.centerIn: parent
+                            width: parent.width - 8
+                            visible: thumb.status !== Image.Ready
+                            elide: Text.ElideMiddle
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignHCenter
+                            text: tile.modelData.name
+                            color: self.ink
+                        }
+                        ToolButton {
+                            anchors.fill: parent
+                            Accessible.name: tile.modelData.name
+                            ToolTip.text: tile.modelData.name
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 450
+                            onClicked: { preview.index = tile.index; preview.open() }
+                            background: Item {}
+                        }
+                        Label {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: !!tile.modelData.upload
+                            color: "white"
+                            padding: 3
+                            font.pixelSize: 11
+                            background: Rectangle { radius: 4; color: "#b0000000" }
+                            text: tile.modelData.upload ? "✓ " + self.sizeLabel(tile.modelData.upload.size) : ""
+                        }
+                        ToolButton {
+                            anchors.right: parent.right
+                            anchors.margins: 3
+                            implicitHeight: 28
+                            implicitWidth: 28
+                            Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
+                            icon.source: "icons/close.svg"
+                            icon.color: "white"
+                            icon.width: 16
+                            icon.height: 16
+                            background: Rectangle { color: "#99000000"; radius: width / 2 }
+                            onClicked: self.remove(tile.index)
+                        }
+                    }
+                }
+                ScrollView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    TextArea {
+                        id: field
+                        readOnly: !self.editable
+                        placeholderText: self.picture ? qsTr("Add a caption…") : qsTr("Write a note")
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        color: self.ink
+                        font.pixelSize: 17
+                        background: Item {}
+                        onTextChanged: if (self.ready) delay.restart()
+                    }
+                }
+            }
         }
         Label {
             Layout.fillWidth: true
-            wrapMode: Text.Wrap
+            visible: self.sensitive || self.text.length > 7800
+            text: self.sensitive ? qsTr("Remove private keys and connection links to save or send.")
+                                 : qsTr("%1 of 8,000 characters").arg(self.text.length)
             color: self.ink
-            opacity: 0.8
-            text: self.busy ? self.status() : self.attachments.length
-                ? qsTr("Files upload to your Blossom servers when you send.") : ""
+            wrapMode: Text.Wrap
         }
-        Button {
-            visible: self.uploading
-            enabled: !self.cancelling
-            text: qsTr("Cancel")
-            onClicked: self.cancelUpload()
-        }
-        ToolButton {
-            visible: !self.busy
-            enabled: self.canSend
-            Accessible.name: qsTr("Send")
-            ToolTip.text: qsTr("Send (Ctrl+Enter)")
-            ToolTip.visible: hovered
-            icon.source: "icons/send.svg"
-            icon.color: theme.light ? "#ffffff" : "#18232b"
-            implicitWidth: 44
-            implicitHeight: 44
-            background: Rectangle { radius: 22; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
-            onClicked: self.submit()
+        RowLayout {
+            Layout.fillWidth: true
+            ToolButton {
+                enabled: self.editable
+                Accessible.name: self.picture ? qsTr("Add pictures") : qsTr("Attach pictures or videos")
+                ToolTip.text: Accessible.name + " (Ctrl+O)"
+                ToolTip.visible: hovered
+                icon.source: self.picture ? "icons/photo.svg" : "icons/attach.svg"
+                icon.color: self.blue
+                onClicked: attachmentPicker.open(self.picture)
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: self.ink
+                opacity: 0.8
+                text: self.busy ? self.status() : self.attachments.length
+                    ? qsTr("Files upload to your Blossom servers when you send.") : ""
+            }
+            Button {
+                visible: self.uploading
+                enabled: !self.cancelling
+                text: qsTr("Cancel")
+                onClicked: self.cancelUpload()
+            }
+            ToolButton {
+                visible: !self.busy
+                enabled: self.canSend
+                Accessible.name: qsTr("Send")
+                ToolTip.text: qsTr("Send (Ctrl+Enter)")
+                ToolTip.visible: hovered
+                icon.source: "icons/send.svg"
+                icon.color: theme.light ? "#ffffff" : "#18232b"
+                implicitWidth: 44
+                implicitHeight: 44
+                background: Rectangle { radius: 22; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
+                onClicked: self.submit()
+            }
         }
     }
-    readonly property Popup localPreview: Popup {
+    Popup {
         id: preview
         property int index: 0
         readonly property var file: self.attachments[index] || ({})
@@ -310,11 +313,12 @@ ColumnLayout {
         readonly property real level: 1
         readonly property int position: 0
         readonly property string token: ""
+        readonly property var player: videoLoader.item
         function showClip() {
-            if (!clip.item || !file.video) return
+            if (!player || !file.video) return
             error = ""
-            clip.item.started = false
-            clip.item.open(preview, file.source)
+            player.started = false
+            player.open(preview, file.source)
         }
         onFileChanged: showClip()
         parent: Overlay.overlay
@@ -339,7 +343,7 @@ ColumnLayout {
                 sourceSize.height: 2048
             }
             Loader {
-                id: clip
+                id: videoLoader
                 anchors.fill: parent
                 anchors.bottomMargin: 36
                 active: preview.visible && !!preview.file.video
@@ -348,7 +352,7 @@ ColumnLayout {
             }
             Label {
                 anchors.centerIn: parent
-                text: clip.active ? preview.error : ""
+                text: videoLoader.active ? preview.error : ""
                 color: "white"
             }
             Label {

@@ -1,7 +1,7 @@
 // Adapted from Feather's BlossomUpload, ImagePrivacy and VideoPrivacy (MIT, Gigi).
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { constants, createReadStream, createWriteStream } from 'node:fs'
+import { constants, createReadStream, createWriteStream, rmSync } from 'node:fs'
 import { mkdtemp, open, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +13,27 @@ import { approve, now } from './signer.js'
 import { defaults, signerRoutes } from './relays.js'
 
 const run = promisify(execFile)
+// The bridge exits immediately when its parent closes stdin. Its async cleanup
+// would otherwise be skipped, leaving a staged copy of the selected original.
+const pending = new Set()
+process.on('exit', () => {
+  for (const dir of pending) {
+    try { rmSync(dir, { recursive: true, force: true }) } catch { /* best effort on shutdown */ }
+  }
+})
+
+async function cancellable(request, signal) {
+  if (!signal) return request
+  let cancel
+  const stopped = new Promise((_, reject) => {
+    cancel = () => reject(signal.reason)
+    if (signal.aborted) cancel()
+    else signal.addEventListener('abort', cancel, { once: true })
+  })
+  try { return await Promise.race([request, stopped]) }
+  finally { signal.removeEventListener('abort', cancel) }
+}
+
 const mb = 1024 * 1024
 const stagingLimit = 250 * mb
 const imageLimit = 20 * mb
@@ -31,7 +52,8 @@ function secure(raw) {
 
 export async function serverList(pool, pubkey, outbox, signal) {
   const routes = [...new Set([...signerRoutes(outbox || []), ...defaults])].slice(0, 8)
-  const events = await pool.querySync(routes, { kinds: [10063], authors: [pubkey], limit: 1 }, { maxWait: 6000, abort: signal })
+  const events = await cancellable(pool.querySync(routes, { kinds: [10063], authors: [pubkey], limit: 1 },
+    { maxWait: 6000, abort: signal }), signal)
   signal?.throwIfAborted()
   const latest = events.filter(e => e.kind === 10063 && e.pubkey === pubkey && e.created_at <= now() + 600 &&
     e.tags.length <= 5000 && verifyEvent(e)).sort((a, b) => b.created_at - a.created_at || a.id.localeCompare(b.id))[0]
@@ -178,6 +200,24 @@ async function prepareImage(input, dir, format, size, screenshot, signal) {
   const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %[channels]', image], options)
   const [w, h, orientation, channels] = stdout.split(' ')
   requireMedia(+w > 0 && +h > 0 && +w * +h <= 100000000)
+  if (size > imageLimit && format === 'png') {
+    // ImageMagick may report only the first frame of an APNG. Inspect the
+    // chunk leading up to IDAT ourselves before allowing conversion.
+    const handle = await open(input, 'r')
+    try {
+      const header = Buffer.alloc(8)
+      let offset = 8, pixels = false
+      for (let i = 0; i < 16384 && offset + 12 <= size; i++) {
+        const { bytesRead } = await handle.read(header, 0, 8, offset)
+        requireMedia(bytesRead === 8)
+        const type = header.toString('latin1', 4)
+        if (type === 'acTL') fail('Animated pictures must be at most 20 MB.')
+        if (type === 'IDAT') { pixels = true; break }
+        offset += header.readUInt32BE(0) + 12
+      }
+      requireMedia(pixels)
+    } finally { await handle.close() }
+  }
   const rotated = !['Undefined', 'TopLeft'].includes(orientation)
   const clean = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif }[format]
   let stripped
@@ -303,6 +343,7 @@ async function put(server, file, authorization, mirror, progress, signal) {
 
 export async function upload({ account, source, servers, picture, progress, signal }) {
   const dir = await mkdtemp(join(tmpdir(), 'feather-blossom-'))
+  pending.add(dir)
   try {
     progress('Removing metadata')
     const file = await prepare(source, dir, picture, signal).catch(error => {
@@ -318,7 +359,8 @@ export async function upload({ account, source, servers, picture, progress, sign
       ...[...new Set(servers.map(s => new URL(s).hostname))].map(host => ['server', host])]
     progress('Waiting for signer')
     const label = file.mime.startsWith('image/') ? 'image' : 'video'
-    const auth = await approve(account, { kind: 24242, created_at, tags, content: 'Upload ' + label + ' to your Blossom servers' })
+    const template = { kind: 24242, created_at, tags, content: 'Upload ' + label + ' to your Blossom servers' }
+    const auth = await cancellable(approve(account, template), signal)
       .catch(() => fail('The signer did not approve this upload.'))
     const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
     let url
@@ -339,5 +381,6 @@ export async function upload({ account, source, servers, picture, progress, sign
     return { ...media, url }
   } finally {
     await rm(dir, { recursive: true, force: true })
+    pending.delete(dir)
   }
 }
