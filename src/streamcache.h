@@ -6,13 +6,14 @@
 
 class MediaDisk;
 class StreamWorker;
+namespace Blossom { class Directory; }
 
 // QML owns short-lived leases. The worker shares a download between all
 // visible instances of the same URL and cancels it when the last one goes.
 class StreamCache : public QObject {
     Q_OBJECT
 public:
-    explicit StreamCache(QObject *parent = nullptr);
+    explicit StreamCache(Blossom::Directory *directory, QObject *parent = nullptr);
     ~StreamCache() override;
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE void release(int token);
