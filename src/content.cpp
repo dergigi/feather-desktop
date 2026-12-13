@@ -358,13 +358,11 @@ void parse(Nostr::Event &e) {
     // Consume every reference as a whole, including an unescaped https://
     // inside an xs parameter. A server hint alone is never an attachment.
     static const QRegularExpression link(R"((?:https?://|blossom:)[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
-    const auto tagged = std::exchange(urls, QStringList{});
     for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {
         auto url = it.next().captured();
         while (!url.isEmpty() && QStringLiteral(".,)]!?…").contains(url.back())) url.chop(1);
         urls << url;
     }
-    urls += tagged;
     urls.removeDuplicates();
     for (const auto &url : std::as_const(urls)) {
         QString ext;

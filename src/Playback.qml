@@ -78,8 +78,20 @@ Item {
     readonly property bool fullscreen: !!pinned
     readonly property Item stage: screen.contentItem
     readonly property bool available: !!identity && !suspended && manager.Window.active
-    readonly property var current: pinned || clips.find(c => c && c.selected && c.visible && distance(c) >= 0)
-        || (audio.token ? audio : null)
+    readonly property var current: {
+        if (pinned) return pinned
+        let closest = null
+        let best = Infinity
+        for (const clip of clips) {
+            if (!clip?.selected) continue
+            const offset = distance(clip)
+            if (offset >= 0 && offset < best) {
+                closest = clip
+                best = offset
+            }
+        }
+        return closest || (audio.token ? audio : null)
+    }
     property int oldVisibility: Window.Windowed
     readonly property var audioStream: audio
     property bool inlineAudio: false

@@ -2279,10 +2279,14 @@ ApplicationWindow {
                     }
                     readonly property var directory: collectionView.item
                     readonly property NoteDetails detailsPanel: detailsLoader.item as NoteDetails
-                    readonly property int photoIndex: pictures.currentIndex
+                    readonly property int photoIndex: pictures?.currentIndex || 0
+                    readonly property Photos pictures: {
+                        const at = ordered.firstPhoto
+                        return at >= 0 && at < ordered.count ? (ordered.itemAt(at) as Loader)?.item as Photos : null
+                    }
                     function toggleText() { body.toggleText() }
                     function overCarousel(x, y) {
-                        return pictures.paging && pictures.contains(pictures.mapFromItem(page, x, y))
+                        return !!pictures?.paging && pictures.contains(pictures.mapFromItem(page, x, y))
                     }
                     implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + 2 * content.y
                     Loader {
@@ -2861,16 +2865,6 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Repeater {
-                            model: cell.note.markdown ? [] : cell.note.quotes || []
-                            delegate: Loader {
-                                required property var modelData
-                                readonly property var entry: modelData
-                                x: body.x
-                                width: body.width
-                                sourceComponent: quoteFactory
-                            }
-                        }
                         Text {
                             width: parent.width
                             text: cell.note.source || ""
@@ -2879,20 +2873,6 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             color: win.blue
                             TapHandler { onTapped: Qt.openUrlExternally(cell.note.source) }
-                        }
-                        Photos {
-                            id: pictures
-                            viewport: list
-                            delegateItem: cell.host
-                            foreground: win.reading
-                            x: body.x
-                            width: body.width
-                            photos: cell.article || cell.articleDetail || alertRow.active ? [] : cell.note.photos || []
-                            noteId: cell.note.id
-                            carousel: preferences.carousel
-                            galleryNote: gallery.note.id || ""
-                            galleryUrl: gallery.current
-                            onOpen: index => win.showAlbum(cell.note, index)
                         }
                         Loader {
                             x: body.x
@@ -2909,21 +2889,67 @@ ApplicationWindow {
                             }
                         }
                         Repeater {
-                            model: alertRow.active || cell.voice ? 0 : Number(!!cell.note.clip) + Number(!!cell.note.audio)
-                            delegate: Clip {
+                            id: ordered
+                            readonly property int firstPhoto: entries.findIndex(entry => entry.type === "photo")
+                            readonly property var entries: {
+                                const note = cell.note
+                                if (alertRow.active) return []
+                                if (note.blocks) return note.blocks
+                                const entries = []
+                                if (!note.markdown)
+                                    for (let i = 0; i < (note.quotes?.length || 0); ++i)
+                                        entries.push({type: "quote", index: i})
+                                if (!cell.article && !cell.articleDetail && note.photos?.length)
+                                    entries.push({type: "photo"})
+                                if (!cell.voice && note.clip)
+                                    entries.push({type: "video", key: note.clip, poster: note.poster,
+                                                  ratio: note.videoRatio, hls: note.hls})
+                                if (!cell.voice && note.audio)
+                                    entries.push({type: "audio", key: note.audio, poster: note.poster})
+                                return entries
+                            }
+                            model: entries.length
+                            delegate: Loader {
+                                id: slot
                                 required property int index
+                                readonly property var block: ordered.entries[index] || ({})
+                                readonly property var entry: cell.note.quotes?.[block.index] || ({})
                                 x: body.x
                                 width: body.width
-                                noteId: cell.note.id
-                                audioOnly: !cell.note.clip || index === 1
-                                hls: !audioOnly && !!cell.note.hls
-                                sourceUrl: (audioOnly ? cell.note.audio : cell.note.clip) || ""
-                                declaredRatio: cell.note.videoRatio || 0
-                                artist: cell.note.name || ""
-                                avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
-                                poster: index === 0 ? backend.imageSource(cell.note.poster || "") : ""
-                                controller: playback
-                                selected: cell.host.ListView.isCurrentItem
+                                active: !!block.type && !(preferences.carousel && block.type === "photo" && index !== ordered.firstPhoto)
+                                visible: active
+                                sourceComponent: block.type === "quote" ? quoteFactory
+                                               : block.type === "photo" ? photoFactory : clipFactory
+                                Component {
+                                    id: photoFactory
+                                    Photos {
+                                        viewport: list
+                                        delegateItem: cell.host
+                                        foreground: win.reading
+                                        readonly property bool single: !preferences.carousel && slot.block.photoIndex !== undefined
+                                        photos: single ? [slot.block.key] : cell.note.photos || []
+                                        noteId: cell.note.id
+                                        carousel: preferences.carousel
+                                        galleryNote: gallery.note.id || ""
+                                        galleryUrl: gallery.current
+                                        onOpen: at => win.showAlbum(cell.note, single ? slot.block.photoIndex : at)
+                                    }
+                                }
+                                Component {
+                                    id: clipFactory
+                                    Clip {
+                                        noteId: cell.note.id
+                                        audioOnly: slot.block.type === "audio"
+                                        hls: !!slot.block.hls
+                                        sourceUrl: slot.block.key || ""
+                                        declaredRatio: slot.block.ratio || 0
+                                        artist: cell.note.name || ""
+                                        avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
+                                        poster: backend.imageSource(slot.block.poster || "")
+                                        controller: playback
+                                        selected: cell.host.ListView.isCurrentItem
+                                    }
+                                }
                             }
                         }
                         Loader {

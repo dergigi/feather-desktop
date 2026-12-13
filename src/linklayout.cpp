@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
+#include <algorithm>
 
 const QRegularExpression &LinkLayout::tokens() {
     static const QRegularExpression link(
@@ -21,6 +22,53 @@ QString LinkLayout::tokenText(QString raw) {
 }
 
 namespace {
+// Keep quote payloads on the row for keyboard actions. Only the layout
+// needs their position relative to the media in the original prose.
+QVariantList orderedBlocks(const Nostr::Event &event, const QVariantMap &note) {
+    using Media = Nostr::Event::Attachment;
+    if (event.photos.isEmpty() && event.video.isEmpty() && event.audio.isEmpty()) return {};
+    QHash<QString, qsizetype> offsets;
+    for (auto it = LinkLayout::tokens().globalMatch(event.text); it.hasNext();) {
+        const auto match = it.next();
+        const auto token = LinkLayout::tokenText(match.captured());
+        const auto key = event.quotes.value(token, event.resolvedLinks.value(token, token));
+        if (!offsets.contains(key)) offsets.insert(key, match.capturedStart());
+    }
+    QVariantList blocks;
+    const auto quotes = note.value("quotes").toList();
+    for (int i = 0; i < quotes.size(); ++i)
+        blocks << QVariantMap{{"type", "quote"}, {"index", i}, {"key", quotes.at(i).toMap().value("key")}};
+    int photo = 0;
+    for (const auto &item : event.attachments) {
+        if (item.kind == Media::Unknown) continue;
+        QVariantMap block{{"key", item.url}};
+        if (item.kind == Media::Photo) {
+            block.insert("type", "photo");
+            block.insert("photoIndex", photo++);
+        } else {
+            block.insert("type", item.kind == Media::Video ? "video" : "audio");
+            block.insert("ratio", item.ratio);
+            block.insert("hls", item.hls);
+            block.insert("poster", item.poster.isEmpty() && item.url == (event.video.isEmpty() ? event.audio : event.video)
+                ? event.poster : item.poster);
+        }
+        blocks << block;
+    }
+    // A podcast can supply audio through a tag alone. Keep it playable
+    // even if the body uses up both link preview slots.
+    const auto audio = note.value("audio").toString();
+    if (event.audio.isEmpty() && !audio.isEmpty())
+        blocks << QVariantMap{{"type", "audio"}, {"key", audio}};
+    // Tag-only references follow the body, quotes first, in signed tag order.
+    auto position = [&](const QVariant &block) {
+        return offsets.value(block.toMap().value("key").toString(), event.text.size());
+    };
+    std::stable_sort(blocks.begin(), blocks.end(), [&](const QVariant &a, const QVariant &b) {
+        return position(a) < position(b);
+    });
+    return blocks;
+}
+
 // A server hint can itself be a media URL. Remove only entire references
 // backed by a rendered attachment or card, preserving surrounding punctuation.
 QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVariantMap &note) {
@@ -28,6 +76,10 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
     QSet<QString> media(photos.cbegin(), photos.cend());
     media.insert(note.value("clip").toString());
     media.insert(note.value("audio").toString());
+    for (const auto &value : note.value("blocks").toList()) {
+        const auto block = value.toMap();
+        if (block.value("type") != "quote") media.insert(block.value("key").toString());
+    }
     media.remove(QString());
     // A redirect may have supplied a different playback URL. Hide the
     // published token only when this specific card renders the attachment.
@@ -152,6 +204,11 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     }
     const auto podcasts = note.value("podcast").toMap().value("items").toList();
     const auto direct = note.value("podcast").toMap().value("audio").toString();
+    QVariantList blocks;
+    if ((view == View::Feed || view == View::Thread) && !event.attachments.isEmpty()) {
+        blocks = orderedBlocks(event, note);
+        if (!blocks.isEmpty()) note.insert("blocks", blocks);
+    }
     text = withoutEmbeds(text, event, note).trimmed();
 
     const auto emoji = inlineEmoji(text, event);
@@ -250,6 +307,8 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         QVariantMap part{{"reference", ref}};
         if (!direct.isEmpty() && url == direct) {
             part["direct"] = direct;
+            if (blocks.removeIf([&](const QVariant &v) { return v.toMap().value("key") == direct; }))
+                note["blocks"] = blocks;
             if (note.value("audio") == direct) note["audio"] = QString();
         }
         parts << part;

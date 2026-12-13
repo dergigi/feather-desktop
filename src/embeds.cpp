@@ -84,13 +84,18 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     } else if (!nested) {
         if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
         // One attachment per compact quote. Leave other URLs accessible in the text.
-        if (!event.photo.isEmpty()) result["photos"] = QStringList{event.photo};
-        else if (!event.video.isEmpty()) {
-            result["clip"] = event.video;
-            result["poster"] = event.poster;
-            result["videoRatio"] = event.videoRatio;
-            result["hls"] = event.hls;
-        } else if (!event.audio.isEmpty()) result["audio"] = event.audio;
+        using Media = Nostr::Event::Attachment;
+        for (const auto &item : event.attachments) {
+            if (item.kind == Media::Unknown) continue;
+            if (item.kind == Media::Photo) result["photos"] = QStringList{item.url};
+            else if (item.kind == Media::Video) {
+                result["clip"] = item.url;
+                result["poster"] = event.poster;
+                result["videoRatio"] = item.ratio;
+                result["hls"] = item.hls;
+            } else result["audio"] = item.url;
+            break;
+        }
     }
     QVariantMap mentions;
     for (auto it = event.mentions.cbegin(); it != event.mentions.cend(); ++it) {

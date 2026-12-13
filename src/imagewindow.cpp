@@ -42,6 +42,8 @@ ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool pre
         add(note.value("reactionImage").toString(), false, true);
         for (const auto &url : note.value("photos").toStringList()) add(url);
         add(note.value("poster").toString());
+        for (const auto &block : note.value("blocks").toList())
+            add(block.toMap().value("poster").toString());
         for (const auto &option : note.value("poll").toMap().value("options").toList())
             add(option.toMap().value("image").toString());
         if (previews) {

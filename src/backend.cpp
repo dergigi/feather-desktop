@@ -588,6 +588,12 @@ QStringList Backend::videoWindow(int first, int last) const {
         const auto row = get(i);
         if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")) return;
         clip(row);
+        for (const auto &value : row.value("blocks").toList()) {
+            const auto block = value.toMap();
+            if (block.value("type") != "video" || block.value("hls").toBool()) continue;
+            const auto url = block.value("key").toString();
+            if (!sources.contains(url)) sources.append(url);
+        }
         for (const auto &quote : row.value("quotes").toList()) clip(quote.toMap());
     };
     for (int i = first; i <= last + 12 && i < rows.size(); ++i) append(i);
