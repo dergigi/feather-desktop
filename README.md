@@ -202,7 +202,7 @@ Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you 
 
 Press `Ctrl+M` while writing to preview your attachments. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
 
-In regular notes and replies, Feather also lists direct HTTPS image and video links in the attachment strip. Opening a linked preview contacts the host unless Feather already has the file cached. The host can see your IP address. These links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. For a pasted link, this removes every occurrence of that exact URL.
+In notes and replies, the attachment strip follows the order of the links in your text. Move a link to move its preview. Files waiting to upload come last. Opening a pasted HTTPS image or video link in the preview contacts the host unless Feather already has the file cached. The host can see your IP address. Pasted links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. If the same link appears more than once, this removes every copy.
 
 On Linux, linked videos can start playing while they download. The same [streaming limits](#video) apply as in the feed. Draft previews stay out of desktop media controls and don’t change where you left off in the feed.
 

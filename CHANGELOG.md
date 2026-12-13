@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.124.1] - 2026-12-13
+
+### Fixed
+
+- In notes and replies, previews now follow the order of the links in your draft. Removing a GIF from the preview clears every copy of its link.
+- The editor uses the same text size as the feed.
+
 ## [0.124.0] - 2026-12-13
 
 ### Changed
@@ -1378,7 +1385,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...HEAD
+[0.124.1]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...v0.124.1
 [0.124.0]: https://github.com/dergigi/feather-desktop/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/dergigi/feather-desktop/compare/v0.122.0...v0.123.0
 [0.122.0]: https://github.com/dergigi/feather-desktop/compare/v0.121.0...v0.122.0
