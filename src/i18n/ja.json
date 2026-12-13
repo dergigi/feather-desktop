@@ -406,7 +406,7 @@
   "No note details": "詳細はまだキャッシュされていません",
   "No notes yet": "まだノートがありません",
   "No notifications": "通知はありません",
-  "No offline model is available for this language pair.": "この言語の組み合わせに対応するオフライン翻訳モデルがありません。",
+  "No offline model is available for %1 to %2.": "%1から%2へのオフライン翻訳モデルはありません。",
   "No other Nostr app is installed.": "他のNostrアプリがインストールされていません。",
   "No playable HLS rendition": "再生可能なHLS配信がありません",
   "No reader error was reported.": "読み込みエラーは報告されていません。",

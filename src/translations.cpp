@@ -74,6 +74,7 @@ void Translations::reset() {
 }
 
 void Translations::stop() {
+    request = {};
     timeout.stop();
     eventId.clear();
     buffer.clear();
@@ -87,6 +88,8 @@ void Translations::stop() {
 }
 
 void Translations::cancel() {
+    request = {};
+    offerSetup = false;
     if (!worker) return;
     stop();
     emit pendingChanged();
@@ -95,15 +98,25 @@ void Translations::cancel() {
 void Translations::fail(const QString &reason, const QString &code) {
     static const QRegularExpression language("\\A[a-z]{2,3}\\z");
     unavailable = reason == "unavailable" && code != "und" && language.match(code).hasMatch() ? code : QString();
+    const bool setup = reason == "setup" || !unavailable.isEmpty();
+    const auto retry = setup ? request : Request{};
     cancel();
+    request = retry;
+    offerSetup = setup;
     changed();
-    offerSetup = reason == "setup" || !unavailable.isEmpty();
     emit failure(reason, languageName(unavailable));
+}
+
+void Translations::resume() {
+    if (!offerSetup || request.id.isEmpty() || installer) return;
+    const auto retry = request;
+    translate(retry.id, retry.source, retry.selection);
 }
 
 void Translations::translate(const QString &id, const QString &source, bool selection) {
     if (worker || installer || !Nostr::isId(id)) return;
     offerSetup = false;
+    request = {};
     const auto i = index(id);
     if (!selection && i >= 0) {
         cache[i].showing = !cache[i].showing;
@@ -113,6 +126,7 @@ void Translations::translate(const QString &id, const QString &source, bool sele
     const auto input = source.trimmed();
     if (input.isEmpty()) return fail("failed");
 
+    request = {id, input, selection};
     const auto python = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
         + "/translation/venv/bin/python";
     const auto dir = QCoreApplication::applicationDirPath();
@@ -185,30 +199,31 @@ void Translations::install() {
     const auto python = QStandardPaths::findExecutable("python3");
     if (python.isEmpty() || QStandardPaths::findExecutable("uv").isEmpty()
         || QStandardPaths::findExecutable("curl").isEmpty())
-        return emit setupFinished(tr("Install Python 3, uv and curl, then try again."));
+        return emit setupFinished(tr("Install Python 3, uv and curl, then try again."), false);
     const auto dir = QCoreApplication::applicationDirPath();
     const auto script = dir + "/feather-setup-translation";
     QStringList args{"-I", "-B", script};
     if (!unavailable.isEmpty()) args << unavailable << target;
+    const auto from = languageName(unavailable), to = targetName();
     installer = new QProcess(this);
     installer->setStandardInputFile(QProcess::nullDevice());
     installer->setStandardOutputFile(QProcess::nullDevice());
     installer->setStandardErrorFile(QProcess::nullDevice());
-    auto finish = [this](const QString &message) {
+    auto finish = [this](const QString &message, bool success = false) {
         installer->disconnect(this);
         installer->deleteLater();
         installer = nullptr;
         emit installingChanged();
-        emit setupFinished(message);
+        emit setupFinished(message, success);
     };
     connect(installer, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart) finish(tr("Couldn’t start the translation installer."));
     });
-    connect(installer, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+    connect(installer, &QProcess::finished, this, [finish, from, to](int code, QProcess::ExitStatus status) {
         if (status == QProcess::NormalExit && !code)
-            finish(tr("Download complete. Press Ctrl+T to try again."));
+            finish(tr("Download complete. Press Ctrl+T to try again."), true);
         else if (status == QProcess::NormalExit && code == 2)
-            finish(tr("No offline model is available for this language pair."));
+            finish(tr("No offline model is available for %1 to %2.").arg(from, to));
         else finish(tr("Download failed. Check your connection and free space, then try again."));
     });
     emit installingChanged();

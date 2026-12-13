@@ -21,6 +21,7 @@ public:
     bool installing() const { return installer != nullptr; }
     QString targetName() const;
     Q_INVOKABLE void install();
+    Q_INVOKABLE void resume();
     QString pending() const { return eventId; }
     int revision() const { return generation; }
     QString unavailableLanguage() const { return unavailable; }
@@ -34,7 +35,7 @@ public:
 signals:
     void pendingChanged();
     void installingChanged();
-    void setupFinished(const QString &message);
+    void setupFinished(const QString &message, bool success);
     void revisionChanged();
     void passage(const QString &text);
     void failure(const QString &reason, const QString &language);
@@ -50,6 +51,11 @@ private:
     void fail(const QString &reason, const QString &code = {});
     void complete(bool selection);
 
+    struct Request {
+        QString id, source;
+        bool selection = false;
+    };
+    Request request;
     QList<Entry> cache;
     int generation = 0;
     QString target = "en", eventId, unavailable;

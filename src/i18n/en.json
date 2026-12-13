@@ -406,7 +406,7 @@
   "No note details": "No note details",
   "No notes yet": "No notes yet",
   "No notifications": "No notifications",
-  "No offline model is available for this language pair.": "No offline model is available for this language pair.",
+  "No offline model is available for %1 to %2.": "No offline model is available for %1 to %2.",
   "No other Nostr app is installed.": "No other Nostr app is installed.",
   "No playable HLS rendition": "No playable HLS rendition",
   "No reader error was reported.": "No reader error was reported.",

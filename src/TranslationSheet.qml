@@ -39,7 +39,14 @@ Popup {
     }
     Connections {
         target: translations
-        function onSetupFinished(message) {
+        function onSetupFinished(message, success) {
+            if (success && sheet.visible && sheet.setup) {
+                sheet.reason = ""
+                sheet.detected = ""
+                translations.resume()
+                if (!sheet.passage && translations.pending) sheet.close()
+                return
+            }
             if (sheet.visible) sheet.close()
             sheet.notice(message)
         }
@@ -54,11 +61,13 @@ Popup {
         target: translator
         function onChanged() { sheet.close() }
     }
+    onAboutToHide: {
+        if (passage || setup) translations.cancel()
+        reason = ""
+    }
     onClosed: {
-        if (passage) translations.cancel()
         passage = false
         output = ""
-        reason = ""
         detected = ""
     }
     parent: Overlay.overlay
@@ -123,7 +132,7 @@ Popup {
                 onClicked: sheet.close()
             }
             Button {
-                visible: sheet.setup && !translations.installing
+                visible: sheet.setup && !translations.installing && (sheet.reason === "setup" || !!sheet.detected)
                 highlighted: true
                 text: qsTr("Download")
                 onClicked: translations.install()
