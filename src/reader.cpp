@@ -2372,9 +2372,17 @@ void Reader::more(qint64 oldest) {
         || pane.until || oldest <= 1 || oldest != pane.visibleBoundary) return;
     // A cached page says nothing about older notes on other outboxes.
     const bool profile = Nostr::isId(pane.target) && pane.mode != "search";
-    if (!pane.cachedPage || (profile && active && oldest != pane.lastBoundary)) {
-        if (!active || oldest == pane.lastBoundary || pane.mode == "lookup" || pane.mode == "saved" || (pane.mode == "search" && !pane.target.startsWith('#'))) return;
-        pane.requestHistory(oldest);
+    if (!pane.cachedPage || (profile && active && (!pane.lastBoundary || oldest < pane.lastBoundary))) {
+        if (!active || pane.mode == "lookup" || pane.mode == "saved"
+            || (pane.mode == "search" && !pane.target.startsWith('#'))) return;
+        // An older page with no matching posts leaves the last visible
+        // row unchanged. Continue from the events we actually received.
+        auto boundary = oldest;
+        if (pane.lastBoundary && oldest >= pane.lastBoundary) {
+            if (!pane.rawBoundary || pane.rawBoundary >= pane.lastBoundary) return;
+            boundary = pane.rawBoundary;
+        }
+        pane.requestHistory(boundary);
     }
     // A negative boundary allows cached posts tied at the same second.
     pane.advanceBefore = pane.page.depth < maximum ? 0 : (pane.cachedPage ? -1 : oldest);
