@@ -63,6 +63,14 @@ Item {
         }
         return positions
     }
+    // A picture post has one imeta tag per public URL. Keep the last
+    // occurrence like Android, without merging unconfirmed local files.
+    function uniquePictures(files) {
+        if (!picture) return files
+        const last = new Map()
+        files.forEach((file, i) => { if (file.upload?.url) last.set(file.upload.url, i) })
+        return files.filter((file, i) => !file.upload?.url || last.get(file.upload.url) === i)
+    }
     function syncAttachments() {
         const positions = localFiles.some(file => file.upload || file.inText) ? uploadPositions() : null
         // Once a recovered link is pasted into a note, deleting the link
@@ -381,10 +389,23 @@ Item {
                 if (uploadingDraft && !picture && !patch.inText && info.index + 1 < batch.length)
                     cancelUpload()
             }
-            localFiles = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
+            const updated = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
+            localFiles = uniquePictures(updated)
             if (preview.visible && info.media) {
-                preview.files = preview.files.map(file => file.source === source
+                const items = preview.files.map(file => file.source === source
                     ? previewFile(Object.assign({}, file, patch)) : file)
+                if (picture && localFiles.length < updated.length) {
+                    // A second copy can arrive after the preview opened. Keep
+                    // the visible picture selected and its Delete target current.
+                    const current = items[preview.index]
+                    const kept = localFiles.find(file => file.upload?.url === info.media.url)
+                    const distinct = uniquePictures(items).map(file => file.upload?.url === info.media.url
+                        ? previewFile(kept) : file)
+                    const at = distinct.findIndex(item => item === current || (current.upload?.url
+                        && item.upload?.url === current.upload.url))
+                    if (at >= 0) preview.index = at
+                    preview.files = distinct
+                } else preview.files = items
             }
             save()
         }
@@ -449,11 +470,12 @@ Item {
             draftMentions.restore(field.textDocument, draft, self.blue)
             self.draft = draftMentions.snapshot(field.textDocument)
             self.missingSources = draft.missingSources || []
-            self.localFiles = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
+            const restored = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
+            self.localFiles = self.uniquePictures(restored)
             self.gifs = gifSearch.restored(draft.gifs || [])
             self.pruneGifs()
             self.ready = true
-            if (draft.prefilled) self.save()
+            if (draft.prefilled || self.localFiles.length !== restored.length) self.save()
             if (draft.warning) self.warning(draft.warning)
             mentions.editedAt = -1
             field.cursorPosition = Math.max(0, field.length - (draft.tailLength || 0))

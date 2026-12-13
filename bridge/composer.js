@@ -94,12 +94,17 @@ export async function uploadAttachments({ pool, account, outbox, preferredServer
   if (!picture && caption !== undefined && pending &&
       pending * minimumLink + separator + pending - 1 > remaining) fail(fullDraft)
   const uploads = new Map()
+  function remember(file) {
+    // Match the photo strip when multiple paths resolve to one Blossom URL.
+    if (picture) uploads.delete(file.url)
+    uploads.set(file.url, file)
+  }
   let servers
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
     const progress = info => output({ progress: { index, source: attachment.source, ...info } })
     if (attachment.upload != null) {
-      uploads.set(attachment.upload.url, attachment.upload)
+      remember(attachment.upload)
       continue
     }
     if (!picture && remaining < minimumLink + separator) fail(fullDraft)
@@ -113,7 +118,7 @@ export async function uploadAttachments({ pool, account, outbox, preferredServer
     const file = await upload({ account, source: attachment.source, servers, picture, progress, signal })
     // The editor already has the receipt if the returned URL is too long.
     reserve(file.url)
-    uploads.set(file.url, file)
+    remember(file)
   }
   signal?.throwIfAborted()
   return uploads
