@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
 
 Item {
@@ -14,11 +15,14 @@ Item {
     property bool ready: false
     property var attachments: []
     property var gifs: []
+    readonly property bool previewing: preview.visible
     readonly property bool pickingGif: gifPicker.visible
     // Keep local upload indexes stable while editing URLs in the note.
+    readonly property var links: ready && !picture && !sensitive && field.length <= 8000
+        ? attachmentPicker.links(field.text).filter(link => !gifs.some(gif => gif.url === link.source)) : []
     readonly property var media: attachments.concat(gifs.map(gif => ({
         name: gif.title || qsTr("GIF"), gif: gif
-    })))
+    })), links)
     property var incoming: []
     property bool pickWhenReady: false
     property var progress: ({})
@@ -95,7 +99,7 @@ Item {
     }
     function attachGif(gif) {
         if (!editable || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
-        if (media.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
+        if (attachments.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
         if (!picture) {
             const suffix = (text.trim() ? "\n" : "") + gif.url
             if (text.replace(/\s+$/, "").length + suffix.length > 8000) {
@@ -117,7 +121,35 @@ Item {
         if (!picture && gifs.some(item => !text.includes(item.url)))
             gifs = gifs.filter(item => text.includes(item.url))
     }
+    function inspect(index) {
+        if (!editable || !media[index]) return
+        const files = media.map(file => {
+            const upload = file.upload
+            if (!upload) return file
+            let details = uploadSize(upload)
+            if (upload.width > 0 && upload.height > 0) details += " · " + upload.width + " × " + upload.height
+            return Object.assign({}, file, {details})
+        })
+        preview.show(files, index)
+    }
     function remove(index) {
+        const entry = media[index]
+        if (!entry || !editable) return
+        if (entry.linked) {
+            // Remove whole matches from the end, preserving mentions and
+            // punctuation even when two links share a common prefix.
+            for (let i = entry.positions.length - 1; i >= 0; --i) {
+                let start = entry.positions[i]
+                const end = start + entry.source.length
+                if (field.getText(start, end) !== entry.source) continue
+                if (start > 0 && (end === field.length || /\s/.test(field.text[end])) &&
+                    /\s/.test(field.text[start - 1])) --start
+                field.remove(start, end)
+            }
+            save()
+            field.forceActiveFocus()
+            return
+        }
         if (index >= attachments.length) {
             const item = gifs[index - attachments.length]
             if (!item) return
@@ -218,6 +250,11 @@ Item {
         onClosed: if (self.visible && self.editable) field.forceActiveFocus()
     }
     Shortcut {
+        sequence: "Ctrl+M"
+        enabled: self.visible && self.editable && self.media.length > 0 && !preview.visible && !gifPicker.visible
+        onActivated: self.inspect(Math.max(0, Math.min(preview.index, self.media.length - 1)))
+    }
+    Shortcut {
         sequence: "Ctrl+G"
         autoRepeat: false
         enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
@@ -264,7 +301,7 @@ Item {
                 Item {
                     id: tray
                     Layout.fillWidth: true
-                    Layout.preferredHeight: self.picture ? (strip.count ? 200 : 180) : 98
+                    Layout.preferredHeight: self.picture ? (strip.count ? 200 : 180) : 88
                     Layout.maximumHeight: dropZone.height * 0.62
                     visible: self.picture || strip.count > 0
                     ListView {
@@ -285,13 +322,13 @@ Item {
                             height: strip.height
                             width: height
                             color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
-                            radius: self.picture ? 16 : 12
+                            radius: 16
                             Image {
                                 id: thumb
                                 anchors.fill: parent
                                 source: tile.modelData.gif
                                     ? backend.imageSource(tile.modelData.gif.still || tile.modelData.gif.url)
-                                    : tile.modelData.video ? "" : tile.modelData.source
+                                    : tile.modelData.video || tile.modelData.linked ? "" : tile.modelData.source
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                                 autoTransform: true
@@ -299,10 +336,19 @@ Item {
                                 sourceSize.width: 600
                                 sourceSize.height: 420
                             }
+                            ControlsImpl.IconImage {
+                                anchors.centerIn: parent
+                                width: 32; height: 32
+                                visible: !!tile.modelData.video || !!tile.modelData.linked
+                                source: tile.modelData.video ? "icons/play.svg" : "icons/link.svg"
+                                sourceSize: Qt.size(32, 32)
+                                opacity: 0.9
+                                color: self.ink
+                            }
                             Label {
                                 anchors.centerIn: parent
                                 width: parent.width - 8
-                                visible: thumb.status !== Image.Ready || thumb.implicitWidth <= 1
+                                visible: !tile.modelData.video && !tile.modelData.linked && (thumb.status !== Image.Ready || thumb.implicitWidth <= 1)
                                 elide: Text.ElideMiddle
                                 textFormat: Text.PlainText
                                 horizontalAlignment: Text.AlignHCenter
@@ -312,10 +358,10 @@ Item {
                             ToolButton {
                                 anchors.fill: parent
                                 Accessible.name: tile.modelData.name
-                                ToolTip.text: tile.modelData.name
+                                ToolTip.text: tile.modelData.linked ? tile.modelData.host + " · " + tile.modelData.name : tile.modelData.name
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 450
-                                onClicked: { preview.index = tile.index; preview.open() }
+                                onClicked: self.inspect(tile.index)
                                 background: Item {}
                             }
                             Label {
@@ -341,7 +387,7 @@ Item {
                                 icon.color: "white"
                                 icon.width: 16
                                 icon.height: 16
-                                background: Rectangle { color: self.picture ? "#8c1d18" : "#99000000"; radius: width / 2 }
+                                background: Rectangle { color: "#8c1d18"; radius: width / 2 }
                                 onClicked: self.remove(tile.index)
                             }
                         }
@@ -534,90 +580,14 @@ Item {
             }
         }
     }
-    Popup {
+    AttachmentPreview {
         id: preview
-        property int index: 0
-        readonly property var file: self.media[index] || ({})
-        property string error: ""
-        readonly property bool audible: false
-        readonly property bool audioOnly: false
-        readonly property bool paused: false
-        readonly property bool promoted: true
-        function playerFailed(view) { if (view === player) error = qsTr("Can't play this clip") }
-        readonly property real rate: 1
-        readonly property real level: 1
-        readonly property int position: 0
-        readonly property string token: ""
-        readonly property var player: videoLoader.item
-        function showClip() {
-            if (!player || !file.video) return
-            error = ""
-            player.started = false
-            player.open(preview, file.source)
+        account: self.account
+        onClosed: if (self.visible && self.editable) field.forceActiveFocus()
+        onRemoveRequested: entry => {
+            const index = self.media.findIndex(item => entry.gif ? item.gif?.url === entry.gif.url
+                : item.source === entry.source)
+            if (index >= 0) self.remove(index)
         }
-        onFileChanged: showClip()
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: parent ? parent.width - 36 : 0
-        height: parent ? parent.height - 36 : 0
-        modal: true
-        focus: true
-        background: Rectangle { radius: 16; color: "#ed101010" }
-        contentItem: Item {
-            Keys.onLeftPressed: if (preview.index > 0) preview.index--
-            Keys.onRightPressed: if (preview.index + 1 < self.media.length) preview.index++
-            Image {
-                anchors.fill: parent
-                anchors.bottomMargin: 36
-                id: previewPoster
-                visible: !motion.ready
-                source: !preview.visible || preview.file.video ? ""
-                    : preview.file.gif ? backend.imageSource(preview.file.gif.url) : preview.file.source || ""
-                asynchronous: true
-                autoTransform: true
-                cache: false
-                fillMode: Image.PreserveAspectFit
-                sourceSize.width: 2048
-                sourceSize.height: 2048
-            }
-            Item {
-                anchors.fill: previewPoster
-                GifOverlay {
-                    id: motion
-                    poster: previewPoster
-                    playing: preview.visible && !!preview.file.gif
-                }
-            }
-            Loader {
-                id: videoLoader
-                anchors.fill: parent
-                anchors.bottomMargin: 36
-                active: preview.visible && !!preview.file.video
-                source: "ClipPlayer.qml"
-                onLoaded: preview.showClip()
-            }
-            Label {
-                anchors.centerIn: parent
-                text: videoLoader.active ? preview.error : ""
-                color: "white"
-            }
-            Label {
-                anchors.bottom: parent.bottom
-                width: parent.width
-                textFormat: Text.PlainText
-                elide: Text.ElideMiddle
-                text: {
-                    const upload = preview.file.upload
-                    if (!upload) return preview.file.name || ""
-                    const sizes = qsTr("%1 · %2").arg(preview.file.name).arg(self.uploadSize(upload))
-                    return upload.width > 0 && upload.height > 0
-                        ? sizes + " · " + upload.width + " × " + upload.height : sizes
-                }
-                horizontalAlignment: Text.AlignHCenter
-                color: "white"
-            }
-            TapHandler { onTapped: preview.close() }
-        }
-        onOpened: contentItem.forceActiveFocus()
     }
 }

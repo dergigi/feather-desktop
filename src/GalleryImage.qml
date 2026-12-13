@@ -8,6 +8,7 @@ Item {
     id: view
     required property string url
     required property bool available
+    property bool localFile: false
     signal toggleControls()
     signal hideControls()
     signal navigate(int direction)
@@ -56,13 +57,16 @@ Item {
         Image {
             id: photo
             anchors.fill: parent
-            source: view.url ? backend.imageSource(view.url) + (view.attempt ? "/retry/" + view.attempt : "") : ""
+            cache: !view.localFile
+            autoTransform: true
+            source: view.localFile ? (view.url.startsWith("file:///") ? view.url + "#retry" + view.attempt : "")
+                : view.url ? backend.imageSource(view.url) + (view.attempt ? "/retry/" + view.attempt : "") : ""
             asynchronous: true
             sourceSize: Qt.size(4096, 4096)
             fillMode: Image.PreserveAspectFit
             visible: !animation.ready
         }
-        GifOverlay { id: animation; poster: photo; playing: view.available }
+        GifOverlay { id: animation; poster: photo; playing: view.available && !view.localFile }
     }
     Rectangle { anchors.fill: parent; color: "black"; opacity: 1 - view.brightness / 100 }
     TapHandler {

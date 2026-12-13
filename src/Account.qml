@@ -503,7 +503,7 @@ Item {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         padding: compactReaction ? 12 : 22
-        closePolicy: self.pickingEmoji || editor.pickingGif || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
             qrScanner.stop()

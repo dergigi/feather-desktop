@@ -10,6 +10,7 @@
         <file>AppLink.qml</file>
         <file>ArticleCover.qml</file>
         <file>ArticleSummary.qml</file>
+        <file>AttachmentPreview.qml</file>
         <file>AttestationCard.qml</file>
         <file>AudioSpeed.qml</file>
         <file>Avatar.qml</file>
@@ -21,6 +22,7 @@
         <file>Composer.qml</file>
         <file>DeliveryIndicator.qml</file>
         <file>DocumentFigure.qml</file>
+        <file>DraftVideo.qml</file>
         <file>EmojiPicker.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
