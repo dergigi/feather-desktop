@@ -62,17 +62,8 @@ function gifMedia(gifs, caption, picture) {
   return media
 }
 
-export async function compose({ pool, account, action, row, value, outbox, attachments = [], gifs = [], picture = false, output, signal }) {
-  const caption = value.trim()
-  if (value.length > 8000) fail('Use at most 8,000 characters.')
-  if (sensitive.test(value))
-    fail('Remove the private key or connection link before publishing.')
-  if (!Array.isArray(attachments) || !Array.isArray(gifs) || gifs.length > 32) fail('Attach at most 32 files.')
-  const selected = gifMedia(gifs, caption, picture)
-  const count = attachments.length + selected.size
-  if (count > 32) fail('Attach at most 32 files.')
-  if (picture && (action !== 'compose' || !count)) fail('Add at least one picture.')
-  if (action === 'reply') note(action, row, '…') // Check the thread before requesting any uploads.
+export async function uploadAttachments({ pool, account, outbox, attachments, picture, output, signal }) {
+  if (!Array.isArray(attachments) || attachments.length > 32) fail('Attach at most 32 files.')
   const uploads = new Map()
   let servers
   for (const [index, attachment] of attachments.entries()) {
@@ -90,6 +81,21 @@ export async function compose({ pool, account, action, row, value, outbox, attac
     uploads.set(file.url, file)
   }
   signal?.throwIfAborted()
+  return uploads
+}
+
+export async function compose({ pool, account, action, row, value, outbox, attachments = [], gifs = [], picture = false, output, signal }) {
+  const caption = value.trim()
+  if (value.length > 8000) fail('Use at most 8,000 characters.')
+  if (sensitive.test(value))
+    fail('Remove the private key or connection link before publishing.')
+  if (!Array.isArray(attachments) || !Array.isArray(gifs) || gifs.length > 32) fail('Attach at most 32 files.')
+  const selected = gifMedia(gifs, caption, picture)
+  const count = attachments.length + selected.size
+  if (count > 32) fail('Attach at most 32 files.')
+  if (picture && (action !== 'compose' || !count)) fail('Add at least one picture.')
+  if (action === 'reply') note(action, row, '…') // Check the thread before requesting any uploads.
+  const uploads = await uploadAttachments({ pool, account, outbox, attachments, picture, output, signal })
   const urls = [...uploads.keys()].filter(url => !caption.includes(url))
   const content = [caption, urls.join('\n')].filter(Boolean).join('\n\n')
   const template = picture ? { kind: 20, created_at: now(), content: caption, tags: [['title', '']] }

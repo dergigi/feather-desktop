@@ -6,7 +6,7 @@ import { editList, unlockList, privateInterests } from './lists.js'
 import { mine } from './pow.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readSettings, saveChanges, syncSettings } from './settings.js'
-import { compose } from './composer.js'
+import { compose, uploadAttachments } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, hex, invite, note, now, postDeletion, resume } from './signer.js'
@@ -303,6 +303,14 @@ async function handle(request) {
     await sendZap(pool, account, wallet, approved)
     return output({ sent: 'Zap confirmed · ' + approved.sats + ' sats', history: history(account, wallet) })
   }
+  if (action === 'uploadDraft') {
+    if (request.owner !== account.pubkey) return output({ error: 'Account changed.' })
+    upload = new AbortController()
+    const preferred = signerRoutes(outbox || [])
+    await uploadAttachments({ pool, account, outbox: preferred.length ? preferred : defaults,
+      attachments: request.attachments, picture: request.picture, output, signal: upload.signal })
+    return output({ uploaded: true })
+  }
   if (action === 'compose' || action === 'reply') upload = new AbortController()
   output(await publish(request, account, pool, upload?.signal))
 }
@@ -519,6 +527,7 @@ input.on('line', async line => {
       : request.action === 'checkPayment' ? 'Payment unconfirmed. Check your wallet.'
       : request.action === 'reviewZap' ? 'Could not verify the zap recipients.'
       : request.action === 'zap' ? 'Could not confirm the zap. Check your wallet.'
+      : request.action === 'uploadDraft' ? 'Could not upload files. Check your signer and connection.'
       : 'Could not confirm publication. Check your signer and connection.')
     output({ error, zapFailure: request.action === 'reviewZap' ? err.zapFailure : undefined,
       history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
