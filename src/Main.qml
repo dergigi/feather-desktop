@@ -698,8 +698,9 @@ ApplicationWindow {
     Menu {
         id: postMenu
         property string passage: ""
+        onClosed: Qt.callLater(() => { if (!postMenu.visible) postMenu.passage = "" })
         property var row: ({})
-        width: 234
+        width: passage ? 282 : 234
         background: Rectangle { radius: 16; color: win.panel; border.color: win.wash }
         function openFor(note, centered = false, selection = "") {
             if (note.gap) return

@@ -187,8 +187,7 @@ void Translations::install() {
         || QStandardPaths::findExecutable("curl").isEmpty())
         return emit setupFinished(tr("Install Python 3, uv and curl, then try again."));
     const auto dir = QCoreApplication::applicationDirPath();
-    auto script = dir + "/feather-setup-translation";
-    if (!QFileInfo::exists(script)) script = dir + "/../bin/setup-translation";
+    const auto script = dir + "/feather-setup-translation";
     QStringList args{"-I", "-B", script};
     if (!unavailable.isEmpty()) args << unavailable << target;
     installer = new QProcess(this);
