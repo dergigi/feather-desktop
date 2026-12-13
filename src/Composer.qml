@@ -138,7 +138,7 @@ Item {
     // Draft restoration runs on a worker. Append only after its text, mentions
     // and saved attachments are back, even for an already open reply.
     function receive(files) {
-        if (busy) return
+        if (busy && !uploadingDraft) return
         if (ready) { add(files); return }
         const pending = incoming.slice()
         for (const file of files)
@@ -147,7 +147,9 @@ Item {
         incoming = pending
     }
     function add(files) {
-        if (!editable) return
+        if (!canWrite) return
+        // The bridge owns a snapshot of the current upload. New files stay
+        // local until the author chooses Upload now or Send again.
         const fresh = attachments.slice()
         let message = ""
         for (const file of files) {
@@ -156,8 +158,12 @@ Item {
             if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
             fresh.push(file)
         }
-        localFiles = fresh
-        save()
+        if (fresh.length > attachments.length) {
+            // Keep receipts for cut links available to Undo within the draft limit.
+            const hidden = localFiles.filter(old => !fresh.some(item => item.source === old.source))
+            localFiles = fresh.concat(hidden.slice(0, 32 - gifs.length - fresh.length))
+            save()
+        }
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
         if (!preview.visible) field.forceActiveFocus()
@@ -370,7 +376,7 @@ Item {
     }
     Shortcut {
         sequence: "Ctrl+O"
-        enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
+        enabled: self.visible && self.canWrite && !preview.visible && !gifPicker.visible
         onActivated: attachmentPicker.open(self.picture)
     }
     Shortcut {
@@ -390,9 +396,9 @@ Item {
             id: dropZone
             Layout.fillWidth: true
             Layout.fillHeight: true
-            onEntered: drag => drag.accepted = self.editable && drag.hasUrls
+            onEntered: drag => drag.accepted = self.canWrite && drag.hasUrls
             onDropped: drop => {
-                if (self.editable && drop.hasUrls) {
+                if (self.canWrite && drop.hasUrls) {
                     incomingMedia.receive(drop.urls)
                     drop.accept(Qt.CopyAction)
                 }
@@ -605,7 +611,7 @@ Item {
                                     if (event.matches(StandardKey.Cut)) remove(selectionStart, selectionEnd)
                                     event.accepted = true
                                 }
-                            } else if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
+                            } else if (self.canWrite && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
                                 event.accepted = true
                             else mentions.handle(event)
                         }
@@ -710,8 +716,8 @@ Item {
                     : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
             }
             ToolButton {
-                visible: !self.picture && !self.busy
-                enabled: self.editable
+                visible: !self.picture && (!self.busy || self.uploadingDraft)
+                enabled: self.canWrite
                 Accessible.name: qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
                 ToolTip.visible: hovered

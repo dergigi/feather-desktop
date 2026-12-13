@@ -43,7 +43,7 @@ Item {
 
     function discard() { waiting = [] }
     function accept(files) {
-        if (session.editing && session.busy) {
+        if (session.editing && session.busy && !session.uploadingDraft) {
             notice(qsTr("Wait for this post to finish sending, then share again."))
             return
         }

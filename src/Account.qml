@@ -304,7 +304,7 @@ Item {
     }
     readonly property bool editing: sheet.visible && writing
     function attach(files) {
-        if (!pubkey || busy) return
+        if (!pubkey || (busy && !(editing && uploadingDraft && editor.account === pubkey))) return
         if (!editing) open("compose", {}, "", "compose")
         editor.receive(files)
     }
