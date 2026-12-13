@@ -12,7 +12,7 @@ bool chronological(const Event *a, const Event *b) {
 }
 
 bool openGap(const QString &reason) {
-    return reason == "earlier" || reason == "missing";
+    return reason == "earlier" || reason == "missing" || reason == "deleted";
 }
 }
 
@@ -44,12 +44,12 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     };
     const auto *note = lookup(selected);
     const auto reason = gap(selected);
-    if (!reason.isEmpty()) {
+    if (!reason.isEmpty() && reason != "deleted") {
         rows.append(Row{selected, reason});
         if (reason == "missing") discover(selected);
         return out;
     }
-    discover(selected);
+    if (reason.isEmpty()) discover(selected);
     QSet<QString> used;
     ancestorLimit = std::clamp(ancestorLimit, 31, 255);
     // Only the immediate-parent map can extend a chain. A root tag supplies
@@ -62,8 +62,10 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             const auto id = parents.value(cursor->id);
             if (id.isEmpty() || used.contains(id)) return {};
             if (seen.contains(id)) return {"cycle:" + cursor->id, "cycle"};
-            if (chain.size() > ancestorLimit && !deleted.contains(id) && !hidden.contains(id))
+            if (chain.size() > ancestorLimit && !deleted.contains(id) && !hidden.contains(id)) {
+                if (ancestorLimit == 255) return {};
                 return {"earlier:" + cursor->id, "earlier"};
+            }
             const auto why = gap(id, cursor);
             if (!why.isEmpty()) return {id, why};
             cursor = lookup(id);
@@ -78,7 +80,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         rows.append(row);
     };
     QList<const Event *> chain;
-    const auto boundary = ancestry(note, chain);
+    const auto boundary = reason == "deleted" ? Row{selected, reason} : ancestry(note, chain);
     if (!boundary.id.isEmpty()) append(boundary, false);
     bool connect = openGap(boundary.gap);
     for (auto i = chain.crbegin(); i != chain.crend(); ++i) {
@@ -93,12 +95,15 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         const auto parent = parents.value(event.id);
         if (parent.isEmpty()) continue;
         children[parent].append(&event);
-        if (event.root == selected || (!note->address.isEmpty() && event.rootAddress == note->address))
+        if (event.root == selected || (note && !note->address.isEmpty() && event.rootAddress == note->address))
             orphans.append(&event);
     }
     for (auto i = children.begin(); i != children.end(); ++i) {
         const auto *parent = lookup(i.key());
-        if (!parent) continue;
+        if (!parent) {
+            std::sort(i->begin(), i->end(), chronological);
+            continue;
+        }
         std::sort(i->begin(), i->end(), [&](const Event *a, const Event *b) {
             const bool selfA = a->author == parent->author, selfB = b->author == parent->author;
             return selfA != selfB ? selfA : chronological(a, b);
@@ -118,18 +123,19 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         bool continuation = true;
         int extended = 0;
         while (next && rows.size() < MaxRows && !used.contains(next->id)) {
-            continuation &= next->author == note->author;
+            continuation = continuation && note && next->author == note->author;
             if (rows.size() - start >= std::max(extended, continuation ? 24 : 3)) break;
             const auto why = gap(next->id);
-            append({next->id, why}, join && why.isEmpty());
-            if (!why.isEmpty()) break;
+            const bool connected = why.isEmpty() || why == "deleted";
+            append({next->id, why}, join && connected);
+            if (!connected) break;
             if (opened.contains(next->id)) extended = rows.size() - start + 3;
             next = unshown(next->id);
             join = true;
         }
         const int end = rows.size();
         for (int i = start; i < end; ++i) {
-            if (!rows.at(i).gap.isEmpty()) continue;
+            if (!rows.at(i).gap.isEmpty() && rows.at(i).gap != "deleted") continue;
             const auto id = rows.at(i).id;
             if (opened.contains(id) && depth < 31) {
                 for (auto child : children.value(id)) {
@@ -140,11 +146,11 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             rows[i].moreBranch = unshown(id) != nullptr;
         }
     };
-    const bool root = parents.value(selected).isEmpty() && (note->kind == 1 || note->kind == 1222);
+    const bool root = parents.value(selected).isEmpty() && (!note || note->kind == 1 || note->kind == 1222);
     const auto direct = children.value(selected);
     for (auto child : direct) {
         if (rows.size() >= MaxRows) break;
-        if (!hidden.contains(child->id) && !deleted.contains(child->id))
+        if (!hidden.contains(child->id) || deleted.contains(child->id))
             branch(branch, child, root && rows.size() == firstReply, 0);
     }
     std::sort(orphans.begin(), orphans.end(), chronological);
@@ -155,7 +161,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         --remaining;
         chain.clear();
         const auto broken = ancestry(orphan, chain);
-        if (broken.id.isEmpty() || used.contains(broken.id)) continue;
+        if (broken.id.isEmpty() || broken.gap == "hidden" || used.contains(broken.id)) continue;
         append(broken, false);
         branch(branch, chain.last(), openGap(broken.gap), 0);
     }
