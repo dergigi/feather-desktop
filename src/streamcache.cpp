@@ -595,9 +595,13 @@ private:
         reply->setReadBufferSize(512 * 1024);
         QTimer::singleShot(45000, reply, &QNetworkReply::abort);
         connect(reply, &QIODevice::readyRead, job, [this, job, reply] {
-            auto bytes = reply->readAll();
+            const auto bytes = reply->readAll();
+            // Redirect pages can be larger than the 16-byte key itself.
+            // Only count the final response toward the resource limit.
+            const auto code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (code != 200 && code != 206) return;
             if (job->block.size() + bytes.size() > job->track().limit())
-                return fail(job, tr("Video segment too large"));
+                return fail(job, job->track().needsKey() ? tr("Invalid HLS key") : tr("Video segment too large"));
             job->block.append(bytes);
         });
         connect(reply, &QNetworkReply::finished, job, [this, job, reply, part] {
