@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-13
+
+### Added
+
+- Open `nostr:` links from other apps, drop them on the reader or paste them with `Ctrl+V`. Press `Esc` to return to your place.
+- A link waits while you write or sign in. You can discard it on the sign-in screen.
+- Feather checks content filters before opening a link. Valid pointers to unsupported event kinds open on njump.to.
+
+### Changed
+
+- The profile toolbar asks the desktop which app to use when you want to open a profile elsewhere.
+
 ## [0.33.0] - 2026-12-13
 
 ### Added
@@ -404,7 +416,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/dergigi/feather-desktop/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/dergigi/feather-desktop/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/dergigi/feather-desktop/compare/v0.30.0...v0.31.0

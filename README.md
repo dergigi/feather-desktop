@@ -39,6 +39,14 @@ Feather keeps a payment record on this device for each account and wallet, even 
 
 On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, notifications, activity counts and their signed events, local bookmarks and images stay on disk in separate caches for each account.
 
+## Open a Nostr link
+
+Choose Feather when your desktop asks which app should open a `nostr:` link. You can also drop the link on the reader or press `Ctrl+V` to paste it. In a draft, `Ctrl+V` inserts the link as text.
+
+Feather opens profiles, notes and addressable posts in the same window. Press `Esc` to go back. If you’re writing, finish or close the draft first. While signed out, Feather holds the most recent link in memory until you connect your signer, discard it or quit.
+
+Feather checks the link against your content filters. For a valid event or address with an unsupported kind, it opens the public pointer on [njump.to](https://njump.to/) in your browser.
+
 ## Where notes come from
 
 Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
@@ -296,7 +304,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Shift+T` | Cycle timestamp format |
 | `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
-| `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files copied in your file manager |
+| `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
 | `Ctrl+G` | Open the GIF picker while writing |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
