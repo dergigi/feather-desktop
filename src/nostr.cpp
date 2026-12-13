@@ -34,16 +34,28 @@ Event verify(const QJsonObject &o) {
         || !Content::supported(e.kind))
         return {};
     QString first, last;
+    bool muteList = false;
     for (const auto &tag : o["tags"].toArray()) {
         const auto parts = tag.toArray();
-        if (parts.isEmpty())
+        if (!tag.isArray()) return {};
+        if (parts.isEmpty()) {
+            if (Content::accountList(e.kind)) continue;
             return {};
+        }
         for (const auto &part : parts)
             if (!part.isString())
                 return {};
         const auto k = parts.at(0).toString(), value = parts.at(1).toString();
-        if (k == "content-warning" || k == "-")
-            return {};
+        if (k == "-") return {};
+        if (e.kind == 30000 && k == "d" && !muteList) {
+            if (value != "mute") return {};
+            muteList = true;
+        }
+        const auto label = k.toLower();
+        if (label == "content-warning" || label == "nsfw"
+            || (label == "t" && (value.toLower() == "nsfw" || value.toLower() == "porn" || value.toLower() == "pornography"))
+            || (label == "l" && (parts.at(2).toString().toLower() == "content-warning" || value.toLower() == "nsfw")))
+            e.sensitive = true;
         if (k == "expiration") {
             e.expires = value.toLongLong();
             if (e.expires <= now)
@@ -90,6 +102,7 @@ Event verify(const QJsonObject &o) {
     if (e.root.isEmpty())
         e.root = first;
 
+    if (e.kind == 30000 && !muteList) return {};
     if ((e.kind == 1018 || e.kind == 6 || e.kind == 16 || e.kind == 7) && !isId(e.parent)) return {};
     const auto hash = digest(o);
     if (hash.toHex() != e.id.toLatin1())
@@ -114,7 +127,10 @@ Event verify(const QJsonObject &o) {
             const auto ref = decode(token);
             if (ref.key.isEmpty()) continue;
             if (ref.profile) e.mentions.insert(token, ref.key);
-            else if (e.quotes.size() < 3) e.quotes.insert(token, ref.key);
+            else if (e.quotes.size() < 3) {
+                e.quotes.insert(token, ref.key);
+                if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
+            }
         }
     }
     Content::parse(e);
@@ -201,6 +217,7 @@ Reference decode(QString text) {
     }
     if (sum != 1 || bits >= 5 || (acc & ((1u << bits) - 1)))
         return {};
+    QString author;
     if (hrp.size() > 4) {
         QByteArray key;
         for (int i = 0; i < data.size();) {
@@ -213,11 +230,13 @@ Reference decode(QString text) {
                 if (!key.isEmpty() || size != 32)
                     return {};
                 key = data.mid(i, size);
+            } else if (type == 2 && size == 32 && !profile && author.isEmpty()) {
+                author = QString::fromLatin1(data.mid(i, size).toHex());
             }
             i += size;
         }
         data = key;
     }
-    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile} : Reference{};
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile, author} : Reference{};
 }
 }

@@ -15,6 +15,8 @@ class Reader : public QObject {
 public:
     Reader(QString directory, QList<QUrl> relays);
     void visit(int generation, QString key, QString mode, QString target);
+    void unlock(QString eventId, QJsonArray privateTags);
+    void showSensitive(bool enabled);
     void published(const QJsonObject &raw);
     void more(qint64 oldest);
     void focusIndex(int index);
@@ -57,6 +59,10 @@ private:
     QHash<QString, Nostr::Event> cache;
     QHash<QString, QJsonObject> profiles;
     QSet<QString> following, saved;
+    QHash<QString, QJsonArray> decrypted;
+    bool sensitive = false;
+    QString activeMuteList;
+    QHash<QString, bool> mutedText;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles;
     int discoveryPage = 0;

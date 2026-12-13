@@ -5,6 +5,7 @@
 
 namespace Content {
 bool supported(int kind);
+bool accountList(int kind);
 bool readable(int kind);
 bool video(int kind);
 void parse(Nostr::Event &event);

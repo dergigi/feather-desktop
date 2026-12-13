@@ -6,7 +6,7 @@
 
 namespace {
 const QMap<QString, QJsonArray> feeds{
-    {"home", {1, 6, 16}}, {"photos", {1, 20}}, {"videos", {1, 21, 22, 34235, 34236}},
+    {"home", {1, 6, 16}}, {"hashtags", {1}}, {"photos", {1, 20}}, {"videos", {1, 21, 22, 34235, 34236}},
     {"polls", {1068}}, {"voice", {1222, 1244}}, {"replies", {1, 1111, 1244}}, {"reposts", {6, 16}},
     {"articles", {30023}}, {"recipes", {30023}}, {"highlights", {9802}},
     {"issues", {1621}}, {"projects", {30617}}, {"attestations", {31871}},
@@ -54,9 +54,13 @@ bool readable(int kind) {
     }
 }
 
+bool accountList(int kind) {
+    return kind == 3 || kind == 10002 || kind == 10000 || kind == 10015 || kind == 30000;
+}
+
 bool supported(int kind) {
-    return readable(kind) || kind == 0 || kind == 3 || kind == 5 || kind == 6
-        || kind == 7 || kind == 16 || kind == 1018 || kind == 10002;
+    return readable(kind) || accountList(kind) || kind == 0 || kind == 5 || kind == 6
+        || kind == 7 || kind == 16 || kind == 1018;
 }
 
 QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 20}); }

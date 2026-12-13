@@ -7,10 +7,10 @@
 namespace Nostr {
 struct Event {
     QJsonObject raw;
-    QMap<QString, QString> mentions, quotes, tags;
+    QMap<QString, QString> mentions, quotes, quoteAuthors, tags;
     QStringList photos;
     QString video, audio, poster, address, parentAddress, rootAddress;
-    bool recipe = false;
+    bool recipe = false, sensitive = false;
     int minutes = 0;
     QString id, author, text, parent, root, photo, rootAuthor, rootKind;
     qint64 time = 0, expires = 0, bytes = 0;
@@ -24,6 +24,7 @@ Event verify(const QJsonObject &object);
 struct Reference {
     QString key;
     bool profile = false;
+    QString author;
 };
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
