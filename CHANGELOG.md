@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-13
+
+### Added
+
+- Choose **Open With → Feather** in your file manager to add photos and videos to an open reply or draft. If you’re signed out, Feather shows how many files are waiting and lets you discard them.
+- Drop files on the feed, press `Ctrl+O` to choose them, or paste files with `Ctrl+V`. You can review each attachment before sending.
+
 ## [0.25.0] - 2026-12-13
 
 ### Changed
@@ -322,7 +329,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...v0.23.0

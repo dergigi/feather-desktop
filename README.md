@@ -17,7 +17,7 @@ bin/build
 ./build/feather-desktop
 ```
 
-To add Feather to the app launcher, run `cmake --install build --prefix ~/.local`.
+To add Feather to the app launcher, run `cmake --install build --prefix ~/.local`. Run `update-desktop-database ~/.local/share/applications` to list Feather under **Open With**.
 
 The reader uses C++ and Qt Quick. A local Node.js process (use Node 24 or newer) handles signer and wallet requests. The current build targets Omarchy and Arch Linux.
 
@@ -81,7 +81,11 @@ A repost shares a card with the original note. Click the names above the card or
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
 
-Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer.
+
+Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
+
+Each draft holds up to 32 files. Keep them in place until you send. Feather saves their paths on this computer and starts uploading only when you choose **Send**. You'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
 
 To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
 
@@ -231,7 +235,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `N` / `R` | Write a note / reply |
 | `Shift+T` | Cycle timestamp format |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
-| `Ctrl+O` | Attach photos or video to a draft |
+| `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files copied in your file manager |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |
