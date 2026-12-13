@@ -24,11 +24,16 @@ struct Text {
 Text parse(QString raw) {
     raw.remove(QChar::ObjectReplacementCharacter);
     const auto bytes = raw.toUtf8();
+    // A reference-style link may reuse the same long destination many times.
+    // Bound the generated representation independently of signed event size.
+    constexpr qsizetype maxHtml = 1024 * 1024;
     QByteArray html("<root>");
     md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
-        static_cast<QByteArray *>(target)->append(s, n);
+        auto &out = *static_cast<QByteArray *>(target);
+        out.append(s, qMin(qsizetype(n), maxHtml - out.size()));
     }, &html, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS,
         MD_HTML_FLAG_XHTML);
+    if (html.size() == maxHtml) return {raw, {{0, {}, false, false, false, false}}};
     html += "</root>";
     QXmlStreamReader xml(html);
     Text text;
@@ -74,7 +79,9 @@ QList<Range> matches(const QString &context, const QString &content) {
     QList<Range> ranges;
     qsizetype at = 0;
     while ((at = haystack.indexOf(needle, at)) >= 0) {
-        ranges.append({offsets.at(at), offsets.at(at + needle.size() - 1) + 1});
+        const Range match{offsets.at(at), offsets.at(at + needle.size() - 1) + 1};
+        if (!ranges.isEmpty() && ranges.last().end == match.start) ranges.last().end = match.end;
+        else ranges.append(match);
         at += needle.size();
     }
     return ranges;
@@ -124,6 +131,7 @@ QString render(const Text &text, const QList<Range> &marks, qsizetype start, qsi
     if (start && start < plain.size() && plain.at(start).isLowSurrogate()) --start;
     if (end < plain.size() && plain.at(end).isLowSurrogate()) ++end;
     QString html = start ? QStringLiteral("…") : QString();
+    const auto previous = profiles.size();
     qsizetype mark = 0;
     for (qsizetype i = 0; i < text.runs.size(); ++i) {
         const auto &run = text.runs.at(i);
@@ -139,6 +147,10 @@ QString render(const Text &text, const QList<Range> &marks, qsizetype start, qsi
             if (run.code) piece = "<code>" + piece + "</code>";
             if (gold) piece = "<span class='gold'>" + piece + "</span>";
             html += piece;
+            if (html.size() > 1024 * 1024) {
+                profiles.resize(previous);
+                return plain.mid(start, end - start).toHtmlEscaped().replace('\n', "<br>");
+            }
             at = next;
         }
     }
@@ -200,12 +212,14 @@ void Highlights::present(QVariantMap &row, const Nostr::Event &event, bool detai
     const auto append = [&](const QString &html, QString type) {
         if (html.isEmpty()) return;
         QString rich;
+        bool first = true;
         for (auto piece : QStringTokenizer(html, QChar(QChar::ObjectReplacementCharacter))) {
-            if (!rich.isEmpty() && index < page->profiles.size()) {
+            if (!first && index < page->profiles.size()) {
                 const auto key = page->profiles.at(index++);
                 const auto label = name(key);
                 rich += "@" + (label.isEmpty() ? Nostr::encode(key, true).left(13) + "…" : label.toHtmlEscaped());
             }
+            first = false;
             rich += piece;
         }
         parts.append(QVariantMap{{"rich", rich}, {"highlight", type}});
