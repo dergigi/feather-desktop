@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-13
+
+### Added
+
+- Press `Alt+M` in a thread or profile to open the new toolbar menu. Use `Alt+L` to copy a web link or `Ctrl+Shift+Y` to copy a Nostr reference or npub.
+- Press `Alt+O` to choose another Nostr app. On Linux the chooser excludes Feather, even when it’s your default app.
+- Article titles now appear in the toolbar. Click the title to return to the top.
+- Offline translation now includes the written text of voice notes and replies.
+
 ## [0.52.0] - 2026-12-13
 
 ### Added
@@ -603,7 +612,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...HEAD
+[0.53.0]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...v0.50.0

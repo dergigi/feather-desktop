@@ -62,6 +62,14 @@ Feather opens profiles, notes and addressable posts in the same window. Press `E
 
 Feather checks the link against your content filters. For a valid event or address with an unsupported kind, it opens the public pointer on [njump.to](https://njump.to/) in your browser.
 
+## Share a thread or profile
+
+Press `Alt+L` to copy a web link. Issues use GitWorkshop. Other posts and profiles use njump.to. Press `Ctrl+Shift+Y` for the Nostr reference or the profile’s npub. A post reference can include a public relay hint so another client knows where to look.
+
+The toolbar follows the post that opened the conversation. If you’ve moved down to a reply, `Y` copies that reply’s link. Press `Alt+M` to see the actions for the opening post.
+
+Press `Alt+O` to open the thread or profile in another Nostr app. On Linux, Feather lists installed apps that handle `nostr:` links and leaves itself out. Pick one with `J` or `K` and press `Enter`, or press `Esc` to cancel.
+
 ## Where notes come from
 
 For the home feed, Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
@@ -158,7 +166,7 @@ Custom emoji come from the tags on each note. If an image fails to load, its sho
 
 ## Offline translation
 
-Press `Ctrl+T` on a note, reply, article or issue. Feather translates the text into your desktop language. Press it again or click the [language icon beside the timestamp](docs/translation.png) to see the original. To translate a passage, select it first. You can also right-click and choose **Translate offline**.
+Press `Ctrl+T` on a note, reply, article or issue. You can also translate the written text of a voice note. Feather translates the text into your desktop language. Press it again or click the [language icon beside the timestamp](docs/translation.png) to see the original. To translate a passage, select it first. You can also right-click and choose **Translate offline**.
 
 The first time you use this, choose **Download** to install the local translator. It needs Python 3, `uv` and `curl` on your PATH and about 550 MiB of disk space. Press `Ctrl+T` again to detect the language. Feather asks before downloading a missing model. Some language pairs need two models and translate through English.
 
@@ -324,6 +332,10 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
 | `Home` | Return to your place in Posts from another main tab |
 | `Shift+Home` | Return to the post that opened the thread |
+| `Alt+M` | Show thread or profile actions |
+| `Alt+L` | Copy the web link for the opening post or profile |
+| `Ctrl+Shift+Y` | Copy the opening post’s Nostr reference or the profile’s npub |
+| `Alt+O` | Choose another Nostr app |
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
 | `.` | Expand a branch or load earlier notes at the dots |
