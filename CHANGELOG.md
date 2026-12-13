@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.132.2] - 2026-12-13
+
+### Changed
+
+- Reply, repost, reaction and zap counts sit closer to their icons. When you repost a note, the count turns blue with the icon.
+
 ## [0.132.1] - 2026-12-13
 
 ### Fixed
@@ -1496,7 +1502,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.132.2...HEAD
+[0.132.2]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...v0.132.2
 [0.132.1]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...v0.132.1
 [0.132.0]: https://github.com/dergigi/feather-desktop/compare/v0.131.1...v0.132.0
 [0.131.1]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...v0.131.1
