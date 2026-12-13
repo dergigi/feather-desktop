@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.155.0] - 2026-12-13
+
+### Added
+
+- The attachment strip is one Tab stop. Use the arrow keys to select a thumbnail and press `Enter` to preview it. A blue outline shows which thumbnail or composer button has focus.
+
+### Changed
+
+- The reply sheet fills narrow windows from edge to edge. Drafts use Android’s colors, spacing and filled send icon.
+
+### Fixed
+
+- Pending attachments keep their original order, even when the draft also contains links.
+
 ## [0.154.0] - 2026-12-13
 
 ### Added
@@ -1737,7 +1751,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...HEAD
+[0.155.0]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...v0.155.0
 [0.154.0]: https://github.com/dergigi/feather-desktop/compare/v0.153.0...v0.154.0
 [0.153.0]: https://github.com/dergigi/feather-desktop/compare/v0.152.2...v0.153.0
 [0.152.2]: https://github.com/dergigi/feather-desktop/compare/v0.152.1...v0.152.2

@@ -212,6 +212,8 @@ Press `R` to reply. Above the editor, you’ll see the author and a line from th
 
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
+Tab to the attachment strip, move with `←` and `→`, then press `Enter` to preview the selected file. From the text field in a note or reply, `Shift+Tab` goes straight to the strip.
+
 Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. On a picture, press `D` to switch backgrounds or `Shift+↑` and `Shift+↓` to adjust brightness. Local GIFs, animated PNGs and animated WebP files can play before you upload them.
 
 Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
