@@ -9,7 +9,7 @@ Nostr with nothing in the way.
 ## Build on Omarchy
 
 ```sh
-sudo pacman -S --needed base-devel cmake openssl glib2 qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick zxing-cpp md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
+sudo pacman -S --needed base-devel cmake openssl glib2 wayland wayland-protocols qt6-base qt6-declarative qt6-websockets qt6-svg qt6-multimedia qt6-multimedia-ffmpeg ffmpeg imagemagick zxing-cpp md4c qt6-imageformats libsecp256k1 nodejs npm libsecret
 git clone https://github.com/dergigi/feather-desktop.git
 cd feather-desktop
 npm ci --prefix bridge --ignore-scripts
@@ -269,6 +269,10 @@ For video, Feather looks twelve notes ahead and two behind, including clips in q
 Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
 Press `F` for [fullscreen](docs/video.png). Drag horizontally to preview a new position, then release to seek. Drag up or down on the left to dim or brighten the picture, or on the right to adjust the clip’s volume. These controls leave your desktop settings alone.
+
+While a fullscreen video is playing in the active window, Feather asks the desktop to keep the screen awake. This can delay automatic locking. Pausing, switching windows or leaving fullscreen releases the request. Inline video and audio leave the idle timer alone.
+
+On Omarchy, Feather uses Wayland’s idle inhibition protocol. Rebuild Feather after upgrading Qt to keep native support. If the build lacks the matching Qt platform headers or the compositor lacks the protocol, Feather tries the desktop’s D-Bus screensaver service.
 
 Fullscreen and unmuted videos stay available in Linux media controls when you switch windows. Other apps on the session bus can see the artist and a temporary copy of the artwork. Feather tries a cached thumbnail first, then a video frame, the author’s avatar and finally the Feather icon.
 

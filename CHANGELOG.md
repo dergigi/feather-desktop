@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-13
+
+### Added
+
+- Feather asks the desktop to keep the screen awake while you watch a fullscreen video. Pause, switch windows or leave fullscreen to let the screen dim and lock as usual.
+
 ## [0.89.0] - 2026-12-13
 
 ### Changed
@@ -954,7 +960,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.90.0...HEAD
+[0.90.0]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...v0.89.0
 [0.88.0]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...v0.87.0
