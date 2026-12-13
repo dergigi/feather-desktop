@@ -276,6 +276,8 @@ Click **1×** to pick a speed or press `Ctrl+Shift+Space` to cycle from 0.75× t
 
 Switch feeds and the player follows you. Click the title to return to the post. The arrows skip back 10 seconds or ahead 30. Linux media controls can also pause, resume and change speed. Other apps on the session bus can see the track title, artist and a temporary copy of the artwork.
 
+Click the heart on the player or press `Alt+H` to ask your signer to send 🧡 to the post you’re listening to. This works even after you switch feeds. For a quoted voice note, the heart goes to the recording. The button fills in once you’ve signed a heart. Pressing it again leaves the reaction in place.
+
 Automatic previews are on by default. Sites you scroll past can see your IP address. YouTube supplies video details. For podcasts, Feather can send public identifiers to Fountain and lookup.wherever.audio and read the show’s RSS feed. Turn off **Load link and podcast previews** in Settings to skip those requests. This setting stays on your device.
 
 A link can point to a photo, video or recording even when its URL has no file extension. When a preview identifies the file, Feather can show it in other posts and replies too. Poll options can use the same picture. Feather won’t contact a site just to identify a poll option. Turning previews off clears these matches.
@@ -443,6 +445,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `S`, `Shift+S` | Save the original or start and stop a gallery export |
 | `Ctrl+C`, `Y`, `O` | Copy the photo file, copy its link or open it in a browser |
 | `Ctrl+Shift+Space` | Cycle audio speed |
+| `Alt+H` | Send 🧡 to the playing audio post |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
 | `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |

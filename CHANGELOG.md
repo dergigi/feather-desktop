@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.79.0] - 2026-12-13
+
+### Added
+
+- Press `Alt+H` or click the heart on the audio player to send 🧡 to the playing post. You can keep reading another feed while you listen. Other emoji you’ve sent stay in place.
+
+### Fixed
+
+- Notices now appear above the audio player, leaving playback controls within reach in narrow windows.
+
 ## [0.78.0] - 2026-12-13
 
 ### Added
@@ -838,7 +848,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...HEAD
+[0.79.0]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...v0.76.0
