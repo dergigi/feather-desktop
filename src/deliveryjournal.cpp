@@ -92,7 +92,8 @@ bool DeliveryJournal::open(QString directory, QString account) {
     // releases the first one so a returning reader can ask for the journal.
     foreground = std::make_unique<QLockFile>(path + ".foreground");
     foreground->setStaleLockTime(0);
-    if (!foreground->tryLock()) {
+    // Allow a closing reader to finish its cache flush before yielding.
+    if (!foreground->tryLock(1500)) {
         close();
         return false;
     }
