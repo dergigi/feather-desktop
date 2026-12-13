@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-13
+
+### Added
+
+- Press `W` to see your wallet name and balance. Feather shows the name as soon as it arrives. Wallets without balance access still work.
+- The lightning bolt in the feed and photo viewer shimmers while a zap is pending and pulses gold on confirmation. With reduced motion, an hourglass marks a pending zap.
+
+### Changed
+
+- Wallet details refresh when you open the sheet, return to Feather or finish a zap with the sheet open. Press `Ctrl+R` for another look.
+- You can close the wallet while details load. Closing it cancels the lookup. Pending payments continue.
+
 ## [0.41.0] - 2026-12-13
 
 ### Added
@@ -496,7 +508,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.41.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.42.0...HEAD
+[0.42.0]: https://github.com/dergigi/feather-desktop/compare/v0.41.0...v0.42.0
 [0.41.0]: https://github.com/dergigi/feather-desktop/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...v0.39.0

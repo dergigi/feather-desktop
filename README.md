@@ -38,11 +38,11 @@ Press `W` and paste a Nostr Wallet Connect link, or use one of the two buttons b
 
 Feather reads the code locally and fills the masked field. Press `Enter` or choose **Connect** to use the link. Treat the QR image like a password. Feather doesn’t save a copy or delete your original.
 
-Choose **Refresh** to see the wallet name and balance if your connection allows it.
+Press `W` to see your connected wallet. Feather asks the wallet for its name, then for the balance if the connection allows it. Closing the sheet or switching windows stops the lookup. It starts again when you return, once any zaps in progress have finished. You can also press `Ctrl+R` to refresh.
 
 Press `Z` on a note. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
 
-Once you confirm, you can keep reading, react, repost or vote while the wallet answers. Press `W` to see how many zaps are in progress. Wait for them to finish before signing out or disconnecting the wallet.
+While the wallet answers, a glint travels across the lightning bolt in the feed and photo viewer. With reduced motion, an hourglass appears instead. When Feather confirms a zap, the bolt pulses once and turns gold. You can keep reading, react, repost or vote while you wait. Press `W` to see how many zaps are in progress. Wait for them to finish before signing out or disconnecting the wallet.
 
 If the wallet doesn't answer, open `W` and choose **Check**. Feather asks for proof of payment and never retries a payment automatically. A wallet that can't provide proof can leave the zap unconfirmed and block another zap on that note. To finish a partial split, use the same total and message. Feather skips confirmed shares.
 
@@ -347,6 +347,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
 | `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
+| `Ctrl+R` in a connected wallet | Refresh wallet details |
 | `Ctrl+R` / `Ctrl+O` in wallet setup | Scan a QR code / open a QR image |
 | `A` | Sign in or open your account |
 | `Ctrl+,` | Open settings |
@@ -358,4 +359,4 @@ Clips are limited to 256 MiB each. Seeking beyond the downloaded part can take a
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
-The Soft Plume icon comes from Feather for Android. The desktop app started with the Omarchy Qt Quick templates.
+The Soft Plume icon comes from Feather for Android. The [Material Icons](share/NOTICE) are available under the [Apache License 2.0](share/Apache-2.0.txt). The desktop app started with the Omarchy Qt Quick templates.
