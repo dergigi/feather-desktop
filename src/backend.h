@@ -93,7 +93,7 @@ public:
     Q_INVOKABLE QString format(QString text, QColor linkColor, const QVariantMap &mentions,
                                const QVariantList &emoji, int box) const;
     Q_INVOKABLE QString foldText(const QString &html, const QFont &font, qreal width, int lines,
-                                 bool expanded, bool interactive) const;
+                                 bool expanded, bool interactive, bool hasCards) const;
     Q_INVOKABLE QVariantList emojiPositions(QQuickTextDocument *document) const;
     Q_INVOKABLE void copySelection(QString text) const;
     Q_INVOKABLE int locate(QString id) const;

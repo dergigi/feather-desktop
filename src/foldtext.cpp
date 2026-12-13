@@ -11,7 +11,7 @@
 // The input is Backend::format output only. Measure the same rich text that
 // TextEdit renders, including the actual dimensions of custom emoji.
 QString Backend::foldText(const QString &html, const QFont &font, qreal width, int lines,
-                          bool expanded, bool interactive) const {
+                          bool expanded, bool interactive, bool hasCards) const {
     if (html.isEmpty() || width < 1 || lines < 1) return {};
     QTextDocument doc;
     doc.setUndoRedoEnabled(false);
@@ -40,8 +40,9 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
         return false;
     };
     int end = 0;
-    if (!overflow(&end)) return {};
-    if (expanded) {
+    const bool clipped = overflow(&end);
+    if (!clipped && !hasCards) return {};
+    if (expanded || !clipped) {
         auto result = html;
         result.insert(result.lastIndexOf("</div>"), QStringLiteral(
             " <img src='qrc:/icons/inline-box.svg' width='24' height='24' style='vertical-align:middle'>"));

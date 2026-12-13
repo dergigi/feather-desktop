@@ -727,7 +727,8 @@ ApplicationWindow {
     }
     QuotePicker {
         id: quotePicker
-        row: win.current
+        property bool fromBio: false
+        row: fromBio ? {id: "bio:" + backend.target, quotes: backend.profile.bioQuotes || []} : win.current
         panel: win.panel
         wash: win.wash
         ink: win.ink
@@ -738,7 +739,12 @@ ApplicationWindow {
         sequence: "Alt+P"
         onActivated: if (current.highlight?.author) go("profile", current.highlight.author)
     }
-    NoteKey { sequence: "Shift+O"; onActivated: quotePicker.show() }
+    NoteKey { sequence: "Shift+O"; onActivated: { quotePicker.fromBio = false; quotePicker.show() } }
+    Shortcut {
+        sequence: "Ctrl+Shift+O"
+        enabled: win.reading && win.profilePage && !!backend.profile.bioQuotes?.length
+        onActivated: { quotePicker.fromBio = true; quotePicker.show() }
+    }
     NoteKey {
         sequence: "O"
         onActivated: {
@@ -1176,6 +1182,64 @@ ApplicationWindow {
         width: page.width < 504 ? 36 : 42
         height: 40
         tint: win.blue
+    }
+
+    component ReaderQuote: QuoteCard {
+        id: quote
+        required property string ownerToken
+        color: win.wash
+        unit: win.unit
+        controller: playback
+        previews: preferences.linkPreviews
+        onActivated: win.openQuote(entry)
+        onNavigate: key => win.openReference(key)
+        onProfile: key => win.go("profile", key)
+        onLink: url => win.openTextLink(url)
+        onGallery: url => win.showAlbum({photos: [url], mediaInfo: entry.mediaInfo || ({})})
+        onCopied: win.notify(qsTr("Copied"))
+        heading: RowLayout {
+            id: quoteHeading
+            readonly property string token: quote.ownerToken + "/" + quote.entry.id
+            Avatar {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                person: quote.entry
+                PersonTap {
+                    token: quoteHeading.token
+                    person: quote.entry
+                    onOpen: win.go("profile", quote.entry.author)
+                }
+            }
+            PersonStrip { token: parent.token; person: quote.entry }
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                textFormat: Text.PlainText
+                text: quote.entry.name || ""
+                color: win.muted
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                PersonTap {
+                    token: quoteHeading.token
+                    person: quote.entry
+                    onOpen: win.go("profile", quote.entry.author)
+                }
+            }
+            Text {
+                readonly property int minutes: quote.entry.minutes || 0
+                visible: minutes > 0 && quote.width >= 330
+                text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
+                                    : qsTr("%1m").arg(minutes)
+                color: win.muted
+            }
+            NoteTimestamp {
+                viewport: list
+                delegateItem: quote.delegateItem
+                foreground: win.reading
+                seconds: quote.entry.time || 0
+                eventId: quote.entry.id || ""
+            }
+        }
     }
 
     component PersonTap: TapHandler {
@@ -1991,27 +2055,76 @@ ApplicationWindow {
                             }
                         }
                     }
-                    LinkBody {
+                    Column {
                         id: biography
-                        onCopied: win.notify(qsTr("Copied"))
-                        onContextRequested: (editor, link) => passageMenu.show(null, editor, link, false, false)
                         width: parent.width
+                        spacing: 12
                         visible: win.profilePage && !!backend.profile.about
-                        unit: win.unit
-                        biography: true
-                        onNoteIdChanged: expanded = false
-                        onToggleRequested: expanded = !expanded
-                        previewLines: 3
-                        previews: false
-                        controller: playback
-                        selected: false
-                        noteId: backend.target
-                        parts: visible ? [{text: backend.profile.about}] : []
-                        onNavigate: link => win.openTextLink(link)
+                        readonly property string owner: "bio:" + backend.target
+                        readonly property bool expanded: win.unfolded.includes(owner)
+                        readonly property var cards: backend.profile.bioQuotes || []
+                        readonly property var sections: !visible ? [] : expanded && backend.profile.bioParts
+                            ? backend.profile.bioParts : [{text: backend.profile.about}]
+                        Repeater {
+                            model: biography.sections.length
+                            delegate: Loader {
+                                id: section
+                                required property int index
+                                readonly property var part: biography.sections[index] || ({})
+                                width: biography.width
+                                sourceComponent: part.quote === undefined ? bioText : bioCard
+                                Component {
+                                    id: bioText
+                                    LinkBody {
+                                        unit: win.unit
+                                        id: profileText
+                                        biography: true
+                                        Shortcut {
+                                            sequence: "Shift+X"
+                                            enabled: win.reading && win.profilePage && section.compact
+                                            onActivated: profileText.toggleText()
+                                        }
+                                        hasCards: section.hasQuotes
+                                        onToggleRequested: win.toggleProse(section.bioKey)
+                                        previewLines: section.compact ? 3 : 0
+                                        previews: false
+                                        controller: playback
+                                        selected: false
+                                        noteId: section.bioKey
+                                        parts: [section.part]
+                                        mentions: backend.profile.bioMentions || ({})
+                                        onNavigate: link => win.openTextLink(link)
+                                        onCopied: win.notify(qsTr("Copied"))
+                                        onContextRequested: (editor, link) => passageMenu.show(null, editor, link, false, false)
+                                    }
+                                }
+                                readonly property bool hasQuotes: biography.cards.length > 0
+                                readonly property bool compact: !biography.expanded
+                                readonly property string bioKey: biography.owner
+                                Component {
+                                    id: bioCard
+                                    ReaderQuote {
+                                        ownerToken: section.bioKey
+                                        entry: biography.cards[section.part.quote] || ({})
+                                        delegateItem: list.headerItem
+                                        selected: false
+                                        onContextRequested: (row, editor, link) => passageMenu.show(row, editor, link, false, false)
+                                    }
+                                }
+                            }
+                        }
+                        Compact {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: biography.expanded
+                            glyph: "expand"
+                            rotation: 180
+                            hint: qsTr("Collapse biography")
+                            onClicked: win.toggleProse(biography.owner)
+                        }
                         Shortcut {
                             sequence: "Shift+X"
-                            enabled: win.reading && biography.visible
-                            onActivated: biography.toggleText()
+                            enabled: win.reading && biography.visible && biography.expanded
+                            onActivated: win.toggleProse(biography.owner)
                         }
                     }
                     Item { width: 1; height: win.profilePage ? categories.height : 18 }
@@ -2858,74 +2971,17 @@ ApplicationWindow {
                         }
                         Component {
                             id: quoteFactory
-                            QuoteCard {
-                                id: quote
+                            ReaderQuote {
                                 delegateItem: cell.host
+                                ownerToken: cell.note.id
                                 readonly property var hostLoader: parent
                                 entry: hostLoader?.entry || ({})
                                 translated: entry.zapTarget && translations.revision && entry.id ? translations.text(entry.id) : ""
                                 footer: entry.zapTarget && win.canAct(cell.actionPost) ? actionFactory : null
-                                color: win.wash
-                                unit: win.unit
-                                controller: playback
                                 selected: cell.host.ListView.isCurrentItem
-                                previews: preferences.linkPreviews
-                                onActivated: win.openQuote(quote.entry)
-                                onNavigate: key => win.openReference(key)
-                                onProfile: key => win.go("profile", key)
-                                onLink: url => body.navigate(url)
-                                onGallery: url => {
-                                    if (quote.entry.mediaInfo?.[url])
-                                        win.showAlbum({photos: [url], mediaInfo: quote.entry.mediaInfo})
-                                    else body.gallery(url)
-                                }
                                 onTextSelected: (row, editor) => cell.selectText(row, editor)
                                 onContextHandled: cell.contextHandled = true
                                 onContextRequested: (row, editor, link) => cell.context(row, editor, link)
-                                onCopied: win.notify(qsTr("Copied"))
-                                heading: RowLayout {
-                                    id: quoteHeading
-                                    readonly property string token: cell.note.id + "/" + quote.entry.id
-                                    Avatar {
-                                        Layout.preferredWidth: 26
-                                        Layout.preferredHeight: 26
-                                        person: quote.entry
-                                        PersonTap {
-                                            token: quoteHeading.token
-                                            person: quote.entry
-                                            onOpen: win.go("profile", quote.entry.author)
-                                        }
-                                    }
-                                    PersonStrip { token: parent.token; person: quote.entry }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        textFormat: Text.PlainText
-                                        text: quote.entry.name || ""
-                                        color: win.muted
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                        PersonTap {
-                                            token: quoteHeading.token
-                                            person: quote.entry
-                                            onOpen: win.go("profile", quote.entry.author)
-                                        }
-                                    }
-                                    Text {
-                                        readonly property int minutes: quote.entry.minutes || 0
-                                        visible: minutes > 0 && quote.width >= 330
-                                        text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
-                                                            : qsTr("%1m").arg(minutes)
-                                        color: win.muted
-                                    }
-                                    NoteTimestamp {
-                                        viewport: list
-                                        delegateItem: cell.host
-                                        foreground: win.reading
-                                        seconds: quote.entry.time || 0
-                                        eventId: quote.entry.id || ""
-                                    }
-                                }
                             }
                         }
                         Text {
@@ -3417,6 +3473,7 @@ ApplicationWindow {
                         ["G / ⇧ G", qsTr("First / last note")],
                         ["L → Enter", qsTr("Open thread")],
                         ["X / ⇧ X", qsTr("Expand or collapse note / bio")],
+                        ["Ctrl+Shift+O", qsTr("Quoted posts in biography")],
                         [".", qsTr("Load earlier posts or more replies")],
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],

@@ -16,6 +16,7 @@ Column {
     property Component quoteBuilder
     property int previewLines: 0
     property bool biography: false
+    property bool hasCards: false
     property bool interactiveFold: true
     property bool expanded: false
     signal toggleRequested()
@@ -177,7 +178,7 @@ Column {
                     : segment.part.rich || (segment.part.text ?
                     backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")
                 readonly property string folded: body.previewLines && !segment.part.rich && original
-                    ? backend.foldText(original, font, width, body.previewLines, body.expanded, body.interactiveFold) : ""
+                    ? backend.foldText(original, font, width, body.previewLines, body.expanded, body.interactiveFold, body.hasCards) : ""
                 readonly property bool hasButton: body.interactiveFold && !!folded
                 text: folded || original
                 visible: !!text && !card.height
