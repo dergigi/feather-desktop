@@ -296,7 +296,9 @@ An `naddr` or Attestr link follows the latest version Feather can find. An exact
 
 ## Blossom media
 
-Feather opens `blossom:` photos, audio and video in the feed. A clip has to finish downloading before it plays. Feather checks the file against the SHA-256 hash and any size in the link, even when it reads a cached copy.
+Feather opens `blossom:` photos, audio and video in the feed. On Linux, audio and video can start playing before Feather finishes checking the SHA-256 hash if it knows the file size. If the check fails, playback stops. Feather checks the next copy in full before playing it.
+
+Feather checks the hash and any size in the link before showing a photo, saving a file or confirming a draft upload. It checks cached copies again when you open them.
 
 Feather tries servers named in the link first. If the link includes an author key, Feather can ask relays for that author’s signed server list. As a last resort it tries blossom.primal.net and cdn.satellite.earth. Each media server you contact can see your IP address and the file hash.
 
@@ -304,7 +306,7 @@ Feather tries servers named in the link first. If the link includes an author ke
 
 On Linux, ordinary HTTPS videos and audio can start playing while they download if the server gives Feather the file size. When you jump ahead, Feather can fetch that part immediately if the server supports byte ranges and provides a strong ETag to identify the file. Otherwise playback waits for the download to catch up. Some formats need the whole file.
 
-For ordinary HTTPS recordings over 512 MiB, Feather needs all three features from the server. It keeps a short opening section and up to four 1 MiB chunks while you watch. Skipping ahead or replaying a section can fetch it again. These recordings play online only. Saving, copying and opening the file in another app still require a complete download of 512 MiB or less.
+For HTTPS and Blossom recordings over 512 MiB and up to 1 TiB, Feather needs all three features from the server. It checks the size and ETag of each response. It can’t verify the whole-file hash of a Blossom recording this large. It keeps a short opening section and up to four 1 MiB chunks while you watch. Skipping ahead or replaying a section can fetch it again. These recordings play online only. Saving, copying and opening the file in another app still require a complete download of 512 MiB or less.
 
 [Portrait clips](docs/portrait-video.png) use the width of the feed. Feather reads the dimensions from the post when available and corrects them once playback starts.
 
@@ -628,7 +630,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 
 ## What still needs work
 
-Whole-file downloads are limited to 512 MiB each. On Linux, compatible HTTPS recordings can stream up to 1 TiB. HLS playback supports MPEG-TS and fragmented MP4 with up to 2,048 parts per playlist and segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
+Whole-file downloads are limited to 512 MiB each. On Linux, compatible HTTPS and Blossom recordings can stream up to 1 TiB. HLS playback supports MPEG-TS and fragmented MP4 with up to 2,048 parts per playlist and segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

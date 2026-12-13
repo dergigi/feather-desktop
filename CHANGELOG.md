@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-13
+
+### Added
+
+- On Linux, Blossom audio and video can start playing while Feather checks the file. If the hash fails, Feather stops playback and checks the next copy before playing it.
+- Blossom recordings over 512 MiB can stream online up to 1 TiB on servers that support byte ranges and strong ETags. Feather checks the size and server version for these recordings. It can’t verify the whole-file hash or save a copy.
+
 ## [0.133.0] - 2026-12-13
 
 ### Added
@@ -1512,7 +1519,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.133.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.134.0...HEAD
+[0.134.0]: https://github.com/dergigi/feather-desktop/compare/v0.133.0...v0.134.0
 [0.133.0]: https://github.com/dergigi/feather-desktop/compare/v0.132.2...v0.133.0
 [0.132.2]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...v0.132.2
 [0.132.1]: https://github.com/dergigi/feather-desktop/compare/v0.132.0...v0.132.1
