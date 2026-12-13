@@ -18,5 +18,6 @@ void indexMedia(Nostr::Event &event);
 void parse(Nostr::Event &event);
 QJsonArray kinds(const QString &feed);
 bool matches(const Nostr::Event &event, const QString &feed);
+QVariantMap mediaInfo(const Nostr::Event &event, bool compact = false);
 QVariantMap presentation(const Nostr::Event &event, bool detail);
 }

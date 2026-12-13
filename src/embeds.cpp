@@ -84,6 +84,8 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     } else if (!nested) {
         if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
         // One attachment per compact quote. Leave other URLs accessible in the text.
+        const auto info = Content::mediaInfo(event, true);
+        if (!info.isEmpty()) result.insert("mediaInfo", info);
         using Media = Nostr::Event::Attachment;
         for (const auto &item : event.attachments) {
             if (item.kind == Media::Unknown) continue;

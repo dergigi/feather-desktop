@@ -19,7 +19,7 @@ public:
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);
     void prefetchImages(QString account, QVariantList rows = {}, int first = 0, int last = -1, bool previews = false);
-    Q_INVOKABLE qreal aspect(const QString &url) const;
+    Q_INVOKABLE qreal aspect(const QString &url, qreal hint = 0) const;
     static QString source(QString key, QString url);
     void requestArtwork(quint64 token, const QString &account, const QString &url,
                         const QString &poster, const QString &avatar, bool light,

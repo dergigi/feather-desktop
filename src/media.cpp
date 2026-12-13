@@ -620,9 +620,9 @@ QString MediaProvider::source(QString key, QString url) {
     return "image://media/" + key + "/" + QString::fromLatin1(url.toUtf8().toBase64(QByteArray::Base64UrlEncoding));
 }
 
-qreal MediaProvider::aspect(const QString &url) const {
+qreal MediaProvider::aspect(const QString &url, qreal hint) const {
     const auto *ratio = ratios.object(url);
-    return ratio ? *ratio : 16.0 / 9;
+    return ratio ? *ratio : hint >= 1.0 / 16 && hint <= 16 ? hint : 16.0 / 9;
 }
 
 void MediaProvider::prefetchImages(QString account, QVariantList rows, int first, int last, bool previews) {

@@ -13,7 +13,7 @@ struct Event {
     QStringList photos;
     struct Attachment {
         enum Kind { Unknown, Photo, Video, Audio } kind;
-        QString url, lookup, poster;
+        QString url, lookup, poster, alt;
         double ratio = 0;
         bool hls = false;
     };

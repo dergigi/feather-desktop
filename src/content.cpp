@@ -290,7 +290,7 @@ void parse(Nostr::Event &e) {
     if (!readable(e.kind)) return;
     if (voice(e.kind)) return parseVoice(e);
     QStringList urls;
-    QHash<QString, QString> types, posters;
+    QHash<QString, QString> types, posters, descriptions;
     QHash<QString, double> ratios;
     const bool native = e.kind == 20 || video(e.kind);
     for (const auto &value : e.raw["tags"].toArray()) {
@@ -302,19 +302,21 @@ void parse(Nostr::Event &e) {
             continue;
         }
         if (key == "imeta" && types.size() < 32) {
-            QString url, mime, image, thumb, dim;
+            QString url, mime, image, thumb, dim, alt;
             for (const auto &part : tag) {
                 const auto field = part.toString();
                 if (field.startsWith("url ")) url = mediaSource(field.mid(4));
                 if (field.startsWith("m ")) mime = field.mid(2).section(';', 0, 0).trimmed().toLower();
                 if (field.startsWith("thumb ")) thumb = mediaSource(field.mid(6));
                 if (field.startsWith("image ")) image = mediaSource(field.mid(6));
+                if (field.startsWith("alt ")) alt = field.mid(4, 500).trimmed();
                 if (field.startsWith("dim ") && field.size() <= 20) dim = field.mid(4).trimmed();
             }
             if (!url.isEmpty()) {
                 types.insert(url, mime);
                 posters.insert(url, image.isEmpty() ? thumb : image);
-                if (!dim.isEmpty()) ratios.insert(url, videoRatio(dim));
+                descriptions.insert(url, alt);
+                ratios.insert(url, videoRatio(dim));
                 if (native) urls << url;
             }
         }
@@ -383,7 +385,7 @@ void parse(Nostr::Event &e) {
         const bool audio = mime.startsWith("audio/");
         const bool inferred = !image && !movie && !audio;
         using Media = Nostr::Event::Attachment;
-        Media item{Media::Unknown, url, {}, posters.value(url), ratios.value(url)};
+        Media item{Media::Unknown, url, {}, posters.value(url), descriptions.value(url), ratios.value(url)};
         if (audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
             item.kind = Media::Audio;
         } else if (image || (inferred && QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
@@ -437,9 +439,24 @@ void indexMedia(Nostr::Event &e) {
     e.photo = e.photos.value(0);
 }
 
+// Keep descriptions scoped to the signed post, even when two people
+// describe the same file differently or a preview follows a redirect.
+QVariantMap mediaInfo(const Nostr::Event &event, bool compact) {
+    QVariantMap info;
+    for (const auto &item : event.attachments) {
+        if (item.kind == Nostr::Event::Attachment::Unknown) continue;
+        if (!item.alt.isEmpty() || item.ratio > 0)
+            info.insert(item.url, QVariantMap{{"alt", item.alt}, {"ratio", item.ratio}});
+        if (compact) break;
+    }
+    return info;
+}
+
 QVariantMap presentation(const Nostr::Event &e, bool detail) {
     QVariantMap data{{"photos", e.photos}, {"clip", e.video}, {"audio", e.audio}, {"poster", e.poster},
         {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
+    const auto info = mediaInfo(e);
+    if (!info.isEmpty()) data.insert("mediaInfo", info);
     if (e.videoRatio > 0) data.insert("videoRatio", e.videoRatio);
     if (e.hls) data.insert("hls", true);
     const auto &tags = e.tags;
