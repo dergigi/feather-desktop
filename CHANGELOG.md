@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-13
+
+### Added
+
+- Opening a profile now checks all the author’s usable write relays, four at a time. Switching windows pauses the remaining work.
+
+### Fixed
+
+- A busy timeline could hide tabs for less frequent posts. Feather now asks for each type separately and checks for apps and issues from any profile tab.
+- Scrolling back on a profile checks the author’s relays for older posts even when a cached page is ready.
+
 ## [0.50.0] - 2026-12-13
 
 ### Added
@@ -581,7 +592,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...HEAD
+[0.51.0]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...v0.48.0

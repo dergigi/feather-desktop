@@ -64,9 +64,13 @@ Feather checks the link against your content filters. For a valid event or addre
 
 ## Where notes come from
 
-Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
+For the home feed, Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
 
-The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
+The reader keeps up to twelve live relay connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
+
+When you open a profile, Feather checks all the usable write relays the author lists, four at a time. If the author lists none, Feather checks the base relays. Each temporary connection asks for that profile’s public activity and closes when the relay finishes or after ten seconds.
+
+Feather asks for each post type separately so a busy timeline won’t bury a rare poll or video. Scrolling back checks for older posts even when Feather already has a page in the cache. Switching windows pauses unfinished requests. Press `Ctrl+R` to check the profile again.
 
 ## Return to Posts
 
