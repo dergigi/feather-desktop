@@ -5,7 +5,7 @@ import QtQuick.Layouts
 
 Item {
     id: manager
-    required property Item viewport
+    required property ListView viewport
     required property real cover
     onCoverChanged: if (viewport) plan()
     required property bool suspended
@@ -213,7 +213,38 @@ Item {
             plan()
         })
     }
+    property var warming: []
+    function warm() {
+        const next = []
+        if (available && !pinned && viewport?.visible && viewport.count) {
+            const first = Math.max(0, viewport.indexAt(10, viewport.contentY + cover + 1))
+            const last = viewport.indexAt(10, viewport.contentY + viewport.height - 1)
+            const visible = clips.filter(c => c && !c.audioOnly && distance(c) >= 0)
+            const active = clips.filter(c => c?.token).map(c => c.leasedUrl)
+            const candidates = visible.map(c => c.sourceUrl).concat(backend.videoWindow(first, last))
+            for (const url of candidates) {
+                if (!url || next.includes(url) || active.includes(url)
+                    || failures.some(f => f.url === url && f.until > Date.now())) continue
+                next.push(url)
+                if (next.length === 3) break
+            }
+        }
+        if (next.length === warming.length && next.every((url, i) => warming[i] === url)) return
+        warming = next
+        streamCache.prefetch(identity, next)
+    }
+    Timer { id: lookAhead; interval: 80; onTriggered: manager.warm() }
+    Connections {
+        target: backend
+        function onUpdated() { manager.plan() }
+    }
     function plan() {
+        if (available && !pinned) {
+            if (!lookAhead.running) lookAhead.start()
+        } else {
+            lookAhead.stop()
+            warm()
+        }
         inlineAudio = !!audio?.token && clips.some(c => c && c.audioOnly
             && c.sourceUrl === audio.sourceUrl && distance(c) >= 0)
         // Keep only the selected media session when another window takes focus.
@@ -254,6 +285,7 @@ Item {
             prepare(clip)
         }
         planned[0]?.promote()
+        warm()
     }
     function expand(clip) {
         if (clip.audioOnly || !available) return
@@ -277,6 +309,8 @@ Item {
     onAvailableChanged: plan()
     onSuspendedChanged: if (!available) Qt.callLater(plan)
     onIdentityChanged: {
+        warming = []
+        streamCache.prefetch("", [])
         if (audio?.sourceUrl) stopAudio()
         for (const clip of clips) if (clip) clip.stop()
         histories = []

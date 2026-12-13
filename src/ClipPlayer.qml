@@ -6,7 +6,8 @@ import QtMultimedia
 Item {
     id: view
     property var ownerClip
-    readonly property real ratio: output.sourceRect.height > 0 ? output.sourceRect.width / output.sourceRect.height : 0
+    readonly property real ratio: output.sourceRect.height > 0 && output.contentRect.height > 0
+        ? output.contentRect.width / output.contentRect.height : 0
     readonly property int duration: player.duration
     readonly property bool playing: player.playing
     readonly property bool seekable: player.seekable

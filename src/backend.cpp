@@ -435,3 +435,18 @@ void Backend::copyNpub(QString key, bool webLink) {
     const auto value = npub(key);
     if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.to/" + value : value);
 }
+
+QStringList Backend::videoWindow(int first, int last) const {
+    QStringList sources;
+    if (!loggedIn() || first < 0 || first >= rows.size() || page == "notifications") return sources;
+    last = qBound(first, last, qMin(first + 64, rowCount() - 1));
+    auto append = [&](int i) {
+        const auto row = get(i);
+        if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")) return;
+        const auto url = row.value("clip").toString();
+        if (!url.isEmpty() && !sources.contains(url)) sources.append(url);
+    };
+    for (int i = first; i <= last + 12 && i < rows.size(); ++i) append(i);
+    for (int i = first - 1; i >= 0 && i >= first - 2; --i) append(i);
+    return sources;
+}
