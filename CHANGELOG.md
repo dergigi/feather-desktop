@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-13
+
+### Added
+
+- Feather now opens AVIF photos even when Qt has no AVIF plugin. You can preview them in a draft and save the original file from the gallery.
+
+### Fixed
+
+- A busy feed could leave photos and avatars blank once 48 images were waiting to load. Feather keeps requests for visible images and clears canceled ones as you scroll.
+- Loading photos ahead of you no longer takes up slots reserved for images on screen.
+
 ## [0.142.1] - 2026-12-13
 
 ### Fixed
@@ -1623,7 +1634,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.142.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.143.0...HEAD
+[0.143.0]: https://github.com/dergigi/feather-desktop/compare/v0.142.1...v0.143.0
 [0.142.1]: https://github.com/dergigi/feather-desktop/compare/v0.142.0...v0.142.1
 [0.142.0]: https://github.com/dergigi/feather-desktop/compare/v0.141.2...v0.142.0
 [0.141.2]: https://github.com/dergigi/feather-desktop/compare/v0.141.1...v0.141.2
