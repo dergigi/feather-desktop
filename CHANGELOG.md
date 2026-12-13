@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-13
+
+### Added
+
+- Press `A` in fullscreen to choose a separate HLS soundtrack on Linux. Recordings keep your place and live streams pick up near the live edge. Press `Shift+S` to cancel a switch.
+- Feather caches each unencrypted recording with its selected soundtrack. Switching back can reuse the file.
+
 ## [0.92.0] - 2026-12-13
 
 ### Added
@@ -982,7 +989,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.92.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.93.0...HEAD
+[0.93.0]: https://github.com/dergigi/feather-desktop/compare/v0.92.0...v0.93.0
 [0.92.0]: https://github.com/dergigi/feather-desktop/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/dergigi/feather-desktop/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...v0.90.0
