@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-13
+
+### Added
+
+- Up to three notices can stay on screen. Press `Alt+N` to cycle through them, `Alt+Shift+N` to pause a countdown and `Alt+C` to copy details.
+- Press `Ctrl+Shift+N` to reopen a draft you just closed. Each unfollow now has its own undo arrow.
+
+### Changed
+
+- Failed actions name the affected note, poll, account or mute phrase. Zap warnings distinguish a failed profile lookup from a missing Lightning address and identify the affected recipient in a split.
+
 ## [0.28.0] - 2026-12-13
 
 ### Added
@@ -348,7 +359,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...v0.26.0

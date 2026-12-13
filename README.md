@@ -81,7 +81,7 @@ A repost shares a card with the original note. Click the names above the card or
 
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation.
 
-Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer.
+Press `N` to write a note. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
@@ -161,9 +161,15 @@ Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people li
 
 Zap activity shows the amount on a public invoice or the face value of a nutzap proof. Check your wallet for payment status. Feather can't redeem nutzaps.
 
+## Floating notices
+
+Feather keeps up to three notices in the lower left. Click an icon to expand or collapse its message. Each ring gives you six seconds while Feather is in the foreground, or twenty seconds with accessibility support active. Click the text to pause or resume the countdown.
+
+A warning triangle marks a problem. The copy button appears when there’s more detail, such as a note ID or the recipient of a failed zap. Check the copied text before sharing it.
+
 ## Follows and mutes
 
-Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. An hourglass marks a pending change on a profile. After unfollowing someone, click **Undo** or press `Ctrl+Z` within six seconds. Feather checks your current list before adding them back.
+Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. An hourglass marks a pending change on a profile. Each unfollow gets its own undo arrow. Press `Ctrl+Z` to undo the most recent one still on screen. Feather checks your current list before adding them back.
 
 Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
 
@@ -225,6 +231,10 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
 | `Shift+A` / `Shift+R` | Show account actions / review a public report |
 | `Ctrl+Z` | Undo a recent unfollow while reading |
+| `Ctrl+Shift+N` | Reopen the most recently closed draft while its notice is visible |
+| `Alt+N` | Cycle through notices, then collapse them |
+| `Alt+Shift+N` | Pause or resume the expanded notice |
+| `Alt+C` | Copy details from the expanded notice when available |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
 | `0` | Recent, profile or related hashtags |
 | `Shift+H` / `Shift+P` | Matching followed tags / people who reposted |
