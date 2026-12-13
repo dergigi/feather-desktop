@@ -9,10 +9,23 @@ Item {
     required property ListView viewport
     required property real cover
     required property real bottomInset
+    readonly property real dockInset: dock.visible ? dock.height + 16 : 0
     onCoverChanged: if (viewport) plan()
     required property bool suspended
     required property bool pickingApp
     signal openFile()
+    required property Account signerAccount
+    readonly property string audioId: audio.token ? audio.noteId : ""
+    onAudioIdChanged: backend.watchAudio(audioId)
+    readonly property var audioSource: audioId && backend.profile.audioSource?.id === audioId
+        && backend.profile.self?.author === identity ? backend.profile.audioSource : null
+    readonly property bool heartPending: !!audioSource && signerAccount.pending("reaction", audioId)
+    readonly property bool canHeart: !!audioSource && !audioSource.heartSent && !heartPending
+        && !signerAccount.active && !signerAccount.busy && !fullscreen && !choosingSpeed && !pickingApp && available
+    function sendHeart() {
+        // This is an add-only player action. Never undo another emoji.
+        if (canHeart) signerAccount.submitSocial(Object.assign({}, audioSource, {title: audio.title}), "react", "🧡")
+    }
     required property string identity
     required property bool linkPreviews
     onLinkPreviewsChanged: {
@@ -423,7 +436,9 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: manager.bottomInset + 16
-        width: Math.min(444, parent.width - 144)
+        // The compose button shares this row only on detail pages.
+        width: Math.min(486, parent.width - (manager.bottomInset ? 32 : 96))
+        anchors.horizontalCenterOffset: manager.bottomInset ? 0 : Math.min(0, (parent.width - width) / 2 - 80)
         height: 56
         radius: 28
         color: theme.light ? "#e1f2fc" : "#203846"
@@ -486,7 +501,7 @@ Item {
             }
             AudioSpeed {
                 controller: manager
-                visible: dock.width >= 348
+                visible: dock.width >= (heart.visible ? 390 : 348)
             }
             DockAction {
                 glyph: "previous"
@@ -499,6 +514,30 @@ Item {
                 label: qsTr("Forward 30 seconds")
                 enabled: audio.ready
                 onClicked: audio.seek(30000)
+            }
+            DockAction {
+                id: heart
+                visible: !!manager.audioSource
+                enabled: manager.canHeart
+                glyph: "heart"
+                property string pressedId: ""
+                onPressed: pressedId = manager.audioId
+                onClicked: if (pressedId === manager.audioId) manager.sendHeart()
+                label: manager.heartPending ? qsTr("Waiting for approval")
+                    : manager.audioSource?.heartSent ? qsTr("Heart sent") : qsTr("React to the audio post with 🧡") + " (Alt+H)"
+                icon.source: sent.visible || manager.heartPending ? "" : "qrc:/icons/heart.svg"
+                OwnReaction {
+                    id: sent
+                    anchors.centerIn: parent
+                    note: ({ownReaction: !!manager.audioSource?.heartSent && !manager.heartPending, ownEmoji: "🧡"})
+                }
+                BusyIndicator {
+                    anchors.centerIn: parent
+                    width: 26
+                    height: 26
+                    running: manager.heartPending
+                    visible: running
+                }
             }
             DockAction {
                 glyph: "close"
@@ -552,6 +591,12 @@ Item {
             manager.audioRate = manager.nextSpeed(manager.audioRate)
             manager.speedChanged(qsTr("Audio speed %1×").arg(manager.audioRate))
         }
+    }
+    Shortcut {
+        sequence: "Alt+H"
+        enabled: manager.canHeart
+        autoRepeat: false
+        onActivated: manager.sendHeart()
     }
     MediaKey { sequence: "Ctrl+Space"; onActivated: manager.current.toggle() }
     MediaKey { sequence: "F"; onActivated: manager.expand(manager.current) }

@@ -581,6 +581,7 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        signerAccount: account
         pickingApp: appPicker.visible
         onOpenFile: appPicker.show()
         linkPreviews: preferences.linkPreviews
@@ -3533,7 +3534,7 @@ ApplicationWindow {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: bar.floating ? 84 : 12
+        anchors.bottomMargin: (bar.floating ? 84 : 12) + playback.dockInset
         width: Math.min(win.width - 148, 420)
         height: listStatus.implicitHeight + 16
         color: win.panel
@@ -3549,7 +3550,7 @@ ApplicationWindow {
     NoticeStack {
         id: notices
         compose: composeFab
-        bottomInset: bar.floating ? categories.height : 0
+        bottomInset: (bar.floating ? categories.height : 0) + playback.dockInset
         reading: win.reading
         foreground: win.active
         surface: win.wash
@@ -3706,6 +3707,7 @@ ApplicationWindow {
                         ["Space / Alt+M", qsTr("Gallery controls / more actions")],
                         ["Ctrl+Space", qsTr("Play or pause")],
                         ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
+                        ["Alt+H", qsTr("React to the audio post with 🧡")],
                         ["F / U", qsTr("Fullscreen / sound")],
                         ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
                         ["Shift+↑ ↓", qsTr("Video or gallery brightness")],
