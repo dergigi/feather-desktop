@@ -14,6 +14,7 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QWebSocketServer>
 
 #include "backend.h"
 #include "events.h"
@@ -219,6 +220,57 @@ private slots:
         reader.visit(3, other["pubkey"].toString(), "home", {});
         QVERIFY(snapshots.last()[1].toList().isEmpty());
         reader.stop();
+    }
+
+    void relayStartsAtLoginAndNeverRequestsCachedIds() {
+        QTemporaryDir dir;
+        QWebSocketServer relay("Feather tests", QWebSocketServer::NonSecureMode);
+        QVERIFY(relay.listen(QHostAddress::LocalHost, 0));
+        const auto own = Fixture::event(1, 123, "Mine");
+        const auto other = Fixture::event(2, 124, "Other");
+        const auto key = own["pubkey"].toString();
+        const auto follows = Fixture::event(1, 122, "", {QJsonArray{"p", other["pubkey"]}}, 3);
+        int connections = 0, explicitRequests = 0, threadRequests = 0;
+        connect(&relay, &QWebSocketServer::newConnection, this, [&] {
+            auto *socket = relay.nextPendingConnection();
+            socket->setParent(&relay);
+            ++connections;
+            connect(socket, &QWebSocket::textMessageReceived, socket, [&, socket](const QString &wire) {
+                const auto request = QJsonDocument::fromJson(wire.toUtf8()).array();
+                if (request.at(0) != "REQ") return;
+                const auto sub = request.at(1).toString();
+                const auto filter = request.at(2).toObject();
+                auto deliver = [socket, sub](const QJsonObject &event) {
+                    const QJsonArray reply{"EVENT", sub, event};
+                    socket->sendTextMessage(QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact)));
+                };
+                if (filter.contains("ids")) ++explicitRequests;
+                if (sub == "children") ++threadRequests;
+                if (sub == "contacts") deliver(follows);
+                if (sub == "feed") {
+                    deliver(own);
+                    if (filter["authors"].toArray().contains(other["pubkey"])) deliver(other);
+                }
+            });
+        });
+        Backend backend(dir.path(), {relay.serverUrl()});
+        backend.visit("home");
+        QTest::qWait(100);
+        QCOMPARE(connections, 0);
+        backend.login(key);
+        QTRY_COMPARE(backend.rowCount(), 2);
+        QCOMPARE(backend.get(0)["text"].toString(), "Other");
+        backend.visit("thread", other["id"].toString());
+        QTRY_COMPARE(threadRequests, 1);
+        QCOMPARE(connections, 1);
+        QCOMPARE(explicitRequests, 0);
+        backend.logout();
+        QCOMPARE(backend.rowCount(), 0);
+        backend.login(key);
+        QTRY_COMPARE(backend.rowCount(), 2);
+        backend.visit("thread", other["id"].toString());
+        QTRY_COMPARE(threadRequests, 2);
+        QCOMPARE(explicitRequests, 0);
     }
 
     void onlyAuthorsCanHideTheirOwnNotes() {
