@@ -67,8 +67,10 @@ ApplicationWindow {
     readonly property bool returning: !!account.bridge?.hasSession
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
+    readonly property bool lookup: backend.mode === "lookup"
     readonly property bool quiet: !introducing && unobstructed
-    readonly property bool unobstructed: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool unobstructed: !lookup && clearReader
+    readonly property bool clearReader: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -207,10 +209,11 @@ ApplicationWindow {
     function selectFeed(name, anchor = null) {
         if (bar.floating) preferences.feedHintSeen = true
         actionsFor = ""
-        if (name === "search") { search.show(true); return }
+        if (name === "search" && !bar.floating) { search.show(true); return }
+        if (name === "search" && lookup) { searchPage.switchMode(true); return }
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
             : profilePage || hashtag ? backend.target : ""
-        const pageId = profilePage && name === "home" ? "profile" : name
+        const pageId = name === "search" ? "lookup" : profilePage && name === "home" ? "profile" : name
         if (pageId === backend.mode && key === backend.target) {
             if (pageId === "home" && !key && list.atYBeginning) refreshFeed()
             else jump(0)
@@ -228,7 +231,7 @@ ApplicationWindow {
         // anchors differ. Horizontal navigation only lifts the selector.
         restore = Object.assign({}, anchor || places[pageId + "/" + key] || {top: true})
         if (bar.floating && (!key || pageId === "notifications")) {
-            restore.toolbar = here.toolbar ?? bar.fraction
+            restore.toolbar = pageId === "lookup" ? 1 : here.toolbar ?? bar.fraction
             categories.reveal()
         } else if (key === backend.target && (profilePage || hashtag)) {
             restore.toolbar = here.toolbar ?? bar.fraction
@@ -421,7 +424,9 @@ ApplicationWindow {
             win.history = []
             win.restore = null
             gallery.close()
-            search.clearSession()
+            search.close()
+            quickSearch.clearSession()
+            searchPage.clearSession()
             sources.close()
             win.expandedId = ""
             engagement.close()
@@ -616,11 +621,11 @@ ApplicationWindow {
     Key { sequence: "H"; onActivated: back() }
     Key { sequence: "Left"; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
-    Key { sequence: "/"; onActivated: search.show(true) }
+    Key { sequence: "/"; onActivated: win.selectFeed("search") }
     Key {
         sequence: "Ctrl+F"
         onActivated: {
-            if (!alerts.visible) { search.show(true); return }
+            if (!alerts.visible) { win.selectFeed("search"); return }
             list.pinHeader = true
             bar.fraction = 1
             if (list.count) list.currentIndex = 0
@@ -629,8 +634,12 @@ ApplicationWindow {
         }
     }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
-    Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(1) }
-    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(-1) }
+    readonly property bool browsingTabs: win.clearReader && !win.introducing && backend.loggedIn && categories.visible
+    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.history.length ? win.back() : win.returnToPosts() }
+    Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
+    Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: win.browsingTabs; onActivated: selector.cycle(1) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: win.browsingTabs; onActivated: selector.cycle(-1) }
     Shortcut {
         sequences: ["Return", "Enter", "L", "Right"]
         enabled: win.reading && !!win.current.tag
@@ -1726,7 +1735,7 @@ ApplicationWindow {
                     color: Qt.alpha(win.panel, 0.96)
                     tint: win.blue
                     secondary: bar.floating ? win.ink : win.muted
-                    page: backend.mode
+                    page: win.lookup ? "search" : backend.mode
                     mainFeed: bar.floating
                     swiping: feedSwipe.active
                     topic: !!win.hashtag
@@ -1742,7 +1751,7 @@ ApplicationWindow {
             // scrolling and gestures over inline carousels to their list.
             WheelHandler {
                 id: feedSwipe
-                enabled: win.reading && categories.visible
+                enabled: win.browsingTabs
                 orientation: Qt.Horizontal
                 target: null
                 property real distance: 0
@@ -1804,6 +1813,7 @@ ApplicationWindow {
             }
             ListView {
                 id: list
+                visible: !win.lookup
                 anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
@@ -3269,6 +3279,21 @@ ApplicationWindow {
                     }
                 }
             }
+            Search {
+                id: searchPage
+                visible: win.lookup
+                feed: true
+                people: true
+                foreground: win.active && win.clearReader && !win.introducing
+                identityDetails: verification
+                anchors.fill: parent
+                anchors.topMargin: bar.height + 8
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.bottomMargin: 12
+                onSubmit: query => win.go("search", query)
+                onProfile: key => win.go("profile", key)
+            }
             Label {
                 anchors.horizontalCenter: list.horizontalCenter
                 anchors.top: list.top
@@ -3293,19 +3318,19 @@ ApplicationWindow {
                 width: 32
                 height: 32
                 visible: running
-                running: !list.count && !!backend.profile.loadingFeed && !backend.cacheError
+                running: !win.lookup && !list.count && !!backend.profile.loadingFeed && !backend.cacheError
                 Accessible.name: qsTr("Loading notes")
             }
             ReaderIndicator {
                 anchors.centerIn: list
-                visible: !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
+                visible: !win.lookup && !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
                     && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline || readerStatus.missing)
             }
             ReaderIndicator {
                 anchors.right: parent.right
                 anchors.bottom: composeFab.top
                 anchors.rightMargin: composeFab.anchors.rightMargin
-                visible: !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
+                visible: !win.lookup && !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
             }
             IconButton {
                 anchors.right: parent.right
@@ -3313,7 +3338,7 @@ ApplicationWindow {
                 id: composeFab
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
-                visible: !win.tracker && !(win.profilePage && backend.target === account.pubkey)
+                visible: !win.lookup && !win.tracker && !(win.profilePage && backend.target === account.pubkey)
                 opacity: list.moving ? 0 : 1
                 enabled: opacity > 0.5
                 Behavior on opacity { NumberAnimation { duration: win.animate ? 160 : 0 } }
@@ -3446,11 +3471,28 @@ ApplicationWindow {
             showCrash(crashNotice.details)
         }
     }
-    Search {
+    Popup {
         id: search
-        identityDetails: verification
-        onSubmit: query => win.go("search", query)
-        onProfile: key => win.go("profile", key)
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(524, parent.width - 24)
+        height: Math.min(quickSearch.implicitHeight + 2 * padding, parent.height - 24)
+        padding: 18
+        modal: true
+        focus: true
+        Overlay.modal: Rectangle { color: "#85000000" }
+        background: Rectangle { radius: 22; color: win.panel }
+        function show(people) {
+            open()
+            quickSearch.switchMode(people)
+        }
+        contentItem: Search {
+            id: quickSearch
+            foreground: search.visible && win.active && !verification.visible
+            identityDetails: verification
+            onSubmit: query => { search.close(); win.go("search", query) }
+            onProfile: key => { search.close(); win.go("profile", key) }
+        }
     }
     Sheet {
         id: help

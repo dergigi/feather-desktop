@@ -5,22 +5,20 @@ import QtQuick.Controls.Material
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
 
-Popup {
+FocusScope {
     id: sheet
     required property IdentityDetails identityDetails
     property var mutedAccounts: backend.profile.muted || []
     signal profile(string key)
     signal submit(string query)
 
-    parent: Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(524, parent ? parent.width - 24 : 524)
-    height: Math.min(people ? 566 : body.implicitHeight + 2 * padding, parent ? parent.height - 24 : 566)
-    padding: 18
-    modal: true
-    focus: true
-    Overlay.modal: Rectangle { color: "#85000000" }
-    background: Rectangle { radius: 22; color: theme.light ? "#f5fafd" : "#18232b" }
+    property bool feed: false
+    required property bool foreground
+    readonly property bool running: visible && foreground
+    implicitHeight: people ? 530 : body.implicitHeight
+    property string selectedKey: ""
+    property real savedY: 0
+
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
@@ -31,14 +29,18 @@ Popup {
     property string localDraft: ""
     property string onlineDraft: ""
     readonly property string query: field.text.trim()
-    onQueryChanged: if (visible) schedule()
+    onQueryChanged: {
+        selectedKey = ""
+        savedY = 0
+        if (running) schedule()
+    }
     readonly property bool direct: /^(#|https:\/\/gitworkshop\.dev\/(?:nevent|note)1|https:\/\/attestr\.xyz(?::443)?\/attestations\/naddr1|nostr:|(?:npub|nprofile|note|nevent|naddr|nrelay)1)/i.test(query)
     readonly property bool secret: /nsec1|ncryptsec1|nostrconnect:|bunker:|nostr\+walletconnect:|nostrwalletconnect:|\b[0-9a-f]{64}\b|\b(?:xprv|tprv|lnbc|lnurl1)|private key/i.test(query)
     // Only send name searches. Keep references, links and opaque tokens off Vertex.
     readonly property bool online: people && !direct && !secret && query.length >= 2 && query.length <= 100
         && !/[.:/\\?#&=%~]|(?:npub|nprofile|note|nevent|naddr|nrelay)1|[a-z0-9_-]{32}|^https?$|^wss?$/i.test(query)
     property string requested: ""
-    readonly property bool current: visible && online && requested === query
+    readonly property bool current: running && online && requested === query
     readonly property var matches: current ? profileSearch.results.filter(p => backend.sensitive || !p.sensitive) : []
     readonly property string status: {
         if (secret) return qsTr("Keep private keys and connection details out of search.")
@@ -50,12 +52,6 @@ Popup {
         return matches.length ? "" : qsTr("No matches")
     }
 
-    function show(people) {
-        sheet.people = people
-        field.text = people ? onlineDraft : localDraft
-        open()
-        schedule()
-    }
     function cancel() {
         delay.stop()
         if (!requested) return
@@ -76,25 +72,25 @@ Popup {
     }
     function schedule() {
         cancel()
-        if (visible && people && query.length >= 2) delay.restart()
+        if (running && online) delay.restart()
     }
     function lookup() {
-        if (!visible || !online || field.inputMethodComposing) return
+        if (!running || !online || field.inputMethodComposing) return
         delay.stop()
         requested = query
         profileSearch.search(query)
     }
     function choose(key) {
         if (!current || !key) return
+        rows.currentIndex = matches.findIndex(person => person.author === key)
+        remember()
         profileSearch.choose(key)
-        close()
         profile(key)
     }
     function accept() {
         if (!query || secret) return
         if (!people || direct) {
             const value = query
-            close()
             submit(value)
         } else if (matches.length) {
             choose(matches[Math.max(0, rows.currentIndex)].author)
@@ -104,19 +100,42 @@ Popup {
         if (!rows.count) return
         rows.currentIndex = Math.max(0, Math.min(rows.count - 1, rows.currentIndex + step))
         rows.positionViewAtIndex(rows.currentIndex, ListView.Contain)
+        remember()
     }
-    onOpened: field.forceActiveFocus()
-    onAboutToHide: cancel()
-    onClosed: {
-        if (people) onlineDraft = secret ? "" : field.text
-        else localDraft = secret ? "" : field.text
-        field.text = ""
+    function focusQuery() {
+        if (visible) field.forceActiveFocus()
+    }
+    function remember() {
+        if (!matches[rows.currentIndex]) return
+        selectedKey = matches[rows.currentIndex].author
+        savedY = rows.contentY - rows.originY
+    }
+    function resume() {
+        if (!running || !matches.length || !selectedKey) return
+        const at = matches.findIndex(person => person.author === selectedKey)
+        if (at < 0) return
+        rows.currentIndex = at
+        rows.forceLayout()
+        rows.contentY = rows.originY + Math.max(0, Math.min(savedY, rows.contentHeight - rows.height))
+        rows.positionViewAtIndex(at, ListView.Contain)
+    }
+    onMatchesChanged: if (matches.length) Qt.callLater(resume)
+    onRunningChanged: {
+        if (running) schedule()
+        else cancel()
+    }
+    onVisibleChanged: {
+        if (visible) Qt.callLater(focusQuery)
+        else if (secret) field.clear()
     }
     function clearSession() {
-        close()
-        field.text = ""
+        cancel()
+        field.clear()
         localDraft = ""
         onlineDraft = ""
+        selectedKey = ""
+        savedY = 0
+        people = feed
     }
     Timer { id: delay; interval: 400; onTriggered: sheet.lookup() }
 
@@ -141,11 +160,13 @@ Popup {
         onClicked: sheet.switchMode(onlineMode)
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
         id: body
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
+            visible: !sheet.feed || !sheet.people
             SearchTab { onlineMode: true }
             Label { text: "Tab"; color: sheet.muted; font.pixelSize: 12 }
             SearchTab { onlineMode: false }
@@ -199,8 +220,14 @@ Popup {
                 focusPolicy: Qt.NoFocus
                 onClicked: { field.clear(); field.forceActiveFocus() }
             }
-            Keys.onTabPressed: sheet.switchMode(!sheet.people)
-            Keys.onBacktabPressed: sheet.switchMode(!sheet.people)
+            Keys.onTabPressed: event => {
+                if (event.modifiers & Qt.ControlModifier) event.accepted = false
+                else sheet.switchMode(!sheet.people)
+            }
+            Keys.onBacktabPressed: event => {
+                if (event.modifiers & Qt.ControlModifier) event.accepted = false
+                else sheet.switchMode(!sheet.people)
+            }
             Keys.onDownPressed: sheet.move(1)
             Keys.onUpPressed: sheet.move(-1)
             onInputMethodComposingChanged: if (!inputMethodComposing && sheet.visible) sheet.schedule()
@@ -217,6 +244,7 @@ Popup {
             maximumLineCount: 3
             elide: Text.ElideRight
         }
+        Item { visible: !sheet.people; Layout.fillHeight: true }
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 28
@@ -227,6 +255,7 @@ Popup {
         ListView {
             id: rows
             visible: sheet.people
+            onMovementEnded: sheet.remember()
             Layout.fillWidth: true
             Layout.fillHeight: true
             boundsBehavior: Flickable.StopAtBounds
@@ -308,7 +337,7 @@ Popup {
                         details: sheet.identityDetails
                         claim: row.modelData.nip05 || ""
                         author: row.modelData.author
-                        exposed: sheet.visible && row.y + row.height > rows.contentY && row.y < rows.contentY + rows.height
+                        exposed: sheet.running && row.y + row.height > rows.contentY && row.y < rows.contentY + rows.height
                     }
                     ControlsImpl.IconImage {
                         source: row.following ? "qrc:/icons/person-check.svg" : "qrc:/icons/person.svg"

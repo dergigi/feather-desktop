@@ -69,9 +69,7 @@ Rectangle {
         if (next >= 0 && next < feeds.length) navigate(feeds[next][0])
     }
     function cycle(delta) {
-        // Search opens a modal. Keep cycling among the reader pages, using the
-        // requested page even while a previous tab is still sliding into place.
-        const pages = feeds.map(f => f[0]).filter(name => name !== "search")
+        const pages = feeds.map(f => f[0])
         const from = pages.indexOf(selectedPage)
         const next = from < 0 ? (delta > 0 ? 0 : pages.length - 1)
             : (from + delta + pages.length) % pages.length
