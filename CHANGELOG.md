@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-13
+
+### Added
+
+- See web and YouTube previews in notes, quotes and polls. Links in the middle of a sentence stay inline.
+- Play podcast episodes from Fountain shares and RSS feeds. Feather checks the episode ID before choosing a recording from a feed.
+- Keep listening when you switch feeds. Click the compact player’s title to return to the post, or use Linux media controls to pause and resume.
+- Turn off automatic link and podcast lookups in Settings. Previews are on by default.
+
 ## [0.8.0] - 2026-12-13
 
 ### Added
@@ -117,7 +126,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...v0.6.0

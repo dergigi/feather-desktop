@@ -55,6 +55,14 @@ Press `N` to write a note. In Photos, `N` starts a photo post. Select text befor
 
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
+## Links and podcasts
+
+Feather shows [a preview](docs/previews.png) where a link sits on its own line or ends a paragraph. If the site doesn’t supply a preview, the link stays clickable.
+
+Press `Ctrl+2` for podcasts and `Ctrl+Space` to play or pause an episode. Switch feeds and the player follows you. Click the title to return to the post. The arrows skip back 10 seconds or ahead 30. Linux media controls can also pause and resume playback.
+
+Automatic previews are on by default. Sites you scroll past can see your IP address. YouTube supplies video details. For podcasts, Feather can send public identifiers to Fountain and lookup.wherever.audio and read the show’s RSS feed. Turn off **Load link and podcast previews** in Settings to skip those requests. This setting stays on your device.
+
 ## Note activity
 
 Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address. When available, Feather includes public relay hints in copied note links, replies, quotes, reposts and reactions.
@@ -129,7 +137,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 
 ## What still needs work
 
-Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshots use fictional accounts.
+Videos, voice notes and podcasts download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
