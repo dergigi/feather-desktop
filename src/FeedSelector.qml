@@ -38,7 +38,9 @@ Rectangle {
         return available
     }
     readonly property int index: Math.max(0, feeds.findIndex(f => f[0] === (page === "profile" ? "home" : page)))
-    readonly property int start: Math.max(0, Math.min(feeds.length - 5, index - 2))
+    readonly property real progress: Math.max(0, Math.min(feeds.length - 1,
+        index - (drag.active ? drag.activeTranslation.x / step : 0)))
+    readonly property real start: Math.max(0, Math.min(feeds.length - 5, progress - 2))
     readonly property int step: 44
     width: Math.min(5, feeds.length) * step + 10
     height: 48
@@ -53,33 +55,50 @@ Rectangle {
         clip: true
         Row {
             x: 1 - selector.start * selector.step
-            Behavior on x { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+            Behavior on x { enabled: !drag.active; NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
             Repeater {
                 model: selector.feeds
                 delegate: ToolButton {
                     id: tab
                     required property int index
                     required property var modelData
-                    readonly property int distance: Math.abs(index - selector.index)
+                    readonly property real distance: Math.abs(index - selector.progress)
                     width: selector.step
                     height: 40
                     focusPolicy: Qt.NoFocus
-                    opacity: hovered || !distance ? 1 : distance === 1 ? 0.75 : 0.48
+                    opacity: hovered ? 1 : Math.max(0.48, 1 - distance * 0.26)
                     Accessible.name: modelData[2]
-                    Accessible.selected: !distance
+                    Accessible.selected: index === selector.index
                     ToolTip.visible: hovered
                     ToolTip.delay: 350
                     ToolTip.text: modelData[2]
                     icon.source: "qrc:/icons/" + modelData[1] + ".svg"
-                    icon.width: distance ? 20 : 24
+                    icon.width: Math.max(20, Math.round(24 - distance * 4))
                     icon.height: icon.width
-                    icon.color: !distance || hovered ? selector.tint : selector.secondary
+                    icon.color: distance < 0.5 || hovered ? selector.tint : selector.secondary
                     background: Rectangle {
                         radius: height / 2
                         color: selector.tint
                         opacity: tab.hovered ? 0.1 : 0
                     }
                     onClicked: selector.navigate(modelData[0])
+                }
+            }
+        }
+        DragHandler {
+            id: drag
+            target: null
+            yAxis.enabled: false
+            property real landing: 0
+            onActiveTranslationChanged: if (active) {
+                const flick = Math.max(-1, Math.min(1, centroid.velocity.x / 1100))
+                landing = selector.index - activeTranslation.x / selector.step - flick
+            }
+            onActiveChanged: {
+                if (active) landing = selector.index
+                else {
+                    const at = Math.max(0, Math.min(selector.feeds.length - 1, Math.round(landing)))
+                    if (at !== selector.index && selector.feeds[at]) selector.navigate(selector.feeds[at][0])
                 }
             }
         }

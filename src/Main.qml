@@ -62,7 +62,7 @@ ApplicationWindow {
         } else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
     }
     function position() {
-        let i = list.indexAt(10, list.contentY + 1)
+        let i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 1)
         if (i < 0) i = list.currentIndex
         const first = list.itemAtIndex(i)
         return {page: backend.mode, arg: backend.target, id: current.id || "", first: first ? backend.get(i).id || "" : "",
@@ -95,10 +95,13 @@ ApplicationWindow {
     }
     function jump(i) {
         if (!list.count) return
+        bar.hidden = 0
         list.pinHeader = i === 0
         keyboard = true
         list.currentIndex = Math.max(0, Math.min(i, list.count-1))
         list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+        if (profilePage && i > 0 && list.currentItem && list.currentItem.y < list.contentY + categories.height)
+            list.contentY = list.currentItem.y - categories.height
         if (i === 0) list.positionViewAtBeginning()
         if (i >= list.count-6) backend.more()
     }
@@ -107,7 +110,7 @@ ApplicationWindow {
         const y = list.contentY + direction * list.height * 0.85
         list.contentY = Math.max(list.originY, Math.min(list.originY + list.contentHeight - list.height, y))
         list.forceLayout()
-        const i = list.indexAt(10, list.contentY + 20)
+        const i = list.indexAt(10, list.contentY + (profilePage ? categories.height : 0) + 20)
         if (i >= 0) list.currentIndex = i
     }
     function showAlbum(row, at = 0) {
@@ -410,8 +413,17 @@ ApplicationWindow {
             width: Math.min(parent.width - 16, 704)
             anchors.horizontalCenter: parent.horizontalCenter
             height: parent.height
-            Item {
+            Rectangle {
                 id: bar
+                property real hidden: 0
+                color: win.profilePage ? win.color : "transparent"
+                y: -hidden
+                z: win.profilePage ? 3 : 1
+                Connections {
+                    target: backend
+                    property string route: backend.mode + "/" + backend.target
+                    onRouteChanged: bar.hidden = 0
+                }
                 width: parent.width
                 height: 76
                 Image {
@@ -428,17 +440,18 @@ ApplicationWindow {
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
-                FeedSelector {
-                    id: selector
-                    anchors.centerIn: parent
-                    visible: backend.mode !== "thread"
-                    color: win.panel
-                    tint: win.blue
-                    secondary: win.muted
-                    page: backend.mode
-                    profile: win.profilePage
-                    discovered: backend.profile.categories || []
-                    onNavigate: page => win.selectFeed(page)
+                Label {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 58
+                    width: parent.width - 172
+                    font.pixelSize: win.unit * 1.15
+                    font.weight: Font.DemiBold
+                    textFormat: Text.PlainText
+                    text: backend.profile.name || ""
+                    elide: Text.ElideRight
+                    visible: win.profilePage && list.headerItem &&
+                        list.headerItem.y + list.profileHeader.identityBottom <= list.contentY
                 }
                 Row {
                     anchors.right: parent.right
@@ -472,6 +485,29 @@ ApplicationWindow {
                 }
             }
 
+            Rectangle {
+                id: categories
+                width: parent.width
+                height: win.profilePage ? 64 : bar.height
+                z: 2
+                visible: backend.mode !== "thread"
+                color: win.profilePage ? win.color : "transparent"
+                readonly property real natural: list.headerItem
+                    ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
+                y: win.profilePage ? Math.max(bar.height - bar.hidden, list.y + natural) : bar.y
+                FeedSelector {
+                    id: selector
+                    anchors.centerIn: parent
+                    color: win.panel
+                    tint: win.blue
+                    secondary: win.muted
+                    page: backend.mode
+                    profile: win.profilePage
+                    discovered: backend.profile.categories || []
+                    onNavigate: page => win.selectFeed(page)
+                }
+            }
+
             NotificationFilters {
                 id: alerts
                 visible: backend.mode === "notifications" && backend.loggedIn
@@ -491,7 +527,7 @@ ApplicationWindow {
                 anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
-                anchors.topMargin: bar.height + (alerts.visible ? alerts.height : 0)
+                anchors.topMargin: Math.max(0, bar.height - bar.hidden) + (alerts.visible ? alerts.height : 0)
                 clip: true
                 model: backend
                 cacheBuffer: 0
@@ -506,14 +542,30 @@ ApplicationWindow {
                     if (pinHeader && !moving && headerItem?.visible) positionViewAtBeginning()
                 }
                 onContentHeightChanged: Qt.callLater(alignHeader)
-                onMovementStarted: { pinHeader = false; win.keyboard = false }
-                onContentYChanged: if (moving && atYEnd) backend.more()
+                readonly property var profileHeader: headerItem
+                property real previousY: 0
+                onMovementStarted: {
+                    pinHeader = false
+                    win.keyboard = false
+                    previousY = contentY
+                }
+                onContentYChanged: {
+                    const delta = contentY - previousY
+                    previousY = contentY
+                    if (atYBeginning) bar.hidden = 0
+                    if (!moving) return
+                    if (atYEnd) backend.more()
+                    if (alerts.visible || backend.mode === "thread" || atYBeginning || Math.abs(delta) > height) return
+                    const limit = bar.height + (win.profilePage && categories.natural <= 0 ? categories.height : 0)
+                    bar.hidden = Math.min(limit, Math.max(0, bar.hidden + delta))
+                }
                 onMovementEnded: {
-                    const i = indexAt(10, contentY+40)
+                    const i = indexAt(10, contentY + (win.profilePage ? categories.height : 0) + 40)
                     if (i >= 0) currentIndex = i
                     if (atYEnd) backend.more()
                 }
                 header: Column {
+                    readonly property real identityBottom: identityRow.y + identityRow.height
                     onHeightChanged: Qt.callLater(list.alignHeader)
                     width: list.width - 44
                     x: 22
@@ -531,6 +583,7 @@ ApplicationWindow {
                         TapHandler { onTapped: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)}, backend.profile.avatar ? 1 : 0) }
                     }
                     RowLayout {
+                        id: identityRow
                         width: parent.width
                         spacing: 14
                         Avatar {
@@ -617,7 +670,7 @@ ApplicationWindow {
                         hint: biography.expanded ? qsTr("Collapse biography") : qsTr("Expand biography")
                         onClicked: biography.expanded = !biography.expanded
                     }
-                    Item { width: 1; height: 18 }
+                    Item { width: 1; height: win.profilePage ? categories.height : 18 }
                 }
                 delegate: Item {
                     id: cell
