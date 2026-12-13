@@ -128,6 +128,11 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
         until = 0;
         if (!account.isEmpty()) update();
     });
+    suspend = new QTimer(this);
+    suspend->setSingleShot(true);
+    connect(suspend, &QTimer::timeout, this, [this] {
+        if (!active) pool->reconcile({});
+    });
     discovery = new QTimer(this);
     discovery->setInterval(30000);
     connect(discovery, &QTimer::timeout, this, &Reader::refreshRoutes);
@@ -206,7 +211,9 @@ void Reader::foreground(bool enabled) {
         verifier->pause();
         discovery->stop();
         pool->pauseDiscovery();
+        suspend->start(15000);
     } else if (!account.isEmpty()) {
+        suspend->stop();
         discovery->start();
         if (!batch->isActive()) batch->start(250);
     }
@@ -218,6 +225,7 @@ void Reader::stop() {
     batch->stop();
     discovery->stop();
     historyDeadline->stop();
+    suspend->stop();
     opening->stop();
     pool->reset();
     base.clear();
@@ -1238,6 +1246,7 @@ void Reader::update() {
     if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
         || (active && !pool->loadingFeed())) opening->stop();
     header["loadingFeed"] = opening->isActive();
+    header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     header["loadingHistory"] = until > 0;
     header["suggestions"] = ReactionChoices::suggestions(myReactions);
     header["recentReactions"] = ReactionChoices::recent(myReactions);

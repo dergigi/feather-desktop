@@ -61,7 +61,7 @@ private:
     RelayBook relayBook;
     RelayPool *pool;
     Delivery *delivery;
-    QTimer *discovery, *historyDeadline, *opening;
+    QTimer *discovery, *historyDeadline, *opening, *suspend;
     qint64 lastBoundary = 0, visibleBoundary = 0;
     bool cachedPage = false;
     QList<QUrl> base;

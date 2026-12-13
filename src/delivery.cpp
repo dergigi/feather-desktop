@@ -4,10 +4,18 @@
 #include <algorithm>
 
 Delivery::Delivery(QObject *parent)
-    : QObject(parent), publisher(new Publisher(this)), retry(new QTimer(this)), background(new QTimer(this)) {
+    : QObject(parent), publisher(new Publisher(this)), retry(new QTimer(this)), background(new QTimer(this)),
+      resume(new QTimer(this)) {
     clock.start();
     retry->setSingleShot(true);
     background->setSingleShot(true);
+    resume->setSingleShot(true);
+    connect(resume, &QTimer::timeout, this, [this] {
+        if (!active && network && !owner.isEmpty() && !protectedIds.isEmpty()) {
+            background->start(120000);
+            wake();
+        }
+    });
     connect(retry, &QTimer::timeout, this, &Delivery::drain);
     connect(background, &QTimer::timeout, this, &Delivery::drain);
     connect(publisher, &Publisher::finished, this, &Delivery::finish);
@@ -25,6 +33,8 @@ void Delivery::open(const QString &directory, const QString &account) {
 
 void Delivery::close() {
     retry->stop();
+    resume->stop();
+    rest = 30000;
     background->stop();
     publisher->reset();
     journal.close();
@@ -48,7 +58,11 @@ bool Delivery::enqueue(const Nostr::Event &event, const QJsonObject &context) {
     for (const auto &id : due.keys())
         if (!pending(id)) { due.remove(id); failures.remove(id); settled.remove(id); }
     refresh();
-    if (!active) background->start(120000);
+    if (!active) {
+        resume->stop();
+        rest = 30000;
+        background->start(120000);
+    }
     wake();
     return true;
 }
@@ -88,6 +102,8 @@ void Delivery::annotate(QVariantMap &row, const QString &id) const {
 
 void Delivery::foreground(bool enabled) {
     active = enabled;
+    resume->stop();
+    rest = 30000;
     if (enabled) background->stop();
     else if (!protectedIds.isEmpty()) background->start(120000);
     wake();
@@ -96,7 +112,13 @@ void Delivery::foreground(bool enabled) {
 void Delivery::reachable(bool enabled) {
     if (network == enabled) return;
     network = enabled;
-    if (network) due.clear();
+    if (network) {
+        due.clear();
+        if (!active && !protectedIds.isEmpty()) {
+            resume->stop();
+            background->start(120000);
+        }
+    }
     wake();
 }
 
@@ -169,6 +191,12 @@ void Delivery::drain() {
     retry->stop();
     if (owner.isEmpty()) return;
     if (!network || (!active && !background->isActive())) {
+        // Desktop can lend the worker another window while Feather stays
+        // open. Never launch a new process or revive a signed-out session.
+        if (network && !resume->isActive() && !protectedIds.isEmpty()) {
+            resume->start(rest);
+            rest = qMin(900000, rest * 2);
+        }
         if (!running.isEmpty()) {
             publisher->reset();
             running.clear();

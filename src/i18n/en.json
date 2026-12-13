@@ -43,6 +43,7 @@
   "Cancel": "Cancel",
   "Cancelling…": "Cancelling…",
   "Cannot write media cache": "Cannot write media cache",
+  "Can’t open the delivery queue. Check for another running copy of Feather or a storage error.": "Can’t open the delivery queue. Check for another running copy of Feather or a storage error.",
   "Carousel": "Carousel",
   "Carousel / stacked photos": "Carousel / stacked photos",
   "Check": "Check",

@@ -100,6 +100,11 @@ Item {
 
     function send(action, value = "") {
         if (!bridge || busy) return
+        if (backend.profile.deliveryUnavailable &&
+            ["compose", "reply", "react", "repost", "undoReaction", "undoRepost"].includes(action)) {
+            message = qsTr("Can’t open the delivery queue. Check for another running copy of Feather or a storage error.")
+            return
+        }
         busy = true
         preparingQr = action === "qr"
         if (writing) {

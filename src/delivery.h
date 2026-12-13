@@ -24,6 +24,7 @@ public:
     void foreground(bool active);
     void acknowledge(const QString &id);
     void annotate(QVariantMap &row, const QString &id) const;
+    bool available() const { return journal.available(); }
     bool pinned(const QString &id) const { return protectedIds.contains(id); }
     bool pending(const QString &id) const { return journal.contains(id); }
     QList<Nostr::Event> records() const { return journal.events(); }
@@ -42,7 +43,8 @@ private:
     QList<QUrl> destinations(const QJsonObject &target) const;
     DeliveryJournal journal;
     Publisher *publisher;
-    QTimer *retry, *background;
+    QTimer *retry, *background, *resume;
+    int rest = 30000;
     QElapsedTimer clock;
     QString owner;
     QList<QUrl> fallback;
