@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
 #include <QThread>
 #include <QUrl>
@@ -18,13 +19,21 @@ public:
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE void release(int token);
     Q_INVOKABLE void save(int token, bool audio);
+    Q_INVOKABLE void share(int token);
+    Q_INVOKABLE void cancelExport(int token);
+    void setExportBudget(int mib) { budgetMiB = mib; }
     Q_INVOKABLE void copy(QString source);
     MediaDisk *disk() const;
 signals:
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     void exported(int token, QString path);
+    void shared(int token, bool success);
 private:
+    void startExport(int id, bool audio, bool sharing);
+    QHash<int, quint64> exports;
+    quint64 exportSerial = 0;
+    int budgetMiB = 512;
     StreamWorker *worker;
     QThread thread;
     int serial = 0;

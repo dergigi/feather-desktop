@@ -121,6 +121,8 @@ MediaStorage::MediaStorage(QQmlEngine &engine, StreamCache &streams)
         images = provider->disk();
     const auto value = QSettings("dergigi", "feather-desktop").value("media/budgetMiB", budget).toInt();
     if (supported(value)) budget = value;
+    streams.setExportBudget(budget);
+    connect(this, &MediaStorage::budgetChanged, &streams, [this, &streams] { streams.setExportBudget(budget); });
     for (auto *cache : {images, clips}) {
         if (!cache) continue;
         connect(cache, &MediaDisk::measured, this, [this, cache](qint64 bytes, bool ok, int request) {

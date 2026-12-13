@@ -5,7 +5,12 @@
 #include "mediastorage.h"
 #include <QClipboard>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
+#include <QLockFile>
+#include <QMimeData>
+#include <QQueue>
+#include <QRegularExpression>
 #include <QGuiApplication>
 #include <QHostInfo>
 #include <QNetworkAccessManager>
@@ -61,7 +66,7 @@ struct Transfer : QObject {
 
 // A cached filename identifies a request, not the contents of the file.
 // Check the bytes on every reopen and write those same bytes on export.
-bool verifiedFile(QFile &file, const Blossom::Source &blob, QIODevice *destination = nullptr) {
+bool verifiedFile(QFile &file, const Blossom::Source &blob) {
     const auto length = file.size();
     if (length <= 0 || length > fileLimit || (blob.size && length != blob.size)) return false;
     QCryptographicHash digest(QCryptographicHash::Sha256);
@@ -71,21 +76,89 @@ bool verifiedFile(QFile &file, const Blossom::Source &blob, QIODevice *destinati
         if (chunk.isEmpty()) return false;
         count += chunk.size();
         digest.addData(chunk);
-        if (destination && destination->write(chunk) != chunk.size()) return false;
     }
     return count == length && file.atEnd() && digest.result() == blob.hash;
 }
 
-bool exportClip(const Transfer *job, const QString &path) {
-    if (QFileInfo(job->path).isSymLink()) return false;
-    if (!job->blob.valid()) return QFile::copy(job->path, path);
-    QFile file(job->path);
-    QTemporaryFile temporary(path + ".XXXXXX");
-    if (!file.open(QIODevice::ReadOnly) || !temporary.open() || !verifiedFile(file, job->blob, &temporary)
-        || !temporary.flush() || !temporary.rename(path)) return false;
-    temporary.setAutoRemove(false);
-    return true;
-}
+struct ExportRequest {
+    int token;
+    quint64 serial;
+    bool audio, sharing;
+    qint64 budget;
+};
+
+// Retain files for receiving applications even after the player closes.
+// Only reap our own exports. Never evict a fresh share to make room.
+struct ClipExport {
+    std::unique_ptr<QLockFile> lock;
+    QFile input;
+    QTemporaryFile output;
+    QCryptographicHash digest{QCryptographicHash::Sha256};
+    QString path;
+    qint64 bytes = 0;
+
+    bool reserve(const QString &folder, qint64 budget) {
+        if (QFileInfo(folder).isSymLink() || !QDir().mkpath(folder) ||
+            !QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner) ||
+            !QFileInfo(folder).isReadable()) return false;
+        lock = std::make_unique<QLockFile>(folder + "/export.lock");
+        if (!lock->tryLock()) return false;
+        static const QRegularExpression owned(R"(^Feather-[a-f0-9]{32}\.[a-z0-9]{3,4}(?:\.[a-zA-Z0-9]{6})?$)");
+        const auto cutoff = QDateTime::currentDateTimeUtc().addDays(-1);
+        qint64 left = budget;
+        const auto files = QDir(folder).entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Unsorted);
+        for (const auto &file : files) {
+            if (!owned.match(file.fileName()).hasMatch()) continue;
+            if (file.lastModified() < cutoff && QFile::remove(file.filePath())) continue;
+            left -= file.size();
+        }
+        return bytes <= left;
+    }
+
+    bool begin(const Transfer &job, const ExportRequest &request) {
+        if (QFileInfo(job.path).isSymLink()) return false;
+        input.setFileName(job.path);
+        if (!input.open(QIODevice::ReadOnly) || extension(input.peek(32)) != job.suffix) return false;
+        bytes = input.size();
+        if (bytes <= 0 || bytes > fileLimit || (job.blob.size && bytes != job.blob.size)) return false;
+        const auto cache = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+        const auto shares = cache + "/shared-videos";
+        QString folder;
+        if (request.sharing) {
+            if (cache.isEmpty() || !reserve(shares, request.budget)) return false;
+            folder = shares;
+        } else {
+            if (!request.audio && !cache.isEmpty() && QDir(shares).exists()) {
+                // Prune old shares on save too. A full share cache must not
+                // prevent saving directly to Movies.
+                reserve(shares, request.budget);
+                lock.reset();
+            }
+            const auto base = QStandardPaths::writableLocation(request.audio ? QStandardPaths::MusicLocation
+                                                                            : QStandardPaths::MoviesLocation);
+            if (base.isEmpty()) return false;
+            folder = base + "/Feather";
+            if (!QDir().mkpath(folder)) return false;
+        }
+        path = folder + "/Feather-" + QUuid::createUuid().toString(QUuid::Id128) + "." + job.suffix;
+        output.setFileTemplate(path + ".XXXXXX");
+        return output.open();
+    }
+
+    bool writeChunk(const Transfer &job) {
+        const auto chunk = input.read(qMin<qint64>(256 * 1024, bytes - input.pos()));
+        if (chunk.isEmpty() || output.write(chunk) != chunk.size()) return false;
+        if (job.blob.valid()) digest.addData(chunk);
+        return true;
+    }
+
+    bool finish(const Transfer &job) {
+        if (!input.atEnd() || (job.blob.valid() && digest.result() != job.blob.hash) ||
+            !output.flush() || !output.rename(path)) return false;
+        output.setAutoRemove(false);
+        return true;
+    }
+};
 }
 
 class StreamWorker : public QObject {
@@ -167,17 +240,19 @@ public:
         job->deleteLater();
     }
 
-    void save(int id, bool audio) {
-        auto *job = leases.value(id);
-        if (!job || !job->complete) return;
-        const auto base = QStandardPaths::writableLocation(audio ? QStandardPaths::MusicLocation : QStandardPaths::MoviesLocation);
-        const auto folder = base + "/Feather";
-        const auto path = folder + "/Feather-" + QUuid::createUuid().toString(QUuid::Id128).left(12) + "." + job->suffix;
-        const bool ok = !base.isEmpty() && QDir().mkpath(folder) && exportClip(job, path);
-        emit exported(id, ok ? path : QString());
+    void enqueue(ExportRequest request) {
+        pending.enqueue(request);
+        schedule();
+    }
+
+    void cancelExport(int token) {
+        if (!pending.isEmpty() && pending.head().token == token) current.reset();
+        pending.removeIf([token](const auto &request) { return request.token == token; });
     }
 
     void shutdown() {
+        pending.clear();
+        current.reset();
         for (auto *job : std::as_const(downloads)) {
             job->tokens.clear();
             cancel(job);
@@ -188,9 +263,42 @@ public:
 signals:
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
-    void exported(int token, QString path);
+    void finishedExport(int token, quint64 serial, bool sharing, QString path);
 
 private:
+    QQueue<ExportRequest> pending;
+    std::unique_ptr<ClipExport> current;
+    bool scheduled = false;
+
+    // Yield to playback, cache maintenance and cancellation between chunks.
+    // The active lease keeps the cache entry pinned throughout the copy.
+    void schedule() {
+        if (scheduled || pending.isEmpty()) return;
+        scheduled = true;
+        QMetaObject::invokeMethod(this, [this] {
+            scheduled = false;
+            if (pending.isEmpty()) return;
+            step();
+            schedule();
+        }, Qt::QueuedConnection);
+    }
+
+    void step() {
+        const auto request = pending.head();
+        const auto *job = leases.value(request.token);
+        bool ok = job && job->complete;
+        if (ok && !current) {
+            current = std::make_unique<ClipExport>();
+            ok = current->begin(*job, request);
+        }
+        if (ok) ok = current->writeChunk(*job);
+        if (ok && current->input.pos() < current->bytes) return;
+        if (ok) ok = current->finish(*job);
+        emit finishedExport(request.token, request.serial, request.sharing, ok ? current->path : QString());
+        current.reset();
+        pending.dequeue();
+    }
+
     void cancel(Transfer *job) {
         job->connecting.stop();
         if (job->lookupId >= 0) {
@@ -349,7 +457,18 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(&thread, &QThread::finished, worker, &QObject::deleteLater);
     connect(worker, &StreamWorker::available, this, &StreamCache::available);
     connect(worker, &StreamWorker::progress, this, &StreamCache::progress);
-    connect(worker, &StreamWorker::exported, this, &StreamCache::exported);
+    connect(worker, &StreamWorker::finishedExport, this, [this](int id, quint64 serial, bool sharing, QString path) {
+        // A queued result must never replace the clipboard after cancellation.
+        if (exports.value(id) != serial) return;
+        exports.remove(id);
+        if (!sharing) return emit exported(id, path);
+        if (!path.isEmpty()) {
+            auto *data = new QMimeData;
+            data->setUrls({QUrl::fromLocalFile(path)});
+            QGuiApplication::clipboard()->setMimeData(data);
+        }
+        emit shared(id, !path.isEmpty());
+    });
     thread.start();
 }
 
@@ -368,11 +487,28 @@ int StreamCache::acquire(QString account, QString source) {
 }
 
 void StreamCache::release(int id) {
+    cancelExport(id);
     QMetaObject::invokeMethod(worker, [this, id] { worker->release(id); });
 }
 
 void StreamCache::save(int id, bool audio) {
-    QMetaObject::invokeMethod(worker, [this, id, audio] { worker->save(id, audio); });
+    startExport(id, audio, false);
+}
+
+void StreamCache::share(int id) {
+    startExport(id, false, true);
+}
+
+void StreamCache::startExport(int id, bool audio, bool sharing) {
+    if (!id || exports.contains(id)) return;
+    const ExportRequest request{id, ++exportSerial, audio, sharing, qMin(512, budgetMiB) * MiB};
+    exports.insert(id, request.serial);
+    QMetaObject::invokeMethod(worker, [this, request] { worker->enqueue(request); });
+}
+
+void StreamCache::cancelExport(int id) {
+    if (exports.remove(id))
+        QMetaObject::invokeMethod(worker, [this, id] { worker->cancelExport(id); });
 }
 
 void StreamCache::copy(QString source) {
