@@ -563,6 +563,8 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        pickingApp: appPicker.visible
+        onOpenFile: appPicker.show()
         linkPreviews: preferences.linkPreviews
         onSpeedChanged: message => win.notify(message)
         // Only decoded sizes are shared across posts. An author's imeta
@@ -581,7 +583,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || appPicker.visible || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || (appPicker.visible && !appPicker.media) || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -944,9 +946,15 @@ ApplicationWindow {
     ReferenceKey { sequence: "Alt+L"; onActivated: win.copyReference(true) }
     ReferenceKey { sequence: "Ctrl+Shift+Y"; onActivated: win.copyReference(false) }
     ReferenceKey { sequence: "Alt+O"; onActivated: appPicker.show() }
-    NostrAppPicker {
+    AppPicker {
         id: appPicker
-        uri: win.publicPointer ? "nostr:" + win.publicPointer : ""
+        uri: !backend.loggedIn ? "" : gallery.visible ? "image:" + gallery.current
+            : playback.fullscreen ? "video:" + playback.pinned.token
+            : win.publicPointer ? "nostr:" + win.publicPointer : ""
+        onPrepareFile: {
+            if (gallery.visible) backend.openPhoto(gallery.current)
+            else if (playback.fullscreen) streamCache.openVideo(playback.pinned.token)
+        }
         panel: win.panel
         ink: win.ink
         accent: win.blue
@@ -3442,6 +3450,7 @@ ApplicationWindow {
                         ["Shift+↑ ↓", qsTr("Video or gallery brightness")],
                         ["C / X", qsTr("Subtitles / speed in fullscreen")],
                         ["S / Ctrl+C / Y", qsTr("Save video / copy file / copy URL")],
+                        ["Alt+O", qsTr("Open photo or fullscreen video in another app")],
                         ["Alt+1…9", qsTr("Choose poll options")],
                         ["Alt+Enter / Alt+V", qsTr("Vote / see voters")],
                         ["B", qsTr("Toggle local bookmark")],
@@ -3522,7 +3531,8 @@ ApplicationWindow {
         id: gallery
         onCopied: win.notify(qsTr("Copied"))
         session: account
-        covered: account.active || issueForm.visible
+        covered: account.active || issueForm.visible || appPicker.visible
+        onOpenFile: appPicker.show()
         onAboutToHide: if (account.pubkey)
             win.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {

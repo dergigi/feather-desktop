@@ -30,6 +30,7 @@ void handlers(const QString &mime, Visit visit) {
         const auto id = QString::fromUtf8(g_app_info_get_id(app));
         const auto binary = QFileInfo(QString::fromUtf8(g_app_info_get_executable(app))).fileName();
         if (id.isEmpty() || id == "feather-desktop.desktop" || binary == "feather-desktop"
+            || (!mime.isEmpty() && !g_app_info_should_show(app))
             || (!g_app_info_supports_uris(app) && (mime.isEmpty() || !g_app_info_supports_files(app)))) continue;
         if (visit(app, id)) break;
     }

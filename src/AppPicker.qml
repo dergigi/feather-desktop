@@ -10,12 +10,15 @@ Popup {
     required property color accent
     required property color panel
     signal notice(string message)
+    readonly property bool media: uri.startsWith("image:") || uri.startsWith("video:")
+    signal prepareFile()
     property var entries: []
     property string requested: ""
     function show() {
         if (!uri || requested) return
         if (Qt.platform.os === "linux") requested = uri
-        incomingMedia.chooseApp(uri)
+        if (media) prepareFile()
+        else incomingMedia.chooseApp(uri)
     }
     function choose(index) {
         const app = entries[index]
@@ -24,6 +27,7 @@ Popup {
         close()
     }
     onUriChanged: {
+        if (requested) incomingMedia.dismissFile()
         requested = ""
         close()
     }
@@ -33,7 +37,9 @@ Popup {
             if (link !== picker.requested || link !== picker.uri) return
             if (!apps.length) {
                 picker.requested = ""
-                picker.notice(qsTr("No other Nostr app is installed."))
+                if (picker.media) incomingMedia.dismissFile()
+                picker.notice(picker.media ? qsTr("Can’t open this file in another app. Try copying it instead.")
+                                           : qsTr("No other Nostr app is installed."))
                 return
             }
             picker.entries = apps
@@ -50,10 +56,16 @@ Popup {
     background: Rectangle { radius: 22; color: picker.panel }
     Overlay.modal: Rectangle { color: "#85000000" }
     onOpened: { choices.currentIndex = 0; choices.positionViewAtBeginning(); choices.forceActiveFocus() }
-    onClosed: { entries = []; requested = "" }
+    onClosed: {
+        incomingMedia.dismissFile()
+        entries = []
+        requested = ""
+    }
     contentItem: ColumnLayout {
         Label {
-            text: qsTr("Open in another Nostr app")
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            text: picker.media ? qsTr("Open file in another app") : qsTr("Open in another Nostr app")
             color: picker.ink
             font.weight: Font.DemiBold
             padding: 6

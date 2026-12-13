@@ -80,6 +80,7 @@ Popup {
     function contrast() { shade = (shade + 1) % 3; reveal() }
     function copyLink() { streamCache.copy(current); copied() }
     signal copied()
+    signal openFile()
     function saveAll() {
         if (backend.exporting || pictures.length < 2) return
         confirm.urls = pictures.slice()
@@ -129,6 +130,7 @@ Popup {
     Key { sequence: "Y"; onActivated: album.copyLink() }
     Key { sequence: "Alt+M"; onActivated: { album.reveal(); more.open() } }
     Key { sequence: "O"; enabled: album.ready && album.external; onActivated: Qt.openUrlExternally(album.current) }
+    Key { sequence: "Alt+O"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile() }
     Key { sequence: "Ctrl+C"; enabled: album.ready && !backend.exporting; onActivated: backend.copyPhoto(album.current) }
     Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
     Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
@@ -266,6 +268,13 @@ Popup {
                             enabled: album.pictures.length > 1 && !backend.exporting
                             icon.source: "qrc:/icons/save.svg"
                             onTriggered: album.saveAll()
+                        }
+                        MenuItem {
+                            visible: Qt.platform.os === "linux"
+                            enabled: !backend.exporting
+                            text: qsTr("Open in another app")
+                            icon.source: "qrc:/icons/external.svg"
+                            onTriggered: album.openFile()
                         }
                         MenuItem {
                             text: qsTr("Copy image link")

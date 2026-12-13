@@ -829,6 +829,8 @@ void StreamCache::share(int id) {
 }
 
 void StreamCache::openVideo(int id) {
+    if (!active.contains(id) || exports.contains(id))
+        return emit videoPrepared("video:" + QString::number(id), {});
     startExport(id, false, true, true);
 }
 

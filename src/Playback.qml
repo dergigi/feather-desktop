@@ -10,6 +10,8 @@ Item {
     required property real cover
     onCoverChanged: if (viewport) plan()
     required property bool suspended
+    required property bool pickingApp
+    signal openFile()
     required property string identity
     required property bool linkPreviews
     onLinkPreviewsChanged: {
@@ -514,10 +516,34 @@ Item {
         padding: 0
         closePolicy: Popup.NoAutoClose
         background: Rectangle { color: "black" }
-        contentItem: Item {}
+        // Qt blocks shortcuts outside a modal popup, including its opener.
+        contentItem: Item {
+            ScreenKey { sequence: "F"; onActivated: manager.close() }
+            ScreenKey { sequence: "U"; onActivated: manager.pinned.sound() }
+            ScreenKey { sequence: "Ctrl+Space"; onActivated: manager.pinned.toggle() }
+            ScreenKey { sequence: "Escape"; onActivated: manager.close() }
+            ScreenKey { sequence: "Space"; onActivated: manager.pinned.toggle() }
+            ScreenKey { sequence: "Left"; onActivated: manager.pinned.seek(-10000) }
+            ScreenKey { sequence: "Right"; onActivated: manager.pinned.seek(10000) }
+            ScreenKey { sequence: "Up"; onActivated: manager.pinned.adjust(0.1) }
+            ScreenKey { sequence: "Down"; onActivated: manager.pinned.adjust(-0.1) }
+            ScreenKey { sequence: "+"; onActivated: manager.pinned.adjust(0.1) }
+            ScreenKey { sequence: "-"; onActivated: manager.pinned.adjust(-0.1) }
+            ScreenKey { sequence: "C"; onActivated: manager.pinned.nextSubtitle() }
+            ScreenKey { sequence: "X"; onActivated: {
+                manager.pinned.nextRate()
+                manager.pinned.feedback(manager.pinned.rate + "×")
+            } }
+            ScreenKey { sequence: "Shift+Up"; onActivated: manager.pinned.dim(10) }
+            ScreenKey { sequence: "Shift+Down"; onActivated: manager.pinned.dim(-10) }
+            ScreenKey { sequence: "Y"; onActivated: manager.pinned.copy() }
+            ScreenKey { sequence: "Alt+O"; autoRepeat: false; onActivated: manager.pinned.openFile() }
+            ScreenKey { sequence: "Ctrl+C"; onActivated: manager.pinned.share() }
+            ScreenKey { sequence: "S"; onActivated: manager.pinned.save() }
+        }
     }
-    component MediaKey: Shortcut { enabled: manager.available && !manager.choosingSpeed && !!manager.current }
-    component ScreenKey: Shortcut { enabled: manager.fullscreen }
+    component MediaKey: Shortcut { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }
+    component ScreenKey: Shortcut { enabled: manager.fullscreen && !manager.pickingApp }
     Shortcut {
         sequence: "Ctrl+Shift+Space"
         enabled: manager.available && !manager.fullscreen && (!!audio.token || !!manager.current?.audioOnly)
@@ -529,22 +555,4 @@ Item {
     MediaKey { sequence: "Ctrl+Space"; onActivated: manager.current.toggle() }
     MediaKey { sequence: "F"; onActivated: manager.expand(manager.current) }
     MediaKey { sequence: "U"; onActivated: manager.current.sound() }
-    ScreenKey { sequence: "Escape"; onActivated: manager.close() }
-    ScreenKey { sequence: "Space"; onActivated: manager.pinned.toggle() }
-    ScreenKey { sequence: "Left"; onActivated: manager.pinned.seek(-10000) }
-    ScreenKey { sequence: "Right"; onActivated: manager.pinned.seek(10000) }
-    ScreenKey { sequence: "Up"; onActivated: manager.pinned.adjust(0.1) }
-    ScreenKey { sequence: "Down"; onActivated: manager.pinned.adjust(-0.1) }
-    ScreenKey { sequence: "+"; onActivated: manager.pinned.adjust(0.1) }
-    ScreenKey { sequence: "-"; onActivated: manager.pinned.adjust(-0.1) }
-    ScreenKey { sequence: "C"; onActivated: manager.pinned.nextSubtitle() }
-    ScreenKey { sequence: "X"; onActivated: {
-        manager.pinned.nextRate()
-        manager.pinned.feedback(manager.pinned.rate + "×")
-    } }
-    ScreenKey { sequence: "Shift+Up"; onActivated: manager.pinned.dim(10) }
-    ScreenKey { sequence: "Shift+Down"; onActivated: manager.pinned.dim(-10) }
-    ScreenKey { sequence: "Y"; onActivated: manager.pinned.copy() }
-    ScreenKey { sequence: "Ctrl+C"; onActivated: manager.pinned.share() }
-    ScreenKey { sequence: "S"; onActivated: manager.pinned.save() }
 }

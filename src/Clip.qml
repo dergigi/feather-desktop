@@ -182,6 +182,9 @@ Item {
         if (live) { feedback(qsTr("Live streams can’t be saved")); return }
         if (ready && token) streamCache.save(token, audioOnly)
     }
+    function openFile() {
+        if (Qt.platform.os === "linux" && expanded && ready && token && !live) controller.openFile()
+    }
     function share() {
         if (live) { copy(); return }
         if (expanded && ready) streamCache.share(token)
@@ -343,6 +346,7 @@ Item {
                     onClicked: self.nextSubtitle()
                 }
                 Action { visible: !self.live; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
+                Action { visible: Qt.platform.os === "linux" && !self.live; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
                 Action { visible: !self.live; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
                 Action { symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
                 Action { symbol: "close"; hint: qsTr("Exit fullscreen"); onClicked: self.controller.close() }

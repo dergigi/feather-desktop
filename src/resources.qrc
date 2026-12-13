@@ -9,6 +9,7 @@
         <file>ActionTasks.qml</file>
         <file>Album.qml</file>
         <file>AppLink.qml</file>
+        <file>AppPicker.qml</file>
         <file>ArticleCover.qml</file>
         <file>ArticleSummary.qml</file>
         <file>AttachmentPreview.qml</file>
@@ -43,7 +44,6 @@
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>MentionPicker.qml</file>
-        <file>NostrAppPicker.qml</file>
         <file>NoteDetails.qml</file>
         <file>NoteTimestamp.qml</file>
         <file>NoticeStack.qml</file>
