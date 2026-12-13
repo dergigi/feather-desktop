@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-13
+
+### Changed
+
+- The attachment button shows upload progress in a ring. Click it or press `Esc` to cancel. After **Upload now** finishes, you can see how much smaller the last file got.
+- In photo drafts, progress appears on the plus tile. The first thumbnail fits beside it even in a narrow window. The bottom row now has just one button, **Send**. You can still add a GIF with `Ctrl+G`.
+
 ## [0.100.0] - 2026-12-13
 
 ### Changed
@@ -1061,7 +1068,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.101.0...HEAD
+[0.101.0]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...v0.98.0

@@ -190,7 +190,7 @@ Select pictures or videos in your file manager and choose **Open With → Feathe
 
 Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
-Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. Press `Esc` during an upload to cancel it and keep editing. Feather saves confirmed uploads with the draft and reuses them when you send.
+Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel and keep editing. After **Upload now** finishes, the last file’s size stays visible for four seconds. Feather saves confirmed uploads with the draft and reuses them when you send.
 
 In notes and replies, `Ctrl+U` puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
