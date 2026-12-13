@@ -136,6 +136,7 @@
   "Connect your signer": "署名アプリを接続",
   "Connect your signer before sending an issue.": "課題を送信する前に署名アプリを接続してください。",
   "Connected reader relays: %1": "読み取り用リレーの接続数：%1",
+  "Connecting to your signer…": "署名アプリに接続中…",
   "Connecting…": "接続中…",
   "Contains a muted word": "ミュートしたワードが含まれています",
   "Cook %1": "調理 %1",

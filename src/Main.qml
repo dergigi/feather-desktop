@@ -71,7 +71,7 @@ ApplicationWindow {
     readonly property bool quiet: !introducing && unobstructed && !playback.compactActive
     readonly property bool unobstructed: !lookup && clearReader
     readonly property bool clearReader: readerAvailable && !(alerts.visible && alerts.editing)
-    readonly property bool readerAvailable: !playback.choosingSpeed && !firstFollow.visible && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool readerAvailable: !startup.active && !playback.choosingSpeed && !firstFollow.visible && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -665,7 +665,7 @@ ApplicationWindow {
 
     component Key: Shortcut { enabled: win.reading }
     component NoteKey: Shortcut { enabled: win.picked }
-    Shortcut { sequence: "Q"; enabled: win.unobstructed; onActivated: Qt.quit() }
+    Shortcut { sequence: "Q"; enabled: win.unobstructed || startup.active; onActivated: Qt.quit() }
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut {
@@ -674,7 +674,7 @@ ApplicationWindow {
         enabled: win.quiet && !backend.loggedIn
         onActivated: account.showAccount()
     }
-    Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !startup.active && !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -1613,6 +1613,22 @@ ApplicationWindow {
     }
 
     Loader {
+        id: startup
+        anchors.fill: parent
+        z: 11
+        active: win.returning
+        sourceComponent: SignerFlight {
+            color: win.color
+            ink: win.muted
+            animate: win.animate
+            pending: account.resuming
+            connected: !!account.pubkey
+            onCancel: account.cancelResume()
+            onFinished: startup.active = false
+        }
+    }
+
+    Loader {
         anchors.fill: parent
         z: 10
         active: win.introducing
@@ -1640,7 +1656,7 @@ ApplicationWindow {
 
     Item {
         anchors.fill: parent
-        enabled: !win.introducing
+        enabled: !win.introducing && !startup.active
         LayoutMirroring.enabled: win.rtl
         LayoutMirroring.childrenInherit: true
         // A signed-out tab only changes the local prompt. It never visits a

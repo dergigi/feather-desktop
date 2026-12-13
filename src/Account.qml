@@ -36,11 +36,17 @@ Item {
         if (list.id === saved.id && list.content) backend.unlock(list.id, saved.tags)
     }
     Component.onCompleted: {
-        if (bridge && bridge.hasSession) {
+        if (resuming) {
             mode = "login"
-            sheet.open()
             send("resume")
         }
+    }
+    property bool resuming: !!bridge?.hasSession
+    function cancelResume() {
+        if (!resuming) return
+        bridge.send({action: "cancel"})
+        awaitingBridge = false
+        resuming = false
     }
     property string mode: ""
     property var row: ({})
@@ -449,6 +455,7 @@ Item {
                 if (self.writing && data.pubkey !== undefined) editor.finish(false)
                 if (data.pubkey !== undefined) { self.pubkey = data.pubkey; self.wallet = false; self.mode = "login" }
                 self.message = data.error
+                self.resuming = false
                 if (!sheet.visible) sheet.open()
                 return
             }
@@ -461,6 +468,11 @@ Item {
             if (data.wallet !== undefined) {
                 self.resetQuickZaps()
                 self.wallet = data.wallet
+            }
+            if (self.resuming) {
+                self.resuming = false
+                if (data.sent) self.actionNotice(data.sent, true, "")
+                return
             }
             if (self.mode === "wallet" && data.wallet) {
                 if (self.row.id) self.zap(self.row)

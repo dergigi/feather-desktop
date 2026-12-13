@@ -81,16 +81,12 @@ Rectangle {
             }
         }
     }
-    Image {
+    Plume {
         id: plume
         readonly property real sway: Math.sin(welcome.fall * Math.PI * 3)
         readonly property var colors: ["#7AC8EE", "#B39DDB", "#81C784", "#FFB74D", "#F48FB1"]
-        readonly property string body: welcome.selected === "home" ? "#79C4F2" : colors[(preview.index + 3) % 5]
-        // Keep the white stem when recoloring the body for adjacent feeds.
-        source: "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><path fill="' + body + '" d="M78 9C57 9 34 24 29 49C26 58 29 67 33 73L23 90C21 95 26 97 29 92L40 74C58 73 72 57 76 40L63 46L78 31C81 20 83 9 78 9Z M33 66C29 60 23 52 24 43C17 56 21 71 29 76Z"/><path stroke="#fff" stroke-width="2.7" stroke-linecap="round" d="M34 75Q48 47 65 27"/></svg>')
-        sourceSize: Qt.size(576, 576)
+        body: welcome.selected === "home" ? "#79C4F2" : colors[(preview.index + 3) % 5]
         width: Math.min(288, welcome.height - 290, welcome.width - 60)
-        height: width
         x: (welcome.width - width) / 2 + sway * welcome.width * 0.1 + (swipe.active ? swipe.activeTranslation.x : 0)
         y: (welcome.height - height) / 2 + welcome.fall * (welcome.height / 2 + height * 1.5)
         rotation: sway * 18

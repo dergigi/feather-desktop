@@ -57,6 +57,7 @@
         <file>PhotoRow.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
+        <file>Plume.qml</file>
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
@@ -71,6 +72,7 @@
         <file>ReportSheet.qml</file>
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>
+        <file>SignerFlight.qml</file>
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
         <file>UploadRing.qml</file>
