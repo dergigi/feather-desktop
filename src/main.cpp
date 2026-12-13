@@ -23,7 +23,7 @@
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.12.0");
+    app.setApplicationVersion("0.13.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
