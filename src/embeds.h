@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nostr.h"
+#include "highlights.h"
 #include "relayfilters.h"
 #include <QSet>
 #include <QUrl>
@@ -17,6 +18,7 @@ struct Embeds {
     QStringList &people;
     std::function<QVariantMap(QString)> identity;
     std::function<QVariantMap(const Nostr::Event &)> replyContext;
+    Highlights::Cache &highlights;
     bool cacheError;
     int pending = 0, assertions = 0;
 

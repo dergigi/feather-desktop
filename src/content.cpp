@@ -3,6 +3,7 @@
 #include "catalog.h"
 #include "collections.h"
 #include "issues.h"
+#include "projects.h"
 #include "podcasts.h"
 #include "relayplan.h"
 
@@ -182,15 +183,6 @@ QString articleHeading(const QString &body) {
     return articleExcerpt(line.left(2000).toString()).left(160);
 }
 
-QString passage(const Nostr::Event &e) {
-    auto context = e.tags.value("context").simplified();
-    const auto quote = e.text.simplified();
-    int start = context.indexOf(quote);
-    if (start < 0) { context = quote; start = 0; }
-    return context.left(start).toHtmlEscaped()
-        + "<span style='background-color:#f6de74;color:#293945'>" + quote.toHtmlEscaped()
-        + "</span>" + context.mid(start + quote.size()).toHtmlEscaped();
-}
 }
 
 namespace Content {
@@ -333,6 +325,8 @@ void parse(Nostr::Event &e) {
             || key == "prep_time" || key == "cook_time" || key == "servings")) {
             if (key == "url" || key == "image") {
                 if (data.size() <= 8192) e.tags.insert(key, data);
+            } else if (e.kind == 9802 && (key == "context" || key == "comment")) {
+                e.tags.insert(key, data);
             } else e.tags.insert(key, data.left(key == "context" ? 8192 : 2048));
         }
     }
@@ -481,14 +475,12 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
             data["servings"] = tags.value("servings");
         }
     } else if (e.kind == 9802) {
-        data["rich"] = passage(e);
-        data["comment"] = tags.value("comment");
-        data["source"] = https(tags.value("r"));
+        data["fullHighlight"] = detail;
+        return data;
     } else if (e.kind == 30617) {
+        data["project"] = Projects::presentation(e);
         if (title.isEmpty()) title = tags.value("d");
         data["text"] = tags.value("description", e.text);
-        data["source"] = https(tags.value("web", tags.value("r")));
-        data["status"] = tags.value("s");
     }
     data["title"] = title.left(300);
     return data;

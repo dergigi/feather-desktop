@@ -375,6 +375,7 @@ void Reader::stop() {
     lookupDeadline->stop();
     account.clear();
     document = {};
+    highlights.clear();
     cache.clear();
     relayBook = {};
     pointers.clear();
@@ -1486,7 +1487,7 @@ void Reader::update() {
     QJsonArray reactionTargets, bookmarkTargets;
     Embeds embeds{view, versions, hidden, muted, filters, special, people,
                   [this](const QString &key) { return identity(key); },
-                  [this](const Nostr::Event &event) { return replyContext(event); }, cacheError};
+                  [this](const Nostr::Event &event) { return replyContext(event); }, highlights, cacheError};
     for (const auto &e : std::as_const(visible)) {
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);

@@ -38,6 +38,15 @@ void Embeds::request(const QString &key, bool assertion, const QString &hint) {
 }
 
 void Embeds::attach(QVariantMap &item, const Nostr::Event &event, bool nested) {
+    if (event.kind == 9802) {
+        Highlights::present(item, event, item.take("fullHighlight").toBool(), highlights,
+            [this](const QString &key) -> QString {
+                if (muted.contains(key)) return {};
+                if (people.size() < 160 && !people.contains(key)) people.append(key);
+                return identity(key).value("name").toString();
+            });
+        return;
+    }
     if (event.kind != 31871) return;
     auto card = item.value("attestation").toMap();
     const auto &key = event.assertion;
@@ -68,7 +77,7 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
         result["photo"] = event.photo;
         return result;
     } else if (event.kind == 9802 && !nested) {
-        result.insert(Content::presentation(event, false));
+        attach(result, event, nested);
     } else if (Content::voice(event.kind) && !nested && !event.audio.isEmpty()) {
         result.insert(Content::presentation(event, false));
         result["text"] = result.value("title");

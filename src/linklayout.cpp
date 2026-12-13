@@ -107,6 +107,7 @@ QList<Emoji> inlineEmoji(const QString &text, const Nostr::Event &event) {
 }
 
 void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view) {
+    if (view != View::Translation && note.contains("highlight")) return;
     // A voice note is a single URL, even when it ends in punctuation. Never
     // trim it as prose or start a web preview for an unplayable recording.
     if (Content::voice(event.kind)) {

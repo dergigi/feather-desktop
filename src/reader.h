@@ -2,6 +2,7 @@
 
 #include "nostr.h"
 #include "documentlinks.h"
+#include "highlights.h"
 #include "zapverifier.h"
 #include <QHash>
 #include <QJsonArray>
@@ -77,6 +78,7 @@ private:
     QVariantMap identity(QString key) const;
     QVariantMap replyContext(const Nostr::Event &event) const;
     QVariantMap row(const Nostr::Event &event);
+    Highlights::Cache highlights{2 * 1024 * 1024};
     // Keep only the focused, immutable document. Profiles, visibility and
     // resolved quotes must still follow the latest relay snapshot.
     struct {
