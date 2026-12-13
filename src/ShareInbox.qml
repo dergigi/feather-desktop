@@ -5,16 +5,17 @@ import QtQuick.Controls
 Item {
     id: inbox
     required property Account session
-    required property bool quiet
+    required property bool acceptsDrops
+    required property bool canCompose
     required property bool linkReady
     required property color blue
     required property color panel
     signal notice(string message)
     signal openLink(string raw, var pointer)
+    signal composeRequested(var files)
     property var waiting: []
     property string pendingLink: ""
-    // The full account snapshot supplies mute and deletion filters. Search
-    // and other reader views can receive links even when file drops are off.
+    // The full account snapshot supplies mute and deletion filters.
     readonly property bool canOpen: !!pendingLink && linkReady && !!session.pubkey
         && backend.loggedIn && !!backend.profile.self && !backend.profile.restoring
     onCanOpenChanged: if (canOpen) Qt.callLater(navigate)
@@ -40,7 +41,7 @@ Item {
         pendingLink = raw
     }
     readonly property bool ready: waiting.length > 0 && backend.loggedIn && !!session.pubkey
-        && !session.busy && (session.editing || quiet)
+        && !pendingLink && !session.busy && (session.editing || canCompose)
 
     function discard() { waiting = [] }
     function accept(files) {
@@ -58,14 +59,14 @@ Item {
             return
         }
         waiting = fresh
-        if (!ready && backend.loggedIn) notice(qsTr("Return to the feed to attach your files."))
     }
     onReadyChanged: if (ready) Qt.callLater(deliver)
     function deliver() {
         if (!ready) return
         const batch = waiting
         discard()
-        session.attach(batch)
+        if (session.editing) session.attach(batch)
+        else composeRequested(batch)
     }
     Connections {
         target: inbox.session
@@ -88,7 +89,7 @@ Item {
     DropArea {
         id: drop
         anchors.fill: parent
-        enabled: inbox.quiet
+        enabled: inbox.acceptsDrops
         onEntered: drag => drag.accepted = drag.hasUrls
         onDropped: event => {
             incomingMedia.receive(event.urls)

@@ -639,7 +639,21 @@ ApplicationWindow {
         session: account
         readonly property bool handoff: !!pendingLink || waiting.length > 0
         onHandoffChanged: if (handoff && backend.loggedIn) preferences.welcomed = true
-        linkReady: !startup.active && !shareDrag.active && account.linkReady && !firstFollow.visible
+        readonly property bool available: !startup.active && !shareDrag.active && !firstFollow.visible
+        acceptsDrops: win.readerAvailable && !win.introducing && !shareDrag.active && !playback.compactActive
+        // Reader overlays can yield immediately. Let the user finish any
+        // account action or issue draft before opening a new composer.
+        canCompose: available && !account.active && !issueForm.visible
+        onComposeRequested: files => {
+            dismissOverlays()
+            account.attach(files)
+        }
+        function dismissOverlays() {
+            if (crashNotice.details) readerStatus.offered = true
+            readerStatus.defer()
+            win.closeReaderOverlays()
+        }
+        linkReady: available && account.linkReady
             && (!issueForm.visible || (!issueForm.secret && !issueForm.tooLong && !issueForm.composing))
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
@@ -647,15 +661,11 @@ ApplicationWindow {
                 return
             }
             account.closeForLink()
-            // An incoming link takes priority. Keep the crash for next launch.
-            if (crashNotice.details) readerStatus.offered = true
             issueForm.close()
-            readerStatus.defer()
-            win.closeReaderOverlays()
+            dismissOverlays()
             // Pass the original pointer so scoped relay hints survive routing.
             win.go("search", raw)
         }
-        quiet: win.quiet && !shareDrag.active
         blue: win.blue
         panel: win.panel
         onNotice: message => win.notify(message, true)
@@ -4423,7 +4433,7 @@ ApplicationWindow {
             && !account.active && !issueForm.visible && !issueForm.busy && !visible
         onOfferCrashChanged: if (offerCrash) Qt.callLater(offerNotice)
         function offerNotice() {
-            if (!offerCrash || offered || shares.pendingLink) return
+            if (!offerCrash || offered || shares.handoff) return
             offered = true
             showCrash(crashNotice.details)
         }

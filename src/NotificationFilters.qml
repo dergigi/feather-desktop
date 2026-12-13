@@ -83,6 +83,9 @@ Item {
     Timer { id: debounce; interval: 200; onTriggered: bar.apply() }
     TextField {
         id: field
+        Keys.onPressed: event => {
+            if (event.matches(StandardKey.Paste) && incomingMedia.pasteFiles()) event.accepted = true
+        }
         // Keep the query alive when switching pages, but scroll the field with the rows.
         parent: bar.searchHost
         visible: bar.visible
