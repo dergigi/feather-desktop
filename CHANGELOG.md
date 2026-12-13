@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-13
+
+### Added
+
+- On Linux, you can jump ahead or rewind in HLS recordings while they download. Use the arrow keys or drag the timeline. Jumps land at the start of a segment until the full file arrives.
+
 ## [0.118.0] - 2026-12-13
 
 ### Added
@@ -1335,7 +1341,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.119.0...HEAD
+[0.119.0]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...v0.117.0
 [0.116.1]: https://github.com/dergigi/feather-desktop/compare/v0.116.0...v0.116.1

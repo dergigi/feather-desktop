@@ -308,7 +308,11 @@ Feather displays WebVTT as plain text. It ignores custom styling and positioning
 
 Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.2.4) when the playlist links to a key over HTTPS. The key server can see your IP address. Feather keeps the keys in memory. It uses a temporary file for decrypted recordings and removes it when the last player releases the clip. Saving, copying or opening the file in another app creates an unencrypted copy.
 
-On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
+On Linux, you can seek through an HLS recording as it downloads. Press `←` or `→` or drag the timeline. Playback starts at the beginning of the segment that contains the time you picked. Once the file is complete, you can seek within a segment.
+
+The original download continues so you can save the whole recording. A jump can fetch some parts again, especially for encrypted recordings or separate audio tracks. If a jump fails, Feather waits for the full file and resumes there.
+
+Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
 
 <a id="bookmark-media"></a>
 
