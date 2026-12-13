@@ -27,6 +27,7 @@ Item {
             clip: true
             focusPolicy: Qt.NoFocus
             Accessible.name: qsTr("Photo by %1").arg(modelData.note.name)
+            Accessible.description: modelData.note.mediaInfo?.[modelData.url]?.alt || ""
             Accessible.selected: row.highlighted === index
             onClicked: row.open(index)
             background: Rectangle { color: row.wash }

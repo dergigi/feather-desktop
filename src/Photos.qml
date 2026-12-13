@@ -10,6 +10,9 @@ Item {
     required property ListView viewport
     required property Item delegateItem
     required property bool foreground
+    property var mediaInfo: ({})
+    property int startIndex: 0
+    property int total: count
     property string galleryNote: ""
     property string galleryUrl: ""
     property int currentIndex: 0
@@ -52,15 +55,19 @@ Item {
         id: photo
         required property int index
         required property string modelData
+        readonly property var info: album.mediaInfo?.[modelData]
+        readonly property string position: qsTr("Photo %1 of %2").arg(album.startIndex + index + 1).arg(album.total)
         readonly property bool ready: picture.status === Image.Ready && picture.implicitWidth > 1
         readonly property bool unavailable: picture.status === Image.Error
             || (picture.status === Image.Ready && picture.implicitWidth <= 1)
         readonly property real naturalHeight: ready ? width * picture.implicitHeight / picture.implicitWidth
-            : unavailable ? 56 : width / imageMedia.aspect(modelData)
+            : unavailable ? 56 : width / imageMedia.aspect(modelData, info?.ratio || 0)
         width: album.width
         height: album.paging ? pages.height : naturalHeight
         Accessible.role: Accessible.Button
-        Accessible.name: qsTr("Photo %1 of %2").arg(index + 1).arg(album.count)
+        Accessible.name: info?.alt || position
+        Accessible.description: info?.alt ? position : ""
+        Accessible.ignored: album.paging && index !== album.currentIndex
         Accessible.onPressAction: view()
         function view() {
             album.choose(index)
@@ -71,7 +78,7 @@ Item {
             anchors.fill: parent
             visible: !photo.ready
             color: theme.light ? "#f0f9ff" : "#172d3a"
-            radius: 16
+            radius: 12
         }
         Item {
             id: surface
@@ -109,7 +116,7 @@ Item {
         Rectangle {
             id: mask
             anchors.fill: parent
-            radius: 16
+            radius: 12
             visible: false
             layer.enabled: surface.layer.enabled
         }
@@ -128,7 +135,7 @@ Item {
             color: theme.light ? "#2479a9" : "#79c4f2"
             visible: photo.unavailable
             textFormat: Text.PlainText
-            text: photo.modelData
+            text: photo.info?.alt || photo.modelData
         }
         TapHandler {
             onTapped: {
@@ -159,7 +166,7 @@ Item {
         }
         width: album.width
         height: visible ? targetHeight : 0
-        Behavior on height { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
         visible: album.paging
         orientation: ListView.Horizontal
         snapMode: ListView.SnapOneItem
@@ -205,7 +212,7 @@ Item {
         id: dots
         anchors.top: pages.bottom
         anchors.horizontalCenter: parent.horizontalCenter
-        height: 22
+        height: 20
         visible: album.paging
         readonly property int start: Math.max(0, Math.min(album.currentIndex - 3, album.count - 7))
         Repeater {
@@ -215,15 +222,15 @@ Item {
                 readonly property int page: dots.start + index
                 readonly property bool active: page === album.currentIndex
                 readonly property bool edge: (index === 0 && dots.start > 0) || (index === 6 && page < album.count - 1)
-                width: 14
+                width: 12
                 height: dots.height
                 Rectangle {
                     anchors.centerIn: parent
-                    width: parent.active ? 8 : parent.edge ? 3 : 5
+                    width: parent.active ? 8 : parent.edge ? 4 : 6
                     height: width
                     radius: width / 2
                     color: theme.light ? "#46525a" : "#d0d6da"
-                    opacity: parent.active ? 0.9 : 0.45
+                    opacity: parent.active ? 1 : 0.4
                 }
                 TapHandler { onTapped: album.choose(parent.page) }
             }

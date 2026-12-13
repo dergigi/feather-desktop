@@ -11,6 +11,7 @@ Item {
     required property bool audioOnly
     required property bool selected
     required property string poster
+    property string description: ""
     property string noteId: ""
     property string avatar: ""
     property string leasedUrl: ""
@@ -259,6 +260,9 @@ Item {
         Image {
             anchors.fill: parent
             visible: !self.ready && !self.audioOnly
+            Accessible.role: Accessible.Graphic
+            Accessible.name: self.description || qsTr("Video preview")
+            Accessible.ignored: !visible || !self.poster
             source: visible ? self.poster : ""
             asynchronous: true
             fillMode: Image.PreserveAspectFit

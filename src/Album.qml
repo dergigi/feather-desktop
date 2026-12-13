@@ -36,6 +36,12 @@ Popup {
     }
     property int index: 0
     property bool controls: false
+    property bool showDescription: false
+    readonly property string description: note.mediaInfo?.[current]?.alt || ""
+    function toggleDescription() {
+        showDescription = !controls || !showDescription
+        reveal()
+    }
     property int shade: 0
     readonly property color backdrop: ["#000000", "#ffffff", "#666666"][shade]
     readonly property color ink: shade === 1 ? "black" : "white"
@@ -43,7 +49,7 @@ Popup {
     readonly property color tint: theme.light ? "#293945" : "#dceffb"
     readonly property bool external: current.startsWith("https://")
     readonly property bool pending: galleryBolt.pending || (!!note.id && session.pending("reaction", note.id))
-    readonly property bool paused: covered || more.visible || confirm.visible || backend.exporting || pending
+    readonly property bool paused: (showDescription && !!description) || covered || more.visible || confirm.visible || backend.exporting || pending
     property bool covered: false
     readonly property bool ready: visible && !covered && !more.visible && !confirm.visible
     readonly property string current: pictures[index] || ""
@@ -83,6 +89,7 @@ Popup {
         backend.stopAlbumSave()
         more.close()
         confirm.close()
+        showDescription = false
         gridKeys = []
         pictures = []
         note = ({})
@@ -105,6 +112,9 @@ Popup {
     Key { sequence: "Left"; onActivated: album.step(-1) }
     Key { sequence: "Right"; onActivated: album.step(1) }
     Key { sequence: "Space"; onActivated: album.toggle() }
+    Key { sequence: "A"; enabled: album.ready && !!album.description; onActivated: album.toggleDescription() }
+    Key { sequence: "PgUp"; enabled: album.ready && captionView.visible; onActivated: captionView.scroll(-1) }
+    Key { sequence: "PgDown"; enabled: album.ready && captionView.visible; onActivated: captionView.scroll(1) }
     Key { sequence: "D"; onActivated: album.contrast() }
     Key { sequence: "0"; onActivated: canvas.reset() }
     Key { sequences: ["+", "="]; onActivated: canvas.magnify(canvas.zoom * 1.4) }
@@ -133,6 +143,9 @@ Popup {
         anchors.fill: parent
         url: album.visible ? album.current : ""
         available: album.ready
+        Accessible.role: Accessible.Graphic
+        Accessible.name: album.description || qsTr("Photo %1 of %2").arg(album.index + 1).arg(album.pictures.length)
+        Accessible.description: qsTr("Space for controls, plus and minus to zoom")
         onToggleControls: album.toggle()
         onHideControls: album.controls = false
         onNavigate: direction => { album.step(direction); album.controls = false }
@@ -241,6 +254,12 @@ Popup {
                         y: overflow.height
                         x: overflow.width - width
                         MenuItem {
+                            text: album.showDescription ? qsTr("Hide description") : qsTr("Show description")
+                            enabled: !!album.description
+                            icon.source: "qrc:/icons/info.svg"
+                            onTriggered: album.toggleDescription()
+                        }
+                        MenuItem {
                             text: qsTr("Save all images")
                             enabled: album.pictures.length > 1 && !backend.exporting
                             icon.source: "qrc:/icons/save.svg"
@@ -277,6 +296,40 @@ Popup {
                     color: album.ink
                 }
                 Tool { symbol: "next"; hint: qsTr("Next image"); enabled: album.index < album.pictures.length - 1; onClicked: album.step(1) }
+            }
+        }
+        Rectangle {
+            anchors.left: parent.left
+            anchors.leftMargin: 16
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: album.pictures.length > 1 ? 72 : 16
+            visible: album.showDescription && !!album.description
+            width: Math.min(540, Math.max(0, parent.width - (album.note.id ? 96 : 32)))
+            height: Math.min(caption.implicitHeight + 28, parent.height * 0.4)
+            radius: 16
+            color: Qt.alpha(album.backdrop, 0.88)
+            Flickable {
+                id: captionView
+                function scroll(direction) {
+                    const next = contentY + direction * height * 0.9
+                    contentY = Math.max(0, Math.min(next, contentHeight - height))
+                }
+                anchors.fill: parent
+                anchors.margins: 14
+                contentHeight: caption.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                Label {
+                    id: caption
+                    width: parent.width
+                    color: album.ink
+                    text: album.description
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    Accessible.ignored: true
+                    onTextChanged: captionView.contentY = 0
+                }
             }
         }
         Column {

@@ -130,6 +130,7 @@ Rectangle {
                 delegateItem: card.delegateItem
                 foreground: card.controller.available
                 noteId: card.entry.id
+                mediaInfo: card.entry.mediaInfo || ({})
                 photos: card.entry.photos || []
                 carousel: false
                 onOpen: index => card.gallery(photos[index])
@@ -144,6 +145,7 @@ Rectangle {
                 audioOnly: !card.entry.clip
                 hls: !!card.entry.hls
                 sourceUrl: card.entry.clip || card.entry.audio || ""
+                description: card.entry.mediaInfo?.[sourceUrl]?.alt || ""
                 declaredRatio: card.entry.videoRatio || 0
                 artist: card.entry.name || ""
                 avatar: card.entry.avatar ? backend.imageSource(card.entry.avatar) : ""

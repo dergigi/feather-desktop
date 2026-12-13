@@ -285,7 +285,7 @@ ApplicationWindow {
         else showAlbum({photos: pictures}, at)
     }
     function showAlbum(row, at = 0) {
-        if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos}, at)
+        if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos, mediaInfo: row.mediaInfo}, at)
     }
     function notify(value, warning = false) {
         notices.push(value, warning)
@@ -2815,7 +2815,11 @@ ApplicationWindow {
                                 onNavigate: key => win.openReference(key)
                                 onProfile: key => win.go("profile", key)
                                 onLink: url => body.navigate(url)
-                                onGallery: url => body.gallery(url)
+                                onGallery: url => {
+                                    if (quote.entry.mediaInfo?.[url])
+                                        win.showAlbum({photos: [url], mediaInfo: quote.entry.mediaInfo})
+                                    else body.gallery(url)
+                                }
                                 onTextSelected: (row, editor) => cell.selectText(row, editor)
                                 onContextHandled: cell.contextHandled = true
                                 onContextRequested: (row, editor, link) => cell.context(row, editor, link)
@@ -2927,6 +2931,9 @@ ApplicationWindow {
                                         delegateItem: cell.host
                                         foreground: win.reading
                                         readonly property bool single: !preferences.carousel && slot.block.photoIndex !== undefined
+                                        mediaInfo: cell.note.mediaInfo || ({})
+                                        startIndex: single ? slot.block.photoIndex : 0
+                                        total: cell.note.photos?.length || 0
                                         photos: single ? [slot.block.key] : cell.note.photos || []
                                         noteId: cell.note.id
                                         carousel: preferences.carousel
@@ -2942,6 +2949,7 @@ ApplicationWindow {
                                         audioOnly: slot.block.type === "audio"
                                         hls: !!slot.block.hls
                                         sourceUrl: slot.block.key || ""
+                                        description: cell.note.mediaInfo?.[sourceUrl]?.alt || ""
                                         declaredRatio: slot.block.ratio || 0
                                         artist: cell.note.name || ""
                                         avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
@@ -3321,6 +3329,7 @@ ApplicationWindow {
                         ["S / Shift+S", qsTr("Save photo / save all photos")],
                         ["Ctrl+C / Y / O", qsTr("Copy photo file / copy link / open in browser")],
                         ["P / D / R", qsTr("Photo author / background / retry")],
+                        ["A", qsTr("Show image description in gallery")],
                         ["Space / Alt+M", qsTr("Gallery controls / more actions")],
                         ["Ctrl+Space", qsTr("Play or pause")],
                         ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
