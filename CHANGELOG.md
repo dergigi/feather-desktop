@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.159.2] - 2026-12-13
+
+### Fixed
+
+- AVIF photos that opened in a draft but failed to upload now work without ImageMagick’s optional HEIC decoder.
+
 ## [0.159.1] - 2026-12-13
 
 ### Fixed
@@ -1811,7 +1817,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.159.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...HEAD
+[0.159.2]: https://github.com/dergigi/feather-desktop/compare/v0.159.1...v0.159.2
 [0.159.1]: https://github.com/dergigi/feather-desktop/compare/v0.159.0...v0.159.1
 [0.159.0]: https://github.com/dergigi/feather-desktop/compare/v0.158.0...v0.159.0
 [0.158.0]: https://github.com/dergigi/feather-desktop/compare/v0.157.3...v0.158.0

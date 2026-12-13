@@ -234,6 +234,8 @@ If the file picker hides a picture or video, switch its filter to **All files**.
 
 If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can paste or drag a picture directly from an app that offers PNG, JPEG, GIF, WebP, APNG or AVIF data. If the app offers both an animation and a still PNG, Feather takes the animation.
 
+Feather can prepare still AVIF files up to 50 MiB and 24 megapixels. It keeps the orientation you see in the preview and preserves transparency. HEIC uploads still require ImageMagick with HEIC support.
+
 When a picture has no file path, Feather keeps a private copy alongside the draft. GIF, WebP and animated PNG keep their original frames. Feather stores other images as PNG and removes the copy when you send the post or close the draft after removing the picture.
 
 To skip an upload, drop files on **Attach only**. You can also hold `Shift` and check that the overlay says **Attach only**. To keep all new attachments local until you press `Ctrl+U` or **Send**, turn off **Auto-upload media to Blossom (public)** in Settings. Feather remembers your choice for this account on this computer.
