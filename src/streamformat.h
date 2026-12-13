@@ -3,6 +3,10 @@
 #include <QUrl>
 
 namespace StreamFormat {
+// One bound for the prefetch probe, active transfer, cached file and export.
+// Live HLS uses a separate rolling buffer and never writes a complete clip.
+inline constexpr qint64 fileLimit = 512LL * 1024 * 1024;
+
 inline bool mediaUrl(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
         && url.port(443) == 443 && url.userInfo().isEmpty() && url.toEncoded().size() <= 2048;

@@ -39,6 +39,11 @@ Item {
     property url file
     property string error: ""
     property real fraction: 0
+    property bool exporting: false
+    property int copyPercent: -1
+    readonly property string exportLabel: copyPercent >= 0 ? qsTr("Copying file · %1%").arg(copyPercent)
+        : fraction > 0 && fraction < 1 ? qsTr("Downloading · %1%").arg(Math.floor(fraction * 100))
+        : qsTr("Preparing file…")
     property real level: 1
     property int position: 0
     property real videoRate: 1
@@ -84,6 +89,7 @@ Item {
         if (audible) controller.audible = null
         const lease = token
         token = 0
+        exporting = false
         promoted = false
         leasedUrl = ""
         streamCache.release(lease)
@@ -178,16 +184,20 @@ Item {
         return (minutes >= 60 ? Math.floor(minutes / 60) + ":" + pad(minutes % 60) : minutes)
             + ":" + pad(sec % 60)
     }
+    function cancelCopy() {
+        if (token && exporting) streamCache.cancelExport(token)
+    }
     function save() {
+        if (exporting) return
         if (live) { feedback(qsTr("Live streams can’t be saved")); return }
         if (ready && token) streamCache.save(token, audioOnly)
     }
     function openFile() {
-        if (Qt.platform.os === "linux" && expanded && ready && token && !live) controller.openFile()
+        if (Qt.platform.os === "linux" && expanded && ready && token && !live && !exporting) controller.openFile()
     }
     function share() {
         if (live) { copy(); return }
-        if (expanded && ready) streamCache.share(token)
+        if (expanded && ready && !exporting) streamCache.share(token)
     }
     function copy() {
         streamCache.copy(sourceUrl)
@@ -239,11 +249,15 @@ Item {
     Connections {
         target: streamCache
         enabled: !!self.transport.token
-        function onShared(id, success) {
-            if (id === self.token) self.feedback(success ? qsTr("Video file copied") : qsTr("Could not copy video file"))
+        function onExportProgress(id, percent) {
+            if (id !== self.token) return
+            self.copyPercent = percent
+            self.exporting = true
         }
-        function onExported(id, path) {
-            if (id === self.transport.token) self.feedback(path || qsTr("Could not save clip"))
+        function onExportEnded(id, message) {
+            if (id !== self.transport.token) return
+            if (id === self.token) self.exporting = false
+            if (message) self.feedback(message)
         }
     }
     Timer { id: fade; interval: 2600; onTriggered: self.controls = false }
@@ -327,7 +341,7 @@ Item {
             }
         }
         Rectangle {
-            visible: self.expanded && surface.showTools
+            visible: self.expanded && (surface.showTools || self.exporting)
             width: parent.width
             height: 72
             gradient: Gradient {
@@ -339,16 +353,35 @@ Item {
                 anchors.top: parent.top
                 anchors.margins: 12
                 Action {
-                    visible: surface.hasTracks
+                    visible: surface.hasTracks && !self.exporting
                     symbol: "subtitles"
                     icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
                     hint: qsTr("Cycle subtitles") + "  C"
                     onClicked: self.nextSubtitle()
                 }
-                Action { visible: !self.live; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
-                Action { visible: Qt.platform.os === "linux" && !self.live; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
-                Action { visible: !self.live; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
-                Action { symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
+                Action { visible: !self.live && !self.exporting; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
+                Action { visible: Qt.platform.os === "linux" && !self.live && !self.exporting; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
+                Action { visible: !self.live && !self.exporting; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
+                Label {
+                    visible: self.exporting
+                    text: self.exportLabel
+                    color: surface.ink
+                    width: Math.min(implicitWidth, Math.max(0, surface.width - 164))
+                    elide: Text.ElideRight
+                    height: 42
+                    verticalAlignment: Text.AlignVCenter
+                }
+                ToolButton {
+                    visible: self.exporting
+                    text: qsTr("Cancel")
+                    height: 42
+                    focusPolicy: Qt.NoFocus
+                    Material.foreground: "#79c4f2"
+                    ToolTip.text: text + "  Shift+S"
+                    ToolTip.visible: hovered
+                    onClicked: self.cancelCopy()
+                }
+                Action { visible: !self.exporting; symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
                 Action { symbol: "close"; hint: qsTr("Exit fullscreen"); onClicked: self.controller.close() }
             }
         }
@@ -500,14 +533,14 @@ Item {
                 Layout.preferredWidth: 28
                 icon.width: 16
                 icon.height: 16
-                symbol: "save"
-                hint: qsTr("Save audio")
-                onClicked: self.transport.save()
+                symbol: self.transport.exporting ? "close" : "save"
+                hint: self.transport.exporting ? qsTr("Cancel") : qsTr("Save audio")
+                onClicked: self.transport.exporting ? self.transport.cancelCopy() : self.transport.save()
             }
             Label {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: self.byline
+                text: self.transport.exporting ? self.transport.exportLabel : self.byline
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pixelSize: 12
@@ -537,6 +570,8 @@ Item {
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 32)
             horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: self.audioOnly ? 2 : 3
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
             color: "white"

@@ -18,7 +18,7 @@
 
 namespace {
 constexpr qint64 limit = 4 * 1024 * 1024;
-constexpr qint64 maxFile = 256 * 1024 * 1024;
+using StreamFormat::fileLimit;
 
 // A playlist prefix cannot prime a decoder and a live manifest can go
 // stale before the clip enters the viewport. Check redirects here too.
@@ -44,7 +44,7 @@ bool strong(const QByteArray &tag) {
 }
 
 bool usable(const VideoWarm::Prefix &p, const Blossom::Source &blob) {
-    return p.data.size() >= 12 && p.data.size() <= limit && p.total > p.data.size() && p.total <= maxFile
+    return p.data.size() >= 12 && p.data.size() <= limit && p.total > p.data.size() && p.total <= fileLimit
         && progressiveUrl(p.url) && !StreamFormat::extension(p.data).isEmpty()
         && (!blob.size || p.total == blob.size) && (p.etag.isEmpty() ? blob.valid() : strong(p.etag));
 }
@@ -82,7 +82,7 @@ struct VideoWarm::Job final : QObject {
         if (!encoding.isEmpty() && encoding != "identity") return false;
         bool known = false;
         const auto length = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong(&known);
-        if (known && (length <= 0 || length > maxFile)) return false;
+        if (known && (length <= 0 || length > fileLimit)) return false;
         const auto tag = reply->rawHeader("ETag");
         qint64 total = 0;
         if (status == 206) {
@@ -94,7 +94,7 @@ struct VideoWarm::Job final : QObject {
             const auto last = match.captured(2).toLongLong(&valid);
             if (!valid || last < first || last >= limit) return false;
             total = match.captured(3).toLongLong(&valid);
-            if (!valid || total <= last || total > maxFile) return false;
+            if (!valid || total <= last || total > fileLimit) return false;
             end = last + 1;
             if (known && length != end - start) return false;
             if (start && (total != prefix.total || (!blob.valid() && tag != prefix.etag))) return false;
@@ -150,7 +150,7 @@ void VideoWarm::update(QString owner, QStringList sources) {
         for (const auto &source : sources) {
             if (source.isEmpty() || source.size() > 8192 || keys.contains(identity(source))) continue;
             const Blossom::Source blob(source);
-            if (blob.size > maxFile || blob.extension == "m3u8"
+            if (blob.size > fileLimit || blob.extension == "m3u8"
                 || (!blob.valid() && !progressiveUrl(QUrl(source, QUrl::StrictMode)))) continue;
             keys.insert(identity(source));
             wanted.append(source);

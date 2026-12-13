@@ -37,8 +37,10 @@ signals:
     void segmented(int token, bool live);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
-    void exported(int token, QString path);
-    void shared(int token, bool success);
+    // A negative percentage means the player is still downloading the file.
+    void exportProgress(int token, int percent);
+    void exportEnded(int token, QString message);
+    void videoAborted(QString key);
     void videoPrepared(QString key, QString path);
 private:
     void startExport(int id, bool audio, bool sharing, bool open = false);

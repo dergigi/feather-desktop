@@ -30,7 +30,7 @@
 
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
-constexpr qint64 fileLimit = 256 * MiB;
+using StreamFormat::fileLimit;
 
 using StreamFormat::mediaUrl;
 using StreamFormat::extension;
@@ -99,6 +99,8 @@ struct ClipExport {
     QCryptographicHash digest{QCryptographicHash::Sha256};
     QString path;
     qint64 bytes = 0;
+    int percent = -1;
+    bool outOfSpace = false;
 
     bool reserve(const QString &folder, qint64 budget) {
         if (QFileInfo(folder).isSymLink() || !QDir().mkpath(folder) ||
@@ -115,7 +117,8 @@ struct ClipExport {
             if (file.lastModified() < cutoff && QFile::remove(file.filePath())) continue;
             left -= file.size();
         }
-        return bytes <= left;
+        outOfSpace = bytes > left;
+        return !outOfSpace;
     }
 
     bool begin(const Transfer &job, const ExportRequest &request) {
@@ -189,7 +192,7 @@ public:
             return;
         }
         if (blob.valid() && blob.size > fileLimit) {
-            emit available(id, {}, tr("Clip exceeds 256 MiB"));
+            emit available(id, {}, tr("Clip exceeds 512 MiB"));
             return;
         }
         const auto path = blob.valid() ? disk.path(account, source) : disk.path(account, url);
@@ -299,7 +302,8 @@ signals:
     void playable(int token, std::shared_ptr<ProgressiveFile> file);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
-    void finishedExport(int token, quint64 serial, bool sharing, QString path);
+    void copying(int token, quint64 serial, int percent);
+    void finishedExport(int token, quint64 serial, bool sharing, QString path, bool outOfSpace);
 
 private:
     QHash<int, ExportRequest> waiting;
@@ -329,9 +333,17 @@ private:
             ok = current->begin(*job, request);
         }
         if (ok) ok = current->writeChunk(*job);
-        if (ok && current->input.pos() < current->bytes) return;
+        if (ok && current->input.pos() < current->bytes) {
+            const int percent = int(current->input.pos() * 100 / current->bytes);
+            if (percent != current->percent) {
+                current->percent = percent;
+                emit copying(request.token, request.serial, percent);
+            }
+            return;
+        }
         if (ok) ok = current->finish(*job);
-        emit finishedExport(request.token, request.serial, request.sharing, ok ? current->path : QString());
+        emit finishedExport(request.token, request.serial, request.sharing, ok ? current->path : QString(),
+                            request.sharing && current && current->outOfSpace);
         current.reset();
         pending.dequeue();
     }
@@ -428,7 +440,8 @@ private:
 
     void append(Transfer *job, const QByteArray &data) {
         job->bytes += data.size();
-        if (job->bytes > fileLimit || (job->expected > 0 && job->bytes > job->expected))
+        if (job->bytes > fileLimit) return unavailable(job, tr("Clip exceeds 512 MiB"));
+        if (job->expected > 0 && job->bytes > job->expected)
             return unavailable(job, tr("Invalid media size"));
         if (job->blob.valid()) {
             if (job->blob.size && job->bytes > job->blob.size) return nextServer(job);
@@ -511,7 +524,8 @@ private:
             } else if (code == 200) {
                 job->prefix = {};
                 job->ranged = false;
-                if (length > fileLimit || (job->blob.size && length > 0 && length != job->blob.size))
+                if (length > fileLimit) return unavailable(job, tr("Clip exceeds 512 MiB"));
+                if (job->blob.size && length > 0 && length != job->blob.size)
                     return unavailable(job, tr("Invalid media size"));
                 job->expected = length;
                 job->accepted = true;
@@ -635,7 +649,7 @@ private:
             if (init) job->growing->setInit(bytes);
             else job->growing->append(bytes, joinable);
         } else {
-            if (job->bytes + bytes.size() > fileLimit) return fail(job, tr("Clip exceeds 256 MiB"));
+            if (job->bytes + bytes.size() > fileLimit) return fail(job, tr("Clip exceeds 512 MiB"));
             if (!job->bytes) job->suffix = extension(bytes);
             if (job->suffix.isEmpty()) return fail(job, tr("Unsupported media"));
             if (job->output->write(bytes) != bytes.size() || !job->output->flush())
@@ -760,19 +774,31 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
         emit available(id, local, error);
     });
     connect(worker, &StreamWorker::progress, this, &StreamCache::progress);
-    connect(worker, &StreamWorker::finishedExport, this, [this](int id, quint64 serial, bool sharing, QString path) {
+    connect(worker, &StreamWorker::copying, this, [this](int id, quint64 serial, int percent) {
+        if (exports.value(id).serial == serial) emit exportProgress(id, percent);
+    });
+    connect(worker, &StreamWorker::finishedExport, this,
+            [this](int id, quint64 serial, bool sharing, QString path, bool outOfSpace) {
         // A queued result must never replace the clipboard after cancellation.
         const auto pending = exports.value(id);
         if (pending.serial != serial) return;
         exports.remove(id);
-        if (pending.open) return emit videoPrepared("video:" + QString::number(id), path);
-        if (!sharing) return emit exported(id, path);
-        if (!path.isEmpty()) {
-            auto *data = new QMimeData;
-            data->setUrls({QUrl::fromLocalFile(path)});
-            QGuiApplication::clipboard()->setMimeData(data);
+        if (path.isEmpty()) {
+            if (pending.open) emit videoAborted("video:" + QString::number(id));
+            const auto message = outOfSpace ? tr("Temporary video storage is full. Press S to save directly.")
+                : pending.open ? tr("Could not prepare video file")
+                : sharing ? tr("Could not copy video file") : tr("Could not save clip");
+            return emit exportEnded(id, message);
         }
-        emit shared(id, !path.isEmpty());
+        if (pending.open) {
+            emit exportEnded(id, {});
+            return emit videoPrepared("video:" + QString::number(id), path);
+        }
+        if (!sharing) return emit exportEnded(id, path);
+        auto *data = new QMimeData;
+        data->setUrls({QUrl::fromLocalFile(path)});
+        QGuiApplication::clipboard()->setMimeData(data);
+        emit exportEnded(id, tr("Video file copied"));
     });
     thread.start();
 }
@@ -836,14 +862,18 @@ void StreamCache::openVideo(int id) {
 
 void StreamCache::startExport(int id, bool audio, bool sharing, bool open) {
     if (!id || exports.contains(id)) return;
-    const ExportRequest request{id, ++exportSerial, audio, sharing, qMin(512, budgetMiB) * MiB};
+    const ExportRequest request{id, ++exportSerial, audio, sharing, qMin(fileLimit, budgetMiB * MiB)};
     exports.insert(id, {request.serial, open});
+    emit exportProgress(id, -1);
     QMetaObject::invokeMethod(worker, [this, request] { worker->enqueue(request); });
 }
 
 void StreamCache::cancelExport(int id) {
-    if (exports.remove(id))
-        QMetaObject::invokeMethod(worker, [this, id] { worker->cancelExport(id); });
+    if (!exports.contains(id)) return;
+    const auto pending = exports.take(id);
+    QMetaObject::invokeMethod(worker, [this, id] { worker->cancelExport(id); });
+    if (pending.open) emit videoAborted("video:" + QString::number(id));
+    emit exportEnded(id, {});
 }
 
 void StreamCache::copy(QString source) {

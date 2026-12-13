@@ -578,8 +578,9 @@ Item {
             ScreenKey { sequence: "Shift+Down"; onActivated: manager.pinned.dim(-10) }
             ScreenKey { sequence: "Y"; onActivated: manager.pinned.copy() }
             ScreenKey { sequence: "Alt+O"; autoRepeat: false; onActivated: manager.pinned.openFile() }
-            ScreenKey { sequence: "Ctrl+C"; onActivated: manager.pinned.share() }
-            ScreenKey { sequence: "S"; onActivated: manager.pinned.save() }
+            ScreenKey { sequence: "Ctrl+C"; autoRepeat: false; onActivated: manager.pinned.share() }
+            ScreenKey { sequence: "S"; autoRepeat: false; onActivated: manager.pinned.save() }
+            ScreenKey { sequence: "Shift+S"; autoRepeat: false; onActivated: manager.pinned.cancelCopy() }
         }
     }
     component MediaKey: Shortcut { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }

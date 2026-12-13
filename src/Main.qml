@@ -1034,6 +1034,12 @@ ApplicationWindow {
     ReferenceKey { sequence: "Alt+L"; onActivated: win.copyReference(true) }
     ReferenceKey { sequence: "Ctrl+Shift+Y"; onActivated: win.copyReference(false) }
     ReferenceKey { sequence: "Alt+O"; onActivated: appPicker.show() }
+    Connections {
+        target: streamCache
+        function onVideoAborted(key) {
+            if (appPicker.requested === key) appPicker.requested = ""
+        }
+    }
     AppPicker {
         id: appPicker
         webLink: win.shareLink
