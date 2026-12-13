@@ -7,7 +7,7 @@
 #endif
 
 namespace Hls {
-Mux::Mux(bool streaming) : live(streaming) {
+Mux::Mux(bool streaming, int trim) : live(streaming), skipAudioMs(trim) {
     watchdog.setSingleShot(true);
     watchdog.setInterval(90000);
     connect(&watchdog, &QTimer::timeout, this, [this] { emit finished(false); });
@@ -52,6 +52,14 @@ bool Mux::start() {
         args << "-protocol_whitelist" << "pipe" << "-f" << format[i]
              << "-analyzeduration" << "500000" << "-probesize" << "262144"
              << "-i" << (i ? "pipe:" + QString::number(fd) : QStringLiteral("pipe:0"));
+    }
+    if (skipAudioMs > 0) {
+        // Audio and video playlists can cut segments at different times.
+        // Drop leading audio packets without decoding or modifying the rest.
+        // Packed AAC needs its own zero-based clock after the trim.
+        auto filter = QStringLiteral("noise=drop='lt((pts-startpts)*tb*1000,%1)'").arg(skipAudioMs);
+        if (format[1] == "aac") filter += ",setts=ts=TS-STARTPTS";
+        args << "-bsf:a" << filter;
     }
     args << "-map" << "0:v:0" << "-map" << "1:a:0" << "-c" << "copy"
          << "-mpegts_start_pid" << "256" << "-muxdelay" << "0" << "-flush_packets" << "1" << "-f" << "mpegts" << "pipe:1";

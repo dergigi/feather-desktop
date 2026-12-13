@@ -48,6 +48,10 @@ struct Transfer : QObject {
     std::unique_ptr<CaptionReader> captions;
     qint64 videoPts = -1;
     int seekRequest = 0, seekOffset = 0;
+    struct Span { qint64 offset, length; };
+    QHash<qint64, Span> segments;
+    qint64 fetchingSegment = -2; // -1 is the initialization segment.
+    QList<QPointer<Transfer>> readers;
     int timeline() const {
         if (!hls || hls->live) return 0;
         const auto ms = hls->edgeMs();
@@ -347,12 +351,9 @@ public:
         job->hls = std::make_unique<Hls::Playback>();
         if (!job->output->open() || !job->hls->startAt(*source->hls, position)) return discardSeek(id);
         job->seekOffset = int(job->hls->elapsedMs);
-        if (source->audio) {
-            splitAudio(job);
-            if (!job->audio->startAt(*source->audio, job->seekOffset)) return discardSeek(id);
-        }
+        if (source->audio && !splitAudio(job, source->audio.get())) return discardSeek(id);
         const auto &track = *job->hls;
-        lookup(job, track.needsKey() ? track.part().encryption.key : track.part().url);
+        nextPart(job, track.needsKey() ? track.part().encryption.key : track.part().url);
     }
 
     void waitForFile(int id) {
@@ -474,6 +475,7 @@ private:
     }
 
     void cancel(Transfer *job) {
+        wakeReaders(job);
         cancelRange(job);
         job->connecting.stop();
         if (job->mux) job->mux->stop();
@@ -919,15 +921,15 @@ private:
 
     void finishMedia(Transfer *job) {
         if (job->growing) job->growing->finish();
-        if (job->seekRequest) job->output.reset();
-        else if (!job->hls->live) commit(job);
+        if (!job->seekRequest && !job->hls->live) commit(job);
     }
 
-    void splitAudio(Transfer *job) {
+    bool splitAudio(Transfer *job, const Hls::Playback *source = nullptr) {
         job->audio = std::make_unique<Hls::Playback>();
         job->audio->soundtrack = true;
         job->audio->playlist = job->hls->audio;
-        job->mux = std::make_unique<Hls::Mux>(job->hls->live);
+        if (source && !job->audio->startAt(*source, job->seekOffset)) return false;
+        job->mux = std::make_unique<Hls::Mux>(job->hls->live, job->seekOffset - int(job->audio->elapsedMs));
         connect(job->mux.get(), &Hls::Mux::output, job, [this, job](const QByteArray &data, bool joinable) {
             if (!job->failed && !job->tokens.isEmpty()) writeMedia(job, data, false, true, joinable);
         });
@@ -936,6 +938,7 @@ private:
             if (!ok) return fail(job, tr("Unsupported video segment"));
             finishMedia(job);
         });
+        return true;
     }
 
     void updateCaption(Transfer *job) {
@@ -995,7 +998,46 @@ private:
         advanceCaptions(job);
     }
 
+    void wakeReaders(Transfer *job) {
+        job->fetchingSegment = -2;
+        for (auto reader : std::exchange(job->readers, {})) {
+            if (!reader) continue;
+            QTimer::singleShot(0, reader, [this, reader] {
+                if (reader && !reader->failed && !reader->tokens.isEmpty())
+                    nextPart(reader, reader->track().part().url);
+            });
+        }
+    }
+
+    // Both cursors use the same immutable playlist. Reuse complete, flushed
+    // parts in either direction without moving the other writer's file offset.
+    // Muxing changes packet boundaries. Encrypted parts require their own key.
+    void nextPart(Transfer *job, const QUrl &url) {
+        const auto &track = job->track();
+        if (job->mux || track.live || track.readingList() || !track.part().encryption.key.isEmpty())
+            return lookup(job, url);
+        const auto key = track.part().init ? -1 : track.part().sequence;
+        for (const int id : std::as_const(job->tokens)) {
+            auto *other = job->seekRequest ? leases.value(id) : seeks.value(id);
+            if (!other || !other->output) continue;
+            if (other->fetchingSegment == key) {
+                other->readers.append(job);
+                return;
+            }
+            const auto span = other->segments.value(key, {0, 0});
+            if (!span.length) continue;
+            auto *data = other->output->map(span.offset, span.length);
+            if (!data) continue;
+            job->block = QByteArray(reinterpret_cast<const char *>(data), span.length);
+            other->output->unmap(data);
+            return processPart(job, url);
+        }
+        job->fetchingSegment = key;
+        lookup(job, url);
+    }
+
     void processPart(Transfer *job, const QUrl &base) {
+        wakeReaders(job);
         auto &track = job->track();
         auto &video = *job->hls;
         auto bytes = std::exchange(job->block, {});
@@ -1032,6 +1074,8 @@ private:
             const auto init = track.part().init;
             if (!job->fetchingAudio && !init && !video.elapsedMs && !video.tracks.subtitles.urls.isEmpty())
                 job->videoPts = Hls::WebVtt::firstPts(bytes);
+            if (!job->mux && !video.live && track.part().encryption.key.isEmpty())
+                job->segments.insert(init ? -1 : track.part().sequence, {job->bytes, bytes.size()});
             track.consumed();
             if (job->mux) {
                 if (!job->mux->push(job->fetchingAudio, bytes, track.done()))
@@ -1066,7 +1110,7 @@ private:
         const auto next = cursor.readingList() ? cursor.playlist
             : cursor.needsKey() ? cursor.part().encryption.key : cursor.part().url;
         QTimer::singleShot(cursor.readingList() ? int(cursor.refresh.remainingTime()) : 0, job, [this, job, next] {
-            if (!job->failed && !job->tokens.isEmpty()) lookup(job, next);
+            if (!job->failed && !job->tokens.isEmpty()) nextPart(job, next);
         });
     }
 

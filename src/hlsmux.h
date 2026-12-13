@@ -10,7 +10,7 @@ namespace Hls {
 class Mux : public QObject {
     Q_OBJECT
 public:
-    explicit Mux(bool live);
+    explicit Mux(bool live, int skipAudioMs = 0);
     ~Mux() override;
     bool push(bool audio, const QByteArray &data, bool last);
     void finish(bool audio);
@@ -22,6 +22,7 @@ private:
     bool start();
     void drain(bool final);
     const bool live;
+    const int skipAudioMs;
     QProcess process;
     QLocalSocket sound;
     QTimer watchdog;
