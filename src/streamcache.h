@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE void copy(QString source);
     MediaDisk *disk() const;
 signals:
+    void segmented(int token, bool live);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     void exported(int token, QString path);
