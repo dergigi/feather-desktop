@@ -334,7 +334,10 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
 
 QVariantList Backend::translatedParts(const QVariantMap &row, const QString &text) const {
     if (text.isEmpty()) return row.value("parts").toList();
-    if (row.contains("rich")) return {QVariantMap{{"rich", Content::markdown(text)}}};
+    if (row.contains("rich")) {
+        const auto figures = row.value("figures").toList();
+        return {Content::markdown(text, &figures)};
+    }
 
     // Reuse signed emoji definitions, quotes and media. The translated copy
     // is only for layout and must never introduce a new preview request.

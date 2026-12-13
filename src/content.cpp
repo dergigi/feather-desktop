@@ -149,14 +149,38 @@ QString passage(const Nostr::Event &e) {
 }
 
 namespace Content {
-QString markdown(const QString &text) {
+QVariantMap markdown(const QString &text, const QVariantList *allowed) {
     QByteArray bytes = text.toUtf8(), out;
     md_html(bytes.constData(), bytes.size(), [](const char *s, MD_SIZE n, void *target) {
         static_cast<QByteArray *>(target)->append(s, n);
-    }, &out, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS, 0);
-    // Qt rich text must never load a resource named by an untrusted author.
+    }, &out, MD_FLAG_NOHTML | MD_FLAG_TABLES | MD_FLAG_STRIKETHROUGH | MD_FLAG_PERMISSIVEURLAUTOLINKS, MD_HTML_FLAG_XHTML);
+    // Qt only gets local spacers. All remote images go through the same provider as photos.
+    const auto html = QString::fromUtf8(out).remove(QChar::ObjectReplacementCharacter);
     static const QRegularExpression image("<img [^>]*>");
-    return QString::fromUtf8(out).remove(image);
+    QString rich;
+    QVariantList figures;
+    QSet<QString> permitted;
+    if (allowed)
+        for (const auto &entry : *allowed) permitted.insert(entry.toMap().value("url").toString());
+    qsizetype start = 0;
+    for (auto it = image.globalMatch(html); it.hasNext();) {
+        const auto match = it.next();
+        rich += QStringView(html).mid(start, match.capturedStart() - start);
+        start = match.capturedEnd();
+        QXmlStreamReader reader(match.captured());
+        if (!reader.readNextStartElement()) continue;
+        const auto attrs = reader.attributes();
+        const auto url = mediaSource(attrs.value("src").toString());
+        const auto alt = attrs.value("alt").toString().left(500);
+        if (url.isEmpty() || figures.size() >= 32 || (allowed && !permitted.contains(url))) {
+            rich += alt.toHtmlEscaped();
+            continue;
+        }
+        figures.append(QVariantMap{{"url", url}, {"alt", alt}});
+        rich += "<img src='qrc:/icons/inline-box.svg'>";
+    }
+    rich += QStringView(html).mid(start);
+    return {{"rich", rich}, {"markdown", true}, {"figures", figures}};
 }
 
 bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind == 34236; }
@@ -352,7 +376,7 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     if (e.kind == 1621) {
         data["issue"] = Issues::presentation(e);
         data["title"] = tags.value("subject").trimmed().left(500);
-        if (detail) data["rich"] = markdown(e.text);
+        if (detail) data.insert(markdown(e.text));
         else data["text"] = e.text.left(1200).remove(QChar::ObjectReplacementCharacter);
         return data;
     }
@@ -364,7 +388,7 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     if (e.kind == 32267 || e.kind == 30030) {
         data["catalog"] = Catalog::presentation(e);
         data["text"] = "";
-        if (detail && e.kind == 32267) data["rich"] = markdown(e.text);
+        if (detail && e.kind == 32267) data.insert(markdown(e.text));
         return data;
     }
     if (e.kind == 7) {
@@ -391,7 +415,7 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     }
     if (e.kind == 30023) {
         title = tags.value("title").remove(QChar::ObjectReplacementCharacter).trimmed();
-        if (detail) data["rich"] = markdown(e.text);
+        if (detail) data.insert(markdown(e.text));
         else {
             if (title.isEmpty()) title = articleHeading(e.text);
             const auto excerpt = tags.value("summary");

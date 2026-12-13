@@ -108,7 +108,20 @@ QList<Emoji> inlineEmoji(const QString &text, const Nostr::Event &event) {
 void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view) {
     const int budget = view == View::Quote ? 1 : 2;
     if (note.contains("rich")) {
-        note["parts"] = QVariantList{QVariantMap{{"rich", note.value("rich")}}};
+        QVariantMap part{{"rich", note.value("rich")}};
+        if (note.value("markdown").toBool()) {
+            part.insert("markdown", true);
+            part.insert("figures", note.value("figures"));
+            if (event.kind == 30023) {
+                auto photos = note.value("photos").toStringList();
+                for (const auto &entry : note.value("figures").toList()) {
+                    const auto url = entry.toMap().value("url").toString();
+                    if (!photos.contains(url)) photos.append(url);
+                }
+                note["photos"] = photos;
+            }
+        }
+        note["parts"] = QVariantList{part};
         return;
     }
     auto text = note.value("text").toString();
