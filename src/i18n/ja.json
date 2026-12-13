@@ -594,6 +594,7 @@
   "Resending saved deletion…": "保存済みの削除リクエストを再送中…",
   "Resolved": "解決済み",
   "Resume countdown": "自動消去のカウントダウンを再開",
+  "Resume delivery at desktop login": "デスクトップへのログイン時に送信を再開",
   "Retry": "再試行",
   "Retry GIF search": "GIF検索を再試行",
   "Retry image": "画像を再読み込み",

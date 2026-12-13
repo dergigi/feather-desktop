@@ -172,10 +172,17 @@ Popup {
                     id: deliveryChoice
                     Accessible.name: deliveryLabel.text
                     model: [qsTr("Off"), qsTr("2 minutes"), qsTr("Until sent")]
-                    currentIndex: backend.deliveryMode
-                    onActivated: index => backend.deliveryMode = index
+                    currentIndex: Math.min(2, backend.deliveryMode)
+                    onActivated: index => { if (index !== 2 || backend.deliveryMode !== 3) backend.deliveryMode = index }
                     implicitContentWidthPolicy: ComboBox.WidestText
                 }
+            }
+            Toggle {
+                visible: Qt.platform.os === "linux" && backend.loggedIn && backend.deliveryMode >= 2
+                glyph: "sync"
+                label: qsTr("Resume delivery at desktop login")
+                selected: backend.deliveryMode === 3
+                onChange: value => backend.deliveryMode = value ? 3 : 2
             }
             Toggle {
                 glyph: "photo"
