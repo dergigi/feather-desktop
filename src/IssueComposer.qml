@@ -146,15 +146,7 @@ Popup {
                 Accessible.name: sheet.busy ? qsTr("Cancel submission") : qsTr("Close issue draft")
                 onClicked: sheet.close()
             }
-            Label {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: sheet.published ? qsTr("Issue published")
-                    : sheet.kind === "feature" ? qsTr("Suggest a feature") : qsTr("Report a bug")
-                font.pixelSize: 20
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-            }
+            Item { Layout.fillWidth: true }
             Avatar { person: sheet.person; Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
         }
         ColumnLayout {
@@ -162,6 +154,13 @@ Popup {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 12
+            Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: sheet.kind === "feature" ? qsTr("Suggest a feature") : qsTr("Report a bug")
+                font.pixelSize: 22
+                elide: Text.ElideRight
+            }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
@@ -264,29 +263,22 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: sheet.stage === "signing" ? qsTr("Waiting for your signer…")
-                        : sheet.busy ? qsTr("Publishing issue…") : qsTr("Public issue · %1").arg(sheet.accountName)
+                    text: qsTr("Public issue · %1").arg(sheet.accountName)
                     textFormat: Text.PlainText
                     color: sheet.muted
                     elide: Text.ElideRight
                 }
-                BusyIndicator { visible: running; running: sheet.busy; Layout.preferredWidth: 48; Layout.preferredHeight: 48 }
-                RoundButton {
-                    id: submitButton
-                    visible: !sheet.busy
+                ReportSendButton {
                     enabled: sheet.ready
-                    implicitWidth: 52
-                    implicitHeight: 52
-                    icon.source: "qrc:/icons/send.svg"
+                    stage: sheet.stage
+                    id: submitButton
+                    implicitWidth: 56
+                    spinnerSize: 24
                     icon.color: !enabled ? sheet.muted : theme.light ? "#ffffff" : "#10171c"
-                    background: Rectangle {
-                        radius: height / 2
-                        color: submitButton.enabled ? sheet.blue : theme.light ? "#e6f1f8" : "#263844"
-                        opacity: submitButton.down ? 0.75 : 1
-                    }
-                    Accessible.name: qsTr("Publish public issue")
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: Accessible.name + "  Ctrl+Enter"
+                    fill: enabled ? sheet.blue : theme.light ? "#e6f1f8" : "#263844"
+                    focusColor: sheet.ink
+                    label: qsTr("Publish public issue")
+                    progressLabel: qsTr("Publishing issue…")
                     onClicked: sheet.submit()
                 }
             }
@@ -300,6 +292,8 @@ Popup {
                 ControlsImpl.IconImage {
                     Layout.alignment: Qt.AlignHCenter
                     source: "qrc:/icons/check.svg"
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("Issue published")
                     sourceSize: Qt.size(40, 40)
                     color: sheet.blue
                 }

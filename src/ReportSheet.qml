@@ -129,6 +129,7 @@ Popup {
 
     contentItem: ScrollView {
         id: viewport
+        Accessible.name: qsTr("Report account")
         clip: true
         contentWidth: availableWidth
         ColumnLayout {
@@ -143,21 +144,17 @@ Popup {
                     Accessible.name: qsTr("Close report")
                     onClicked: sheet.close()
                 }
-                Label {
-                    text: qsTr("Report account")
-                    font.pixelSize: 17
-                    font.weight: Font.Medium
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
+                Item { Layout.fillWidth: true }
+                Avatar {
+                    person: backend.profile.self || ({})
+                    Layout.preferredWidth: 36
+                    Layout.preferredHeight: 36
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTr("As %1").arg(person.name || sheet.shortKey(sheet.owner))
+                    HoverHandler { id: authorHover }
+                    ToolTip.visible: authorHover.hovered
+                    ToolTip.text: Accessible.name
                 }
-                Label {
-                    Layout.maximumWidth: body.width * 0.4
-                    text: qsTr("As %1").arg(backend.profile.self?.name || sheet.shortKey(sheet.owner))
-                    textFormat: Text.PlainText
-                    color: sheet.muted
-                    elide: Text.ElideRight
-                }
-                Avatar { person: backend.profile.self || ({}); Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
             }
             GridLayout {
                 Layout.fillWidth: true
@@ -287,27 +284,22 @@ Popup {
                 Layout.fillWidth: true
                 CheckBox {
                     id: mute
-                    visible: !sheet.busy && !backend.profile.muted?.includes(sheet.person.author)
+                    enabled: !sheet.busy
+                    visible: !backend.profile.muted?.includes(sheet.person.author)
                     text: qsTr("Mute after reporting")
                 }
-                Label {
-                    Layout.fillWidth: true
-                    visible: sheet.busy
-                    wrapMode: Text.Wrap
-                    text: sheet.stage === "signing" ? qsTr("Waiting for your signer…") : qsTr("Sending report…")
-                }
                 Item { Layout.fillWidth: true }
-                RoundButton {
-                    id: send
+                ReportSendButton {
                     enabled: sheet.ready
+                    stage: sheet.stage
+                    id: send
                     implicitWidth: 48
-                    implicitHeight: 48
-                    icon.source: "qrc:/icons/send.svg"
+                    spinnerSize: 22
                     icon.color: sheet.red
-                    Material.background: sheet.container
-                    Accessible.name: qsTr("Send public report")
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: qsTr("Send public report") + "  Ctrl+Enter"
+                    fill: sheet.container
+                    focusColor: sheet.red
+                    label: qsTr("Send public report")
+                    progressLabel: qsTr("Sending report…")
                     onClicked: sheet.submit()
                 }
             }

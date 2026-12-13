@@ -69,6 +69,7 @@
         <file>ReadingTime.qml</file>
         <file>RecipeDetails.qml</file>
         <file>ReplyContext.qml</file>
+        <file>ReportSendButton.qml</file>
         <file>ReportSheet.qml</file>
         <file>RightClick.qml</file>
         <file>Search.qml</file>
