@@ -19,6 +19,7 @@
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>GifOverlay.qml</file>
+        <file>GifPicker.qml</file>
         <file>HoldAction.qml</file>
         <file>IdentityBadge.qml</file>
         <file>IdentityDetails.qml</file>

@@ -317,6 +317,7 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
+            gifSearch.forget()
             notices.clear()
             playback.videoRatios = ({})
             issuePublisher.session(pubkey)
@@ -2902,6 +2903,7 @@ ApplicationWindow {
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+V", qsTr("Paste copied files")],
+                        ["Ctrl+G", qsTr("Add a GIF while writing")],
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["Ctrl+Shift+N", qsTr("Reopen draft")],
                         ["T", qsTr("Repost / undo repost")],

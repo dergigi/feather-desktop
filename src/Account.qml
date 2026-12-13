@@ -149,6 +149,7 @@ Item {
         }
         message = ""
         const request = {action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+            gifs: writing ? editor.gifs : [],
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
@@ -469,7 +470,7 @@ Item {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         padding: compactReaction ? 12 : 22
-        closePolicy: self.pickingEmoji ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        closePolicy: self.pickingEmoji || editor.pickingGif ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
             if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
@@ -482,7 +483,7 @@ Item {
             if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
             if (self.writing && editor.ready && !editor.sensitive && editor.text.length <= 8000 && editor.account === self.pubkey
-                && (editor.text || editor.attachments.length)) {
+                && (editor.text || editor.media.length)) {
                 const row = self.row
                 self.draftClosed({mode: self.mode, target: editor.target, row: {
                     id: row.id, name: row.name, root: row.root, address: row.address, rootAddress: row.rootAddress,

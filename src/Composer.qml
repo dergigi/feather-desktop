@@ -13,6 +13,12 @@ Item {
     property double draftRequest: 0
     property bool ready: false
     property var attachments: []
+    property var gifs: []
+    readonly property bool pickingGif: gifPicker.visible
+    // Keep local upload indexes stable while editing URLs in the note.
+    readonly property var media: attachments.concat(gifs.map(gif => ({
+        name: gif.title || qsTr("GIF"), gif: gif
+    })))
     property var incoming: []
     property bool pickWhenReady: false
     property var progress: ({})
@@ -23,7 +29,7 @@ Item {
     readonly property string text: draft.text || ""
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
     readonly property bool canSend: editable && text.length <= 8000 && !sensitive
-        && (attachments.length > 0 || (!picture && text.trim().length > 0))
+        && (media.length > 0 || (!picture && text.trim().length > 0))
     readonly property bool uploading: busy && (progress.stage === "mining" || (attachments.length > 0 && progress.stage !== "signing"))
     signal submit()
     signal cancelUpload()
@@ -40,7 +46,7 @@ Item {
     function save() {
         delay.stop()
         if (!ready || sensitive || text.length > 8000) return
-        attachmentPicker.save(account, target, text || attachments.length ? {text, attachments, mentions: draft.mentions || []} : {})
+        attachmentPicker.save(account, target, text || media.length ? {text, attachments, gifs, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {
         incoming = []
@@ -55,6 +61,8 @@ Item {
         field.clear()
         draft = ({})
         attachments = []
+        gifs = []
+        gifPicker.close()
         preview.close()
     }
     // Draft restoration runs on a worker. Append only after its text, mentions
@@ -75,7 +83,7 @@ Item {
         for (const file of files) {
             if (fresh.some(item => item.source === file.source)) continue
             if (picture && file.video) { message = qsTr("Choose pictures for a photo post."); continue }
-            if (fresh.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
+            if (fresh.length + gifs.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
             fresh.push(file)
         }
         attachments = fresh
@@ -85,7 +93,44 @@ Item {
         field.forceActiveFocus()
         strip.positionViewAtEnd()
     }
+    function attachGif(gif) {
+        if (!editable || gifs.some(item => item.url === gif.url) || text.includes(gif.url)) return
+        if (media.length >= 32) { warning(qsTr("Attach at most 32 files.")); return }
+        if (!picture) {
+            const suffix = (text.trim() ? "\n" : "") + gif.url
+            if (text.replace(/\s+$/, "").length + suffix.length > 8000) {
+                warning(qsTr("Shorten the draft to make room for the GIF link."))
+                return
+            }
+            // Editing the tail keeps mention spans earlier in the document.
+            const end = field.text.replace(/\s+$/, "").length
+            field.remove(end, field.length)
+            field.insert(end, suffix)
+            field.cursorPosition = field.length
+        }
+        gifs = gifs.concat([gif])
+        save()
+        warning("")
+        strip.positionViewAtEnd()
+    }
+    function pruneGifs() {
+        if (!picture && gifs.some(item => !text.includes(item.url)))
+            gifs = gifs.filter(item => text.includes(item.url))
+    }
     function remove(index) {
+        if (index >= attachments.length) {
+            const item = gifs[index - attachments.length]
+            if (!item) return
+            gifs = gifs.filter(gif => gif.url !== item.url)
+            if (!picture) {
+                const at = field.text.lastIndexOf(item.url)
+                if (at >= 0) field.remove(at > 0 && field.text[at-1] === "\n" ? at-1 : at, at + item.url.length)
+            }
+            save()
+            warning("")
+            field.forceActiveFocus()
+            return
+        }
         const list = attachments.slice()
         list.splice(index, 1)
         attachments = list
@@ -145,6 +190,8 @@ Item {
             draftMentions.restore(field.textDocument, draft, self.blue)
             self.draft = draftMentions.snapshot(field.textDocument)
             self.attachments = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
+            self.gifs = gifSearch.restored(draft.gifs || [])
+            self.pruneGifs()
             self.ready = true
             if (draft.prefilled) self.save()
             if (draft.warning) self.warning(draft.warning)
@@ -164,15 +211,27 @@ Item {
         function onFailed(message) { self.warning(message) }
         function onStorageError(message) { if (self.visible) self.warning(message) }
     }
+    GifPicker {
+        id: gifPicker
+        onPicked: gif => self.attachGif(gif)
+        onChooseFile: attachmentPicker.open(true)
+        onClosed: if (self.visible && self.editable) field.forceActiveFocus()
+    }
+    Shortcut {
+        sequence: "Ctrl+G"
+        autoRepeat: false
+        enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
+        onActivated: gifPicker.open()
+    }
     Shortcut {
         sequence: "Ctrl+O"
-        enabled: self.visible && self.editable && !preview.visible
+        enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
         onActivated: attachmentPicker.open(self.picture)
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         autoRepeat: false
-        enabled: self.visible && self.canSend && !preview.visible
+        enabled: self.visible && self.canSend && !preview.visible && !gifPicker.visible
         onActivated: self.submit()
     }
     Shortcut {
@@ -217,7 +276,7 @@ Item {
                         clip: true
                         spacing: 8
                         orientation: ListView.Horizontal
-                        model: self.attachments
+                        model: self.media
                         ScrollBar.horizontal: ScrollBar {}
                         delegate: Rectangle {
                             id: tile
@@ -230,7 +289,9 @@ Item {
                             Image {
                                 id: thumb
                                 anchors.fill: parent
-                                source: tile.modelData.video ? "" : tile.modelData.source
+                                source: tile.modelData.gif
+                                    ? backend.imageSource(tile.modelData.gif.still || tile.modelData.gif.url)
+                                    : tile.modelData.video ? "" : tile.modelData.source
                                 fillMode: Image.PreserveAspectFit
                                 asynchronous: true
                                 autoTransform: true
@@ -241,7 +302,7 @@ Item {
                             Label {
                                 anchors.centerIn: parent
                                 width: parent.width - 8
-                                visible: thumb.status !== Image.Ready
+                                visible: thumb.status !== Image.Ready || thumb.implicitWidth <= 1
                                 elide: Text.ElideMiddle
                                 textFormat: Text.PlainText
                                 horizontalAlignment: Text.AlignHCenter
@@ -379,6 +440,7 @@ Item {
                         onTextChanged: {
                             if (!self.ready) return
                             self.draft = draftMentions.snapshot(textDocument)
+                            self.pruneGifs()
                             mentions.edited()
                             delay.restart()
                         }
@@ -392,7 +454,7 @@ Item {
             editor: field
             accent: self.blue
             Layout.fillWidth: true
-            available: self.visible && self.editable && !self.sensitive && !preview.visible
+            available: self.visible && self.editable && !self.sensitive && !preview.visible && !gifPicker.visible
             onWarn: message => self.warning(message)
         }
         Label {
@@ -418,6 +480,24 @@ Item {
                 icon.source: "icons/photo.svg"
                 icon.color: self.blue
                 onClicked: attachmentPicker.open(false)
+            }
+            ToolButton {
+                visible: !self.busy
+                enabled: self.editable
+                Accessible.name: qsTr("Add a GIF")
+                ToolTip.text: Accessible.name + " (Ctrl+G)"
+                ToolTip.visible: hovered
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                contentItem: Label {
+                    text: qsTr("GIF")
+                    font.bold: true
+                    color: self.blue
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: gifPicker.open()
             }
             Label {
                 Layout.fillWidth: true
@@ -457,7 +537,7 @@ Item {
     Popup {
         id: preview
         property int index: 0
-        readonly property var file: self.attachments[index] || ({})
+        readonly property var file: self.media[index] || ({})
         property string error: ""
         readonly property bool audible: false
         readonly property bool audioOnly: false
@@ -485,17 +565,28 @@ Item {
         background: Rectangle { radius: 16; color: "#ed101010" }
         contentItem: Item {
             Keys.onLeftPressed: if (preview.index > 0) preview.index--
-            Keys.onRightPressed: if (preview.index + 1 < self.attachments.length) preview.index++
+            Keys.onRightPressed: if (preview.index + 1 < self.media.length) preview.index++
             Image {
                 anchors.fill: parent
                 anchors.bottomMargin: 36
-                source: preview.visible && !preview.file.video ? preview.file.source || "" : ""
+                id: previewPoster
+                visible: !motion.ready
+                source: !preview.visible || preview.file.video ? ""
+                    : preview.file.gif ? backend.imageSource(preview.file.gif.url) : preview.file.source || ""
                 asynchronous: true
                 autoTransform: true
                 cache: false
                 fillMode: Image.PreserveAspectFit
                 sourceSize.width: 2048
                 sourceSize.height: 2048
+            }
+            Item {
+                anchors.fill: previewPoster
+                GifOverlay {
+                    id: motion
+                    poster: previewPoster
+                    playing: preview.visible && !!preview.file.gif
+                }
             }
             Loader {
                 id: videoLoader

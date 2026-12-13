@@ -24,6 +24,7 @@
 #include "mpris.h"
 #include "accountbridge.h"
 #include "attachmentpicker.h"
+#include "gifsearch.h"
 #include "incomingmedia.h"
 #include <QFileInfo>
 #include "streamcache.h"
@@ -34,6 +35,9 @@
 #include "identities.h"
 
 int main(int argc, char *argv[]) {
+    // Only the GIF provider needs this key. Keep it out of child processes.
+    const auto gifKey = qgetenv("GIFS_NOSTR_BUILD_API_KEY");
+    qunsetenv("GIFS_NOSTR_BUILD_API_KEY");
     QGuiApplication app(argc, argv);
     app.setApplicationName("feather-desktop");
     app.setApplicationVersion("0.32.0");
@@ -85,6 +89,7 @@ int main(int argc, char *argv[]) {
     DeleteKey deleteKey;
     IssuePublisher issuePublisher(&accountBridge);
     AttachmentPicker attachmentPicker;
+    GifSearch gifSearch(gifKey);
     StreamCache streamCache(backend.blossomDirectory());
 
     QQmlApplicationEngine engine;
@@ -105,6 +110,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("issuePublisher", &issuePublisher);
     engine.rootContext()->setContextProperty("featherRepository", Issues::feather());
     engine.rootContext()->setContextProperty("incomingMedia", &incoming);
+    engine.rootContext()->setContextProperty("gifSearch", &gifSearch);
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
     engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
