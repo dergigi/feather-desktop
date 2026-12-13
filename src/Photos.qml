@@ -13,43 +13,42 @@ Item {
     property var mediaInfo: ({})
     property int startIndex: 0
     property int total: count
+    property string rememberedUrl: ""
+    signal selected(string url)
     property string galleryNote: ""
     property string galleryUrl: ""
     property int currentIndex: 0
     signal open(int index)
     readonly property int count: photos?.length || 0
     readonly property bool paging: carousel && count > 1
-    readonly property string currentUrl: photos[currentIndex] || ""
     property string selectedUrl: ""
     property string lastId: ""
     visible: count > 0
     implicitHeight: paging ? pages.height + dots.height : stack.implicitHeight
     height: implicitHeight
 
-    function choose(index) {
+    function choose(index, interactive = true) {
         if (index < 0 || index >= count) return
         selectedUrl = photos[index]
         currentIndex = index
         if (paging) pages.currentIndex = index
+        if (interactive && paging) selected(selectedUrl)
     }
     function sync() {
         if (!count) return
         const url = noteId && noteId === galleryNote && galleryUrl ? galleryUrl
-                  : noteId === lastId ? selectedUrl : ""
+                  : paging && rememberedUrl ? rememberedUrl : noteId === lastId ? selectedUrl : ""
         const index = url ? photos.indexOf(url) : -1
         lastId = noteId
-        choose(index >= 0 ? index : 0)
+        choose(index >= 0 ? index : 0, false)
     }
     Component.onCompleted: Qt.callLater(sync)
     onPhotosChanged: Qt.callLater(sync)
     onNoteIdChanged: Qt.callLater(sync)
+    onRememberedUrlChanged: if (paging) Qt.callLater(sync)
     onGalleryUrlChanged: if (galleryUrl && galleryNote === noteId) Qt.callLater(sync)
     onGalleryNoteChanged: if (galleryNote && galleryNote === noteId) Qt.callLater(sync)
     onPagingChanged: Qt.callLater(sync)
-    onCurrentIndexChanged: if (currentIndex >= 0 && currentIndex < count) {
-        selectedUrl = currentUrl
-        if (paging && !pages.moving) pages.currentIndex = currentIndex
-    }
 
     component Photo: Item {
         id: photo

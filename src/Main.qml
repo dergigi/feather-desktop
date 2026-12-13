@@ -72,6 +72,18 @@ ApplicationWindow {
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
+    // A delegate may disappear while its gallery or thread stays open.
+    // URLs survive reordering when another attachment finishes loading.
+    property var photoSelections: ({})
+    function rememberPhoto(id, url) {
+        if (!id || !url || photoSelections[id] === url) return
+        const selections = Object.assign({}, photoSelections)
+        delete selections[id]
+        selections[id] = url
+        const keys = Object.keys(selections)
+        if (keys.length > 64) delete selections[keys[0]]
+        photoSelections = selections
+    }
     readonly property var tile: focusedCell?.note.grid?.[Math.min(gridColumn, focusedCell.note.grid.length - 1)]
     readonly property var current: tile?.note || focusedCell?.note || ({})
     function stepPhoto(direction) {
@@ -135,6 +147,7 @@ ApplicationWindow {
         }
     }
     function openNote(row) {
+        if (tile && tile.note.id === row.id) rememberPhoto(row.id, tile.url)
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
         if (row.project?.url) { Qt.openUrlExternally(row.project.url); return }
@@ -395,6 +408,7 @@ ApplicationWindow {
             issuePublisher.session(pubkey)
             win.actionsFor = ""
             win.unfolded = []
+            win.photoSelections = ({})
             win.history = []
             win.restore = null
             gallery.close()
@@ -808,6 +822,14 @@ ApplicationWindow {
     ActionKey { sequence: "V"; onActivated: account.react(current) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(current, true) }
     ActionKey { sequence: "Z"; onActivated: account.zap(current) }
+    component CarouselKey: Shortcut {
+        required property int direction
+        readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
+        enabled: win.picked && !!strip?.paging
+        onActivated: strip.choose(strip.currentIndex + direction)
+    }
+    CarouselKey { sequence: "Shift+Left"; direction: -1 }
+    CarouselKey { sequence: "Shift+Right"; direction: 1 }
     NoteKey { sequence: "M"; onActivated: {
         if (tile) { openGrid(); return }
         if (current.catalog) {
@@ -2937,6 +2959,8 @@ ApplicationWindow {
                                         photos: single ? [slot.block.key] : cell.note.photos || []
                                         noteId: cell.note.id
                                         carousel: preferences.carousel
+                                        rememberedUrl: win.photoSelections[noteId] || ""
+                                        onSelected: url => win.rememberPhoto(noteId, url)
                                         galleryNote: gallery.note.id || ""
                                         galleryUrl: gallery.current
                                         onOpen: at => win.showAlbum(cell.note, single ? slot.block.photoIndex : at)
@@ -3323,6 +3347,7 @@ ApplicationWindow {
                         ["[  /  ]", qsTr("Previous / next feed")],
                         ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
                         ["C", qsTr("Carousel / stacked photos")],
+                        ["Shift+← / →", qsTr("Previous / next carousel photo")],
                         ["← → / Enter / L", qsTr("Select photo / gallery / thread")],
                         ["← / →   + / −", qsTr("Gallery navigation / zoom")],
                         ["H J K L / 0", qsTr("Pan photo / reset zoom")],
@@ -3415,6 +3440,8 @@ ApplicationWindow {
         onCopied: win.notify(qsTr("Copied"))
         session: account
         covered: account.active || issueForm.visible
+        onAboutToHide: if (account.pubkey && gallery.note.id)
+            win.rememberPhoto(gallery.note.id, gallery.current)
         onMoved: photoIndex => {
             win.gridColumn = photoIndex % 3
             win.jump(Math.floor(photoIndex / 3))
@@ -3423,7 +3450,11 @@ ApplicationWindow {
             if (command === "zap") account.zap(row)
             else if (command === "react" || command === "emoji") account.react(row, command === "emoji")
             else if (command === "profile") { close(); win.go("profile", row.author) }
-            else { close(); win.go("thread", row.id) }
+            else {
+                win.rememberPhoto(row.id, gallery.current)
+                close()
+                win.go("thread", row.id)
+            }
         }
     }
 }
