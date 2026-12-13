@@ -23,7 +23,9 @@ The reader uses C++ and Qt Quick. A local Node.js process (use Node 24 or newer)
 
 ## Sign in
 
-Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signer](https://github.com/nostr-protocol/nips/blob/master/46.md) such as Amber. You can also paste a `bunker://` link into the sign-in sheet. Your private key stays in the signer.
+Feather shows a QR code automatically when you open it without a saved connection. Scan it with a [NIP-46 signer](https://github.com/nostr-protocol/nips/blob/master/46.md) such as Amber. Your private key stays in the signer.
+
+If your signer gives you a link, click the link icon or press `Ctrl+L` and paste it into the masked field. Press `Ctrl+Enter` to switch back to a fresh QR code.
 
 The first time you sign in, use `[` and `]` to choose a feed. The feather changes color as you move between tabs. Press `Enter` to open the feed or `Esc` to skip the introduction. If you opened a link or shared a file, Feather skips the introduction for you.
 
@@ -147,6 +149,8 @@ Press `6` for articles or `Ctrl+9` for recipes. Open one with `Enter`. Click a p
 The clock beside an article’s timestamp shows how long it takes to read. Feather estimates 200 words a minute using the full article. Hover over the clock for the estimate in minutes. Recipes show prep time, cooking time and servings when the author includes them.
 
 A note can quote a post without a link in the text. Feather shows up to three quotes, with those extra posts last. If a post hasn’t arrived yet, click its short ID to open the thread. [Missing articles](docs/pending-quotes.png) show the author named in the link when available. After 12 seconds the spinner turns into an article icon. You can open the reference at any time.
+
+In an open article, `J` and `K` or the down and up arrows scroll a few lines at a time. Use `Space` and `Shift+Space` or `Page Down` and `Page Up` for larger steps. At the end, `J` moves to the first reply.
 
 Articles show [quoted posts](docs/article-quotes.png) where the author mentioned them. Press `O` to open the first quote, or `Shift+O` to choose one. Move with `J` and `K` or the arrow keys, then press `Enter`. The list follows the order of the text. Feather can show up to 16 quotes in an article and three in an issue or app description. Further references stay clickable.
 

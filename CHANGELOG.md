@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.2] - 2026-12-13
+
+### Changed
+
+- Feather opens directly to a QR code when you’re signed out. If a saved connection fails, Feather prepares a new code. The link field stays hidden until you click the link icon or press `Ctrl+L`.
+- You can change **Remember in desktop keyring** while the QR code is on screen. Choose before scanning.
+
+### Fixed
+
+- `J`, `K` and the up and down arrows scroll through an open article before moving to replies.
+
 ## [0.111.1] - 2026-12-13
 
 ### Changed
@@ -1174,7 +1185,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...HEAD
+[0.111.2]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...v0.110.0
