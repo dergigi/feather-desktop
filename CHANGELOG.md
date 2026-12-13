@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-13
+
+### Added
+
+- When your remembered signer reconnects, Feather reopens your columns and restores each one’s reading position and Back history. If the window is narrower, the active column stays visible.
+- Opening a Nostr link at startup takes you to the post in your last active column. Press `Esc` to return to what you were reading.
+
 ## [0.112.4] - 2026-12-13
 
 ### Fixed
@@ -1291,7 +1298,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.4...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.113.0...HEAD
+[0.113.0]: https://github.com/dergigi/feather-desktop/compare/v0.112.4...v0.113.0
 [0.112.4]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...v0.112.4
 [0.112.3]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...v0.112.3
 [0.112.2]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...v0.112.2
