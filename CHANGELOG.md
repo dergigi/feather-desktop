@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.152.2] - 2026-12-13
+
+### Fixed
+
+- Photos and other filtered feeds could look empty when the latest posts didn’t match. Feather now checks up to three older pages in the selected column.
+- Scrolling can pick up where the last page ended even if none of its posts appeared in the feed.
+
 ## [0.152.1] - 2026-12-13
 
 ### Fixed
@@ -1714,7 +1721,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.152.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.152.2...HEAD
+[0.152.2]: https://github.com/dergigi/feather-desktop/compare/v0.152.1...v0.152.2
 [0.152.1]: https://github.com/dergigi/feather-desktop/compare/v0.152.0...v0.152.1
 [0.152.0]: https://github.com/dergigi/feather-desktop/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...v0.151.0
