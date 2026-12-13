@@ -65,7 +65,9 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
                 return {};
         const auto k = parts.at(0).toString(), value = parts.at(1).toString();
         if (k == "-") return {};
-        if ((e.kind == 30617 || e.kind == 30030) && k == "d" && value.size() > 2048) return {};
+        // Never match a clipped pack identifier or an omitted value as an empty d.
+        if (k == "d" && (e.kind == 30617 || e.kind == 30030)
+            && (value.size() > 2048 || (e.kind == 30030 && parts.size() < 2))) return {};
         if (Issues::isStatus(e.kind) && k == "e" && parts.at(3) == "root" && e.root.isEmpty() && isId(value))
             e.root = value;
         const auto label = k.toLower();
@@ -193,7 +195,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
         e.sensitive |= e.zap.value("sensitive").toBool();
     }
     Content::parse(e);
-    if (e.kind == 31871 && !e.tags.contains("d")) return {};
+    if ((e.kind == 31871 || e.kind == 30030) && !e.tags.contains("d")) return {};
     return e;
 }
 

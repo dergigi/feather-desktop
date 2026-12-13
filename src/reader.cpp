@@ -594,17 +594,6 @@ void Reader::retain(Nostr::Event event) {
     if (cache.contains(event.id)) return;
     if (Content::accountList(event) && event.kind != 3 && event.author != account) return;
     if (event.kind == 17 && !Content::displayable(event)) return;
-    if (event.kind == 30030) {
-        // Match the exact signed identifier, never a clipped prefix or a
-        // fabricated empty d when the pack has no identifier.
-        for (const auto &entry : event.raw["tags"].toArray()) {
-            const auto tag = entry.toArray();
-            if (tag.at(0) != "d") continue;
-            if (!tag.at(1).isString() || tag.at(1).toString() != event.tags.value("d")) return;
-            break;
-        }
-        if (!event.tags.contains("d")) return;
-    }
     if (event.kind == 0 || event.kind == 10003 || Content::accountList(event) || event.kind == 30000 || event.kind == 30003) {
         for (auto it = cache.begin(); it != cache.end(); ++it) {
             if (it->author != event.author || it->kind != event.kind || it->address != event.address)
