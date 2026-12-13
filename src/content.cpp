@@ -7,7 +7,7 @@
 namespace {
 const QMap<QString, QJsonArray> feeds{
     {"home", {1, 6, 16}}, {"photos", {1, 20}}, {"videos", {1, 21, 22, 34235, 34236}},
-    {"voice", {1222, 1244}}, {"replies", {1, 1111, 1244}}, {"reposts", {6, 16}},
+    {"polls", {1068}}, {"voice", {1222, 1244}}, {"replies", {1, 1111, 1244}}, {"reposts", {6, 16}},
     {"articles", {30023}}, {"recipes", {30023}}, {"highlights", {9802}},
     {"issues", {1621}}, {"projects", {30617}}, {"attestations", {31871}},
     {"notifications", {1, 20, 1111, 1244}}, {"profile", {1, 6, 16, 20, 1111}},
@@ -48,7 +48,7 @@ bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind 
 
 bool readable(int kind) {
     switch (kind) {
-    case 1: case 20: case 1111: case 1222: case 1244: case 9802: case 30023:
+    case 1: case 20: case 1068: case 1111: case 1222: case 1244: case 9802: case 30023:
     case 1621: case 30617: case 31871: return true;
     default: return video(kind);
     }
@@ -56,7 +56,7 @@ bool readable(int kind) {
 
 bool supported(int kind) {
     return readable(kind) || kind == 0 || kind == 3 || kind == 5 || kind == 6
-        || kind == 7 || kind == 16 || kind == 10002;
+        || kind == 7 || kind == 16 || kind == 1018 || kind == 10002;
 }
 
 QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 20}); }
@@ -115,7 +115,7 @@ void parse(Nostr::Event &e) {
         e.minutes = qMax(1, (count + 199) / 200);
         return;
     }
-    if (e.kind != 1 && e.kind != 1111 && !native && !voice) return;
+    if (e.kind != 1 && e.kind != 1068 && e.kind != 1111 && !native && !voice) return;
     if (video(e.kind) && urls.isEmpty()) urls << e.tags.value("url");
     static const QRegularExpression link(R"(https://[^\s<>"']+)");
     for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {

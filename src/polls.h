@@ -7,6 +7,7 @@
 #include <QVariantMap>
 
 namespace Polls {
+constexpr int maxResponses = 2000;
 QList<QUrl> relays(const Nostr::Event &poll);
 QJsonObject filter(const Nostr::Event &poll);
 QVariantMap tally(const Nostr::Event &poll, const QHash<QString, Nostr::Event> &cache,

@@ -1,13 +1,12 @@
 #include "polls.h"
 
+#include <QDateTime>
 #include <QHostAddress>
 #include <QJsonArray>
 #include <algorithm>
 #include <optional>
 
 namespace {
-constexpr int maxResponses = 2000;
-
 struct Poll {
     QVariantList options;
     QSet<QString> ids;
@@ -137,10 +136,11 @@ QVariantMap Polls::tally(const Nostr::Event &event, const QHash<QString, Nostr::
     auto poll = parse(event);
     if (!poll) return {};
 
+    const auto now = QDateTime::currentSecsSinceEpoch();
     QList<const Nostr::Event *> responses;
     for (const auto &item : cache) {
         if (item.kind == 1018 && item.time >= event.time && (!poll->end || item.time <= *poll->end)
-            && !hidden.contains(item.id) && tagValue(item.raw["tags"].toArray(), "e") == event.id)
+            && !hidden.contains(item.id) && (!item.expires || item.expires > now) && item.parent == event.id)
             responses << &item;
     }
     std::sort(responses.begin(), responses.end(), [](const auto *a, const auto *b) {

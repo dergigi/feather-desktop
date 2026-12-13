@@ -49,6 +49,10 @@ Event verify(const QJsonObject &o) {
             if (e.expires <= now)
                 return {};
         }
+        if (e.kind == 1018 && k == "e" && e.parent.isEmpty()) {
+            if (!isId(value)) return {};
+            e.parent = value;
+        }
         if (e.kind == 1111 || e.kind == 1244) {
             if (k == "A") e.rootAddress = value;
             if (k == "a") e.parentAddress = value;
@@ -77,6 +81,7 @@ Event verify(const QJsonObject &o) {
     if (e.root.isEmpty())
         e.root = first;
 
+    if (e.kind == 1018 && e.parent.isEmpty()) return {};
     const auto hash = digest(o);
     if (hash.toHex() != e.id.toLatin1())
         return {};
@@ -92,7 +97,7 @@ Event verify(const QJsonObject &o) {
     e.bytes = QJsonDocument(o).toJson(QJsonDocument::Compact).size() + 1;
     e.raw = o;
     e.text = o["content"].toString();
-    if (e.kind == 1 || e.kind == 20 || e.kind == 1111) {
+    if (e.kind == 1 || e.kind == 20 || e.kind == 1068 || e.kind == 1111) {
         static const QRegularExpression pointer(R"(nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+)");
         int scanned = 0;
         for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned++ < 24;) {
