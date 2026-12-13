@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.160.0] - 2026-12-13
+
+### Added
+
+- Open HEIC photos in the feed, paste or drop them into a draft and upload them to Blossom. Feather uses libheif for previews and uploads.
+
 ## [0.159.2] - 2026-12-13
 
 ### Fixed
@@ -1817,7 +1823,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...HEAD
+[0.160.0]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...v0.160.0
 [0.159.2]: https://github.com/dergigi/feather-desktop/compare/v0.159.1...v0.159.2
 [0.159.1]: https://github.com/dergigi/feather-desktop/compare/v0.159.0...v0.159.1
 [0.159.0]: https://github.com/dergigi/feather-desktop/compare/v0.158.0...v0.159.0
