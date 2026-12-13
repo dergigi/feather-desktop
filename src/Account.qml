@@ -7,7 +7,7 @@ import QtQuick.Controls.Material
 Item {
     id: self
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
-    readonly property bool active: sheet.visible
+    readonly property bool active: sheet.visible || reports.visible
     property string pubkey: ""
     property bool wallet: false
     property bool proofOfWork: true
@@ -128,8 +128,8 @@ Item {
             return
         }
         busy = true
-        if (action === "editList" && value.kind === 10000 && value.tag === "p")
-            muteStarted(value.target, value.add, knownMutes()?.id || "")
+        if (action === "editList" && row.kind === 10000 && row.tag === "p")
+            muteStarted(row.target, row.add, knownMutes()?.id || "")
         preparingQr = action === "qr"
         if (writing) {
             editor.save()
@@ -166,6 +166,16 @@ Item {
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
     function showAccount() { if (pubkey) viewSettings(); else open("login") }
+    signal requestMute(var person)
+    function report(person) {
+        if (!busy && !sheet.visible) reports.show(person)
+    }
+    ReportSheet {
+        id: reports
+        owner: self.pubkey
+        bridge: self.bridge
+        onRequestMute: person => self.requestMute(person)
+    }
     function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
     function zap(target) { open(wallet ? "zap" : "wallet", target) }
@@ -225,7 +235,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.settings) return
+            if (data.settings || data.report) return
             if (data.delivery) {
                 if (!self.busy || (!self.writing && !self.social) || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
