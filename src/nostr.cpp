@@ -162,16 +162,26 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
     e.raw = o;
     e.text = o["content"].toString();
     if (report) return e;
-    if (e.kind == 1 || e.kind == 20 || e.kind == 1068 || e.kind == 1111) {
-        static const QRegularExpression pointer(R"(nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+)");
+    if (e.kind == 1 || e.kind == 20 || e.kind == 1068 || e.kind == 1111 || e.kind == 31871) {
+        // Match whole URLs first so a pointer in a path or query does not
+        // trigger a separate Nostr lookup.
+        static const QRegularExpression pointer(
+            R"(https?://[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
+            QRegularExpression::CaseInsensitiveOption);
         int scanned = 0;
-        for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned++ < 24;) {
-            const auto token = it.next().captured();
+        for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
+            auto token = it.next().captured();
+            if (token.startsWith("http", Qt::CaseInsensitive)) {
+                if (!token.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) continue;
+                while (QStringLiteral(".,)]!?").contains(token.back())) token.chop(1);
+            }
+            ++scanned;
             const auto ref = decode(token);
-            if (ref.key.isEmpty()) continue;
+            const auto target = ref.address.startsWith("31871:") ? ref.address : ref.key;
+            if (target.isEmpty()) continue;
             if (ref.profile) e.mentions.insert(token, ref.key);
             else if (e.quotes.size() < 3) {
-                e.quotes.insert(token, ref.key);
+                e.quotes.insert(token, target);
                 if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
             }
         }
@@ -182,6 +192,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
         e.sensitive |= e.zap.value("sensitive").toBool();
     }
     Content::parse(e);
+    if (e.kind == 31871 && !e.tags.contains("d")) return {};
     return e;
 }
 

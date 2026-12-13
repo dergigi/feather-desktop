@@ -12,6 +12,7 @@ struct Event {
     QMap<QString, QString> mentions, quotes, quoteAuthors, tags;
     QStringList photos;
     QString video, audio, poster, address, parentAddress, rootAddress;
+    QString assertion, assertionAuthor, assertionHint;
     bool recipe = false, sensitive = false;
     int minutes = 0;
     QString id, author, text, parent, root, photo, rootAuthor, rootKind, parentKind, parentHint;
