@@ -73,9 +73,13 @@ export async function invoice(account, row) {
 
 export async function pay(pool, wallet, { pr, paymentHash }) {
   const { pubkey, key, relays, client } = wallet
-  const info = await pool.get(relays, { kinds: [13194], authors: [pubkey] }, { maxWait: 6000 })
-  if (!info || !verifyEvent(info) || info.pubkey !== pubkey || !info.content.split(/\s+/).includes('pay_invoice'))
-    throw Error('Wallet unavailable')
+  // Choose one responsive route before sending any payment request.
+  const { info, route } = await Promise.any(relays.map(async relay => {
+    const info = await pool.get([relay], { kinds: [13194], authors: [pubkey] }, { maxWait: 6000 })
+    if (!info || !verifyEvent(info) || info.kind !== 13194 || info.pubkey !== pubkey ||
+        !info.content.split(/\s+/).includes('pay_invoice')) throw Error('Wallet unavailable')
+    return { info, route: [relay] }
+  }))
   const modern = info.tags.some(t => t[0] === 'encryption' && t[1]?.split(' ').includes('nip44_v2'))
   const mode = modern ? 'nip44_v2' : 'nip04'
   const shared = nip44.getConversationKey(key, pubkey)
@@ -89,7 +93,7 @@ export async function pay(pool, wallet, { pr, paymentHash }) {
   const filter = { kinds: [23195], authors: [pubkey], '#e': [request.id], '#p': [client] }
   const answer = new Promise((resolve, reject) => {
     const timer = setTimeout(() => { sub.close(); reject(Error('Check wallet')) }, 60000)
-    const sub = pool.subscribe(relays, filter, {
+    const sub = pool.subscribe(route, filter, {
       onevent(event) {
         if (!verifyEvent(event) || event.pubkey !== pubkey || event.kind !== 23195 ||
             !event.tags.some(t => t[0] === 'e' && t[1] === request.id) ||
@@ -100,7 +104,7 @@ export async function pay(pool, wallet, { pr, paymentHash }) {
       }
     })
   })
-  await Promise.all([Promise.any(pool.publish(relays, request, { maxWait: 10000 })), answer])
+  await Promise.all([Promise.any(pool.publish(route, request, { maxWait: 10000 })), answer])
   const event = await answer
   const reply = JSON.parse(modern ? nip44.decrypt(event.content, shared) : await legacy.decrypt(key, pubkey, event.content))
   const proof = reply.result?.preimage

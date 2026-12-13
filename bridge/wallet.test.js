@@ -11,7 +11,7 @@ const hash = data => createHash('sha256').update(data).digest()
 const service = generateSecretKey()
 const pubkey = getPublicKey(service)
 const secret = Buffer.from(generateSecretKey()).toString('hex')
-const wallet = parseWallet('nostr+walletconnect://' + pubkey + '?relay=wss://example.org&secret=' + secret)
+const wallet = parseWallet('nostr+walletconnect://' + pubkey + '?relay=wss://example.org&relay=wss://second.example.org&secret=' + secret)
 const proof = randomBytes(32)
 const paymentHash = hash(proof).toString('hex')
 
@@ -40,7 +40,8 @@ for (const modern of [true, false]) {
         reply = handlers.onevent
         return { close() {} }
       },
-      publish(_, event) {
+      publish(route, event) {
+        assert.equal(route.length, 1)
         count++
         assert.ok(verifyEvent(event))
         const shared = nip44.getConversationKey(service, event.pubkey)
