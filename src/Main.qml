@@ -1504,16 +1504,11 @@ ApplicationWindow {
                 PersonTap { token: byline.token; person: byline.note; onOpen: win.go("profile", byline.note.author) }
             }
             PersonStrip { id: strip; viewport: byline.viewport; token: byline.token; person: byline.note }
-            Text {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                text: byline.note.name || ""
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
+            AuthorName {
+                viewport: byline.viewport
+                person: byline.note
+                token: byline.token
                 font.pixelSize: win.unit * 0.94
-                font.weight: Font.DemiBold
-                color: win.ink
-                PersonTap { token: byline.token; person: byline.note; onOpen: win.go("profile", byline.note.author) }
             }
         }
         RowLayout {
@@ -1576,19 +1571,10 @@ ApplicationWindow {
                 }
             }
             PersonStrip { viewport: quote.viewport; token: parent.token; person: quote.entry }
-            Text {
-                Layout.fillWidth: true
-                Layout.minimumWidth: 0
-                textFormat: Text.PlainText
-                text: quote.entry.name || ""
-                color: win.ink
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-                PersonTap {
-                    token: quoteHeading.token
-                    person: quote.entry
-                    onOpen: win.go("profile", quote.entry.author)
-                }
+            AuthorName {
+                viewport: quote.viewport
+                person: quote.entry
+                token: quoteHeading.token
             }
             NoteTimestamp {
                 viewport: quote.viewport
@@ -1598,6 +1584,31 @@ ApplicationWindow {
                 eventId: quote.entry.id || ""
             }
         }
+    }
+
+    component AuthorName: Text {
+        id: by
+        required property ListView viewport
+        required property var person
+        required property string token
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        text: person.name || ""
+        textFormat: Text.PlainText
+        color: win.ink
+        font.weight: Font.DemiBold
+        elide: Text.ElideRight
+        Accessible.role: Accessible.Link
+        Accessible.name: qsTr("Open %1’s profile").arg(text)
+        Accessible.onPressAction: {
+            // Assistive actions bypass the mouse press that selects a column.
+            if (!win.readerAvailable) return
+            const slot = win.columnFeeds.findIndex((feed, i) => win.paneAt(i)?.feed === viewport)
+            if (slot < 0) return
+            win.activateColumn(slot)
+            win.go("profile", person.author)
+        }
+        PersonTap { token: by.token; person: by.person; onOpen: win.go("profile", by.person.author) }
     }
 
     component PersonTap: TapHandler {
@@ -3516,16 +3527,11 @@ ApplicationWindow {
                                 PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
                             PersonStrip { viewport: list; token: cell.note.id; person: cell.note }
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                text: cell.note.name
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
+                            AuthorName {
+                                viewport: list
+                                person: cell.note
+                                token: cell.note.id
                                 font.pixelSize: win.unit * 0.94
-                                font.weight: Font.DemiBold
-                                color: win.ink
-                                PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
                             AbstractButton {
                                 id: badge
@@ -3631,7 +3637,11 @@ ApplicationWindow {
                                 accent: win.blue
                                 muted: win.muted
                                 textSize: win.unit * 0.88
-                                onActivated: win.openParent(cell.note)
+                                onActivated: {
+                                    if (!win.readerAvailable) return
+                                    win.activateColumn(lane.slot)
+                                    win.openParent(cell.note)
+                                }
                             }
                         }
                         Loader {
