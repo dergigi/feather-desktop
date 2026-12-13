@@ -137,6 +137,7 @@ ApplicationWindow {
     function openNote(row) {
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
+        if (row.project?.url) { Qt.openUrlExternally(row.project.url); return }
         if (row.zap) {
             if (row.zap.id) go("thread", row.zap.id)
             else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
@@ -587,6 +588,7 @@ ApplicationWindow {
     Key { sequence: "Shift+R"; onActivated: win.reportPerson(win.actionPerson) }
     Key { sequence: "Shift+M"; autoRepeat: false; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: selectFeed("hashtags") }
+    Key { sequence: "Ctrl+0"; onActivated: selectFeed("projects") }
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
     Key { sequence: "Ctrl+8"; onActivated: selectFeed("attestations") }
     Key { sequence: "Ctrl+9"; onActivated: selectFeed("recipes") }
@@ -666,11 +668,17 @@ ApplicationWindow {
         muted: win.muted
         onChosen: entry => win.openQuote(entry)
     }
+    NoteKey {
+        sequence: "Alt+P"
+        onActivated: if (current.highlight?.author) go("profile", current.highlight.author)
+    }
     NoteKey { sequence: "Shift+O"; onActivated: quotePicker.show() }
     NoteKey {
         sequence: "O"
         onActivated: {
-            if (current.attestation?.subject) win.openReference(current.attestation.subject)
+            if (current.highlight?.key) win.openReference(current.highlight.key)
+            else if (current.highlight?.url) Qt.openUrlExternally(current.highlight.url)
+            else if (current.attestation?.subject) win.openReference(current.attestation.subject)
             else win.openQuote(current.quotes?.[0])
         }
     }
@@ -1808,7 +1816,29 @@ ApplicationWindow {
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
                     sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
-                        : note.gap ? gapDelegate : postDelegate
+                        : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
+                            && win.actionsFor !== note.id ? projectDelegate : postDelegate
+                    Component {
+                        id: projectDelegate
+                        Column {
+                            topPadding: attribution.visible ? 16 : 0
+                            Attribution {
+                                id: attribution
+                                x: 24
+                                width: parent.width - 48
+                                people: threadDelegate.note.reposters || []
+                            }
+                            ProjectCard {
+                                width: parent.width
+                                project: threadDelegate.note.project || ({})
+                                unit: win.unit
+                                onOpen: {
+                                    list.currentIndex = threadDelegate.index
+                                    win.openNote(threadDelegate.note)
+                                }
+                            }
+                        }
+                    }
                     Component {
                         id: gridDelegate
                         PhotoRow {
@@ -2539,7 +2569,7 @@ ApplicationWindow {
                             x: cell.branch ? 50 : 0
                             width: parent.width - x
                             visible: parts.length > 0
-                            unit: win.unit * (cell.focusNote && !cell.articleDetail ? 1.16 : 1)
+                            unit: win.unit * (cell.focusNote && !cell.articleDetail && !cell.note.highlight ? 1.16 : 1)
                             previews: preferences.linkPreviews
                             parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? []
                                 : cell.translated ? backend.translatedParts(cell.note, cell.translated) : cell.note.parts || []
@@ -3135,6 +3165,8 @@ ApplicationWindow {
                         ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
                         ["Alt+Z / W / G", qsTr("App listing / website / source")],
+                        ["Ctrl+0", qsTr("Projects")],
+                        ["O / Alt+P", qsTr("Highlight source / original author")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
                         ["Ctrl+7", qsTr("Zap activity")],
                         ["Ctrl+8  Ctrl+9", qsTr("Attestations and recipes")],

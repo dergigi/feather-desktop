@@ -37,7 +37,14 @@ Column {
     signal textSelected(var editor)
     signal navigate(string link)
     signal gallery(string url)
-    spacing: 8
+    spacing: parts[0]?.highlight ? 12 : 8
+    function credit(source) {
+        const label = source.host || (source.key?.startsWith("30023:") ? qsTr("blog post") : qsTr("nostr post"))
+        const link = '<a href="' + source.url.replace(/&/g, "&amp;").replace(/"/g, "&quot;") + '">' + label + '</a>'
+        const credit = (source.host ? qsTr("Highlight from %1") : qsTr("Highlight from a %1")).arg(link)
+        if (!source.profile) return credit
+        return credit + qsTr(" by %1").arg('<a href="' + source.profile + '">' + source.name + '</a>')
+    }
     onPreviewsChanged: if (!previews) {
         for (let i = 0; i < segments.count; ++i) {
             const item = segments.earlier(i)
@@ -68,6 +75,13 @@ Column {
             visible: !repeated
             readonly property bool canToggle: prose.visible && prose.hasButton
             onKeyChanged: metadata = ({})
+            spacing: part.highlight ? 12 : 0
+            Rectangle {
+                visible: segment.part.highlight === "passage" && segment.index > 0
+                height: 1
+                width: segment.width
+                color: theme.light ? "#cad5dc" : "#374650"
+            }
             TextEdit {
                 id: prose
                 width: segment.width
@@ -86,11 +100,13 @@ Column {
                     body.copied()
                 }
                 wrapMode: TextEdit.Wrap
-                color: theme.light ? "#293945" : "#e5edf2"
+                color: segment.part.highlight === "credit" ? (theme.light ? "#647582" : "#a8bac6")
+                    : theme.light ? "#293945" : "#e5edf2"
                 selectionColor: body.blue
                 selectedTextColor: theme.light ? "#ffffff" : "#10171c"
                 textFormat: TextEdit.RichText
-                font.pixelSize: body.unit
+                font.pixelSize: body.unit * (segment.part.highlight === "credit" ? 0.8
+                    : segment.part.highlight === "comment" ? 0.875 : 1)
                 readonly property int box: Math.round(body.unit * 1.5)
                 property var failed: []
                 readonly property var matches: (segment.part.emoji || []).filter(e => !failed.includes(e.url))
@@ -151,7 +167,12 @@ Column {
                         event.accepted = true
                     }
                 }
-                readonly property string original: segment.part.markdown
+                readonly property string original: segment.part.highlight
+                    ? "<style>a {color:" + body.blue + ";} .gold {background-color:"
+                        + (theme.light ? "#fcf2d1" : "#554f37") + ";} code {font-family:monospace;}</style>"
+                        + (segment.part.highlight === "credit" ? body.credit(segment.part.source)
+                            : "<p style='white-space:pre-wrap;line-height:150%;margin:0'>" + segment.part.rich + "</p>")
+                    : segment.part.markdown
                     ? DocumentStyle.render(segment.part.rich, body.unit, body.blue, theme.light, figureWidth, heights)
                     : segment.part.rich || (segment.part.text ?
                     backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")

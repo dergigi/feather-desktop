@@ -51,6 +51,7 @@
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
+        <file>ProjectCard.qml</file>
         <file>QuoteCard.qml</file>
         <file>QuotePicker.qml</file>
         <file>RecipeDetails.qml</file>
@@ -130,6 +131,7 @@
         <file>icons/podcast.svg</file>
         <file>icons/polls.svg</file>
         <file>icons/previous.svg</file>
+        <file>icons/project-code.svg</file>
         <file>icons/project.svg</file>
         <file>icons/proof-of-work.svg</file>
         <file>icons/qr-scan.svg</file>
