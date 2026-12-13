@@ -67,6 +67,14 @@ Item {
     property string message: ""
     property string code: ""
     property bool uploadingDraft: false
+    property bool closingDraft: false
+    function closeDraft() {
+        if (!uploadingDraft) { sheet.close(); return }
+        // Keep the draft alive until the bridge has drained any receipts
+        // that crossed the cancellation request on their way back.
+        closingDraft = true
+        if (!editor.cancelling) editor.cancelUpload()
+    }
     property bool awaitingBridge: false
     // The bridge accepts one foreground signer request at a time, even
     // when the user has returned to the feed during approval.
@@ -466,6 +474,13 @@ Item {
             const wasUploading = self.uploadingDraft
             self.uploadingDraft = false
             if (self.writing && wasUploading) editor.uploadComplete(!!data.uploaded)
+            if (wasUploading && self.closingDraft) {
+                self.closingDraft = false
+                if (data.pubkey === undefined && editor.canSave && !editor.composing) {
+                    sheet.close()
+                    return
+                }
+            }
             if (data.uploaded) return
             if (data.missing) {
                 if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
@@ -765,17 +780,27 @@ Item {
             }
 
             spacing: sheet.compactReaction || (sheet.reply && sheet.height < 440) ? 5 : 12
+            Shortcut {
+                sequence: "Ctrl+W"
+                autoRepeat: false
+                enabled: sheet.visible && closeDraftButton.visible && closeDraftButton.enabled
+                    && editor.canSave && !editor.composing
+                    && !editor.previewing && !editor.pickingGif
+                onActivated: self.closeDraft()
+            }
             RowLayout {
                 visible: self.writing
                 Layout.fillWidth: true
                 ToolButton {
-                    enabled: !self.busy
+                    id: closeDraftButton
+                    enabled: !self.busy || (self.uploadingDraft && !self.closingDraft
+                        && editor.canSave && !editor.composing)
                     icon.source: "qrc:/icons/close.svg"
                     icon.color: self.ink
                     Accessible.name: qsTr("Close and keep draft")
                     ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: Accessible.name + "  Esc"
-                    onClicked: sheet.close()
+                    ToolTip.text: Accessible.name + "  Ctrl+W"
+                    onClicked: self.closeDraft()
                 }
                 Item { Layout.fillWidth: true }
                 Avatar {

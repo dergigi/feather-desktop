@@ -416,6 +416,7 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
+        autoRepeat: false
         enabled: self.visible && (self.uploading || self.mining) && !self.cancelling
         onActivated: self.cancelUpload()
     }
