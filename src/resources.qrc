@@ -15,9 +15,11 @@
         <file>DeliveryIndicator.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
+        <file>GifOverlay.qml</file>
         <file>LinkBody.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
+        <file>MentionPicker.qml</file>
         <file>NoteDetails.qml</file>
         <file>NoteTimestamp.qml</file>
         <file>Notification.qml</file>

@@ -7,9 +7,9 @@ function references(tags, text) {
     if (!tags.some(tag => tag[0] === name && tag[1] === value)) tags.push([name, value, ...extra])
   }
   for (const match of text.matchAll(/(?:^|\s)#([\p{L}\p{M}\p{N}_]+)/gu)) add('t', match[1].toLowerCase())
-  for (const match of text.matchAll(/\bnostr:((?:npub|nprofile|note|nevent)1[a-z0-9]{6,2048})\b/gi)) {
+  for (const match of text.matchAll(/\b(?:nostr:((?:note|nevent)1[a-z0-9]{6,2048})|(?:nostr:)?((?:npub|nprofile)1[a-z0-9]{6,2048}))\b/gi)) {
     try {
-      const { type, data } = decode(match[1])
+      const { type, data } = decode(match[1] || match[2])
       if (type === 'npub') add('p', data)
       if (type === 'nprofile') add('p', data.pubkey)
       if (type === 'note') add('q', data)

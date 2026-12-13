@@ -16,7 +16,8 @@ Item {
     property bool cancelling: false
     readonly property bool picture: target === "picture"
     readonly property bool editable: ready && !busy
-    readonly property string text: field.text
+    property var draft: ({})
+    readonly property string text: draft.text || ""
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
     readonly property bool canSend: editable && text.length <= 8000 && !sensitive
         && (attachments.length > 0 || (!picture && text.trim().length > 0))
@@ -37,7 +38,7 @@ Item {
     function save() {
         delay.stop()
         if (!ready || sensitive) return
-        attachmentPicker.save(account, target, text || attachments.length ? {text, attachments} : {})
+        attachmentPicker.save(account, target, text || attachments.length ? {text, attachments, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {
         attachmentPicker.cancel()
@@ -45,7 +46,9 @@ Item {
         else save()
         ready = false
         target = ""
+        mentions.editedAt = -1
         field.clear()
+        draft = ({})
         attachments = []
         preview.close()
     }
@@ -112,12 +115,17 @@ Item {
         function onRestored(account, target, draft) {
             if (account !== self.account || target !== self.target || self.ready) return
             field.text = draft.text || ""
+            draftMentions.restore(field.textDocument, draft, self.blue)
+            self.draft = draftMentions.snapshot(field.textDocument)
             self.attachments = (draft.attachments || []).filter(file => file.source.startsWith("file:///"))
-            self.ready = true
             if (self.quote) {
                 const prefix = self.quote.split("\n").map(line => "> " + line).join("\n") + "\n\n"
                 if (!self.text.startsWith(prefix)) field.insert(0, prefix)
             }
+            self.ready = true
+            self.draft = draftMentions.snapshot(field.textDocument)
+            if (self.quote) delay.restart()
+            mentions.editedAt = -1
             field.cursorPosition = field.length
             field.forceActiveFocus()
         }
@@ -243,16 +251,30 @@ Item {
                     TextArea {
                         id: field
                         readOnly: !self.editable
-                        placeholderText: self.picture ? qsTr("Add a caption…") : qsTr("Write a note")
+                        placeholderText: self.text ? "" : self.picture ? qsTr("Add a caption…") : qsTr("Write a note")
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         color: self.ink
                         font.pixelSize: 17
                         background: Item {}
-                        onTextChanged: if (self.ready) delay.restart()
+                        Keys.onPressed: event => mentions.handle(event)
+                        onTextChanged: {
+                            if (!self.ready) return
+                            self.draft = draftMentions.snapshot(textDocument)
+                            mentions.edited()
+                            delay.restart()
+                        }
                     }
                 }
             }
+        }
+        MentionPicker {
+            id: mentions
+            editor: field
+            accent: self.blue
+            Layout.fillWidth: true
+            available: self.visible && self.editable && !self.sensitive && !preview.visible
+            onWarn: message => self.warning(message)
         }
         Label {
             Layout.fillWidth: true
