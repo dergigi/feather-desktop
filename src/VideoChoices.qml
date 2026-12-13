@@ -12,15 +12,15 @@ Popup {
     readonly property bool captions: category === "subtitles"
     readonly property bool sound: category === "audio"
     readonly property string title: captions ? qsTr("Subtitles") : sound ? qsTr("Audio track") : qsTr("Playback speed")
-    readonly property var labels: !decoder ? [] : captions ? [qsTr("Subtitles off"), ...decoder.subtitleTracks]
+    readonly property var labels: !decoder ? [] : captions ? [qsTr("Subtitles off"), ...(ownerClip?.subtitleTracks || [])]
         : sound ? ownerClip?.audioTracks || [] : speeds.map(value => value + "×")
-    readonly property int selected: !decoder || !ownerClip ? -1 : captions ? decoder.subtitleTrack + 1
+    readonly property int selected: !decoder || !ownerClip ? -1 : captions ? ownerClip.subtitleTrack + 1
         : sound ? ownerClip.audioTrack : speeds.indexOf(ownerClip.rate)
 
     function show(kind) {
         if (!ownerClip?.ready || visible) return
         if (kind === "audio" && !ownerClip.audioTracks.length) { ownerClip.feedback(qsTr("No audio track")); return }
-        if (kind === "subtitles" && !ownerClip.player.subtitleTracks.length) { ownerClip.feedback(qsTr("No subtitles")); return }
+        if (kind === "subtitles" && !ownerClip.subtitleTracks.length) { ownerClip.feedback(qsTr("No subtitles")); return }
         category = kind
         decoder = ownerClip.player
         open()

@@ -16,6 +16,14 @@ Item {
     property string avatar: ""
     property string leasedUrl: ""
     property bool hls: false
+    property var captionNames: []
+    property int externalCaption: -1
+    property int captionRequest: 0
+    property string captionLine: ""
+    readonly property var subtitleTracks: [...(player?.subtitleTracks || []), ...captionNames]
+    readonly property int subtitleTrack: externalCaption >= 0 ? (player?.subtitleTracks.length || 0) + externalCaption
+        : player?.subtitleTrack ?? -1
+    onPositionChanged: if (captionRequest && token) streamCache.captionPosition(token, position)
     property var trackNames: []
     property int trackIndex: -1
     property int pendingTrack: -1
@@ -95,6 +103,10 @@ Item {
     function stop(clearError = true) {
         if (!token) return
         cancelTrack()
+        captionRequest = 0
+        externalCaption = -1
+        captionNames = []
+        captionLine = ""
         trackNames = []
         trackIndex = -1
         controller.remember(self)
@@ -187,8 +199,8 @@ Item {
     }
     function nextSubtitle() {
         if (!surface.hasTracks) return
-        const index = player.subtitleTrack + 1
-        setSubtitle(index < player.subtitleTracks.length ? index : -1)
+        const index = subtitleTrack + 1
+        setSubtitle(index < subtitleTracks.length ? index : -1)
     }
     function cancelTrack() {
         if (pendingToken) streamCache.release(pendingToken)
@@ -211,10 +223,16 @@ Item {
         reveal()
     }
     function setSubtitle(index) {
-        const tracks = player.subtitleTracks
-        player.subtitleTrack = index
-        feedback(player.subtitleTrack < 0 ? qsTr("Subtitles off")
-            : qsTr("Subtitles · %1").arg(tracks[player.subtitleTrack]))
+        if (index >= subtitleTracks.length || index === subtitleTrack) return
+        const remote = index - player.subtitleTracks.length
+        if (captionRequest || remote >= 0) {
+            captionLine = ""
+            externalCaption = Math.max(-1, remote)
+            const request = streamCache.selectCaption(token, externalCaption, position)
+            captionRequest = remote >= 0 ? request : 0
+        }
+        player.subtitleTrack = remote >= 0 ? -1 : index
+        feedback(index < 0 ? qsTr("Subtitles off") : qsTr("Subtitles · %1").arg(subtitleTracks[index]))
     }
     function dim(amount) { surface.gestures?.adjustBrightness(amount) }
     function nextRate() {
@@ -269,6 +287,18 @@ Item {
     Connections {
         target: streamCache
         enabled: !!self.token
+        function onSubtitleOptions(id, names) {
+            if (id === self.token) self.captionNames = names
+        }
+        function onCaptionChanged(request, text, failed) {
+            if (request !== self.captionRequest) return
+            self.captionLine = text
+            if (failed) {
+                self.externalCaption = -1
+                self.captionRequest = 0
+                self.feedback(qsTr("Subtitles unavailable"))
+            }
+        }
         function onSoundtracks(id, names, selected) {
             if (id !== self.token) return
             self.trackNames = names
@@ -301,6 +331,10 @@ Item {
                 self.fraction = self.live ? 0 : 1
                 self.cancelTrack()
                 streamCache.release(old)
+                if (self.externalCaption >= 0) {
+                    self.captionLine = ""
+                    self.captionRequest = streamCache.selectCaption(id, self.externalCaption, self.position)
+                }
                 self.feedback(qsTr("Audio · %1").arg(self.trackNames[self.trackIndex]))
             }
             if (id !== self.token) return
@@ -351,7 +385,7 @@ Item {
             && (!self.ready || !!self.player?.buffering)
         readonly property bool central: self.expanded && height >= 240
         readonly property bool reporting: !!surface.gestures?.reporting
-        readonly property bool hasTracks: self.expanded && self.ready && !!self.player?.subtitleTracks.length
+        readonly property bool hasTracks: self.expanded && self.ready && self.subtitleTracks.length > 0
         Image {
             anchors.fill: parent
             visible: !self.ready && !self.audioOnly
@@ -384,6 +418,24 @@ Item {
             anchors.fill: parent
             visible: self.expanded && surface.showTools
             color: "#38000000"
+        }
+        Text {
+            visible: self.ready && !!self.captionLine
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: surface.showTools ? Math.min(76, parent.height * 0.27) : parent.height * 0.075
+            width: parent.width * 0.9
+            text: self.captionLine
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            font.pixelSize: Math.min(44, Math.max(14, Math.min(parent.width / 28, parent.height / 19)))
+            font.weight: Font.DemiBold
+            color: "white"
+            style: Text.Outline
+            styleColor: "black"
         }
         Loader {
             id: gestureLoader
@@ -626,7 +678,7 @@ Item {
             Action {
                 visible: surface.hasTracks
                 symbol: "subtitles"
-                icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
+                icon.color: self.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
                 hint: qsTr("Subtitles") + "  Shift+C"
                 onClicked: self.controller.chooseVideoOption("subtitles")
             }
