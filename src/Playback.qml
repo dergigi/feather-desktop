@@ -98,7 +98,8 @@ Item {
         && !pinned.paused && !!pinned.player?.playing && pinned.player.loaded
     onKeepScreenOnChanged: displayIdle.setPlaying(manager.Window.window, keepScreenOn)
     readonly property Item stage: screen.contentItem
-    readonly property bool available: !!identity && !suspended && manager.Window.active
+    readonly property bool compactActive: mini.visible && mini.active
+    readonly property bool available: !!identity && !suspended && manager.Window.active && !compactActive
     readonly property var current: {
         if (pinned) return pinned
         let closest = null
@@ -624,7 +625,7 @@ Item {
         }
     }
     component MediaKey: Shortcut { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }
-    component ScreenKey: Shortcut { enabled: manager.fullscreen && !manager.pickingApp && !videoChoices.visible }
+    component ScreenKey: Shortcut { enabled: !manager.compactActive && manager.fullscreen && !manager.pickingApp && !videoChoices.visible }
     Shortcut {
         sequence: "Ctrl+Shift+Space"
         enabled: manager.available && !manager.fullscreen && (!!audio.token || !!manager.current?.audioOnly)

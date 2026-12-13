@@ -68,7 +68,7 @@ ApplicationWindow {
     readonly property bool introducing: !preferences.welcomed && !returning
         && !shares.waiting.length && !shares.pendingLink
     readonly property bool lookup: backend.mode === "lookup"
-    readonly property bool quiet: !introducing && unobstructed
+    readonly property bool quiet: !introducing && unobstructed && !playback.compactActive
     readonly property bool unobstructed: !lookup && clearReader
     readonly property bool clearReader: !playback.choosingSpeed && !firstFollow.visible && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
