@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+Shift+M` to open a compact player for audio or fullscreen video. Skip back 10 seconds, jump ahead 30 seconds in audio or 10 in video, change speed or return to the post.
+- On Linux, run `feather-desktop --player` from another workspace. Add `toggle`, `back`, `forward`, `speed` or `stop` to control playback without opening a window.
+
 ## [0.91.0] - 2026-12-13
 
 ### Added
@@ -975,7 +982,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.91.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.92.0...HEAD
+[0.92.0]: https://github.com/dergigi/feather-desktop/compare/v0.91.0...v0.92.0
 [0.91.0]: https://github.com/dergigi/feather-desktop/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...v0.90.0
 [0.89.0]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...v0.89.0
