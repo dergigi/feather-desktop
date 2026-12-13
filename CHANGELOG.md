@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.157.0] - 2026-12-13
+
+### Added
+
+- With **Remember in desktop keyring** on, the photo carousel in an open thread returns to the same picture after a restart.
+
+### Fixed
+
+- Changing photos in one column no longer moves the carousel in another column.
+- Open the same thread twice and each visit keeps its own expanded replies. Press `Esc` to return to the branches you had open before.
+
 ## [0.156.0] - 2026-12-13
 
 ### Added
@@ -1761,7 +1772,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...HEAD
+[0.157.0]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...v0.157.0
 [0.156.0]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...v0.155.0
 [0.154.0]: https://github.com/dergigi/feather-desktop/compare/v0.153.0...v0.154.0
