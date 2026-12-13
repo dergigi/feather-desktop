@@ -151,7 +151,7 @@ Window {
                 live: false
                 focusPolicy: Qt.NoFocus
                 to: mini.duration || 1
-                value: mini.track?.position || 0
+                value: Math.min(to, mini.track?.position || 0)
                 property int pressedToken: 0
                 onPressedChanged: {
                     if (pressed) pressedToken = mini.track?.token || 0

@@ -13,13 +13,13 @@ Popup {
     readonly property bool sound: category === "audio"
     readonly property string title: captions ? qsTr("Subtitles") : sound ? qsTr("Audio track") : qsTr("Playback speed")
     readonly property var labels: !decoder ? [] : captions ? [qsTr("Subtitles off"), ...decoder.subtitleTracks]
-        : sound ? decoder.audioTracks : speeds.map(value => value + "×")
+        : sound ? ownerClip?.audioTracks || [] : speeds.map(value => value + "×")
     readonly property int selected: !decoder || !ownerClip ? -1 : captions ? decoder.subtitleTrack + 1
-        : sound ? decoder.audioTrack : speeds.indexOf(ownerClip.rate)
+        : sound ? ownerClip.audioTrack : speeds.indexOf(ownerClip.rate)
 
     function show(kind) {
         if (!ownerClip?.ready || visible) return
-        if (kind === "audio" && !ownerClip.player.audioTracks.length) { ownerClip.feedback(qsTr("No audio track")); return }
+        if (kind === "audio" && !ownerClip.audioTracks.length) { ownerClip.feedback(qsTr("No audio track")); return }
         if (kind === "subtitles" && !ownerClip.player.subtitleTracks.length) { ownerClip.feedback(qsTr("No subtitles")); return }
         category = kind
         decoder = ownerClip.player
@@ -29,8 +29,7 @@ Popup {
         if (!ownerClip || !decoder || ownerClip.player !== decoder || index < 0 || index >= labels.length) return
         if (captions) ownerClip.setSubtitle(index - 1)
         else if (sound) {
-            decoder.audioTrack = index
-            ownerClip.feedback(qsTr("Audio · %1").arg(labels[index]))
+            ownerClip.setAudioTrack(index)
         } else {
             ownerClip.videoRate = speeds[index]
             ownerClip.feedback(labels[index])

@@ -16,6 +16,15 @@ Item {
     property string avatar: ""
     property string leasedUrl: ""
     property bool hls: false
+    property var trackNames: []
+    property int trackIndex: -1
+    property int pendingTrack: -1
+    property int pendingToken: 0
+    property bool pendingLive: false
+    property int trackPercent: 0
+    readonly property var audioTracks: trackNames.length ? trackNames : player?.audioTracks || []
+    readonly property int audioTrack: trackNames.length ? trackIndex : player?.audioTrack ?? -1
+    readonly property bool transferring: exporting || !!pendingToken
     property bool segmented: false
     property bool live: false
     property bool promoted: false
@@ -85,6 +94,9 @@ Item {
     }
     function stop(clearError = true) {
         if (!token) return
+        cancelTrack()
+        trackNames = []
+        trackIndex = -1
         controller.remember(self)
         if (audible) controller.audible = null
         const lease = token
@@ -178,6 +190,26 @@ Item {
         const index = player.subtitleTrack + 1
         setSubtitle(index < player.subtitleTracks.length ? index : -1)
     }
+    function cancelTrack() {
+        if (pendingToken) streamCache.release(pendingToken)
+        pendingToken = 0
+        pendingTrack = -1
+        pendingLive = false
+        trackPercent = 0
+    }
+    function setAudioTrack(index) {
+        if (!trackNames.length) {
+            player.audioTrack = index
+            feedback(qsTr("Audio · %1").arg(audioTracks[index]))
+            return
+        }
+        if (exporting) { feedback(exportLabel); return }
+        cancelTrack()
+        if (index === trackIndex) return
+        pendingTrack = index
+        pendingToken = streamCache.switchAudio(token, index)
+        reveal()
+    }
     function setSubtitle(index) {
         const tracks = player.subtitleTracks
         player.subtitleTrack = index
@@ -197,19 +229,20 @@ Item {
             + ":" + pad(sec % 60)
     }
     function cancelCopy() {
+        cancelTrack()
         if (token && exporting) streamCache.cancelExport(token)
     }
     function save() {
-        if (exporting) return
+        if (transferring) return
         if (live) { feedback(qsTr("Live streams can’t be saved")); return }
         if (ready && token) streamCache.save(token, audioOnly)
     }
     function openFile() {
-        if (Qt.platform.os === "linux" && expanded && ready && token && !live && !exporting) controller.openFile()
+        if (Qt.platform.os === "linux" && expanded && ready && token && !live && !transferring) controller.openFile()
     }
     function share() {
         if (live) { copy(); return }
-        if (expanded && ready && !exporting) streamCache.share(token)
+        if (expanded && ready && !transferring) streamCache.share(token)
     }
     function copy() {
         streamCache.copy(sourceUrl)
@@ -236,13 +269,40 @@ Item {
     Connections {
         target: streamCache
         enabled: !!self.token
+        function onSoundtracks(id, names, selected) {
+            if (id !== self.token) return
+            self.trackNames = names
+            self.trackIndex = selected
+        }
         function onSegmented(id, live) {
+            if (id === self.pendingToken) self.pendingLive = live
             if (id !== self.token) return
             self.segmented = true
             self.live = live
             if (live) self.position = 0
         }
         function onAvailable(id, local, message) {
+            if (id === self.pendingToken) {
+                if (message) {
+                    self.cancelTrack()
+                    self.feedback(qsTr("Audio track unavailable"))
+                    return
+                }
+                // A recording needs a seekable file to resume at the current
+                // position. Keep the old decoder playing until that file exists.
+                if (!self.pendingLive && !local.toString()) return
+                const old = self.token
+                movie.active = false
+                self.token = id
+                self.pendingToken = 0
+                self.trackIndex = self.pendingTrack
+                self.live = self.segmented = self.pendingLive
+                if (self.live) self.position = 0
+                self.fraction = self.live ? 0 : 1
+                self.cancelTrack()
+                streamCache.release(old)
+                self.feedback(qsTr("Audio · %1").arg(self.trackNames[self.trackIndex]))
+            }
             if (id !== self.token) return
             self.error = message
             if (message) return
@@ -256,6 +316,7 @@ Item {
             movie.active = true
         }
         function onProgress(id, progress) {
+            if (id === self.pendingToken) self.trackPercent = Math.floor(progress * 100)
             if (id === self.token) self.fraction = progress
         }
     }
@@ -396,17 +457,17 @@ Item {
                 anchors.top: parent.top
                 anchors.margins: 12
                 Action {
-                    visible: !self.exporting
+                    visible: !self.transferring
                     symbol: self.audible ? "volume" : "mute"
                     hint: (self.audible ? qsTr("Mute") : qsTr("Unmute")) + "  U"
                     onClicked: self.sound()
                 }
-                Action { visible: !self.live && !self.exporting; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
-                Action { visible: Qt.platform.os === "linux" && !self.live && !self.exporting; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
-                Action { visible: !self.live && !self.exporting; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
+                Action { visible: !self.live && !self.transferring; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
+                Action { visible: Qt.platform.os === "linux" && !self.live && !self.transferring; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
+                Action { visible: !self.live && !self.transferring; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
                 Label {
-                    visible: self.exporting
-                    text: self.exportLabel
+                    visible: self.transferring
+                    text: self.pendingToken ? qsTr("Loading audio · %1%").arg(self.trackPercent) : self.exportLabel
                     color: surface.ink
                     width: Math.min(implicitWidth, Math.max(0, surface.width - 164))
                     elide: Text.ElideRight
@@ -414,7 +475,7 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                 }
                 ToolButton {
-                    visible: self.exporting
+                    visible: self.transferring
                     text: qsTr("Cancel")
                     height: 42
                     focusPolicy: Qt.NoFocus
@@ -423,7 +484,7 @@ Item {
                     ToolTip.visible: hovered
                     onClicked: self.cancelCopy()
                 }
-                Action { visible: !self.exporting; symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
+                Action { visible: !self.transferring; symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
             }
         }
         Rectangle {
@@ -550,7 +611,7 @@ Item {
                 Material.accent: waveformView.ink
                 from: 0
                 to: self.transport.player?.duration || self.durationMs || 1
-                value: self.transport.position
+                value: Math.min(to, self.transport.position)
                 live: !self.audioOnly
                 onMoved: if (!self.audioOnly || !pressed) self.transport.seekTo(value)
                 onPressedChanged: if (!pressed && self.audioOnly && enabled) self.transport.seekTo(value)
@@ -570,7 +631,7 @@ Item {
                 onClicked: self.controller.chooseVideoOption("subtitles")
             }
             Action {
-                visible: self.expanded && self.ready && self.player.audioTracks.length > 1
+                visible: self.expanded && self.ready && self.audioTracks.length > 1
                 symbol: "settings"
                 hint: qsTr("Audio track") + "  A"
                 onClicked: self.controller.chooseVideoOption("audio")

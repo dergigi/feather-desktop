@@ -200,6 +200,7 @@ Item {
     }
     Connections {
         target: manager.sessionClip
+        function onTokenChanged() { Qt.callLater(manager.publish) }
         function onPlayerChanged() { Qt.callLater(manager.artwork) }
         function onPosterChanged() { Qt.callLater(manager.artwork) }
         function onAvatarChanged() { Qt.callLater(manager.artwork) }
@@ -435,6 +436,7 @@ Item {
     function close() {
         if (!pinned) return
         videoChoices.close()
+        pinned.cancelTrack()
         if (pinned.token) streamCache.cancelExport(pinned.token)
         screen.close()
         manager.Window.window.visibility = oldVisibility
