@@ -44,6 +44,7 @@
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>MentionPicker.qml</file>
+        <file>MiniPlayer.qml</file>
         <file>NoteDetails.qml</file>
         <file>NoteTimestamp.qml</file>
         <file>NoticeStack.qml</file>
@@ -84,6 +85,7 @@
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
         <file>icons/ahead10.svg</file>
+        <file>icons/ahead30.svg</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>

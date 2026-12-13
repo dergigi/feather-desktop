@@ -21,7 +21,8 @@ Item {
         && backend.profile.self?.author === identity ? backend.profile.audioSource : null
     readonly property bool heartPending: !!audioSource && signerAccount.pending("reaction", audioId)
     readonly property bool canHeart: !!audioSource && !audioSource.heartSent && !heartPending
-        && !signerAccount.active && !signerAccount.busy && !fullscreen && !choosingSpeed && !pickingApp && available
+        && !signerAccount.active && !signerAccount.busy && !fullscreen && !choosingSpeed && !pickingApp
+        && (available || (mini.active && mini.visible && sessionClip === audio && !!identity && !suspended))
     function sendHeart() {
         // This is an add-only player action. Never undo another emoji.
         if (canHeart) signerAccount.submitSocial(Object.assign({}, audioSource, {title: audio.title}), "react", "🧡")
@@ -244,12 +245,34 @@ Item {
             if (clip.level > 0) manager.listen(clip)
             else if (clip.audible) manager.audible = null
         }
-        function onRaiseRequested() {
-            const window = manager.Window.window
-            if (window.visibility === Window.Minimized) window.showNormal()
-            window.requestActivate()
-            manager.openTrack(manager.sessionClip)
-        }
+        function onRaiseRequested() { manager.raiseSource() }
+        function onControlsRequested() { mini.present() }
+        function onSkipRequested(forward) { manager.skip(forward) }
+        function onCycleSpeedRequested() { manager.cycleRate() }
+    }
+
+    function raiseSource() {
+        const window = manager.Window.window
+        if (window.visibility === Window.Minimized) window.showNormal()
+        window.requestActivate()
+        openTrack(sessionClip)
+    }
+    function skip(forward) {
+        const clip = sessionClip
+        if (clip?.player?.seekable) clip.seek(forward ? (clip.audioOnly ? 30000 : 10000) : -10000)
+    }
+    function cycleRate() {
+        const clip = sessionClip
+        if (!clip) return
+        if (clip.audioOnly) audioRate = nextSpeed(audioRate)
+        else clip.nextRate()
+    }
+    MiniPlayer { id: mini; controller: manager }
+    Shortcut {
+        sequence: "Ctrl+Shift+M"
+        enabled: manager.available && !manager.fullscreen && !!manager.sessionClip
+        autoRepeat: false
+        onActivated: mini.present()
     }
 
     function remember(clip) {
@@ -570,6 +593,7 @@ Item {
         background: Rectangle { color: "black" }
         // Qt blocks shortcuts outside a modal popup, including its opener.
         contentItem: Item {
+            ScreenKey { sequence: "Ctrl+Shift+M"; autoRepeat: false; onActivated: mini.present() }
             ScreenKey { sequence: "F"; onActivated: manager.close() }
             ScreenKey { sequence: "U"; onActivated: manager.pinned.sound() }
             ScreenKey { sequence: "Ctrl+Space"; onActivated: manager.pinned.toggle() }
@@ -611,7 +635,7 @@ Item {
     }
     Shortcut {
         sequence: "Alt+H"
-        enabled: manager.canHeart
+        enabled: manager.canHeart && manager.available
         autoRepeat: false
         onActivated: manager.sendHeart()
     }

@@ -3862,6 +3862,7 @@ ApplicationWindow {
                         ["Space / Alt+M", qsTr("Gallery controls / more actions")],
                         ["Ctrl+Space", qsTr("Play or pause")],
                         ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
+                        ["Ctrl+Shift+M", qsTr("Open compact player")],
                         ["Alt+H", qsTr("React to the audio post with 🧡")],
                         ["F / U", qsTr("Fullscreen / sound")],
                         ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
