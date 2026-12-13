@@ -15,11 +15,11 @@ Item {
     readonly property real side: Math.floor((width - 16) / 3)
     implicitHeight: side + 4
     Repeater {
-        model: row.tiles
+        model: row.tiles.length
         delegate: AbstractButton {
             id: tile
             required property int index
-            required property var modelData
+            readonly property var modelData: row.tiles[index] || ({note: {}, url: ""})
             width: row.side
             height: width
             x: 4 + index * (width + 4)

@@ -2076,6 +2076,7 @@ ApplicationWindow {
                 function onBeforeUpdate() {
                     if (!lane.restore) {
                         lane.restore = lane.position()
+                        lane.restore.live = true
                         if (lane.view.mode === "thread") {
                             lane.restore.floorId = list.entryId
                             lane.restore.floorOffset = list.entryOffset
@@ -2112,8 +2113,12 @@ ApplicationWindow {
                     const returning = thread && !saved.floorId && first >= 0
                     list.setEntry(floor >= 0 ? floor : returning ? first : focus,
                                   floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
-                    list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
-                    if (list.pinHeader) list.showBeginning()
+                    const reading = saved.live && lane.keyboard && first >= 0
+                    list.pinHeader = alerts.editing || (!thread && !!saved.top && !reading) || !list.count
+                    // ListView already follows inserts above a moving viewport.
+                    // Repositioning during a flick cancels it on every relay burst.
+                    if (saved.live && list.moving) list.pinHeader = false
+                    else if (list.pinHeader) list.showBeginning()
                     else {
                         const anchor = first >= 0 ? first : focus >= 0 ? focus : i
                         list.alignRow(anchor, first >= 0 ? offset : -list.cover)
@@ -2595,9 +2600,8 @@ ApplicationWindow {
                 readonly property real cover: bar.floating && !bar.heading ? fullCover : travel * bar.fraction
                 clip: true
                 model: lane.view
-                cacheBuffer: 0
-                displayMarginBeginning: 160
-                displayMarginEnd: 200
+                // Keep nearby delegates warm without drawing outside the viewport.
+                cacheBuffer: 320
                 // Keep the gesture on the outer list. A short or empty page
                 // still needs vertical drags even when there is no scroll range.
                 flickableDirection: Flickable.VerticalFlick
@@ -2658,8 +2662,10 @@ ApplicationWindow {
                     tailSpace = entryId ? height + entryOffset : 0
                 }
                 function alignRow(index, offset) {
-                    positionViewAtIndex(index, ListView.Beginning)
-                    forceLayout()
+                    if (!itemAtIndex(index)) {
+                        positionViewAtIndex(index, ListView.Beginning)
+                        forceLayout()
+                    }
                     const cell = itemAtIndex(index)
                     fitThread()
                     if (cell) contentY = cell.y + (entryId ? Math.min(offset, Math.max(0, cell.height - cover - 1)) : offset)

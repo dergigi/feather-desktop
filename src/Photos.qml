@@ -56,7 +56,7 @@ Item {
     component Photo: Item {
         id: photo
         required property int index
-        required property string modelData
+        readonly property string modelData: album.photos?.[index] || ""
         readonly property var info: album.mediaInfo?.[modelData]
         readonly property string position: qsTr("Photo %1 of %2").arg(album.startIndex + index + 1).arg(album.total)
         readonly property bool ready: picture.status === Image.Ready && picture.implicitWidth > 1
@@ -141,7 +141,7 @@ Item {
         spacing: 12
         visible: !album.paging
         Repeater {
-            model: album.paging ? [] : album.photos
+            model: album.paging ? 0 : album.count
             delegate: Photo {}
         }
     }
@@ -174,7 +174,7 @@ Item {
         flickableDirection: Flickable.HorizontalFlick
         clip: true
         cacheBuffer: width
-        model: album.paging ? album.photos : []
+        model: album.paging ? album.count : 0
         delegate: Photo {}
         onNaturalHeightChanged: fit()
         onMovementEnded: {

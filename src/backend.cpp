@@ -614,44 +614,100 @@ void Backend::apply(int index, int serial, QVariantList items, QVariantMap profi
                     QSet<QString> hidden, QHash<QString, QJsonObject> profiles) {
     auto *model = column(index);
     if (!model || serial != model->generation || !loggedIn()) return;
+    const bool statusChanged = index == focused && (connected != online || failed != error);
     if (index == focused) {
         mentions.setProfiles(std::move(profiles));
         connected = online;
         failed = error;
     }
     model->apply(std::move(items), std::move(profile), std::move(hidden));
+    if (statusChanged) emit changed();
 }
 
 void FeedColumn::apply(QVariantList items, QVariantMap profile, QSet<QString> hidden) {
-    // Preserve playback and unfinished poll selections when only row contents change.
-    bool reset = rows.size() != items.size() || displayedGeneration != generation;
-    // A parent arriving in place of its placeholder changes the layout
-    // even when the event IDs and order stay the same. Keep delegates alive.
-    bool gapChanged = false;
-    for (int i = 0; !reset && i < rows.size(); ++i) {
-        const auto previous = get(i);
-        const auto next = items.at(i).toMap();
-        reset = previous.value("id") != next.value("id");
-        if (page == "thread" && previous.value("gap") != next.value("gap"))
-            gapChanged = true;
-    }
-    if (reset || gapChanged) emit beforeUpdate();
-    displayedGeneration = generation;
-    metadata = std::move(profile);
+    const bool opening = displayedGeneration != generation;
     hiddenLinks = std::move(hidden);
-    if (reset) {
-        beginResetModel();
-        rows = std::move(items);
-        endResetModel();
-    } else {
+    if (!opening && rows == items) {
+        if (metadata != profile) {
+            metadata = std::move(profile);
+            emit changed();
+        }
+        return;
+    }
+
+    // Live relay batches can insert new posts and evict old ones in the
+    // same frame. Keep the delegates for surviving posts (and their media).
+    auto keys = [](const QVariantList &list) {
+        QStringList ids;
+        ids.reserve(list.size());
+        for (const auto &row : list) ids.append(row.toMap().value("id").toString());
+        return ids;
+    };
+    auto current = keys(rows);
+    const auto next = keys(items);
+    const bool reorder = current != next;
+    bool anchor = opening || reorder;
+    if (!anchor && page == "thread") {
         for (int i = 0; i < items.size(); ++i) {
-            if (rows.at(i) == items.at(i)) continue;
-            rows[i] = items.at(i);
-            emit dataChanged(index(i), index(i), {Qt::UserRole});
+            if (get(i).value("gap") != items.at(i).toMap().value("gap")) {
+                anchor = true;
+                break;
+            }
         }
     }
+    if (anchor) emit beforeUpdate();
+    displayedGeneration = generation;
+    metadata = std::move(profile);
+    if (reorder) {
+        // A grid packs three tiles per row. Inserting a single photo shifts
+        // every row key, so keep the slots and update their tiles in place.
+        const bool grid = page == "photos";
+        const QSet<QString> wanted(next.cbegin(), next.cend());
+        auto remove = [this, &current](int first, int count) {
+            beginRemoveRows({}, first, first + count - 1);
+            rows.remove(first, count);
+            current.remove(first, count);
+            endRemoveRows();
+        };
+        for (int end = current.size(); !grid && end > 0;) {
+            int start = end;
+            while (start && !wanted.contains(current.at(start - 1))) --start;
+            if (start < end) remove(start, end - start);
+            end = start - 1;
+        }
+        const QSet<QString> retained(current.cbegin(), current.cend());
+        for (int i = 0; i < next.size();) {
+            if (i < current.size() && (grid || current.at(i) == next.at(i))) {
+                ++i;
+                continue;
+            }
+            const int from = current.indexOf(next.at(i), i);
+            if (from >= 0) {
+                beginMoveRows({}, from, from, {}, i);
+                rows.move(from, i);
+                current.move(from, i);
+                endMoveRows();
+                ++i;
+                continue;
+            }
+            int end = i + 1;
+            while (end < next.size() && (grid || !retained.contains(next.at(end)))) ++end;
+            beginInsertRows({}, i, end - 1);
+            for (; i < end; ++i) {
+                rows.insert(i, items.at(i));
+                current.insert(i, next.at(i));
+            }
+            endInsertRows();
+        }
+        if (current.size() > next.size()) remove(next.size(), current.size() - next.size());
+    }
+    for (int i = 0; i < items.size(); ++i) {
+        if (rows.at(i) == items.at(i)) continue;
+        rows[i] = items.at(i);
+        emit dataChanged(index(i), index(i), {Qt::UserRole});
+    }
     emit changed();
-    if (reset || gapChanged) emit updated();
+    if (anchor) emit updated();
 }
 
 QVariantList Backend::translatedParts(const QVariantMap &row, const QString &text) const {
