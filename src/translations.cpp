@@ -16,6 +16,11 @@ constexpr int maxCharacters = 200000;
 constexpr int maxResult = 80000;
 constexpr int maxBytes = maxResult * 6 + 1024; // JSON can escape each UTF-16 unit.
 
+QString enginePython() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + "/translation/venv/bin/python";
+}
+
 QString languageName(const QString &code) {
     if (code.isEmpty()) return {};
 #ifdef FEATHER_HAS_ICU
@@ -127,8 +132,7 @@ void Translations::translate(const QString &id, const QString &source, bool sele
     if (input.isEmpty()) return fail("failed");
 
     request = {id, input, selection};
-    const auto python = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-        + "/translation/venv/bin/python";
+    const auto python = enginePython();
     const auto dir = QCoreApplication::applicationDirPath();
     auto script = dir + "/../share/feather-desktop/bridge/translate.py";
     if (!QFileInfo::exists(script)) script = dir + "/bridge/translate.py";
@@ -196,14 +200,13 @@ void Translations::install() {
     // This is the only network-capable translation operation. It runs only
     // after a separate Download click, with language codes and no note data.
     if (!offerSetup || worker || installer) return;
-    const auto python = QStandardPaths::findExecutable("python3");
-    if (python.isEmpty() || QStandardPaths::findExecutable("uv").isEmpty()
-        || QStandardPaths::findExecutable("curl").isEmpty())
-        return emit setupFinished(tr("Install Python 3, uv and curl, then try again."), false);
+    const auto python = unavailable.isEmpty() ? QStandardPaths::findExecutable("python3") : enginePython();
+    if (python.isEmpty() || !QFileInfo(python).isExecutable())
+        return emit setupFinished(tr("Install Python 3 and try again."), false);
     const auto dir = QCoreApplication::applicationDirPath();
     const auto script = dir + "/feather-setup-translation";
     QStringList args{"-I", "-B", script};
-    if (!unavailable.isEmpty()) args << unavailable << target;
+    if (!unavailable.isEmpty()) args << "--models-only" << unavailable << target;
     const auto from = languageName(unavailable), to = targetName();
     installer = new QProcess(this);
     installer->setStandardInputFile(QProcess::nullDevice());
@@ -224,6 +227,8 @@ void Translations::install() {
             finish(tr("Download complete. Press Ctrl+T to try again."), true);
         else if (status == QProcess::NormalExit && code == 2)
             finish(tr("No offline model is available for %1 to %2.").arg(from, to));
+        else if (status == QProcess::NormalExit && code == 3)
+            finish(tr("Install Python 3 with venv and pip, or install uv."));
         else finish(tr("Download failed. Check your connection and free space, then try again."));
     });
     emit installingChanged();

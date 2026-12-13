@@ -9,7 +9,10 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
+import time
+import urllib.request
 import zipfile
 
 
@@ -131,28 +134,43 @@ MODELS = {
 def install_engine(root):
     venv = root / "venv"
     python = venv / "bin" / "python"
-    if not shutil.which("uv"):
-        raise SystemExit("Install uv, then run this command again.")
-    if not python.is_file():
-        subprocess.run(["uv", "--no-config", "venv", "--python", "3.12", venv], check=True)
-    subprocess.run([
-        "uv", "--no-config", "pip", "install", "--python", python,
-        "--only-binary=:all:", "--default-index", "https://pypi.org/simple", *WHEELS,
-    ], check=True)
+    if shutil.which("uv"):
+        if not python.is_file():
+            subprocess.run(["uv", "--no-config", "venv", "--python", "3.12", venv], check=True)
+        install = ["uv", "--no-config", "pip", "install", "--python", python,
+                   "--default-index", "https://pypi.org/simple"]
+    else:
+        # Keep the system interpreter and its packages untouched.
+        try:
+            subprocess.run([sys.executable, "-I", "-m", "venv", venv], check=True)
+        except subprocess.CalledProcessError:
+            print("Install Python 3 with venv and pip, or install uv.", file=sys.stderr)
+            raise SystemExit(3) from None
+        install = [python, "-I", "-m", "pip", "--isolated", "install",
+                   "--disable-pip-version-check", "--progress-bar", "off", "--index-url", "https://pypi.org/simple"]
+    subprocess.run([*install, "--only-binary=:all:", "--no-deps", *WHEELS], check=True)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
 
 
 def download(name, expected, archive):
     url = f"https://argos-net.com/v1/translate-{name}.argosmodel"
     print(f"Downloading {url}", flush=True)
-    subprocess.run([
-        "curl", "--disable", "--fail", "--show-error", "--silent", "--proto", "=https",
-        "--connect-timeout", "15", "--max-time", "900", "--max-filesize", str(400 * 1024 * 1024),
-        "--output", archive, url,
-    ], check=True)
     digest = hashlib.sha256()
-    with archive.open("rb") as package:
-        while chunk := package.read(1024 * 1024):
+    remaining = 400 * 1024 * 1024
+    deadline = time.monotonic() + 900
+    opener = urllib.request.build_opener(NoRedirect)
+    opener.addheaders = [("User-Agent", "Feather-Desktop/1")]
+    with opener.open(url, timeout=30) as response, archive.open("xb") as package:
+        while chunk := response.read1(1024 * 1024):
+            remaining -= len(chunk)
+            if remaining < 0 or time.monotonic() > deadline:
+                raise SystemExit("Language model download exceeded its size or time limit.")
             digest.update(chunk)
+            package.write(chunk)
     if digest.hexdigest() != expected:
         raise SystemExit("Model checksum mismatch. No model was installed.")
 
@@ -213,6 +231,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog="Example: setup-translation es en")
     parser.add_argument("source", nargs="?", help="language to translate from")
     parser.add_argument("target", nargs="?", help="language to translate into")
+    parser.add_argument("--models-only", action="store_true", help="skip engine installation")
     parser.add_argument("--list", action="store_true", help="list direct models without installing")
     args = parser.parse_args()
     if args.list:
@@ -225,13 +244,14 @@ def main():
         pairs = [direct] if direct in MODELS else [f"{args.source}_en", f"en_{args.target}"]
         if args.source == args.target or any(pair not in MODELS for pair in pairs):
             parser.error("No supported translation route. Use --list to see direct models.")
-        if not shutil.which("curl"):
-            raise SystemExit("Install curl, then run this command again.")
+    elif args.models_only:
+        parser.error("--models-only needs a language pair.")
     os.umask(0o077)
     data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
     root = Path(data) / "feather-desktop/translation"
     root.mkdir(parents=True, exist_ok=True)
-    install_engine(root)
+    if not args.models_only:
+        install_engine(root)
     if not pairs:
         print("Offline engine ready. Use --list to choose language pairs.")
     for pair in pairs:

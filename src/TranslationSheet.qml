@@ -119,8 +119,8 @@ Popup {
                 text: sheet.output || (sheet.running ? qsTr("Translating the selected text…")
                     : sheet.reason === "shorter" ? qsTr("Select a shorter passage. Feather can translate up to 20,000 characters at once.")
                     : translations.installing ? qsTr("Downloading… You can close this sheet and keep reading.")
-                    : sheet.reason === "setup" ? qsTr("The translator needs about 550 MiB on disk. Once installed, it can identify the language on your device. Feather asks separately before downloading a language model.")
-                    : sheet.reason === "unavailable" && sheet.detected ? qsTr("Feather detected %1. Download the models for translation into %2? The download can be several hundred megabytes. Your text stays on this device.").arg(sheet.detected).arg(translations.targetName)
+                    : sheet.reason === "setup" ? qsTr("Install the offline translator (about 550 MiB)? Feather asks separately before downloading a language model.")
+                    : sheet.reason === "unavailable" && sheet.detected ? qsTr("Download models for %1 → %2? This can take several hundred megabytes. Your text stays on this device.").arg(sheet.detected).arg(translations.targetName)
                     : qsTr("Couldn’t translate this text offline. Try a longer passage or check your installed language models."))
             }
         }
