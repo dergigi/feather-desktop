@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-13
+
+### Added
+
+- Articles, issues and app descriptions show quoted posts between paragraphs. Click a profile mention to open the profile. References inside code stay literal.
+- Press `Shift+O` to choose a quote with the arrow keys or `J` and `K`. Press `Enter` to open it.
+- Quotes can show an article summary, a recipe, an app, an emoji pack or a media attachment.
+
+### Changed
+
+- `O` opens the first quote in reading order. Feather used to sort quotes by their encoded links.
+- Feather keeps the open document in memory so new relay messages can update names and quoted posts without parsing the whole article again.
+
 ## [0.37.0] - 2026-12-13
 
 ### Added
@@ -449,7 +462,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...v0.35.0
