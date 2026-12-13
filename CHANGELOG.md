@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.124.3] - 2026-12-13
+
+### Fixed
+
+- When new posts arrive at the top of a feed, `Enter` opens the first visible post. If you’ve selected a note or photo with the keyboard, it stays selected.
+- If the first visible post disappears while you’re reading, Feather keeps your place using the next visible post.
+
 ## [0.124.2] - 2026-12-13
 
 ### Fixed
@@ -1393,7 +1400,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...HEAD
+[0.124.3]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...v0.124.3
 [0.124.2]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...v0.124.2
 [0.124.1]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...v0.124.1
 [0.124.0]: https://github.com/dergigi/feather-desktop/compare/v0.123.0...v0.124.0
