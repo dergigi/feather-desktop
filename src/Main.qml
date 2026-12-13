@@ -2048,7 +2048,7 @@ ApplicationWindow {
                 height: 2
                 color: win.blue
             }
-            function position() {
+            function position(live = false) {
                 let i = list.indexAt(10, list.contentY + list.cover + 1)
                 if (i < 0) i = list.currentIndex
                 const first = list.itemAtIndex(i)
@@ -2057,9 +2057,14 @@ ApplicationWindow {
                                id: note.grid?.[lane.gridColumn]?.key || note.id || "",
                                first: first ? lane.view.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
                                top: list.atYBeginning, toolbar: bar.fraction}
-                if (lane.view.mode === "thread" && first) {
-                    // A lookup can replace several gaps at once. Keep only the IDs
-                    // and pixel positions already measured in the visible area.
+                if (live) {
+                    saved.live = true
+                    saved.index = list.currentIndex
+                    saved.firstIndex = i
+                }
+                if ((live || lane.view.mode === "thread") && first) {
+                    // If the top post disappears, keep the next surviving row
+                    // at its measured position instead of jumping to the start.
                     saved.anchors = []
                     for (let j = i; j < list.count; ++j) {
                         const cell = list.itemAtIndex(j)
@@ -2075,8 +2080,7 @@ ApplicationWindow {
                 function onChanged() { win.discover(lane.view.profile.mainCategories) }
                 function onBeforeUpdate() {
                     if (!lane.restore) {
-                        lane.restore = lane.position()
-                        lane.restore.live = true
+                        lane.restore = lane.position(true)
                         if (lane.view.mode === "thread") {
                             lane.restore.floorId = list.entryId
                             lane.restore.floorOffset = list.entryOffset
@@ -2094,7 +2098,7 @@ ApplicationWindow {
                     const focus = thread ? lane.view.locate(lane.view.profile.threadId || "") : -1
                     let first = lane.view.locate(saved.first || "")
                     let offset = saved.offset || 0
-                    if (thread && saved.anchors) {
+                    if (saved.anchors) {
                         for (const candidate of saved.anchors) {
                             const index = lane.view.locate(candidate.id)
                             if (index < 0 || (lane.view.get(index).gap || "") !== candidate.gap) continue
@@ -2103,8 +2107,15 @@ ApplicationWindow {
                             break
                         }
                     }
-                    const selected = lane.view.locate(saved.id || "")
-                    const i = selected >= 0 ? selected : Math.max(0, focus)
+                    // An idle column follows the latest posts. Its implicit
+                    // keyboard target must follow too, including the first tile.
+                    const followTop = saved.live && saved.top && !thread && !lane.keyboard
+                    const selected = followTop ? -1 : lane.view.locate(saved.id || "")
+                    let i = selected >= 0 ? selected : Math.max(0, focus)
+                    if (saved.live && !thread && !followTop && list.count) {
+                        if (first < 0) first = Math.max(0, Math.min(saved.firstIndex, list.count - 1))
+                        if (selected < 0) i = Math.max(0, Math.min(saved.index, list.count - 1))
+                    }
                     lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(saved.id) % 3 : 0
                     list.currentIndex = list.count ? i : -1
                     // Back establishes a new scroll limit at the saved reading
