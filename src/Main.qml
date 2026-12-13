@@ -174,7 +174,10 @@ ApplicationWindow {
     Connections {
         target: backend
         function onChanged() {
-            if (gallery.visible && gallery.gridKeys.length) gallery.refreshGrid()
+            if (gallery.visible && gallery.gridKeys.length) {
+                if (backend.mode === "photos") gallery.refreshGrid()
+                else gallery.close()
+            }
             if (postMenu.visible) {
                 const i = backend.locate(postMenu.row.id)
                 if (i < 0 || backend.get(i).gap) postMenu.close()
@@ -1874,6 +1877,10 @@ ApplicationWindow {
     Album {
         id: gallery
         covered: account.active
+        onMoved: photoIndex => {
+            win.gridColumn = photoIndex % 3
+            win.jump(Math.floor(photoIndex / 3))
+        }
         onAction: (command, row) => {
             if (command === "zap") account.zap(row)
             else if (command === "react") account.react(row)

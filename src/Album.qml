@@ -39,6 +39,7 @@ Popup {
     readonly property bool ready: visible && !covered
     readonly property string current: pictures[index] || ""
     signal action(string command, var note)
+    signal moved(int photoIndex)
     function show(row, at) {
         gridKeys = []
         note = row
@@ -52,7 +53,10 @@ Popup {
     function step(delta) {
         if (index + delta < 0 || index + delta >= pictures.length) return
         index += delta
-        if (gridKeys.length) note = backend.findNote(gridKeys[index])
+        if (gridKeys.length) {
+            note = backend.findNote(gridKeys[index])
+            moved(index)
+        }
         zoom = 1
         reveal()
     }
