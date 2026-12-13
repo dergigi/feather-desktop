@@ -368,7 +368,7 @@ For a zap without a post, `Enter` opens the sender’s profile if they’re iden
 
 Press `Ctrl+3` for public bookmarks or `Ctrl+4` for [people lists](docs/people.png). Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
 
-Feather reads up to 5,000 public entries per tab. Your local saves are under `4`.
+Feather reads up to 5,000 public entries per tab. As you scroll through bookmarks, Feather looks up missing posts and checks for newer versions of articles, even inside an open list. Your local saves are under `4`.
 
 When a bookmark says **Open in browser**, pressing `Enter` sends its public Nostr address to [njump.to](https://njump.to/). The address can include a relay hint from the bookmark. If Feather finds the post while you’re browsing, the preview replaces the link and opens inside Feather. Zapstore apps always open inside Feather.
 
