@@ -39,6 +39,14 @@ Press `N` to write a note. In Photos, `N` starts a photo post. Select text befor
 
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
+## Notifications and public lists
+
+Press `3` for notifications. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them. In this view, `Ctrl+F` searches notifications locally.
+
+Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Feather reads the public references in each list. Press `Enter` to expand a list, then use the arrow keys and `Enter` to open an entry. Your own local saves are under `4`.
+
+Zap activity shows the amount on a public invoice or the face value of a nutzap proof. Check your wallet for payment status. Feather can't redeem nutzaps.
+
 ## Follows and mutes
 
 Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. Followed hashtags appear on Home. Press `0` to read just those tags.
@@ -67,8 +75,11 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
 | `0` | Followed hashtags |
-| `1` / `2` / `3` / `4` | Home / photos / mentions / saved |
+| `1` / `2` / `3` / `4` | Home / photos / notifications / saved locally |
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
+| `Ctrl+1` / `Ctrl+2` | Reactions / podcasts |
+| `Ctrl+3` / `Ctrl+4` | Public bookmarks / people |
+| `Ctrl+5` / `Ctrl+6` / `Ctrl+7` | Apps / emoji packs / zap activity |
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
@@ -89,7 +100,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 
 ## What still needs work
 
-Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. Bookmarks stay on this device and zaps are fixed at 21 sats. The screenshot uses fictional accounts.
+Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Note search covers the local cache. The bookmark key saves locally and zaps are fixed at 21 sats. Podcast cards can play direct audio links. They don’t fetch RSS feeds yet. The screenshot uses fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

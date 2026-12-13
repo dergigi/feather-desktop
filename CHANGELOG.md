@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- Open reactions and podcast references from Home or a profile. Follow a reaction back to the original post with `Enter`.
+- Browse public bookmarks and people lists. Open a list to navigate its entries with the arrow keys.
+- View app descriptions, screenshots, links and emoji packs.
+- See zap and nutzap activity, including comments and links to the posts that received them. Amounts are previews. Check your wallet for payment status.
+
+### Changed
+
+- Press `3` for a searchable notifications feed. Combine filters for replies, reactions, zaps, reposts and mentions.
+- Profiles put replies immediately after posts, as on Android.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
@@ -64,7 +78,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/dergigi/feather-desktop/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/dergigi/feather-desktop/compare/v0.1.0...v0.2.0
