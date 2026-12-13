@@ -297,6 +297,7 @@ ApplicationWindow {
         list.alignRow(index, -list.cover)
     }
     function jump(i) {
+        actionsFor = ""
         if (feedHint.visible) preferences.feedHintSeen = true
         if (i <= 0) bar.fraction = 1
         if (!list.count) return
@@ -324,6 +325,7 @@ ApplicationWindow {
         if (i >= list.count-6) backend.more()
     }
     function scroll(direction) {
+        actionsFor = ""
         if (feedHint.visible) preferences.feedHintSeen = true
         list.pinHeader = false
         const before = list.contentY
@@ -736,8 +738,15 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
     Key { sequence: "Shift+F"; autoRepeat: false; onActivated: win.followHere() }
-    Key { sequence: "Shift+A"; onActivated: win.togglePerson(win.actionToken, win.actionPerson) }
-    Key { sequence: "Shift+R"; onActivated: win.reportPerson(win.actionPerson) }
+    Key {
+        sequence: "Shift+A"
+        autoRepeat: false
+        onActivated: {
+            if (win.actionsFor) win.actionsFor = ""
+            else win.togglePerson(win.actionToken, win.actionPerson)
+        }
+    }
+    Key { sequence: "Shift+R"; onActivated: win.reportPerson(win.revealedPerson || win.actionPerson) }
     Key { sequence: "Shift+M"; autoRepeat: false; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: selectFeed("hashtags") }
     Key { sequence: "Ctrl+0"; onActivated: selectFeed("projects") }
@@ -986,6 +995,8 @@ ApplicationWindow {
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
     property string actionsFor: ""
+    property PersonStrip personControls
+    readonly property var revealedPerson: personControls?.visible ? personControls.person : null
     readonly property color moderation: theme.light ? "#a83838" : "#f1a4a4"
     readonly property string profileToken: "profile/" + backend.target
     readonly property string actionToken: profilePage ? profileToken : current.id || ""
@@ -1011,6 +1022,7 @@ ApplicationWindow {
         } else listEdits.enqueue(3, "p", key, !following(key), person.name || key)
     }
     function followHere() {
+        if (revealedPerson) return editPerson(revealedPerson, false)
         if (hashtag) account.editList(10015, "t", hashtag, !tagFollowed, "#" + hashtag)
         else if (profilePage) editPerson(backend.profile, false)
         else if (picked) editPerson(current, false)
@@ -1026,6 +1038,7 @@ ApplicationWindow {
             editor?.deselect()
     }
     function muteHere() {
+        if (revealedPerson) return editPerson(revealedPerson, true)
         const post = focusedCell?.post
         if (post?.selection) muteSelection(post.selectionRow, post.selection, post.selectedEditor)
         else if (profilePage) editPerson(backend.profile, true)
@@ -1424,19 +1437,45 @@ ApplicationWindow {
         opacity: enabled ? 1 : 0.5
     }
 
+    component AvatarAction: Compact {
+        id: action
+        required property int diameter
+        required property color fill
+        implicitWidth: diameter
+        implicitHeight: diameter
+        padding: Math.min(5, (diameter - 22) / 2)
+        icon.width: 22
+        icon.height: 22
+        background: Rectangle {
+            radius: height / 2
+            color: action.fill
+            border.color: action.hovered ? action.tint : "transparent"
+        }
+    }
+
     component PersonStrip: Row {
         id: strip
         required property var person
         required property string token
         property bool alert: false
         property bool profile: false
+        property int diameter: profile ? 56 : 36
+        readonly property color subdued: theme.light ? "#ffdad6" : "#643033"
         readonly property bool own: win.canDelete(person)
         visible: win.actionsFor === token && (own || win.eligible(person))
+        function registerControls() {
+            if (visible) win.personControls = strip
+            else if (win.personControls === strip) win.personControls = null
+        }
+        Component.onCompleted: registerControls()
+        onVisibleChanged: registerControls()
+        opacity: visible ? 1 : 0
+        Behavior on opacity { enabled: win.animate; NumberAnimation { duration: 130 } }
         HoldAction {
             visible: strip.own
             enabled: win.reading && !account.busy
             width: 40
-            height: 40
+            height: width
             actionKey: strip.token
             glyph: "trash"
             label: qsTr("Hold to request deletion")
@@ -1448,42 +1487,39 @@ ApplicationWindow {
             }
         }
         spacing: 2
-        Compact {
-            visible: !strip.own && !strip.alert
+        AvatarAction {
+            diameter: strip.diameter
+            visible: !strip.own
             readonly property bool active: win.following(strip.person.author)
             enabled: !listEdits.pendingFollows.includes(strip.person.author)
-            glyph: !enabled ? "hourglass" : active ? "person-check" : "plus"
+            glyph: !enabled ? "hourglass" : active ? "person-check" : "person-add"
             hint: active ? qsTr("Unfollow") : qsTr("Follow")
             tint: win.blue
-            onClicked: {
-                win.actionsFor = ""
-                win.editPerson(strip.person, false)
-            }
+            fill: theme.light ? "#e1f2fc" : "#203846"
+            onClicked: win.editPerson(strip.person, false)
         }
-        Compact {
-            id: muteControl
+        AvatarAction {
+            diameter: strip.diameter
+            visible: !strip.own
+            glyph: "report-flag"
+            hint: qsTr("Report account")
+            tint: win.moderation
+            fill: strip.subdued
+            onClicked: win.reportPerson(strip.person)
+        }
+        AvatarAction {
+            diameter: strip.diameter
             visible: !strip.own && (strip.alert || strip.profile)
             readonly property bool active: win.isMuted(strip.person.author)
             glyph: "muted-person"
             hint: active ? qsTr("Unmute") : qsTr("Mute")
             enabled: !listEdits.pendingMutes.includes(strip.person.author)
-            tint: win.moderation
-            background: Rectangle {
-                radius: height / 2
-                color: muteControl.active ? (theme.light ? "#ffdad6" : "#702c2b")
-                    : muteControl.hovered ? win.wash : "transparent"
-            }
+            tint: active ? (theme.light ? "#ffffff" : "#601415") : win.moderation
+            fill: active ? win.moderation : strip.subdued
             onClicked: {
                 if (!strip.profile) win.actionsFor = ""
                 win.editPerson(strip.person, true)
             }
-        }
-        Compact {
-            visible: !strip.own
-            glyph: "report-flag"
-            hint: qsTr("Report account")
-            tint: win.moderation
-            onClicked: win.reportPerson(strip.person)
         }
     }
 
@@ -2096,6 +2132,23 @@ ApplicationWindow {
             }
             ListView {
                 id: list
+                // Keep outside clicks from opening a note, profile or photo.
+                // This child of the scrolling content lets ListView steal drags.
+                MouseArea {
+                    parent: list.contentItem
+                    z: 100
+                    y: list.contentY
+                    width: list.width
+                    height: list.height
+                    visible: !!win.revealedPerson
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: mouse => {
+                        const controls = win.personControls
+                        if (controls && controls.contains(mapToItem(controls, mouse.x, mouse.y)))
+                            mouse.accepted = false
+                    }
+                    onClicked: win.actionsFor = ""
+                }
                 // The rail runs through the center of the 36 px author picture.
                 readonly property int railX: 24 + 18
                 readonly property int actionHeight: 48
@@ -2890,6 +2943,7 @@ ApplicationWindow {
                         onClicked: cell.host.expand()
                     }
                     TapHandler {
+                        enabled: !cell.note.notification
                         acceptedButtons: Qt.RightButton
                         onPressedChanged: if (pressed) cell.contextHandled = false
                         onTapped: Qt.callLater(() => {
@@ -2921,7 +2975,7 @@ ApplicationWindow {
                             width: parent.width - cell.avatarInset
                             spacing: 10
                             Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) } }
-                            PersonStrip { token: cell.note.id; person: cell.note }
+                            PersonStrip { token: cell.note.id; person: cell.note; diameter: 26 }
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
