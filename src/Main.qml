@@ -502,7 +502,7 @@ ApplicationWindow {
             // Pass the original pointer so scoped relay hints survive routing.
             win.go("search", raw)
         }
-        quiet: win.quiet
+        quiet: win.quiet && !shareDrag.active
         blue: win.blue
         panel: win.panel
         onNotice: message => win.notify(message, true)
@@ -970,13 +970,12 @@ ApplicationWindow {
     // Reference actions belong to the page, even when J/K selects a reply.
     readonly property var detailNote: backend.threadNote
     readonly property string publicPointer: profilePage ? backend.npub(backend.target) : detailNote.pointer || ""
+    readonly property string shareLink: !publicPointer || !backend.loggedIn ? ""
+        : (!profilePage && detailNote.kind === 1621 ? "https://gitworkshop.dev/" : "https://njump.to/") + publicPointer
+    readonly property string shareTitle: profilePage ? qsTr("Share profile") : qsTr("Share note")
     function copyReference(web) {
         if (!publicPointer) return
-        if (profilePage) backend.copyNpub(backend.target, web)
-        else {
-            const prefix = detailNote.kind === 1621 ? "https://gitworkshop.dev/" : "https://njump.to/"
-            backend.copySelection((web ? prefix : "nostr:") + publicPointer)
-        }
+        backend.copySelection(web ? shareLink : profilePage ? publicPointer : "nostr:" + publicPointer)
         notify(web ? qsTr("Share link copied") : qsTr("Copied"))
     }
     function referenceActions() {
@@ -987,11 +986,15 @@ ApplicationWindow {
     onPublicPointerChanged: if (referenceMenu?.visible) referenceMenu.close()
     component ReferenceKey: Shortcut { enabled: win.reading && !!win.publicPointer; autoRepeat: false }
     ReferenceKey { sequence: "Alt+M"; onActivated: win.referenceActions() }
+    ReferenceKey { sequence: "Ctrl+Shift+S"; onActivated: appPicker.share() }
     ReferenceKey { sequence: "Alt+L"; onActivated: win.copyReference(true) }
     ReferenceKey { sequence: "Ctrl+Shift+Y"; onActivated: win.copyReference(false) }
     ReferenceKey { sequence: "Alt+O"; onActivated: appPicker.show() }
     AppPicker {
         id: appPicker
+        webLink: win.shareLink
+        shareTitle: win.shareTitle
+        onCopyLink: win.copyReference(true)
         uri: !backend.loggedIn ? "" : gallery.visible ? "image:" + gallery.current
             : playback.fullscreen ? "video:" + playback.pinned.token
             : win.publicPointer ? "nostr:" + win.publicPointer : ""
@@ -1641,9 +1644,18 @@ ApplicationWindow {
                     spacing: 6
                     IconButton {
                         visible: !!win.publicPointer
-                        glyph: "link"
-                        hint: qsTr("Copy share link (Alt+L)")
-                        onClicked: win.copyReference(true)
+                        glyph: "share"
+                        hint: win.shareTitle + " (Ctrl+Shift+S)"
+                        onClicked: appPicker.share()
+                        DragHandler {
+                            id: shareDrag
+                            target: null
+                            acceptedButtons: Qt.LeftButton
+                        }
+                        Drag.active: shareDrag.active
+                        Drag.dragType: Drag.Automatic
+                        Drag.supportedActions: Qt.CopyAction
+                        Drag.mimeData: ({"text/plain": win.shareLink, "text/uri-list": win.shareLink})
                     }
                     IconButton {
                         id: moreReference
@@ -3707,6 +3719,7 @@ ApplicationWindow {
                         ["Ctrl+R", qsTr("Refresh")],
                         ["Alt+D", qsTr("Reader status and connection details")],
                         ["Alt+M", qsTr("Thread or profile actions")],
+                        ["Ctrl+Shift+S", qsTr("Share a note or profile")],
                         ["Alt+L", qsTr("Copy share link")],
                         ["Ctrl+Shift+Y", qsTr("Copy thread reference or npub")],
                         ["Alt+O", qsTr("Open in another Nostr app")],

@@ -46,7 +46,6 @@ public:
     Q_INVOKABLE QString mutePhrase(QString selection, QString body, QString title) const;
     Q_INVOKABLE void previewMute(QString key, int state);
     Q_INVOKABLE QString npub(QString key) const;
-    Q_INVOKABLE void copyNpub(QString key, bool webLink);
     Q_INVOKABLE void searchNotifications(QString query);
     Q_INVOKABLE void requestContacts(QStringList keys);
     Q_INVOKABLE void requestSplitProfiles(QStringList keys);

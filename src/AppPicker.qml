@@ -6,6 +6,12 @@ import QtQuick.Layouts
 Popup {
     id: picker
     required property string uri
+    required property string webLink
+    required property string shareTitle
+    readonly property bool sharing: requested.startsWith("https:")
+    readonly property string current: sharing ? webLink : uri
+    property string qr: ""
+    signal copyLink()
     required property color ink
     required property color accent
     required property color panel
@@ -14,6 +20,12 @@ Popup {
     signal prepareFile()
     property var entries: []
     property string requested: ""
+    function share() {
+        if (!webLink || requested) return
+        requested = webLink
+        qr = incomingMedia.shareQr(webLink)
+        incomingMedia.chooseApp(webLink)
+    }
     function show() {
         if (!uri || requested) return
         if (Qt.platform.os === "linux") requested = uri
@@ -22,11 +34,13 @@ Popup {
     }
     function choose(index) {
         const app = entries[index]
-        if (!app || !uri || requested !== uri) return
-        incomingMedia.openApp(uri, app.id)
+        if (!app || !current || requested !== current) return
+        if (sharing && !app.id) copyLink()
+        else incomingMedia.openApp(current, app.id)
         close()
     }
-    onUriChanged: {
+    onCurrentChanged: {
+        if (requested === current) return
         if (requested) incomingMedia.dismissFile()
         requested = ""
         close()
@@ -34,7 +48,13 @@ Popup {
     Connections {
         target: incomingMedia
         function onApplicationsFound(link, apps) {
-            if (link !== picker.requested || link !== picker.uri) return
+            if (link !== picker.requested || link !== picker.current) return
+            if (picker.sharing) {
+                picker.entries = [{id: "", name: qsTr("Copy share link")}, ...apps.map(app =>
+                    ({id: app.id, name: qsTr("Email with %1").arg(app.name)}))]
+                picker.open()
+                return
+            }
             if (!apps.length) {
                 picker.requested = ""
                 if (picker.media) incomingMedia.dismissFile()
@@ -49,7 +69,8 @@ Popup {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(420, parent.width - 32)
-    height: Math.min(476, 80 + entries.length * 52, parent.height - 32)
+    readonly property int qrSize: qr && parent.height >= 392 ? Math.min(256, width - 48, parent.height - 272) : 0
+    height: Math.min(476 + qrSize, (sharing ? 126 + qrSize : 80) + entries.length * 52, parent.height - 32)
     modal: true
     focus: true
     padding: 18
@@ -58,6 +79,7 @@ Popup {
     onOpened: { choices.currentIndex = 0; choices.positionViewAtBeginning(); choices.forceActiveFocus() }
     onClosed: {
         incomingMedia.dismissFile()
+        qr = ""
         entries = []
         requested = ""
     }
@@ -65,9 +87,30 @@ Popup {
         Label {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: picker.media ? qsTr("Open file in another app") : qsTr("Open in another Nostr app")
+            text: picker.sharing ? picker.shareTitle : picker.media ? qsTr("Open file in another app") : qsTr("Open in another Nostr app")
             color: picker.ink
             font.weight: Font.DemiBold
+            padding: 6
+        }
+        Image {
+            visible: picker.sharing && picker.qrSize >= 120
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: picker.qrSize
+            Layout.preferredHeight: picker.qrSize
+            source: picker.qr
+            smooth: false
+            cache: false
+            Accessible.name: picker.webLink
+        }
+        Label {
+            visible: picker.sharing
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: picker.webLink
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            font.pixelSize: 13
+            color: picker.ink
             padding: 6
         }
         ListView {

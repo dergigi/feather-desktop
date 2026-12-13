@@ -610,11 +610,6 @@ QString Backend::npub(QString key) const {
     return loggedIn() && Nostr::isId(key) ? Nostr::encode(key, true) : QString();
 }
 
-void Backend::copyNpub(QString key, bool webLink) {
-    const auto value = npub(key);
-    if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.to/" + value : value);
-}
-
 void Backend::prefetchImages(int first, int last, bool previews) {
     if (!media || !loggedIn()) return;
     if (displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications")
