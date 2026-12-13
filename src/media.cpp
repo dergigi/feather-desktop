@@ -32,7 +32,8 @@
 #include <optional>
 
 namespace {
-constexpr qint64 maxDownload = 8 * 1024 * 1024;
+constexpr qint64 smallImageLimit = 8 * 1024 * 1024; // Animation and cached artwork
+constexpr qint64 photoLimit = 50 * 1024 * 1024;
 
 bool secureImage(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
@@ -47,13 +48,51 @@ struct ImageSource {
     Blossom::Source blob;
 
     explicit ImageSource(const QString &value) : raw(value), url(QUrl::fromEncoded(value.toUtf8())), blob(Blossom::Source::forMedia(value)) {}
-    qint64 limit() const { return blob.isUpload() ? 20 * 1024 * 1024 : maxDownload; }
+    qint64 limit() const { return blob.isUpload() ? 20 * 1024 * 1024 : photoLimit; }
     QString path(const MediaDisk &disk, const QString &account) const {
         if (blob.valid()) return blob.size > limit() ? QString{} : disk.path(account, raw);
         return secureImage(url) ? disk.path(account, url) : QString{};
     }
     bool verified(QByteArrayView data) const {
         return !data.isEmpty() && data.size() <= limit() && (!blob.valid() || blob.matches(data));
+    }
+};
+
+// Keep only small transfers in memory while other downloads are in flight.
+// The loader verifies and decodes one completed body at a time.
+class ImageBody {
+    QByteArray small;
+    QTemporaryFile spill;
+    qint64 received = 0;
+    const qint64 limit;
+public:
+    explicit ImageBody(qint64 limit) : limit(limit) {}
+
+    bool drain(QNetworkReply *reply) {
+        while (reply->bytesAvailable() > 0) {
+            if (reply->bytesAvailable() > limit - received) return false;
+            const auto part = reply->read(64 * 1024);
+            if (part.isEmpty()) return false;
+            received += part.size();
+            if (received <= 1024 * 1024) {
+                small.append(part);
+                continue;
+            }
+            if (!spill.isOpen()) {
+                if (!spill.open() || spill.write(small) != small.size()) return false;
+                small = {};
+            }
+            if (spill.write(part) != part.size()) return false;
+        }
+        return true;
+    }
+
+    QByteArray take() {
+        if (!spill.isOpen()) return std::move(small);
+        if (!spill.flush() || !spill.seek(0)) return {};
+        auto bytes = spill.read(received);
+        if (bytes.size() != received) return {};
+        return bytes;
     }
 };
 
@@ -68,7 +107,7 @@ struct Gif {
 
     bool load(const QByteArray &data, qint64 budget) {
         bytes.setData(data);
-        if (bytes.size() > maxDownload || !bytes.open(QIODevice::ReadOnly)) return false;
+        if (bytes.size() > smallImageLimit || !bytes.open(QIODevice::ReadOnly)) return false;
         reader = std::make_unique<QImageReader>(&bytes);
         const auto size = reader->size();
         pixels = qint64(size.width()) * size.height();
@@ -127,7 +166,13 @@ public:
         if (format != "jpeg" && format != "png" && format != "webp" && format != "gif" && format != "avif")
             return false;
         const QSize pixels = reader.size();
-        if (pixels.isEmpty() || qint64(pixels.width()) * pixels.height() > 24000000)
+        if (pixels.isEmpty()) return false;
+        const auto area = qint64(pixels.width()) * pixels.height();
+        // Full-resolution phone JPEGs can be downsampled during decoding.
+        // Keep the existing pixel budget for formats that decode a full frame.
+        if (area > 24000000 && (area > 64000000 || format != "jpeg"
+            || !reader.supportsOption(QImageIOHandler::ScaledSize)
+            || (!avatar && (size.isEmpty() || qint64(size.width()) * size.height() > 24000000))))
             return false;
         reader.setAutoTransform(true);
         if (avatar) AvatarThumbnail::prepare(reader, pixels);
@@ -216,7 +261,7 @@ public:
             file.setFileName(image->path(disk, key));
         }
         if (file.fileName().isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
-            || file.size() > maxDownload) return false;
+            || file.size() > smallImageLimit) return false;
         // VP8X flag 1 identifies an animation. Avoid reading static WebP
         // posters back from disk each time the viewport moves.
         const auto header = file.peek(21);
@@ -226,7 +271,7 @@ public:
         qint64 budget = 8000000;
         for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
         auto gif = std::make_shared<Gif>();
-        const auto data = file.read(maxDownload + 1);
+        const auto data = file.read(smallImageLimit + 1);
         if ((image && !image->verified(data)) || !gif->load(data, budget)) return false;
         playing.insert(token, gif);
         return true;
@@ -250,8 +295,8 @@ public:
     QImage cachedArtwork(const QString &path, const ImageSource *image = nullptr) {
         QFile file(path);
         if (path.isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
-            || file.size() > (image ? maxDownload : 512000)) return {};
-        const auto bytes = file.read(maxDownload + 1);
+            || file.size() > (image ? smallImageLimit : 512000)) return {};
+        const auto bytes = file.read(smallImageLimit + 1);
         Request decoded;
         decoded.size = QSize(512, 512);
         if ((image && !image->verified(bytes)) || !decoded.decode(bytes)
@@ -397,8 +442,8 @@ public:
         // A full-size gallery image or a pre-thumbnail cache is still a
         // useful placeholder. It does not establish this week's freshness.
         QFile file(original);
-        if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly) && file.size() <= maxDownload) {
-            const auto bytes = file.read(maxDownload + 1);
+        if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly) && file.size() <= smallImageLimit) {
+            const auto bytes = file.read(smallImageLimit + 1);
             if (source.verified(bytes) && request->decode(bytes)) {
                 disk.touch(file);
                 thumbnail(request, 0);
@@ -575,15 +620,15 @@ public:
         query.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
         const auto &blob = job->source.blob;
         if (blob.valid()) query.setRawHeader("Accept-Encoding", "identity");
+        query.setTransferTimeout(blob.valid() ? 8000 : 20000);
         auto *reply = job->reply = network->get(query);
-        const auto limit = blob.size > 0 ? blob.size : maxDownload;
-        reply->setReadBufferSize(limit + 1);
-        QTimer::singleShot(blob.valid() ? 8000 : 12000, reply, &QNetworkReply::abort);
-        connect(reply, &QIODevice::readyRead, job, [job, reply, limit] {
-            if (job->request->canceled || reply->bytesAvailable() > limit)
-                reply->abort();
+        const auto limit = blob.size > 0 ? blob.size : job->source.limit();
+        auto body = std::make_shared<ImageBody>(limit);
+        reply->setReadBufferSize(128 * 1024);
+        connect(reply, &QIODevice::readyRead, job, [job, reply, body] {
+            if (job->request->canceled || !body->drain(reply)) reply->abort();
         });
-        connect(reply, &QNetworkReply::finished, job, [this, job, reply] {
+        connect(reply, &QNetworkReply::finished, job, [this, job, reply, body] {
             job->reply = nullptr;
             reply->disconnect(job);
             reply->deleteLater();
@@ -598,8 +643,8 @@ public:
                     return next(job);
                 return lookup(job, reply->url().resolved(target));
             }
-            if (status != 200 || reply->bytesAvailable() > job->source.limit()) return next(job);
-            const auto bytes = reply->readAll();
+            if (status != 200 || !body->drain(reply)) return next(job);
+            const auto bytes = body->take();
             if (!job->source.verified(bytes)) return next(job);
             if (request->decode(bytes) && request->generation == disk.generation()) {
                 save(job->file, bytes);
