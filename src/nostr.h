@@ -11,12 +11,13 @@ struct Event {
     QVariantMap zap;
     QMap<QString, QString> mentions, quotes, quoteAuthors, tags;
     QStringList photos;
-    struct UntypedLink {
-        QString published, lookup, poster;
-        int precedingPhotos;
-        double videoRatio;
+    struct Attachment {
+        enum Kind { Unknown, Photo, Video, Audio } kind;
+        QString url, lookup, poster;
+        double ratio = 0;
+        bool hls = false;
     };
-    QList<UntypedLink> untyped;
+    QList<Attachment> attachments;
     QMap<QString, QString> resolvedLinks;
     QString video, audio, poster, address, parentAddress, rootAddress;
     double videoRatio = 0;

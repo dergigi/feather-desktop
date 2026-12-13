@@ -358,11 +358,13 @@ void parse(Nostr::Event &e) {
     // Consume every reference as a whole, including an unescaped https://
     // inside an xs parameter. A server hint alone is never an attachment.
     static const QRegularExpression link(R"((?:https?://|blossom:)[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
+    const auto tagged = std::exchange(urls, QStringList{});
     for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {
         auto url = it.next().captured();
         while (!url.isEmpty() && QStringLiteral(".,)]!?…").contains(url.back())) url.chop(1);
         urls << url;
     }
+    urls += tagged;
     urls.removeDuplicates();
     for (const auto &url : std::as_const(urls)) {
         QString ext;
@@ -382,25 +384,57 @@ void parse(Nostr::Event &e) {
         const bool movie = mime.startsWith("video/") || playlist;
         const bool audio = mime.startsWith("audio/");
         const bool inferred = !image && !movie && !audio;
+        using Media = Nostr::Event::Attachment;
+        Media item{Media::Unknown, url, {}, posters.value(url), ratios.value(url)};
         if (audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
-            if (e.audio.isEmpty()) e.audio = url;
+            item.kind = Media::Audio;
         } else if (image || (inferred && QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
-            if (e.photos.size() < 32) e.photos << url;
+            item.kind = Media::Photo;
         } else if (movie || QStringList{"mp4","m4v","mov","webm","m3u8"}.contains(ext)
                    || (video(e.kind) && (types.contains(url) || url == legacyVideo))) {
-            if (e.video.isEmpty()) {
-                e.video = url;
-                e.hls = playlist || ext == "m3u8";
-            }
-        } else if (e.kind == 20 && types.contains(url) && e.photos.size() < 32) {
-            e.photos << url;
+            item.kind = Media::Video;
+            item.hls = playlist || ext == "m3u8";
+        } else if (e.kind == 20 && types.contains(url)) {
+            item.kind = Media::Photo;
         } else if (mime.isEmpty() && !url.startsWith("blossom:")) {
-            e.untyped.append({url, QUrl(url).toString(QUrl::FullyEncoded | QUrl::RemoveFragment),
-                              posters.value(url), int(e.photos.size()), ratios.value(url)});
-        }
+            item.lookup = QUrl(url).toString(QUrl::FullyEncoded | QUrl::RemoveFragment);
+        } else continue;
+        e.attachments.append(item);
     }
-    e.videoRatio = ratios.value(e.video);
-    e.poster = posters.value(e.video.isEmpty() ? e.audio : e.video);
+    indexMedia(e);
+}
+
+// The feed filters and gallery need a summary even before previews resolve.
+// Keep unknown slots in place so completion order never changes playback order.
+void indexMedia(Nostr::Event &e) {
+    using Media = Nostr::Event::Attachment;
+    e.photos.clear();
+    e.video.clear();
+    e.audio.clear();
+    e.poster.clear();
+    e.videoRatio = 0;
+    e.hls = false;
+    QSet<QString> seen;
+    const int limit = video(e.kind) ? 1 : 32;
+    e.attachments.removeIf([&](const Media &item) {
+        if (seen.size() >= limit) return true;
+        if (item.kind == Media::Unknown) return false;
+        if (seen.contains(item.url)) return true;
+        seen.insert(item.url);
+        if (item.kind == Media::Photo) e.photos << item.url;
+        if (item.kind == Media::Video && e.video.isEmpty()) {
+            e.video = item.url;
+            e.videoRatio = item.ratio;
+            e.hls = item.hls;
+            e.poster = item.poster;
+        }
+        if (item.kind == Media::Audio && e.audio.isEmpty()) {
+            e.audio = item.url;
+            if (e.video.isEmpty()) e.poster = item.poster;
+        }
+        return false;
+    });
+    e.resolvedLinks.removeIf([&](auto it) { return !seen.contains(it.value()); });
     if (e.poster.isEmpty()) e.poster = mediaSource(e.tags.value("image"));
     e.photo = e.photos.value(0);
 }

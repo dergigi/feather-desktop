@@ -14,6 +14,7 @@ bool readable(int kind);
 bool video(int kind);
 bool voice(int kind);
 bool hlsMime(const QString &normalizedMime);
+void indexMedia(Nostr::Event &event);
 void parse(Nostr::Event &event);
 QJsonArray kinds(const QString &feed);
 bool matches(const Nostr::Event &event, const QString &feed);
