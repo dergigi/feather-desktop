@@ -20,7 +20,7 @@ QString normalized(QString raw) {
     raw = raw.normalized(QString::NormalizationForm_KC).toLower();
     // Reject secrets before punctuation removal or truncation can disguise them.
     static const QRegularExpression secret(
-        R"((?:nsec|ncryptsec|nbunksec)1|(?:nostr\+?walletconnect|bunker|nostrconnect):|[0-9a-f]{64}|\b(?:xprv|tprv|lnbc|lnurl1)|private key)");
+        R"(gnb_|(?:nsec|ncryptsec|nbunksec)1|(?:nostr\+?walletconnect|bunker|nostrconnect):|[0-9a-f]{64}|\b(?:xprv|tprv|lnbc|lnurl1)|private key)");
     if (secret.match(raw).hasMatch()) return {};
     static const QRegularExpression unwanted(R"([^\p{L}\p{N}\p{M}\p{So}\x{200D}\x{FE0F}'\s])");
     auto points = raw.replace(unwanted, " ").simplified().toStdU32String();
@@ -73,8 +73,8 @@ QVariantList parse(const QJsonArray &items) {
 }
 
 GifSearch::GifSearch(QByteArray apiKey, QObject *parent) : QObject(parent), token(apiKey.trimmed()) {
-    if (token.size() > 4096 || std::any_of(token.cbegin(), token.cend(),
-            [](unsigned char c) { return c <= 32 || c >= 127; })) token.clear();
+    static const QRegularExpression keyPattern(R"(\Agnb_[A-Za-z0-9_-]+\z)");
+    if (token.size() > 4096 || !keyPattern.match(QString::fromLatin1(token)).hasMatch()) token.clear();
     retry.setSingleShot(true);
     retry.setTimerType(Qt::PreciseTimer);
     connect(&retry, &QTimer::timeout, this, &GifSearch::changed);
@@ -170,7 +170,7 @@ void GifSearch::finish() {
     } else if (status == 429) {
         bool ok;
         const auto seconds = response->rawHeader("Retry-After").toLongLong(&ok);
-        const int delay = ok ? qBound<qint64>(1, seconds, 3600) * 1000 : 60000;
+        const int delay = ok ? std::clamp<qint64>(seconds, 1, 3600) * 1000 : 60000;
         blockedUntil = QDeadlineTimer(delay);
         failure = tr("Too many searches. Please wait before trying again.");
         canRetry = true;
