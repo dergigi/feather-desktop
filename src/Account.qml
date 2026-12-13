@@ -74,7 +74,7 @@ Item {
     function editMute(person, add) {
         if (busy || !pubkey || !person?.author || person.author === pubkey) return
         editList(10000, "p", person.author, add, person.name || person.author)
-        if (knownMutes()) submit()
+        submit()
     }
     function unlockList(event) { open("unlockList", event) }
     function listTitle() {
@@ -237,8 +237,8 @@ Item {
                 if (self.writing) editor.updateUpload(data.progress)
                 return
             }
-            if (self.busy && self.mode === "editList" && self.row.kind === 10000 && self.row.tag === "p")
-                self.muteFinished(self.row.target, data.event?.id || "")
+            const accountMute = self.busy && self.mode === "editList" && self.row.kind === 10000 && self.row.tag === "p"
+            if (accountMute && !data.sent) self.muteFinished(self.row.target, "")
             self.preparingQr = false
             self.busy = false
             if (data.missing) {
@@ -288,6 +288,7 @@ Item {
             if (data.sent) {
                 if (data.event) self.published(data.event)
                 if (data.unlocked && data.privateTags) backend.unlock(data.unlocked, data.privateTags)
+                if (accountMute) self.muteFinished(self.row.target, data.event?.id || "")
                 self.mode = "done"
                 self.message = data.sent
                 finish.restart()
