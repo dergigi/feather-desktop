@@ -140,7 +140,7 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 ## Reading and posting
 
-In a narrow window, use the switcher at the bottom to choose [one feed](docs/feed.png). At 920 pixels wide, the switcher gives way to two columns. Every extra 460 pixels makes room for another feed. Narrow the window again and the feed you’re reading stays in view.
+In a narrow window, use the switcher at the bottom to choose [one feed](docs/feed.png). At 740 pixels wide, the switcher gives way to two columns. Each extra 370 pixels makes room for another feed. At 1480 pixels, you can see four feeds. Narrow the window again and the feed you’re reading stays in view.
 
 The columns follow the same order as the switcher. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
 
@@ -208,7 +208,7 @@ On Linux, linked videos can start playing while they download. The same [streami
 
 Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
 
-Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
+Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the reader or copy them and press `Ctrl+V`, even in Search. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
 Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 

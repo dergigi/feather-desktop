@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-13
+
+### Changed
+
+- Two feeds fit in a 740-pixel window and four fit at 1480 pixels. Notes use the desktop font size with less space between them. The toolbar and compose button are smaller too.
+- Open a file with Feather while you’re in Search, Settings or the gallery and the composer opens straight away. If you’re writing a reply, the file joins that draft.
+
+### Fixed
+
+- Widening the window to reveal Search keeps keyboard focus on the feed you’re reading.
+
 ## [0.123.0] - 2026-12-13
 
 ### Changed
@@ -1367,7 +1378,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.123.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...HEAD
+[0.124.0]: https://github.com/dergigi/feather-desktop/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/dergigi/feather-desktop/compare/v0.122.0...v0.123.0
 [0.122.0]: https://github.com/dergigi/feather-desktop/compare/v0.121.0...v0.122.0
 [0.121.0]: https://github.com/dergigi/feather-desktop/compare/v0.120.0...v0.121.0
