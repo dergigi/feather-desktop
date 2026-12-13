@@ -29,6 +29,7 @@ Item {
     readonly property string mirrorWarning: failedServers.length
         ? qsTr("Uploaded, but these servers didn’t confirm a copy: %1").arg(failedServers.join(", ")) : ""
     onLocalFilesChanged: syncAttachments()
+    onAttachmentsChanged: completed = false
     // Some Blossom URLs have no extension. Match whole links even when
     // the general preview scanner cannot infer their media type.
     function uploadPositions() {
@@ -71,6 +72,18 @@ Item {
     property var incoming: []
     property bool pickWhenReady: false
     property var progress: ({})
+    readonly property int percent: progress.percent ?? -1
+    property bool completed: false
+    Timer {
+        interval: 4000
+        running: self.completed && self.visible && Qt.application.state === Qt.ApplicationActive
+        onTriggered: self.completed = false
+    }
+    function uploadComplete() {
+        // Only the final bridge acknowledgement ends the batch. Individual
+        // servers can report 100% before the next mirror or file starts.
+        completed = ready && !cancelling && attachments.some(file => file.source === progress.source && file.upload)
+    }
     property bool cancelling: false
     readonly property bool picture: target === "picture"
     readonly property bool editable: ready && !busy
@@ -91,6 +104,7 @@ Item {
 
     function openDraft(key, id, selected = "", person = {}, reference = "") {
         preview.index = 0
+        completed = false
         ready = false
         account = key
         target = id
@@ -109,6 +123,7 @@ Item {
         attachmentPicker.cancel()
         if (sent) attachmentPicker.save(account, target, {})
         else save()
+        completed = false
         ready = false
         draftRequest = 0
         target = ""
@@ -226,6 +241,7 @@ Item {
         }
     }
     function beginUpload() {
+        completed = false
         save()
         progress = ({})
         cancelling = false
@@ -263,7 +279,7 @@ Item {
         const index = attachments.findIndex(file => file.source === source)
         if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
-    function status() {
+    function status(compact = false) {
         if (cancelling) return qsTr("Cancelling…")
         const labels = {
             "Looking up servers": qsTr("Finding your Blossom servers…"),
@@ -274,7 +290,7 @@ Item {
             "Waiting for signer": qsTr("Approve upload in your signer"),
             "Connecting": qsTr("Connecting…"),
             "mining": qsTr("Computing proof of work…"),
-            "Uploading": qsTr("Uploading %1%").arg(progress.percent || 0),
+            "Uploading": compact ? qsTr("Uploading…") : qsTr("Uploading %1%").arg(progress.percent || 0),
             "Uploaded": qsTr("Uploaded"),
             "Mirroring": qsTr("Mirroring…")
         }
@@ -415,7 +431,7 @@ Item {
                             required property var modelData
                             required property int index
                             height: strip.height
-                            width: height
+                            width: Math.min(height, strip.width)
                             color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
                             radius: 16
                             Image {
@@ -512,31 +528,33 @@ Item {
                             anchors.centerIn: parent
                             width: parent.width - 12
                             visible: self.busy
-                            ProgressBar {
-                                Layout.fillWidth: true
-                                indeterminate: visible && self.progress.percent === undefined
-                                value: (self.progress.percent || 0) / 100
+                            spacing: 3
+                            UploadRing {
+                                Layout.alignment: Qt.AlignHCenter
+                                visible: tray.height >= 74
+                                tint: self.blue
+                                percent: self.percent
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: self.status()
+                                text: self.status(tray.height >= 74)
                                 font.pixelSize: 12
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.Wrap
-                                maximumLineCount: 3
+                                maximumLineCount: tray.height >= 140 ? 3 : 1
                                 elide: Text.ElideRight
                                 color: self.ink
                             }
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: self.progress.size > 0 && tray.height >= 115
+                                visible: self.progress.size > 0 && tray.height >= 112
                                 text: visible ? self.uploadSize(self.progress) : ""
                                 font.pixelSize: 11
                                 color: self.ink
                             }
                             Label {
                                 Layout.alignment: Qt.AlignHCenter
-                                visible: self.uploading && !self.cancelling
+                                visible: self.uploading && !self.cancelling && tray.height >= 90
                                 text: qsTr("Cancel")
                                 color: self.blue
                             }
@@ -661,7 +679,7 @@ Item {
             Layout.fillWidth: true
             spacing: 12
             ToolButton {
-                visible: !self.busy
+                visible: !self.busy && !self.picture
                 enabled: self.editable
                 Accessible.name: qsTr("Add a GIF")
                 ToolTip.text: Accessible.name + " (Ctrl+G)"
@@ -683,7 +701,11 @@ Item {
                 wrapMode: Text.Wrap
                 color: self.ink
                 opacity: 0.8
-                text: self.picture ? "" : self.busy ? self.status()
+                horizontalAlignment: Text.AlignRight
+                font.pixelSize: self.uploading || self.completed ? 12 : 14
+                text: self.completed ? qsTr("Uploaded") + " · 100%"
+                    + (self.progress.size > 0 ? "\n" + self.uploadSize(self.progress) : "")
+                    : self.picture ? "" : self.busy ? self.status(true)
                     + (self.progress.size > 0 ? "\n" + self.uploadSize(self.progress) : "")
                     : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
             }
@@ -700,10 +722,25 @@ Item {
                 icon.color: self.blue
                 onClicked: attachmentPicker.open(false)
             }
-            Button {
+            ToolButton {
                 visible: !self.picture && self.uploading
                 enabled: !self.cancelling
-                text: qsTr("Cancel")
+                Accessible.name: qsTr("Cancel")
+                Accessible.description: self.status()
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.text: qsTr("Cancel") + " (Esc)"
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle {
+                    radius: width / 2
+                    color: theme.light ? "#e1f2fc" : "#203846"
+                    border.color: parent.visualFocus ? self.blue : "transparent"
+                }
+                UploadRing {
+                    anchors.centerIn: parent
+                    percent: self.percent
+                    tint: self.blue
+                }
                 onClicked: self.cancelUpload()
             }
             ToolButton {

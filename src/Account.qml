@@ -419,7 +419,10 @@ Item {
             self.preparingQr = false
             self.awaitingBridge = false
             self.uploadingDraft = false
-            if (data.uploaded) return
+            if (data.uploaded) {
+                if (self.writing) editor.uploadComplete()
+                return
+            }
             if (data.missing) {
                 if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
                 else self.createList = true

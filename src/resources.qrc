@@ -71,6 +71,7 @@
         <file>ShareInbox.qml</file>
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
+        <file>UploadRing.qml</file>
         <file>VideoChoices.qml</file>
         <file>VideoGestures.qml</file>
         <file>VoiceNote.qml</file>
