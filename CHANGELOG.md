@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-13
+
+### Added
+
+- Open a bookmark list with `Shift+Enter` to see author pictures and article covers.
+
+### Changed
+
+- The Bookmarks tab loads nearby images and clips in advance, including attachments after the first photo. Media hosts can see your IP address before you scroll to the post.
+
 ## [0.105.0] - 2026-12-13
 
 ### Changed
@@ -1115,7 +1125,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.105.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.106.0...HEAD
+[0.106.0]: https://github.com/dergigi/feather-desktop/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/dergigi/feather-desktop/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/dergigi/feather-desktop/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/dergigi/feather-desktop/compare/v0.102.0...v0.103.0

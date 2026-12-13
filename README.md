@@ -280,6 +280,8 @@ Feather can play [AES-128 HLS](https://www.rfc-editor.org/rfc/rfc8216.html#secti
 
 On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
 
+<a id="bookmark-media"></a>
+
 For images, Feather looks six posts ahead and two back. It loads up to two images in the background. Image hosts can see your IP address before you reach a post. This includes YouTube thumbnails when link previews are on. Feather remembers the shape of recent photos and poll images so the text below them moves less as you scroll.
 
 For video, Feather looks twelve notes ahead and two behind, including clips in quoted posts. It queues up to three videos and reads up to 4 MiB from each, two at a time. Video hosts can see your IP address before you scroll to a post. These requests stop when another window takes focus, you open a dialog or you go fullscreen.
@@ -367,6 +369,8 @@ Press `Ctrl+F` to [search up to 1,000 recent notifications](docs/notification-se
 For a zap without a post, `Enter` opens the sender’s profile if they’re identified. Anonymous profile zaps stay in Notifications. When the original post is missing, Feather can use the relay hint on a reaction or repost to look it up. Opening a reaction to an unsupported kind sends the public note ID to njump.to in your browser.
 
 Press `Ctrl+3` for public bookmarks or `Ctrl+4` for [people lists](docs/people.png). Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
+
+Inside a bookmark list you’ll see author pictures and article covers. Use `↑` and `↓` to move within the list. In the Bookmarks tab, Feather can load [images and video](#bookmark-media) before you scroll to them.
 
 Feather reads up to 5,000 public entries per tab. As you scroll through bookmarks, Feather looks up missing posts and checks for newer versions of articles, even inside an open list. Your local saves are under `4`.
 
