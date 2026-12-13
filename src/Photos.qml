@@ -56,7 +56,7 @@ Item {
         readonly property bool unavailable: picture.status === Image.Error
             || (picture.status === Image.Ready && picture.implicitWidth <= 1)
         readonly property real naturalHeight: ready ? width * picture.implicitHeight / picture.implicitWidth
-            : unavailable ? 56 : width * 9 / 16
+            : unavailable ? 56 : width / imageMedia.aspect(modelData)
         width: album.width
         height: album.paging ? pages.height : naturalHeight
         Accessible.role: Accessible.Button

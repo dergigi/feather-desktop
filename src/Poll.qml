@@ -108,7 +108,8 @@ Column {
                     id: picture
                     visible: option.hasPicture && status !== Image.Error && !(status === Image.Ready && implicitWidth < 2)
                     width: parent.width
-                    height: width / Math.max(0.5, Math.min(3, implicitHeight ? implicitWidth / implicitHeight : 16/9))
+                    height: width / Math.max(0.5, Math.min(3, implicitHeight ? implicitWidth / implicitHeight
+                        : option.hasPicture ? imageMedia.aspect(option.modelData.image) : 16/9))
                     source: option.hasPicture ? backend.imageSource(option.modelData.image) : ""
                     asynchronous: true
                     sourceSize: Qt.size(900, 900)

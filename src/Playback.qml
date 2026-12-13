@@ -11,6 +11,8 @@ Item {
     onCoverChanged: if (viewport) plan()
     required property bool suspended
     required property string identity
+    required property bool linkPreviews
+    onLinkPreviewsChanged: if (viewport) warm()
     signal openSource(string id)
     signal speedChanged(string message)
     readonly property var speeds: [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
@@ -278,8 +280,12 @@ Item {
     function warm() {
         const next = []
         if (available && !pinned && viewport?.visible && viewport.count) {
-            const first = Math.max(0, viewport.indexAt(10, viewport.contentY + cover + 1))
-            const last = viewport.indexAt(10, viewport.contentY + viewport.height - 1)
+            const top = viewport.indexAt(10, viewport.contentY + cover + 1)
+            const bottom = viewport.indexAt(10, viewport.contentY + viewport.height - 1)
+            // A tall profile header can occupy the whole viewport.
+            const first = top < 0 && bottom < 0 ? -1 : Math.max(0, top)
+            const last = bottom < 0 ? viewport.count - 1 : bottom
+            backend.prefetchImages(first, last, linkPreviews)
             const visible = clips.filter(c => c && !c.audioOnly && !c.hls && distance(c) >= 0)
             const active = clips.filter(c => c?.token).map(c => c.leasedUrl)
             const candidates = visible.map(c => c.sourceUrl).concat(backend.videoWindow(first, last))
@@ -289,7 +295,7 @@ Item {
                 next.push(url)
                 if (next.length === 3) break
             }
-        }
+        } else backend.prefetchImages(-1, -1, false)
         if (next.length === warming.length && next.every((url, i) => warming[i] === url)) return
         warming = next
         streamCache.prefetch(identity, next)
@@ -298,6 +304,7 @@ Item {
     Connections {
         target: backend
         function onUpdated() { manager.plan() }
+        function onDataChanged() { if (manager.available && !manager.pinned && !lookAhead.running) lookAhead.start() }
     }
     function plan() {
         if (available && !pinned) {

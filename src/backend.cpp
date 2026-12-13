@@ -220,6 +220,7 @@ void Backend::visit(QString view, QString target) {
         if (ref.address.isEmpty()) ref = Nostr::decode(target);
         if (ref.address.isEmpty()) return;
     }
+    if (media) media->prefetchImages(account);
     page = view;
     argument = target;
     if (!ref.address.isEmpty()) target = ref.address;
@@ -493,16 +494,29 @@ void Backend::copyNpub(QString key, bool webLink) {
     if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.to/" + value : value);
 }
 
+void Backend::prefetchImages(int first, int last, bool previews) {
+    if (!media || !loggedIn()) return;
+    if (displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications")
+        return media->prefetchImages(account);
+    last = qBound(first, last, qMin(first + 64, rowCount() - 1));
+    const auto start = qMax(0, first - 2);
+    media->prefetchImages(account, rows.mid(start, last + 7 - start), first - start, last - start, previews);
+}
+
 QStringList Backend::videoWindow(int first, int last) const {
     QStringList sources;
-    if (!loggedIn() || first < 0 || first >= rows.size() || page == "notifications") return sources;
+    if (!loggedIn() || displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications") return sources;
     last = qBound(first, last, qMin(first + 64, rowCount() - 1));
-    auto append = [&](int i) {
-        const auto row = get(i);
-        if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")
-            || row.value("hls").toBool()) return;
+    auto clip = [&](const QVariantMap &row) {
+        if (row.value("hls").toBool()) return;
         const auto url = row.value("clip").toString();
         if (!url.isEmpty() && !sources.contains(url)) sources.append(url);
+    };
+    auto append = [&](int i) {
+        const auto row = get(i);
+        if (row.contains("gap") || row.contains("notification") || row.contains("mutedText")) return;
+        clip(row);
+        for (const auto &quote : row.value("quotes").toList()) clip(quote.toMap());
     };
     for (int i = first; i <= last + 12 && i < rows.size(); ++i) append(i);
     for (int i = first - 1; i >= 0 && i >= first - 2; --i) append(i);

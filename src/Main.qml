@@ -536,6 +536,7 @@ ApplicationWindow {
 
     Playback {
         id: playback
+        linkPreviews: preferences.linkPreviews
         onSpeedChanged: message => win.notify(message)
         // Only decoded sizes are shared across posts. An author's imeta
         // dimensions are hints for that post, not other uses of the URL.
