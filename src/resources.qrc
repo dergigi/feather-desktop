@@ -33,6 +33,7 @@
         <file>MentionPicker.qml</file>
         <file>NoteDetails.qml</file>
         <file>NoteTimestamp.qml</file>
+        <file>NoticeStack.qml</file>
         <file>Notification.qml</file>
         <file>NotificationFilters.qml</file>
         <file>OwnReaction.qml</file>
@@ -51,6 +52,7 @@
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
+        <file>NoticeContext.js</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>
@@ -121,6 +123,7 @@
         <file>icons/thread-more.svg</file>
         <file>icons/translate.svg</file>
         <file>icons/trash.svg</file>
+        <file>icons/undo.svg</file>
         <file>icons/unlock.svg</file>
         <file>icons/video.svg</file>
         <file>icons/voice.svg</file>

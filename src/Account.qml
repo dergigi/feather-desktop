@@ -166,6 +166,8 @@ Item {
         awaitingBridge = true
         bridge.send(request)
     }
+    signal draftOpened(string target)
+    signal draftClosed(var draft)
     function open(action, target = {}, selected = "", draftId = "") {
         if (busy) return
         finish.stop()
@@ -177,6 +179,7 @@ Item {
         code = ""
         secret.clear()
         if (writing) editor.openDraft(pubkey, row.id || draftId || (backend.mode === "photos" ? "picture" : "compose"), selected)
+        if (writing) draftOpened(editor.target)
         sheet.open()
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
@@ -458,6 +461,14 @@ Item {
             self.suggestions = []
             if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
+            if (self.writing && editor.ready && !editor.sensitive && editor.account === self.pubkey
+                && (editor.text || editor.attachments.length)) {
+                const row = self.row
+                self.draftClosed({mode: self.mode, target: editor.target, row: {
+                    id: row.id, name: row.name, root: row.root, address: row.address, rootAddress: row.rootAddress,
+                    hints: row.hints, rootHint: row.rootHint, rootAuthor: row.rootAuthor, rootKind: row.rootKind,
+                    author: row.author, kind: row.kind}})
+            }
             if (!self.busy) self.row = ({})
             self.review = ({})
             self.details = ({})

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QColor>
+#include <QAccessible>
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QLocalSocket>
@@ -33,6 +34,7 @@ public:
     QVariantMap colors() const;
     bool light() const { return m_light; }
     int radius() const { return m_radius; }
+    Q_INVOKABLE int noticeDuration() const { return QAccessible::isActive() ? 20000 : 6000; }
 
     struct Palette {
         QHash<QString, QColor> colors;

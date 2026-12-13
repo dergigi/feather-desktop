@@ -82,7 +82,6 @@ ApplicationWindow {
     readonly property bool animate: Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
     property var history: []
     property var restore: null
-    property string feedback: ""
     property bool keyboard: false
     // ListView releases offscreen delegates and rebuilds them on a feed reset.
     property var unfolded: []
@@ -126,7 +125,7 @@ ApplicationWindow {
         else {
             const external = backend.addressLink(key, true)
             if (external) Qt.openUrlExternally("https://njump.me/" + external)
-            else notify(qsTr("Unsupported address"))
+            else notify(qsTr("Unsupported address"), true)
         }
     }
     function openNote(row) {
@@ -232,19 +231,8 @@ ApplicationWindow {
     function showAlbum(row, at = 0) {
         if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos}, at)
     }
-    property var notices: []
-    function actionNotice(value) {
-        if (copied.running && copied.important) {
-            notices = notices.slice(-7).concat([value])
-            return
-        }
-        notify(value, true)
-    }
-    function notify(value, important = false) {
-        if (copied.running && copied.important) return
-        copied.important = important
-        feedback = value
-        copied.restart()
+    function notify(value, warning = false) {
+        notices.push(value, warning)
     }
     function copy(id, profile) {
         backend.copy(id, profile)
@@ -274,7 +262,7 @@ ApplicationWindow {
         function onReportResult(target, status, id, diagnostic) {
             if (status === "sent") win.notify(qsTr("Report published"))
         }
-        function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable")) }
+        function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable"), !path) }
         function onBeforeUpdate() {
             if (!win.restore) {
                 win.restore = win.position()
@@ -329,8 +317,7 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
-            copied.stop()
-            win.notices = []
+            notices.clear()
             issuePublisher.session(pubkey)
             win.actionsFor = ""
             win.unfolded = []
@@ -359,7 +346,9 @@ ApplicationWindow {
             sync.session(pubkey)
         }
         onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
-        onActionNotice: message => win.actionNotice(message)
+        onActionNotice: (message, warning, details) => notices.push(message, warning, details)
+        onDraftOpened: target => notices.invalidate("draft", target)
+        onDraftClosed: draft => notices.push(qsTr("Reopen draft"), false, "", null, draft)
         onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
@@ -372,7 +361,7 @@ ApplicationWindow {
         quiet: win.quiet
         blue: win.blue
         panel: win.panel
-        onNotice: message => win.actionNotice(message)
+        onNotice: message => win.notify(message, true)
     }
     SourcePicker {
         id: sources
@@ -426,6 +415,8 @@ ApplicationWindow {
 
     ListEdits {
         id: listEdits
+        onNotice: (message, warning, details, edit) => notices.push(message, warning, details, edit)
+        onInvalidateUndo: target => notices.invalidate("undo", target)
         owner: account.pubkey
         bridge: account.bridge
         paused: account.busy || account.active || issueForm.visible
@@ -700,7 +691,7 @@ ApplicationWindow {
         panel: win.panel
         blue: win.blue
         ink: win.ink
-        onNotice: message => win.actionNotice(message)
+        onNotice: message => win.notify(message, true)
     }
     Menu {
         id: postMenu
@@ -2227,7 +2218,7 @@ ApplicationWindow {
                                 onAddress: value => {
                                     const link = backend.addressLink(value)
                                     if (link) win.go("search", link)
-                                    else win.notify(qsTr("Unsupported address"))
+                                    else win.notify(qsTr("Unsupported address"), true)
                                 }
                                 onVisibleKeys: keys => backend.requestContacts(keys)
                             }
@@ -2602,13 +2593,14 @@ ApplicationWindow {
                 hint: backend.cacheError ? qsTr("Couldn’t open the local cache")
                     : backend.mode === "thread" ? qsTr("Post unavailable") : qsTr("Offline")
                 onClicked: {
-                    win.notify(hint)
+                    win.notify(hint, true)
                     if (!backend.cacheError) win.refreshFeed()
                 }
             }
             IconButton {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
+                id: composeFab
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
                 visible: !win.tracker
@@ -2625,7 +2617,7 @@ ApplicationWindow {
                 }
                 icon.width: 33; icon.height: 33
                 selected: true
-                width: 52; height: 52
+                width: 56; height: 56
                 onClicked: account.compose()
             }
         }
@@ -2633,8 +2625,13 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "Ctrl+Z"
-        enabled: win.reading && !!listEdits.undo
-        onActivated: listEdits.reverse()
+        enabled: win.reading && !notices.empty
+        onActivated: notices.latest("undo")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+N"
+        enabled: win.reading && !notices.empty
+        onActivated: notices.latest("draft")
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
@@ -2644,7 +2641,7 @@ ApplicationWindow {
         height: listStatus.implicitHeight + 16
         color: win.panel
         radius: 16
-        visible: win.reading && !!listEdits.status && !copied.running
+        visible: win.reading && !!listEdits.status && notices.empty
         ListStatus {
             id: listStatus
             anchors.centerIn: parent
@@ -2652,28 +2649,16 @@ ApplicationWindow {
             edits: listEdits
         }
     }
-    Timer {
-        id: copied
-        property bool important: false
-        interval: important ? Math.max(2200, Math.min(8500, win.feedback.length * 65)) : 1200
-        onTriggered: if (win.notices.length) win.notify(win.notices.shift(), true)
-    }
-    Label {
-        parent: Overlay.overlay
-        z: 10000
-        width: Math.min(implicitWidth, win.width - 32)
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.Wrap
-        Accessible.role: Accessible.AlertMessage
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 10
-        text: win.feedback
-        textFormat: Text.PlainText
-        color: win.blue
-        padding: 10
-        visible: copied.running
-        background: Rectangle { radius: 12; color: win.panel }
+    NoticeStack {
+        id: notices
+        compose: composeFab
+        reading: win.reading
+        foreground: win.active
+        surface: win.wash
+        blue: win.blue
+        ink: win.ink
+        onUndo: edit => listEdits.reverse(edit)
+        onRecover: draft => account.open(draft.mode, draft.row, "", draft.target)
     }
 
     component Sheet: Popup {
@@ -2817,6 +2802,7 @@ ApplicationWindow {
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+V", qsTr("Paste copied files")],
                         ["Ctrl+Enter", qsTr("Send draft")],
+                        ["Ctrl+Shift+N", qsTr("Reopen draft")],
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],
                         ["D", qsTr("Show or hide note details")],
