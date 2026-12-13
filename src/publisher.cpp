@@ -78,8 +78,9 @@ void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const 
     // dispatch loop. Cancellation can win before the first DNS request.
     QTimer::singleShot(0, job, [this, job, raw = event.raw, urls, original] {
         if (job->done) return;
-        const auto post = Nostr::verify(raw);
-        if (!publishable(post.kind) || post.id.isEmpty() || post.id != job->id) {
+        const bool report = raw["kind"].toInt() == 1984;
+        const auto post = report ? Nostr::verifyReport(raw) : Nostr::verify(raw);
+        if ((!report && !publishable(post.kind)) || post.id.isEmpty() || post.id != job->id) {
             complete(job);
             return;
         }
@@ -91,7 +92,7 @@ void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const 
             complete(job);
             return;
         }
-        job->message = frame(raw);
+        job->message = frame(post.raw);
         if (post.kind == 6 || post.kind == 16) {
             job->repost = post;
             job->original = original;

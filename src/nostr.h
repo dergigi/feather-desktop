@@ -22,6 +22,9 @@ struct Event {
 bool isId(const QString &value);
 QByteArray digest(const QJsonObject &object);
 Event verify(const QJsonObject &object);
+// Reports are outbound only. Never enable kind 1984 in the reader.
+bool validReport(const QString &owner, const QString &target, const QString &reason, const QString &content);
+Event verifyReport(const QJsonObject &object);
 
 struct Reference {
     QString key;

@@ -25,7 +25,7 @@ QByteArray digest(const QJsonObject &o) {
                                     QCryptographicHash::Sha256);
 }
 
-Event verify(const QJsonObject &o) {
+static Event verifyEvent(const QJsonObject &o, bool report) {
     Event e;
     e.author = o["pubkey"].toString();
     e.id = o["id"].toString();
@@ -35,7 +35,7 @@ Event verify(const QJsonObject &o) {
     const auto now = QDateTime::currentSecsSinceEpoch();
     if (!isId(e.author) || !isId(e.id) || !isId(sig.left(64)) || !isId(sig.mid(64))
         || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
-        || !Content::supported(e.kind))
+        || (report ? e.kind != 1984 : !Content::supported(e.kind)))
         return {};
     QString first, last, lastHint, rootHint, addressHint;
     QSet<QString> quoted;
@@ -153,6 +153,7 @@ Event verify(const QJsonObject &o) {
     e.bytes = QJsonDocument(o).toJson(QJsonDocument::Compact).size() + 1;
     e.raw = o;
     e.text = o["content"].toString();
+    if (report) return e;
     if (e.kind == 1 || e.kind == 20 || e.kind == 1068 || e.kind == 1111) {
         static const QRegularExpression pointer(R"(nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+)");
         int scanned = 0;
@@ -174,6 +175,29 @@ Event verify(const QJsonObject &o) {
     }
     Content::parse(e);
     return e;
+}
+
+Event verify(const QJsonObject &o) {
+    return verifyEvent(o, false);
+}
+
+bool validReport(const QString &owner, const QString &target, const QString &reason, const QString &content) {
+    static const QSet<QString> reasons{"spam", "impersonation", "nudity", "profanity", "malware", "illegal", "other"};
+    const bool ai = reason == "other" && content.startsWith("AI slop\n\n");
+    return isId(owner) && isId(target) && owner != target && reasons.contains(reason)
+        && content.size() <= (ai ? 1009 : 1000) && content.isValidUtf16();
+}
+
+Event verifyReport(const QJsonObject &o) {
+    const auto tags = o["tags"].toArray();
+    const auto tag = tags.at(0).toArray();
+    if (tags.size() != 1 || tag.size() != 3 || tag.at(0) != "p" ||
+        !validReport(o["pubkey"].toString(), tag.at(1).toString(), tag.at(2).toString(), o["content"].toString()))
+        return {};
+    QJsonObject raw;
+    for (const auto *key : {"id", "pubkey", "sig", "created_at", "kind", "tags", "content"})
+        raw.insert(key, o[key]);
+    return verifyEvent(raw, true);
 }
 
 // NIP-19 uses the original Bech32 checksum, including for long TLV pointers.
