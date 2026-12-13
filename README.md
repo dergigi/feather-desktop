@@ -101,6 +101,16 @@ To request deletion of your own post, hold `Delete` for 800 ms. You can also rig
 
 Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
 
+## Offline translation
+
+Press `Ctrl+T` on a note, reply, article or issue. Feather translates the text into your desktop language. Press it again or click the [language icon beside the timestamp](docs/translation.png) to see the original. To translate a passage, select it first. You can also right-click and choose **Translate offline**.
+
+The first time you use this, choose **Download** to install the local translator. It needs Python 3, `uv` and `curl` on your PATH and about 550 MiB of disk space. Press `Ctrl+T` again to detect the language. Feather asks before downloading a missing model. Some language pairs need two models and translate through English.
+
+To set up a pair from the source directory, run `bin/setup-translation es en` for Spanish to English. Run `bin/setup-translation --list` to see the direct pairs. The installer checks the SHA-256 digest of each [Argos model](https://github.com/argosopentech/argospm-index) before unpacking it.
+
+Once the models are installed, translation works offline. Your signer never sees a translation request. Feather keeps up to 32 translated notes in memory, with a combined limit of 200,000 characters, and clears them when you sign out. Closing a passage discards its translation. For texts over 20,000 characters, select a shorter passage.
+
 ## Attestations
 
 Press `Ctrl+8` to see attestations from the people you follow and your own account. On a profile, the same shortcut shows claims issued by that person. Press `O` to open the note a claim refers to.
@@ -234,6 +244,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
 | `Shift+T` | Cycle timestamp format |
+| `Ctrl+T` | Translate a note or selection offline / show the original |
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files copied in your file manager |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |

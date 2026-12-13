@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(feather-desktop VERSION 0.26.0 LANGUAGES CXX)
+project(feather-desktop VERSION 0.27.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,12 +28,14 @@ target_compile_options(feather-desktop PRIVATE -Wall -Wextra)
 # `cmake --install build --prefix ~/.local` puts the app in the launcher
 # before it is packaged; a package installs the same files under /usr.
 include(GNUInstallDirs)
+install(PROGRAMS bin/setup-translation DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME feather-setup-translation)
 install(TARGETS feather-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/feather-desktop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/feather-desktop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE src/emoji/UNICODE-LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/feather-desktop)
 
 # Keep the helper and its locked runtime dependencies next to the development binary.
+file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bin/setup-translation" "${CMAKE_CURRENT_BINARY_DIR}/feather-setup-translation" SYMBOLIC)
 file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bridge" "${CMAKE_CURRENT_BINARY_DIR}/bridge" SYMBOLIC)
 install(FILES bridge/translate.py bridge/main.js bridge/actions.js bridge/relays.js bridge/settings.js bridge/pow.js bridge/lists.js bridge/polls.js bridge/blossom.js bridge/composer.js bridge/signer.js bridge/wallet.js bridge/payments.js bridge/receipts.js bridge/verify.js bridge/preview.js bridge/previews.js bridge/podcasts.js bridge/splits.js bridge/keyring.js bridge/package.json
         DESTINATION ${CMAKE_INSTALL_DATADIR}/feather-desktop/bridge)

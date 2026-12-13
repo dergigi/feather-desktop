@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+T` to translate a note, reply, article or issue offline. Click the language icon beside its timestamp to see the original.
+- Select a passage and press `Ctrl+T` to read or copy its translation in a small dialog.
+- Feather asks before downloading the translator or a language model. The text stays on your device.
+
 ## [0.26.0] - 2026-12-13
 
 ### Added
@@ -329,7 +337,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...v0.24.0
