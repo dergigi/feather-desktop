@@ -41,7 +41,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
     QString first, last, lastHint, rootHint, addressHint;
     QSet<QString> quoted;
     const auto tags = o["tags"].toArray();
-    if (Issues::isStatus(e.kind) || e.kind == 1621 || e.kind == 30617) {
+    if (Issues::isStatus(e.kind) || e.kind == 1621 || e.kind == 30617 || e.kind == 10063) {
         if (tags.size() > 5000 || o["content"].toString().size() > (e.kind == 1621 ? 262144 : 32768)) return {};
     }
     if (e.kind == 1) {

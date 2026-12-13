@@ -129,13 +129,15 @@ void Directory::session(const QString &owner) {
 
 void Directory::lookup(quint64 token, const QString &owner, const QString &author) {
     if (account.isEmpty() || owner != account) return emit result(token, false, {});
-    if (author.isEmpty()) return emit result(token, true, {});
+    if (author.isEmpty() || !Nostr::isId(author)) return emit result(token, true, {});
     const auto cached = cache.constFind(author);
     if (cached != cache.cend() && cached->expires > QDateTime::currentSecsSinceEpoch()) {
         recent.removeOne(author);
         recent.append(author);
         return emit result(token, true, cached->servers);
     }
+    // Scrolling can retire the requesting delegate before the relay responds.
+    if (pending.size() >= 8 && !pending.contains(author)) return emit result(token, true, {});
     auto &query = pending[author];
     query.tokens.append(token);
     if (query.tokens.size() > 1) return;
