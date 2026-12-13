@@ -172,6 +172,8 @@ On Linux, press `Alt+O` to [open the photo in another app](docs/open-file.png). 
 
 Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
 
+Press `Ctrl+N` from any reader tab to open your regular note draft. This works while the search field has focus. Pressing it again leaves the draft and cursor where they are.
+
 Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. On another person’s Photos tab, their @mention goes in the caption. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
 
 Press `R` to reply. Above the editor, you’ll see the author and a line from the post. When you attach a file, the reply window grows to make room for it. In a short window, Feather shrinks the thumbnail instead.
@@ -207,6 +209,8 @@ With search enabled, opening the picker asks gifs.nostr.build for “gm”. Feat
 Search results already have a public URL. Feather uses it directly and skips the Blossom upload. In a note or reply, delete the URL to remove the GIF. In a photo post, use the × on its thumbnail.
 
 To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
+
+Paste an `npub` or `nprofile` into the editor and Feather shows the name it has on this computer, or a short key for someone it hasn’t seen. Select the whole blue @name and press `Ctrl+C` to copy the original reference, including any relay hints. Select part of a name to copy just those letters.
 
 After you approve a post, Feather saves the signed event on this computer before closing the editor. A [small hourglass](docs/delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
 
@@ -518,6 +522,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Alt+D` | Show reader status. Press `Y` to copy or `Esc` to close |
 | `Ctrl+R` | Refresh the feed or check for replies without losing your place in a thread |
 | `N` / `R` | Write a note / reply |
+| `Ctrl+N` | Open the regular note draft, even from Photos or Search |
 | `Shift+Q` | Quote a post in a new note |
 | `Shift+T` | Cycle timestamp format |
 | `Ctrl+T` | Translate a note or selection offline / show the original |

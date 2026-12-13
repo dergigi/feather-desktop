@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-13
+
+### Added
+
+- Paste an `npub` or `nprofile` into a draft to see a blue @name. Feather looks up the name locally. Copy or cut the whole name to keep the original reference and relay hints.
+
+### Changed
+
+- `Ctrl+N` opens your regular note draft from any reader tab. In Photos, `N` still opens your photo draft. On another person’s profile, `N` still adds their @mention.
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` now switch tabs while you’re searching notifications.
+
 ## [0.98.0] - 2026-12-13
 
 ### Added
@@ -1043,7 +1054,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...HEAD
+[0.99.0]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/dergigi/feather-desktop/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/dergigi/feather-desktop/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/dergigi/feather-desktop/compare/v0.95.0...v0.96.0
