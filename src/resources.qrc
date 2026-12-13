@@ -16,6 +16,7 @@
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>GifOverlay.qml</file>
+        <file>HoldAction.qml</file>
         <file>LinkBody.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
@@ -30,6 +31,7 @@
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
+        <file>ReportSheet.qml</file>
         <file>Search.qml</file>
         <file>SourcePicker.qml</file>
         <file>WalletPanel.qml</file>
@@ -54,6 +56,7 @@
         <file>icons/copy.svg</file>
         <file>icons/emoji.svg</file>
         <file>icons/expand.svg</file>
+        <file>icons/external.svg</file>
         <file>icons/eye.svg</file>
         <file>icons/feature-request.svg</file>
         <file>icons/fullscreen.svg</file>
@@ -84,6 +87,7 @@
         <file>icons/project.svg</file>
         <file>icons/proof-of-work.svg</file>
         <file>icons/recipe.svg</file>
+        <file>icons/report-flag.svg</file>
         <file>icons/repost.svg</file>
         <file>icons/save.svg</file>
         <file>icons/search.svg</file>

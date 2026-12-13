@@ -11,6 +11,9 @@ ItemDelegate {
     required property ListView viewport
     required property Item delegateItem
     required property bool foreground
+    required property Component controls
+    required property bool expanded
+    signal reveal()
     signal activate()
     signal profile(string key)
 
@@ -53,6 +56,8 @@ ItemDelegate {
     focusPolicy: Qt.NoFocus
     Accessible.name: [activity, reaction, name, amount.text, preview, timestamp.text].filter(Boolean).join(", ")
     onClicked: activate()
+    onPressAndHold: reveal()
+    TapHandler { acceptedButtons: Qt.RightButton; onTapped: row.reveal() }
     background: Rectangle {
         color: row.hovered ? (theme.light ? "#f0f9ff" : "#172d3a") : "transparent"
         Rectangle {
@@ -110,6 +115,7 @@ ItemDelegate {
             background: null
             Accessible.name: qsTr("Open %1’s profile").arg(row.name)
             Accessible.ignored: !row.actor
+            onPressAndHold: row.reveal()
             onClicked: row.actor ? row.profile(row.actor) : row.activate()
             contentItem: Rectangle {
                 radius: 18
@@ -136,6 +142,11 @@ ItemDelegate {
                 }
                 Rectangle { id: mask; anchors.fill: parent; radius: 18; visible: false; layer.enabled: true }
             }
+        }
+        Loader {
+            active: row.expanded
+            visible: active
+            sourceComponent: row.controls
         }
         ColumnLayout {
             Layout.fillWidth: true

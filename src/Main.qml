@@ -100,6 +100,7 @@ ApplicationWindow {
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
     }
     function selectFeed(name) {
+        actionsFor = ""
         if (name === "search") { search.show(true); return }
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
             : profilePage || hashtag ? backend.target : ""
@@ -123,6 +124,7 @@ ApplicationWindow {
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
+        actionsFor = ""
         if (page === "notifications") arg = sync.filterArg
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
         if (page === backend.mode && arg === backend.target) {
@@ -134,6 +136,7 @@ ApplicationWindow {
         backend.visit(page, arg)
     }
     function back() {
+        if (actionsFor) { actionsFor = ""; return }
         if (!history.length) return
         restore = history[history.length - 1]
         history = history.slice(0, -1)
@@ -236,6 +239,8 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
+            win.actionsFor = ""
+            win.pendingMute = ""
             win.history = []
             win.restore = null
             gallery.close()
@@ -252,6 +257,16 @@ ApplicationWindow {
             if (pubkey) backend.login(pubkey)
             else backend.logout()
             sync.session(pubkey)
+        }
+        onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
+        onMuteStarted: (key, add, previousId) => {
+            win.pendingMute = key
+            backend.previewMute(key, add ? 1 : 0)
+        }
+        onMuteFinished: (key, eventId) => {
+            if (win.pendingMute !== key) return
+            backend.previewMute(key, -1)
+            win.pendingMute = ""
         }
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
@@ -298,7 +313,11 @@ ApplicationWindow {
         id: lists
         sensitive: backend.sensitive
         onToggleSensitive: show => sync.edit({showSensitive: show})
-        onEdit: (kind, tag, target, add, label) => account.editList(kind, tag, target, add, label)
+        pendingAccounts: win.pendingMute ? [win.pendingMute] : []
+        onEdit: (kind, tag, target, add, label) => {
+            if (kind === 10000 && tag === "p") account.editMute({author: target, name: label}, add)
+            else account.editList(kind, tag, target, add, label)
+        }
         onUnlock: event => account.unlockList(event)
         onProfile: key => win.go("profile", key)
         onHashtag: tag => win.go("search", "#" + tag)
@@ -366,6 +385,8 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
     Key { sequence: "Shift+F"; onActivated: win.followHere() }
+    Key { sequence: "Shift+A"; onActivated: win.togglePerson(win.actionToken, win.actionPerson) }
+    Key { sequence: "Shift+R"; onActivated: win.reportPerson(win.actionPerson) }
     Key { sequence: "Shift+M"; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: selectFeed("hashtags") }
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
@@ -444,12 +465,32 @@ ApplicationWindow {
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
+    property string actionsFor: ""
+    property string pendingMute: ""
+    readonly property color moderation: theme.light ? "#a83838" : "#f1a4a4"
+    readonly property string profileToken: "profile/" + backend.target
+    readonly property string actionToken: profilePage ? profileToken : current.id || ""
+    readonly property var actionPerson: profilePage ? backend.profile : current
+    function eligible(person) {
+        return backend.loggedIn && !!person?.author && person.author !== account.pubkey
+    }
+    function togglePerson(token, person) {
+        actionsFor = eligible(person) && actionsFor !== token ? token : ""
+    }
+    function reportPerson(person) {
+        if (!eligible(person)) return
+        actionsFor = ""
+        account.report({author: person.author, name: person.name || person.author, avatar: person.avatar || ""})
+    }
     function following(key) { return !!backend.profile.following?.includes(key) }
     function isMuted(key) { return !!backend.profile.muted?.includes(key) }
     function editPerson(person, mute) {
         const key = person.author
         if (!key || key === account.pubkey) return
-        account.editList(mute ? 10000 : 3, "p", key, mute ? !isMuted(key) : !following(key), person.name || key)
+        if (mute) {
+            if (pendingMute || account.busy) return
+            account.editMute(person, !isMuted(key))
+        } else account.editList(3, "p", key, !following(key), person.name || key)
     }
     function followHere() {
         if (hashtag) account.editList(10015, "t", hashtag, !tagFollowed, "#" + hashtag)
@@ -497,6 +538,12 @@ ApplicationWindow {
             height: visible ? implicitHeight : 0
             text: win.isMuted(postMenu.row.author) ? qsTr("Unmute author") : qsTr("Mute author")
             onTriggered: win.editPerson(postMenu.row, true)
+        }
+        MenuItem {
+            visible: win.eligible(postMenu.row)
+            height: visible ? implicitHeight : 0
+            text: qsTr("Report account")
+            onTriggered: win.reportPerson(postMenu.row)
         }
         MenuItem {
             visible: win.canDelete(postMenu.row)
@@ -587,6 +634,70 @@ ApplicationWindow {
         }
     }
 
+    component PersonTap: TapHandler {
+        required property string token
+        required property var person
+        signal open()
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onTapped: (point, button) => {
+            if (button === Qt.RightButton) win.togglePerson(token, person)
+            else { win.actionsFor = ""; open() }
+        }
+        onLongPressed: win.togglePerson(token, person)
+    }
+
+    component Compact: IconButton {
+        implicitWidth: 34
+        implicitHeight: 34
+        padding: 5
+        opacity: enabled ? 1 : 0.5
+    }
+
+    component PersonStrip: Row {
+        id: strip
+        required property var person
+        required property string token
+        property bool alert: false
+        property bool profile: false
+        visible: win.actionsFor === token && win.eligible(person)
+        spacing: 2
+        Compact {
+            visible: !strip.alert
+            readonly property bool active: win.following(strip.person.author)
+            glyph: active ? "person-check" : "plus"
+            hint: active ? qsTr("Unfollow") : qsTr("Follow")
+            tint: win.blue
+            onClicked: {
+                win.actionsFor = ""
+                win.editPerson(strip.person, false)
+            }
+        }
+        Compact {
+            id: muteControl
+            visible: strip.alert || strip.profile
+            readonly property bool active: win.isMuted(strip.person.author)
+            glyph: "muted-person"
+            hint: active ? qsTr("Unmute") : qsTr("Mute")
+            enabled: win.pendingMute !== strip.person.author
+            tint: win.moderation
+            background: Rectangle {
+                radius: height / 2
+                color: muteControl.active ? (theme.light ? "#ffdad6" : "#702c2b")
+                    : muteControl.hovered ? win.wash : "transparent"
+            }
+            onClicked: {
+                if (!strip.profile) win.actionsFor = ""
+                win.editPerson(strip.person, true)
+            }
+        }
+        Compact {
+            glyph: "report-flag"
+            hint: qsTr("Report account")
+            tint: win.moderation
+            onClicked: win.reportPerson(strip.person)
+        }
+    }
+
     component SocialButton: IconButton {
         id: social
         required property Item row
@@ -651,7 +762,7 @@ ApplicationWindow {
                 Connections {
                     target: backend
                     property string route: backend.mode + "/" + backend.target
-                    onRouteChanged: bar.hidden = 0
+                    onRouteChanged: { bar.hidden = 0; win.actionsFor = "" }
                 }
                 width: parent.width
                 height: win.hashtag ? 120 : 76
@@ -850,6 +961,7 @@ ApplicationWindow {
                 property real previousY: 0
                 onMovementStarted: {
                     pinHeader = false
+                    win.actionsFor = ""
                     if (alerts.editing) alerts.finishSearch()
                     win.keyboard = false
                     previousY = contentY
@@ -903,11 +1015,27 @@ ApplicationWindow {
                             person: backend.profile
                             Layout.preferredWidth: 64
                             Layout.preferredHeight: 64
-                            TapHandler { onTapped: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)}) }
+                            PersonTap {
+                                token: win.profileToken
+                                person: backend.profile
+                                onOpen: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)})
+                            }
+                        }
+                        PersonStrip {
+                            profile: true
+                            person: backend.profile
+                            token: win.profileToken
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 4
+                            PersonTap {
+                                enabled: win.profilePage
+                                token: win.profileToken
+                                person: backend.profile
+                                onOpen: win.togglePerson(win.profileToken, backend.profile)
+                            }
                             Text {
                                 Layout.fillWidth: true
                                 font.pixelSize: win.unit * 1.3
@@ -919,36 +1047,46 @@ ApplicationWindow {
                             }
                             Text {
                                 visible: win.profilePage && !!backend.profile.handle
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
                                 text: "@" + (backend.profile.handle || "")
                                 textFormat: Text.PlainText
                                 color: win.muted
                             }
                         }
-                        IconButton {
-                            glyph: "copy"; hint: qsTr("Copy profile link")
-                            visible: win.profilePage
-                            onClicked: win.copy(backend.target, true)
-                        }
                     }
-                    Row {
-                        visible: win.profilePage
-                        spacing: 8
-                        Button {
-                            flat: true
+                    RowLayout {
+                        visible: win.profilePage && win.actionsFor !== win.profileToken
+                        width: parent.width
+                        spacing: 3
+                        IconButton {
                             visible: backend.target !== account.pubkey
                             readonly property bool active: win.following(backend.target)
-                            text: active ? qsTr("Unfollow") : qsTr("Follow")
-                            icon.source: active ? "qrc:/icons/person-check.svg" : "qrc:/icons/plus.svg"
-                            Material.foreground: win.blue
+                            hint: active ? qsTr("Unfollow") : qsTr("Follow")
+                            glyph: active ? "person-check" : "plus"
+                            tint: win.blue
                             onClicked: win.followHere()
                         }
-                        Button {
-                            flat: true
-                            visible: win.profilePage && backend.target !== account.pubkey
-                            text: win.isMuted(backend.target) ? qsTr("Unmute") : qsTr("Mute")
-                            icon.source: "qrc:/icons/muted-person.svg"
-                            Material.foreground: win.muted
-                            onClicked: win.editPerson(backend.profile, true)
+                        IconButton {
+                            visible: win.isMuted(backend.target)
+                            hint: qsTr("Muted account")
+                            glyph: "muted-person"
+                            tint: win.moderation
+                            onClicked: win.togglePerson(win.profileToken, backend.profile)
+                        }
+                        Item { Layout.fillWidth: true }
+                        IconButton {
+                            glyph: "copy"; hint: qsTr("Copy npub")
+                            onClicked: { backend.copyNpub(backend.target, false); win.notify(qsTr("Copied")) }
+                        }
+                        IconButton {
+                            glyph: "external"; hint: qsTr("Open in another Nostr app")
+                            onClicked: if (!Qt.openUrlExternally("nostr:" + backend.npub(backend.target)))
+                                win.notify(qsTr("No app could open this profile"))
+                        }
+                        IconButton {
+                            glyph: "link"; hint: qsTr("Copy share link")
+                            onClicked: { backend.copyNpub(backend.target, true); win.notify(qsTr("Copied")) }
                         }
                         Button {
                             visible: win.profilePage && backend.target === account.pubkey
@@ -1206,6 +1344,11 @@ ApplicationWindow {
                             viewport: list
                             delegateItem: cell.host
                             foreground: win.reading
+                            expanded: win.actionsFor === cell.note.id && win.eligible(cell.note)
+                            onReveal: win.togglePerson(cell.note.id, cell.note)
+                            controls: Component {
+                                PersonStrip { token: cell.note.id; person: cell.note; alert: true }
+                            }
                             onActivate: win.openNote(cell.note)
                             onProfile: key => win.go("profile", key)
                         }
@@ -1293,12 +1436,14 @@ ApplicationWindow {
                         RowLayout {
                             width: parent.width
                             spacing: 10
-                            Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); TapHandler { onTapped: win.go("profile", cell.note.author) } }
+                            Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) } }
+                            PersonStrip { token: cell.note.id; person: cell.note }
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: cell.note.name; textFormat: Text.PlainText; elide: Text.ElideRight
                                 color: win.muted
-                                TapHandler { onTapped: win.go("profile", cell.note.author) }
+                                PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
                             Text { color: win.muted; text: cell.note.minutes ? qsTr("%1m").arg(cell.note.minutes) : "" }
                             NoteTimestamp {
@@ -1342,17 +1487,19 @@ ApplicationWindow {
                             spacing: 12
                             Avatar {
                                 person: cell.note
-                                TapHandler { onTapped: win.go("profile", cell.note.author) }
+                                PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
+                            PersonStrip { token: cell.note.id; person: cell.note }
                             Text {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 text: cell.note.name
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                                 font.pixelSize: win.unit * 0.94
                                 font.weight: Font.DemiBold
                                 color: win.ink
-                                TapHandler { onTapped: win.go("profile", cell.note.author) }
+                                PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
                             AbstractButton {
                                 id: badge
@@ -1611,14 +1758,35 @@ ApplicationWindow {
                                     x: 16; y: 14
                                     width: parent.width - 32
                                     spacing: 6
-                                    Text {
+                                    RowLayout {
                                         width: parent.width
-                                        textFormat: Text.PlainText
-                                        text: preview.modelData.name
-                                        color: win.muted
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                        TapHandler { onTapped: win.go("thread", preview.modelData.id) }
+                                        id: quoteHeading
+                                        readonly property string token: cell.note.id + "/" + preview.modelData.id
+                                        Avatar {
+                                            Layout.preferredWidth: 26
+                                            Layout.preferredHeight: 26
+                                            person: preview.modelData
+                                            PersonTap {
+                                                token: quoteHeading.token
+                                                person: preview.modelData
+                                                onOpen: win.go("profile", preview.modelData.author)
+                                            }
+                                        }
+                                        PersonStrip { token: parent.token; person: preview.modelData }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            textFormat: Text.PlainText
+                                            text: preview.modelData.name
+                                            color: win.muted
+                                            font.weight: Font.DemiBold
+                                            elide: Text.ElideRight
+                                            PersonTap {
+                                                token: quoteHeading.token
+                                                person: preview.modelData
+                                                onOpen: win.go("profile", preview.modelData.author)
+                                            }
+                                        }
                                     }
                                     LinkBody {
                                         width: parent.width
@@ -1923,6 +2091,8 @@ ApplicationWindow {
                         ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
+                        ["Shift+A", qsTr("Show account actions")],
+                        ["Shift+R", qsTr("Report account")],
                         ["Shift+M", qsTr("Mute selected words or author")],
                         ["A / Ctrl+,", qsTr("Account / settings")],
                         ["? / Q", qsTr("Shortcuts / quit")]
