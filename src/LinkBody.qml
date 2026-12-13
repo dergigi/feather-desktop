@@ -304,11 +304,6 @@ Column {
                         initial = suppressed ? "" : prose.linkAt(point.position.x, point.position.y)
                     }
                     onCanceled: suppressed = true
-                    onLongPressed: {
-                        if (!initial || prose.linkAt(point.position.x, point.position.y) !== initial) return
-                        suppressed = true
-                        prose.copyLink(initial)
-                    }
                     onTapped: point => {
                         if (suppressed || initial) return
                         if (chevron.visible && chevron.contains(chevron.mapFromItem(prose, point.position))) return

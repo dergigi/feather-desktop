@@ -1688,7 +1688,6 @@ ApplicationWindow {
             if (button === Qt.RightButton) win.togglePerson(token, person)
             else { win.actionsFor = ""; open() }
         }
-        onLongPressed: win.togglePerson(token, person)
     }
 
     component Compact: IconButton {
@@ -1785,7 +1784,17 @@ ApplicationWindow {
         }
     }
 
-    component SocialButton: IconButton {
+    // A held click or a recycled row must never publish or pay on release.
+    component NoteButton: IconButton {
+        required property string targetId
+        property string pressedNote: ""
+        signal activate()
+        onPressed: pressedNote = targetId
+        onPressAndHold: pressedNote = ""
+        onClicked: if (pressedNote && pressedNote === targetId) activate()
+    }
+
+    component SocialButton: NoteButton {
         id: social
         required property ListView viewport
         required property Item row
@@ -2450,7 +2459,6 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.delay: 500
                         onClicked: win.go("profile", account.pubkey)
-                        onPressAndHold: if (bar.floating) win.selectFeed("notifications")
                         RightClick { enabled: bar.floating; onTriggered: win.selectFeed("notifications") }
                         background: null
                         contentItem: Item {
@@ -4245,11 +4253,10 @@ ApplicationWindow {
                                         glyph: "repost"
                                         id: repostButton
                                         Layout.preferredWidth: 36
-                                        readonly property string targetId: barActions.post.id || ""
+                                        targetId: barActions.post.id || ""
                                         selected: account.repostPreview(barActions.post)
                                         hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Right-click to quote")
-                                        onClicked: account.quickRepost(barActions.post)
-                                        onPressAndHold: account.quote(barActions.post)
+                                        onActivate: account.quickRepost(barActions.post)
                                         RightClick { targetId: barActions.post.id || ""; onTriggered: account.quote(barActions.post) }
                                         onTargetIdChanged: { turn.stop(); contentItem.rotation = 0 }
                                         Connections {
@@ -4305,13 +4312,13 @@ ApplicationWindow {
                                         pending: !!progress || !!barActions.post.pendingReaction
                                         publishing: !!barActions.post.publishingReaction
                                         id: heartButton
+                                        targetId: barActions.post.id || ""
                                         Layout.preferredWidth: 36
                                         glyph: "heart"
                                         selected: !!feedReaction.note.ownReaction
                                         hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
                                         icon.source: selected ? "" : "qrc:/icons/heart.svg"
-                                        onClicked: account.quickReaction(barActions.post)
-                                        onPressAndHold: account.reactionMenu(barActions.post, heartButton)
+                                        onActivate: account.quickReaction(barActions.post)
                                         RightClick { targetId: barActions.post.id || ""; onTriggered: account.reactionMenu(barActions.post, heartButton) }
                                         OwnReaction {
                                             id: feedReaction
@@ -4323,16 +4330,14 @@ ApplicationWindow {
                                     }
                                     ActivityCount { note: barActions.post; category: "reactions"; label: qsTr("Reactions") }
                                     Item { Layout.preferredWidth: barActions.width < 404 ? 12 : 18 }
-                                    IconButton {
+                                    NoteButton {
                                         id: zapButton
                                         Layout.preferredWidth: 36
                                         glyph: "bolt"
                                         icon.source: ""
                                         hint: noteBolt.label
-                                        property string pressedNote: ""
-                                        onPressed: pressedNote = barActions.post.id
-                                        onClicked: if (pressedNote === barActions.post.id) account.tapZap(barActions.post)
-                                        onPressAndHold: if (pressedNote === barActions.post.id) account.zap(barActions.post)
+                                        targetId: barActions.post.id || ""
+                                        onActivate: account.tapZap(barActions.post)
                                         RightClick { targetId: barActions.post.id || ""; onTriggered: account.zap(barActions.post) }
                                         ZapBolt {
                                             id: noteBolt

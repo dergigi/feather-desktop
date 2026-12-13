@@ -135,7 +135,6 @@ Rectangle {
                     Accessible.name: modelData[2]
                     Accessible.selected: index === Math.round(selector.progress)
                     Accessible.description: selector.mainFeed ? qsTr("Right-click or press Home to return to Posts") : ""
-                    // Qt exposes a secondary toggle action, but no long-press action.
                     Accessible.onToggleAction: if (selector.mainFeed) selector.returnToPosts()
                     ToolTip.visible: hovered
                     ToolTip.delay: 350
@@ -150,17 +149,9 @@ Rectangle {
                         color: selector.tint
                         opacity: tab.hovered ? 0.1 : 0
                     }
-                    property bool held: false
-                    onPressedChanged: {
-                        if (pressed) held = false
-                        selector.holding = pressed
-                    }
-                    onPressAndHold: if (selector.mainFeed && !drag.active) {
-                        held = true
-                        selector.returnToPosts()
-                    }
+                    onPressedChanged: selector.holding = pressed
                     RightClick { enabled: selector.mainFeed; onTriggered: selector.returnToPosts() }
-                    onClicked: if (!held) selector.navigate(modelData[0])
+                    onClicked: selector.navigate(modelData[0])
                 }
             }
         }

@@ -166,6 +166,15 @@ Popup {
         }
     }
 
+    component NoteTool: Tool {
+        social: true
+        property string pressedNote: ""
+        signal activate()
+        onPressed: pressedNote = album.note.id || ""
+        onPressAndHold: pressedNote = ""
+        onClicked: if (pressedNote && pressedNote === album.note.id) activate()
+    }
+
     component Bar: Rectangle {
         radius: 28
         height: 48
@@ -305,16 +314,12 @@ Popup {
             anchors.bottomMargin: (album.pictures.length > 1 ? 72 : 16) - (1 - chrome.opacity) * 56
             visible: !!album.note.id
             spacing: 12
-            Tool {
-                social: true
+            NoteTool {
                 opacity: album.session.wallet ? 1 : 0.38
                 symbol: "bolt"
                 icon.source: ""
                 hint: album.session.wallet ? galleryBolt.label : qsTr("Connect wallet")
-                property string pressedNote: ""
-                onPressed: pressedNote = album.note.id
-                onClicked: if (pressedNote === album.note.id) album.action("zap", album.note)
-                onPressAndHold: if (pressedNote === album.note.id) album.action("chooseZap", album.note)
+                onActivate: album.action("zap", album.note)
                 RightClick { targetId: album.note.id || ""; onTriggered: album.action("chooseZap", album.note) }
                 ZapBolt {
                     id: galleryBolt
@@ -325,14 +330,12 @@ Popup {
                     foreground: album.ready && album.controls
                 }
             }
-            Tool {
-                social: true
+            NoteTool {
                 id: heartButton
                 symbol: "heart"
                 icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
                 hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
-                onClicked: album.action("react", album.note)
-                onPressAndHold: album.session.reactionMenu(album.note, heartButton)
+                onActivate: album.action("react", album.note)
                 RightClick { targetId: album.note.id || ""; onTriggered: album.session.reactionMenu(album.note, heartButton) }
                 OwnReaction {
                     id: albumReaction

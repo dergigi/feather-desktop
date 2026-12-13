@@ -136,10 +136,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
-        property bool held: false
-        onPressed: held = false
-        onPressAndHold: { held = true; card.copy(card.copyTarget) }
-        onClicked: if (!held) card.openSource()
+        onClicked: card.openSource()
     }
 
     component Caption: Text {
@@ -336,11 +333,6 @@ Item {
                         cancelled = true
                 }
                 onCanceled: cancelled = true
-                onPressAndHold: {
-                    if (cancelled) return
-                    cancelled = true
-                    card.copy(card.copyTarget)
-                }
                 onClicked: if (!cancelled) card.openSource()
             }
         }
@@ -389,10 +381,7 @@ Item {
             Accessible.name: card.metadata.title || card.host
             Accessible.onPressAction: image.failed ? card.openSource() : card.gallery(card.destination)
             TapHandler {
-                property bool held: false
-                onPressedChanged: if (pressed) held = false
-                onLongPressed: { held = true; card.copy(card.copyTarget) }
-                onTapped: if (!held) image.failed ? card.openSource() : card.gallery(card.destination)
+                onTapped: image.failed ? card.openSource() : card.gallery(card.destination)
             }
         }
     }

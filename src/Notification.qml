@@ -39,7 +39,6 @@ ItemDelegate {
     focusPolicy: Qt.NoFocus
     Accessible.name: [activity, liked ? qsTr("Liked") : reaction, name, amount.text, preview, timestamp.text].filter(Boolean).join(", ")
     onClicked: activate()
-    onPressAndHold: reveal()
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: row.reveal() }
     background: Rectangle {
         color: row.hovered ? (theme.light ? "#f0f9ff" : "#172d3a") : "transparent"
@@ -100,7 +99,6 @@ ItemDelegate {
             background: null
             Accessible.name: qsTr("Open %1’s profile").arg(row.name)
             Accessible.ignored: !row.actor
-            onPressAndHold: row.reveal()
             onClicked: row.actor ? row.profile(row.actor) : row.activate()
             contentItem: Rectangle {
                 radius: 18

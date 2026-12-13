@@ -9,7 +9,7 @@ Text {
     required property bool foreground
     required property real seconds
     required property string eventId
-    // Notification timestamps are part of the row's click and hold target.
+    // Notification timestamps are part of the row's click target.
     property bool notification: false
     readonly property int mode: notification ? 2 : blockTime.mode
     readonly property bool inView: {
@@ -87,6 +87,5 @@ Text {
             if (mouse.button === Qt.RightButton) backend.copy(stamp.eventId, false)
             else blockTime.cycle()
         }
-        onPressAndHold: backend.copy(stamp.eventId, false)
     }
 }
