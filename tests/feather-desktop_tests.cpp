@@ -15,6 +15,7 @@
 
 #include "backend.h"
 #include "events.h"
+#include "reader.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -193,6 +194,29 @@ private slots:
             pointer[12] = pointer[12] == 's' ? 'r' : 's';
             QVERIFY(Nostr::decode(pointer).key.isEmpty());
         }
+    }
+
+    void cacheIsAccountScopedAndVerified() {
+        QTemporaryDir dir;
+        Reader reader(dir.path(), {});
+        QSignalSpy snapshots(&reader, &Reader::snapshot);
+        const auto own = Fixture::event(1, 123, "Mine");
+        const auto other = Fixture::event(2, 124, "Other");
+        const auto key = own["pubkey"].toString();
+        auto forged = other;
+        forged["content"] = "Forgery";
+        const auto follows = Fixture::event(1, 122, "", {QJsonArray{"p", other["pubkey"]}}, 3);
+        QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{
+            {"events", QJsonArray{own, forged, follows, other}}}).toJson()));
+        reader.visit(1, {}, "home", {});
+        QVERIFY(snapshots.isEmpty());
+        reader.visit(2, key, "home", {});
+        const auto rows = snapshots.last()[1].toList();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(rows.first().toMap()["text"].toString(), "Other");
+        reader.visit(3, other["pubkey"].toString(), "home", {});
+        QVERIFY(snapshots.last()[1].toList().isEmpty());
+        reader.stop();
     }
 
     void primaryActionCounts() {

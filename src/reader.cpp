@@ -1,0 +1,400 @@
+#include "reader.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QJsonDocument>
+#include <QSaveFile>
+#include <QUrl>
+
+namespace {
+constexpr auto maxEvent = 512 * 1024;
+constexpr auto maxCache = 12 * 1024 * 1024;
+QString safeImage(const QString &s) {
+    const QUrl url(s, QUrl::StrictMode);
+    if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty()
+        || url.port(443) != 443 || s.size() > 2048)
+        return {};
+    return url.toString(QUrl::FullyEncoded);
+}
+QJsonArray authorsFilter(const QStringList &keys, QJsonObject filter) {
+    QJsonArray filters;
+    for (int i = 0; i < keys.size(); i += 500) {
+        filter["authors"] = QJsonArray::fromStringList(keys.mid(i, 500));
+        filters.append(filter);
+    }
+    return filters;
+}
+bool newer(const Nostr::Event &a, const Nostr::Event &b) {
+    return a.time == b.time ? a.id < b.id : a.time > b.time;
+}
+}
+
+Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
+    flush = new QTimer(this);
+    flush->setSingleShot(true);
+    connect(flush, &QTimer::timeout, this, &Reader::save);
+    batch = new QTimer(this);
+    batch->setSingleShot(true);
+    connect(batch, &QTimer::timeout, this, &Reader::update);
+}
+
+void Reader::visit(int serial, QString key, QString page, QString argument) {
+    generation = serial;
+    if (account != key)
+        stop();
+    if (!Nostr::isId(key))
+        return;
+    if (account.isEmpty()) {
+        account = key;
+        fileName = directory + "/" + key + ".json";
+        read();
+        for (const auto &relay : relays)
+            open(relay);
+    } else {
+        reconcile({});
+    }
+    mode = page;
+    target = argument;
+    limit = 80;
+    until = 0;
+    update();
+}
+
+void Reader::stop() {
+    batch->stop();
+    for (auto *socket : std::as_const(sockets)) {
+        socket->disconnect(this);
+        socket->abort();
+        delete socket;
+    }
+    sockets.clear();
+    subscriptions.clear();
+    if (flush->isActive())
+        save();
+    flush->stop();
+    account.clear();
+    cache.clear();
+    profiles.clear();
+    following.clear();
+    saved.clear();
+    order.clear();
+    cacheError = false;
+}
+
+void Reader::read() {
+    QFile file(fileName);
+    if (!file.exists())
+        return;
+    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxEvent) {
+        cacheError = true;
+        return;
+    }
+    const auto o = QJsonDocument::fromJson(file.readAll()).object();
+    if (!o["events"].isArray()) {
+        cacheError = true;
+        return;
+    }
+    for (const auto &item : o["events"].toArray()) {
+        const auto event = Nostr::verify(item.toObject());
+        if (!event.id.isEmpty())
+            retain(event);
+    }
+    for (const auto &item : o["saved"].toArray())
+        if (cache.contains(item.toString()) && saved.size() < 100)
+            saved.insert(item.toString());
+    prune();
+}
+
+void Reader::save() {
+    if (account.isEmpty() || cacheError)
+        return;
+    QJsonArray events;
+    for (const auto &id : std::as_const(order))
+        events.append(cache.value(id).raw);
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events},
+        {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
+    QSaveFile file(fileName);
+    if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
+        || file.write(bytes) != bytes.size() || !file.commit()) {
+        cacheError = true;
+        update();
+    }
+}
+
+void Reader::open(const QUrl &url) {
+    auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
+    sockets << socket;
+    socket->setMaxAllowedIncomingMessageSize(maxEvent);
+    socket->setMaxAllowedIncomingFrameSize(maxEvent);
+    auto *retry = new QTimer(socket);
+    retry->setSingleShot(true);
+    retry->setInterval(2000);
+    connect(retry, &QTimer::timeout, socket, [socket, retry, url] {
+        retry->setInterval(qMin(60000, retry->interval() * 2));
+        socket->open(url);
+    });
+    connect(socket, &QWebSocket::stateChanged, this, [this, retry](auto state) {
+        if (state == QAbstractSocket::UnconnectedState) {
+            retry->start();
+            batch->start(100);
+        }
+    });
+    connect(socket, &QWebSocket::connected, this, [this, socket, retry] {
+        retry->stop();
+        retry->setInterval(2000);
+        for (auto it = subscriptions.cbegin(); it != subscriptions.cend(); ++it) {
+            QJsonArray message{"REQ", it.key()};
+            for (const auto &filter : it.value())
+                message.append(filter);
+            send(socket, message);
+        }
+        batch->start(100);
+    });
+    connect(socket, &QWebSocket::textMessageReceived, this, &Reader::receive);
+    socket->open(url);
+}
+
+void Reader::send(QWebSocket *socket, const QJsonArray &message) {
+    if (socket->state() == QAbstractSocket::ConnectedState)
+        socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
+}
+
+void Reader::reconcile(const QHash<QString, QJsonArray> &filters) {
+    for (auto it = subscriptions.cbegin(); it != subscriptions.cend(); ++it)
+        if (filters.value(it.key()) != it.value())
+            for (auto *socket : std::as_const(sockets))
+                send(socket, {"CLOSE", it.key()});
+    for (auto it = filters.cbegin(); it != filters.cend(); ++it) {
+        if (subscriptions.value(it.key()) == it.value())
+            continue;
+        QJsonArray message{"REQ", it.key()};
+        for (const auto &filter : it.value())
+            message.append(filter);
+        for (auto *socket : std::as_const(sockets))
+            send(socket, message);
+    }
+    subscriptions = filters;
+}
+
+void Reader::receive(const QString &message) {
+    const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
+    if (wire.at(0) != "EVENT" || !subscriptions.contains(wire.at(1).toString()))
+        return;
+    const auto raw = wire.at(2).toObject();
+    if (cache.contains(raw["id"].toString()))
+        return;
+    const auto event = Nostr::verify(raw);
+    if (event.id.isEmpty() || (event.kind == 3 && event.author != account))
+        return;
+    retain(event);
+    if (subscriptions.contains(event.id)) {
+        subscriptions.remove(event.id);
+        for (auto *socket : std::as_const(sockets))
+            send(socket, {"CLOSE", event.id});
+    }
+    if (!flush->isActive())
+        flush->start(1800);
+    if (!batch->isActive())
+        batch->start(180);
+}
+
+void Reader::retain(Nostr::Event event) {
+    if (event.kind == 0 || event.kind == 3) {
+        for (auto it = cache.begin(); it != cache.end(); ++it) {
+            if (it->author != event.author || it->kind != event.kind)
+                continue;
+            if (!newer(event, *it))
+                return;
+            order.removeOne(it.key());
+            cache.erase(it);
+            break;
+        }
+    }
+    order.append(event.id);
+    cache.insert(event.id, event);
+    if (cache.size() > 1500)
+        prune();
+}
+
+void Reader::prune() {
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    qint64 bytes = 0;
+    int count = 0;
+    // Keep saved notes and the account's contact list ahead of ordinary discoveries.
+    for (bool protectedPass : {true, false}) {
+        for (int i = order.size() - 1; i >= 0; --i) {
+            const auto id = order[i];
+            const auto &event = cache.value(id);
+            if ((saved.contains(id) || event.kind == 3) != protectedPass)
+                continue;
+            const auto size = QJsonDocument(event.raw).toJson(QJsonDocument::Compact).size() + 1;
+            if ((event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
+                cache.remove(id);
+                saved.remove(id);
+                order.removeAt(i);
+            } else {
+                bytes += size;
+                ++count;
+            }
+        }
+    }
+}
+
+QVariantMap Reader::identity(QString key) const {
+    const auto profile = profiles.value(key);
+    QString name = profile["display_name"].toString().simplified();
+    if (name.isEmpty())
+        name = profile["name"].toString().simplified();
+    if (name.isEmpty())
+        name = Nostr::encode(key, true).left(13) + "…";
+    return {{"author", key}, {"name", name.left(100)}, {"about", profile["about"].toString().left(500)},
+            {"avatar", safeImage(profile["picture"].toString())}, {"lud16", profile["lud16"].toString().left(255)}};
+}
+
+QVariantMap Reader::row(const Nostr::Event &event) const {
+    auto result = identity(event.author);
+    result.insert("id", event.id);
+    result.insert("kind", event.kind);
+    result.insert("parent", event.parent);
+    result.insert("root", event.root);
+    result.insert("time", event.time);
+    result.insert("text", event.text);
+    result.insert("photo", safeImage(event.photo));
+    result.insert("saved", saved.contains(event.id));
+    return result;
+}
+
+void Reader::update() {
+    if (account.isEmpty())
+        return;
+    prune();
+    profiles.clear();
+    following = {account};
+    QHash<QString, QList<Nostr::Event>> replies;
+    for (const auto &e : std::as_const(cache)) {
+        if (e.kind == 0)
+            profiles.insert(e.author, QJsonDocument::fromJson(e.text.toUtf8()).object());
+        if (e.kind == 3 && e.author == account) {
+            for (const auto &tag : e.raw["tags"].toArray()) {
+                const auto p = tag.toArray();
+                if (p.at(0) == "p" && Nostr::isId(p.at(1).toString()))
+                    following.insert(p.at(1).toString());
+            }
+        }
+        if (!e.parent.isEmpty() && e.kind == 1)
+            replies[e.parent] << e;
+    }
+    QHash<QString, QJsonArray> filters;
+    filters.insert("contacts", {QJsonObject{{"kinds", QJsonArray{3}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
+    QList<Nostr::Event> visible;
+    QStringList authors = following.values();
+    authors.sort();
+    QJsonObject filter{{"kinds", QJsonArray{1, 20}}, {"limit", 80}};
+    if (mode == "thread") {
+        QString id = target;
+        QSet<QString> visited;
+        while (!id.isEmpty() && !visited.contains(id) && visited.size() < 32) {
+            visited.insert(id);
+            if (!cache.contains(id)) {
+                if (!cacheError)
+                    filters.insert(id, {QJsonObject{{"ids", QJsonArray{id}}}});
+                break;
+            }
+            const auto e = cache.value(id);
+            if (e.kind != 1 && e.kind != 20)
+                break;
+            visible.prepend(e);
+            id = e.parent;
+        }
+        QJsonArray ids{target};
+        if (cache.contains(target) && !cache.value(target).root.isEmpty())
+            ids.append(cache.value(target).root);
+        filters.insert("children", {QJsonObject{{"kinds", QJsonArray{1}}, {"#e", ids}, {"limit", 320}}});
+        auto appendChildren = [&](auto &&self, const QString &parent) -> void {
+            auto children = replies.value(parent);
+            std::sort(children.begin(), children.end(), [](const auto &a, const auto &b) { return newer(b, a); });
+            for (const auto &e : std::as_const(children)) {
+                if (visited.contains(e.id) || visible.size() >= 320)
+                    continue;
+                visited.insert(e.id);
+                visible.append(e);
+                self(self, e.id);
+            }
+        };
+        if (cache.contains(target))
+            appendChildren(appendChildren, target);
+    } else {
+        if (mode == "profile")
+            authors = {target};
+        if (mode == "photos")
+            filter["kinds"] = QJsonArray{20, 1};
+        if (mode == "notifications")
+            filter["#p"] = QJsonArray{account};
+        if (mode == "search" && target.startsWith('#'))
+            filter["#t"] = QJsonArray{target.mid(1).toLower()};
+        if (mode != "saved" && (mode != "search" || target.startsWith('#'))) {
+            const bool global = mode == "notifications" || mode == "search";
+            filters.insert("feed", global ? QJsonArray{filter} : authorsFilter(authors, filter));
+            if (until) {
+                filter["until"] = until;
+                filters.insert("older", global ? QJsonArray{filter} : authorsFilter(authors, filter));
+            }
+        }
+        for (const auto &e : std::as_const(cache)) {
+            if (e.kind != 1 && e.kind != 20)
+                continue;
+            bool include = false;
+            if (mode == "profile")
+                include = e.author == target;
+            else if (mode == "search")
+                include = e.text.contains(target, Qt::CaseInsensitive)
+                    || identity(e.author)["name"].toString().contains(target, Qt::CaseInsensitive);
+            else if (mode == "saved")
+                include = saved.contains(e.id);
+            else if (mode == "notifications") {
+                for (const auto &tag : e.raw["tags"].toArray())
+                    if (tag.toArray().at(0) == "p" && tag.toArray().at(1) == account && e.author != account)
+                        include = true;
+            } else if (following.contains(e.author))
+                include = mode == "photos" ? !e.photo.isEmpty() : e.parent.isEmpty();
+            if (include)
+                visible << e;
+        }
+        std::sort(visible.begin(), visible.end(), newer);
+        visible = visible.mid(0, limit);
+    }
+    QVariantList items;
+    QStringList people{account};
+    if (mode == "profile")
+        people << target;
+    for (const auto &e : std::as_const(visible)) {
+        auto item = row(e);
+        item.insert("replies", replies.value(e.id).size());
+        items.append(item);
+        if (people.size() < 160 && !people.contains(e.author))
+            people.append(e.author);
+    }
+    people.sort();
+    filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
+    reconcile(filters);
+    const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
+        [](auto *socket) { return socket->state() == QAbstractSocket::ConnectedState; });
+    emit snapshot(generation, items, identity(mode == "profile" ? target : account), online, cacheError);
+}
+
+void Reader::more(qint64 oldest) {
+    if (limit >= 400 || mode == "thread")
+        return;
+    until = qMax<qint64>(0, oldest - 1);
+    limit += 80;
+    update();
+}
+
+void Reader::bookmark(QString id) {
+    if (!cache.contains(id))
+        return;
+    if (!saved.remove(id) && saved.size() < 100)
+        saved.insert(id);
+    flush->start(100);
+    update();
+}
