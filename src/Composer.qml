@@ -829,6 +829,7 @@ Item {
                     TextArea {
                         id: field
                         readOnly: !self.canWrite
+                        Accessible.description: mentions.status
                         Accessible.name: self.picture ? qsTr("Add a caption…")
                             : self.target === "compose" ? qsTr("Write a note") : qsTr("Write a reply")
                         leftPadding: 16

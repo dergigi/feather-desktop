@@ -32,7 +32,11 @@ ColumnLayout {
     readonly property bool current: !!query && query === requested
     readonly property var matches: current ? profileSearch.results.filter(person =>
         !backend.profile.muted?.includes(person.author) && (backend.sensitive || !person.sensitive)).slice(0, 5) : []
-    visible: !!query
+    readonly property bool searching: !!query && (!current || profileSearch.busy)
+    readonly property string failure: current && !profileSearch.busy ? profileSearch.error : ""
+    readonly property string status: searching ? qsTr("Searching Vertex…") : failure
+        || (current && !matches.length ? qsTr("No matches") : "")
+    visible: searching || !!failure || matches.length > 0
     spacing: 2
     onQueryChanged: {
         delay.stop()
@@ -72,13 +76,30 @@ ColumnLayout {
         else return
         event.accepted = true
     }
-    Label {
-        visible: !picker.matches.length
-        Layout.fillWidth: true
-        text: !picker.current || profileSearch.busy ? qsTr("Searching Vertex…") : profileSearch.error || qsTr("No matches")
-        elide: Text.ElideRight
-        textFormat: Text.PlainText
-        opacity: 0.75
+    BusyIndicator {
+        Layout.alignment: Qt.AlignHCenter
+        Layout.preferredWidth: 20
+        Layout.preferredHeight: 20
+        visible: running
+        running: picker.searching
+        Accessible.name: picker.status
+    }
+    ToolButton {
+        id: errorInfo
+        Layout.alignment: Qt.AlignHCenter
+        visible: !!picker.failure
+        focusPolicy: Qt.NoFocus
+        icon.source: "qrc:/icons/info.svg"
+        icon.color: picker.accent
+        Accessible.name: picker.failure
+        ToolTip.text: picker.failure
+        ToolTip.visible: hovered
+        onClicked: ToolTip.show(picker.failure, 3500)
+        Shortcut {
+            sequence: "Alt+I"
+            enabled: errorInfo.visible
+            onActivated: errorInfo.click()
+        }
     }
     ListView {
         id: people
@@ -121,13 +142,6 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.weight: Font.Medium
-                }
-                Label {
-                    Layout.maximumWidth: row.width * 0.4
-                    text: claimBadge.label || row.modelData.handle || ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideMiddle
-                    opacity: 0.65
                 }
                 IdentityBadge {
                     id: claimBadge

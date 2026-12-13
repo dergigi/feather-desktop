@@ -46,14 +46,13 @@ FocusScope {
     property string requested: ""
     readonly property bool current: running && online && requested === query
     readonly property var matches: current ? profileSearch.results.filter(p => backend.sensitive || !p.sensitive) : []
+    readonly property string failure: current && !profileSearch.busy ? profileSearch.error : ""
     readonly property string status: {
         if (problem) return problem
         if (secret) return qsTr("Keep private keys and connection details out of search.")
         if (!people || direct || query.length < 2) return ""
         if (!online) return qsTr("Use a profile name or switch to cached notes.")
-        if (!current || profileSearch.busy) return ""
-        if (profileSearch.error) return profileSearch.error
-        return matches.length ? "" : qsTr("No matches")
+        return ""
     }
 
     function cancel() {
@@ -119,7 +118,10 @@ FocusScope {
             submit(query)
         } else if (matches.length) {
             choose(matches[Math.max(0, rows.currentIndex)].author)
-        } else if (!profileSearch.busy) lookup()
+        } else if (!profileSearch.busy) {
+            if (failure) field.ToolTip.show(failure, 3500)
+            lookup()
+        }
     }
     function move(step) {
         if (!rows.count) return
@@ -220,7 +222,8 @@ FocusScope {
                 elide: Text.ElideRight
             }
             Accessible.name: sheet.people ? qsTr("Search profiles on Vertex") : qsTr("Search cached notes")
-            Accessible.description: sheet.people ? qsTr("Profile names go to Vertex as you type.") : ""
+            Accessible.description: sheet.failure || (sheet.current && !profileSearch.busy && !sheet.matches.length
+                ? qsTr("No matches") : sheet.people ? qsTr("Profile names go to Vertex as you type.") : "")
             background: Rectangle {
                 radius: height / 2
                 color: "transparent"
@@ -275,22 +278,24 @@ FocusScope {
             elide: Text.ElideRight
         }
         ToolButton {
-            visible: sheet.current && !!profileSearch.error
+            visible: !!sheet.failure
             Layout.alignment: Qt.AlignHCenter
             Accessible.name: qsTr("Retry")
-            ToolTip.text: Accessible.name
+            Accessible.description: sheet.failure
+            ToolTip.text: sheet.failure + " · " + Accessible.name
             ToolTip.visible: hovered || visualFocus
-            icon.source: "qrc:/icons/sync.svg"
+            icon.source: "qrc:/icons/warning.svg"
+            icon.color: theme.light ? "#a83838" : "#f1a4a4"
             onClicked: {
                 field.forceActiveFocus()
-                sheet.lookup()
+                sheet.accept()
             }
         }
         Item { visible: !sheet.people; Layout.fillHeight: true }
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
             visible: running
             running: (sheet.online && delay.running) || (sheet.current && profileSearch.busy)
         }
