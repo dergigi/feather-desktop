@@ -4,6 +4,7 @@
 #include "podcasts.h"
 #include "relayplan.h"
 #include <QCryptographicHash>
+#include <algorithm>
 
 bool Embeds::allowed(const QString &key, const QString &author) const {
     return !key.isEmpty() && !muted.contains(author) && !hidden.contains(versions.value(key, key))
@@ -107,18 +108,25 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         }
     }
     QSet<QString> shown;
-    for (auto it = event.quotes.cbegin(); it != event.quotes.cend(); ++it) {
-        const auto &key = it.value();
-        if (!allowed(key, event.quoteAuthors.value(it.key())) || shown.contains(key)) continue;
+    auto tokens = event.quotes.keys();
+    // Ordinary notes have at most three tokens. Markdown already has exact
+    // rendered spans and orders its cards after resolving references.
+    if (tokens.size() > 1 && !item.value("markdown").toBool())
+        std::stable_sort(tokens.begin(), tokens.end(), [&](const QString &a, const QString &b) {
+            return event.text.indexOf(a) < event.text.indexOf(b);
+        });
+    for (const auto &token : std::as_const(tokens)) {
+        const auto key = event.quotes.value(token);
+        if (!allowed(key, event.quoteAuthors.value(token)) || shown.contains(key)) continue;
         shown.insert(key);
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
-            request(key, false, Nostr::decode(it.key()).relays.value(0));
+            request(key, false, Nostr::decode(token).relays.value(0));
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;
         auto card = preview(*cited, key, false);
-        card["token"] = it.key();
+        card["token"] = token;
         previews.append(card);
     }
     return previews;

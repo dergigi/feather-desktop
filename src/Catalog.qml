@@ -27,8 +27,8 @@ Column {
             Accessible.name: root.expanded ? qsTr("Open publisher profile") : root.catalog.title || ""
             ToolTip.visible: hovered && root.expanded
             ToolTip.text: Accessible.name
-            icon.source: "icons/apps.svg"
-            icon.color: iconImage.status === Image.Ready ? "transparent" : root.blue
+            icon.source: iconImage.status === Image.Ready && iconImage.implicitWidth > 1 ? "" : "icons/apps.svg"
+            icon.color: root.blue
             icon.width: 32
             icon.height: 32
             background: Rectangle {
