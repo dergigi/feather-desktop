@@ -127,6 +127,16 @@ Your signer encrypts new mutes. A blue dot on your avatar means a list has priva
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
 
+## Repository issues
+
+Press `Ctrl+I` to open [Feather’s Nostr issue tracker](docs/issues.png). On an issue or project, press `I` for that repository. Use `Alt+0` for all issues, `Alt+1` for open issues and drafts, or `Alt+2` for closed and resolved issues. `Ctrl+Down` loads another 100, up to 600. Press `Enter` to read the full text or `Y` to copy a GitWorkshop link.
+
+Use the bug or light bulb in the tracker to file an issue or suggest a feature. `Ctrl+Shift+I` starts a bug report for the current tracker, or for Feather if you’re elsewhere. Check the repository and posting account before you send. **Issues are public.** Press `Ctrl+Enter` to ask your signer for approval.
+
+Feather keeps up to 32 drafts and 16 signed issues per account on this device. If a relay doesn’t confirm delivery, reopen the same draft and send it again. Feather can reuse the signed event while it’s still on disk.
+
+After a crash on Linux, Feather can show the signal number and the versions of Feather and Qt. You can copy these details, dismiss them or open an editable report. Nothing goes to a relay until you send it.
+
 ## Account actions
 
 Press `Shift+A` or right-click an avatar to show account actions. On a notification you can mute or report the sender. In a post you can follow or report the author. Press `Esc` to dismiss the controls.
@@ -175,6 +185,10 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |
+| `Ctrl+I` / `I` | Feather’s tracker / current repository |
+| `Ctrl+Shift+I` | Draft a bug report |
+| `Alt+0` / `Alt+1` / `Alt+2` | In a tracker, show all / open / closed issues |
+| `Ctrl+Down` | Load 100 more issues |
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
 | `Shift+T` | Cycle timestamp format |

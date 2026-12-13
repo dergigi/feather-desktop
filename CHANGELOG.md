@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-13
+
+### Added
+
+- Open Feather’s issue tracker with `Ctrl+I`, or press `I` on an issue to browse its repository. Filter by status and press `Enter` to read the full Markdown.
+- File public bug reports and feature requests from Settings or a repository. Feather saves local drafts and keeps the signed issue for retries.
+- Press `Y` on an issue to copy its GitWorkshop link. Paste a GitWorkshop issue link into search to open it in Feather.
+- On Linux, you can review a previous crash’s signal number and app versions before including them in a report.
+
 ## [0.16.0] - 2026-12-13
 
 ### Added
@@ -217,7 +226,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...v0.14.0
