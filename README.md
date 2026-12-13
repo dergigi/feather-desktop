@@ -25,6 +25,8 @@ The reader uses C++ and Qt Quick. A local Node.js process (use Node 24 or newer)
 
 Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signer](https://github.com/nostr-protocol/nips/blob/master/46.md) such as Amber. You can also paste a `bunker://` link into the sign-in sheet. Your private key stays in the signer.
 
+The first time you sign in, use `[` and `]` to choose a feed. The feather changes color as you move between tabs. Press `Enter` to open the feed or `Esc` to skip the introduction. If you opened a link or shared a file, Feather skips the introduction for you.
+
 Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list. You have up to three minutes to approve a signing request.
 
 Press `W` to paste a Nostr Wallet Connect link. Choose **Refresh** to see the wallet name and balance if your connection allows it.
@@ -54,6 +56,8 @@ Feather checks the signed relay lists of people you follow in groups of up to 50
 The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
 ## Return to Posts
+
+Photos and Videos always sit next to Posts. Other tabs appear as Feather finds matching notes. For example, Hashtags appears when the cache contains a visible tagged note from the past day. You can also press `0` to open Hashtags directly.
 
 Press `Home` or hold any tab on the main feed bar to pick up where you left off in Posts. If you’re already there, this brings back the bar without moving the feed. Press `G` to jump to the top.
 

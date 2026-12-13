@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-13
+
+### Added
+
+- Feather’s first launch now walks you through signer login and choosing a feed. Press `[` or `]` to preview a tab, then `Enter` to open it. Press `Esc` to skip the introduction.
+- If Feather remembers your signer, you’ll see a brief hint under the tabs when you return.
+
+### Changed
+
+- When notes arrive in quick succession, Feather checks for new feed tabs every five seconds. Refreshing the feed updates the tabs right away.
+- The Hashtags tab appears when Feather finds a visible tagged note from the past day. Recipes can appear when someone outside your follows shares one.
+
 ## [0.39.0] - 2026-12-13
 
 ### Added
@@ -473,7 +485,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...v0.37.0
