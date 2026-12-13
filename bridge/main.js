@@ -8,7 +8,7 @@ import { readSettings, saveChanges, syncSettings } from './settings.js'
 import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
-import { approve, connect, defaults, hex, invite, note, now, resume } from './signer.js'
+import { approve, connect, defaults, hex, invite, note, now, postDeletion, resume } from './signer.js'
 import { checkPayment, history, reviewZap, sendZap } from './payments.js'
 import { parseWallet, details } from './wallet.js'
 
@@ -236,7 +236,7 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
   if (action === 'vote') verifyOpen(row)
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
   const sent = { react: value, vote: 'Voted', repost: 'Reposted', undoRepost: 'Repost removed',
-    undoReaction: 'Reaction removed', deletePost: 'Deletion requested' }
+    undoReaction: 'Reaction removed' }
   output({ sent: sent[action] || 'Published', event })
 }
 
@@ -256,7 +256,7 @@ async function signReport({ owner, target, reason, content }) {
 
 // The bridge signs only the reviewed issue. The desktop saves the returned
 // event before handing it to the two-connection relay publisher.
-let pendingIssue
+let pendingApproval
 async function signIssue(request) {
   const { owner, ticket, repository, relay, title, type, content, created } = request
   const session = account
@@ -273,7 +273,15 @@ async function signIssue(request) {
     ['t', type === 'feature' ? 'enhancement' : 'bug'], ['client', 'Feather Desktop']]
   if (type === 'crash') tags.push(['t', 'crash'])
   const event = await approve(session, { kind: 1621, created_at: created, tags, content })
-  if (pendingIssue === request && session === account) output({ issue: { ticket, event } })
+  if (pendingApproval === request && session === account) output({ issue: { ticket, event } })
+}
+
+async function signDeletion(request) {
+  const { ticket, owner, original, created } = request
+  const session = account
+  if (!ticket || !session || session.pubkey !== owner) throw Error('Invalid session')
+  const event = await approve(session, postDeletion(original, owner, created))
+  if (pendingApproval === request && session === account) output({ deletion: { ticket, event } })
 }
 
 const input = createInterface({ input: process.stdin })
@@ -297,25 +305,29 @@ input.on('line', async line => {
     }
     return
   }
-  if (request.action === 'cancelIssue') {
-    if (pendingIssue && pendingIssue.ticket === request.ticket) {
-      pendingIssue = null
+  if (request.action === 'cancelIssue' || request.action === 'cancelDeletion') {
+    if (pendingApproval && pendingApproval.ticket === request.ticket) {
+      pendingApproval = null
       working = false
     }
     return
   }
-  if (request.action === 'signIssue') {
+  if (request.action === 'signIssue' || request.action === 'signDeletion') {
+    const type = request.action === 'signIssue' ? 'issue' : 'deletion'
     const { ticket } = request
-    if (working) return output({ issue: { ticket, error: 'Signer busy. Try again.' } })
-    pendingIssue = request
+    if (working) return output({ [type]: { ticket, error: 'Signer busy. Try again.' } })
+    pendingApproval = request
     working = true
-    try { await signIssue(request) }
+    try {
+      if (type === 'issue') await signIssue(request)
+      else await signDeletion(request)
+    }
     catch {
-      if (pendingIssue === request)
-        output({ issue: { ticket, error: 'Could not verify the signed issue. Check your signer and try again.' } })
+      if (pendingApproval === request)
+        output({ [type]: { ticket, error: `Could not verify the signed ${type}. Check your signer and try again.` } })
     } finally {
-      if (pendingIssue === request) {
-        pendingIssue = null
+      if (pendingApproval === request) {
+        pendingApproval = null
         working = false
       }
     }

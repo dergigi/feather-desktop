@@ -92,6 +92,13 @@ function deletion(ids, kind) {
   return { kind: 5, created_at: now(), tags, content: '' }
 }
 
+export function postDeletion(raw, owner, created) {
+  const event = original({ original: raw, author: owner, id: raw.id, kind: raw.kind })
+  if (![1, 20, 1111].includes(event.kind) || !Number.isSafeInteger(created) || Math.abs(created - now()) > 60)
+    throw Error('Invalid deletion request')
+  return { ...deletion([event.id], event.kind), created_at: created }
+}
+
 // Match ReactionChoices::choice, including emoji sequences with selectors,
 // joiners, keycaps and flags. Custom shortcodes require their exact image URL.
 function validReaction(value, image) {
@@ -109,10 +116,6 @@ function validReaction(value, image) {
 
 function social(action, row, value, pubkey, relay) {
   const event = original(row)
-  if (action === 'deletePost') {
-    if (pubkey !== event.pubkey || ![1, 20, 1111].includes(event.kind)) throw Error('Cannot delete this event')
-    return deletion([event.id], event.kind)
-  }
   if (action === 'undoReaction' || action === 'undoRepost') {
     const reaction = action === 'undoReaction'
     const id = reaction ? row.ownReaction : row.ownRepost
@@ -147,7 +150,7 @@ function social(action, row, value, pubkey, relay) {
 }
 
 export function note(action, row, text, pubkey, relay) {
-  if (['react', 'repost', 'undoReaction', 'undoRepost', 'deletePost'].includes(action))
+  if (['react', 'repost', 'undoReaction', 'undoRepost'].includes(action))
     return social(action, row, text, pubkey, relay)
   if (!['compose', 'reply'].includes(action)) throw Error('Unsupported action')
   const content = text.trim()
