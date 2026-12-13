@@ -9,7 +9,7 @@ Popup {
     id: sheet
     property bool sensitive: false
     property var mutedAccounts: backend.profile.muted || []
-    property var pendingAccounts: []
+    required property ListEdits edits
     signal edit(int kind, string tag, string target, bool add, string label)
     signal unlock(var event)
     signal profile(string key)
@@ -52,7 +52,9 @@ Popup {
             for (const person of dataModel.people || []) people[person.author] = person
         }
         if (!visible) return []
-        return (muting ? mutedAccounts : dataModel[tab.key] || []).map(key => {
+        const values = muting ? mutedAccounts : tab.key === "following" ? edits.following
+            : tab.key === "words" ? edits.words : dataModel[tab.key] || []
+        return values.map(key => {
             const person = people[key]
             const shortKey = key.slice(0, 8) + "…" + key.slice(-6)
             const label = accounts ? person?.name || shortKey : hashtags ? "#" + key : key
@@ -116,6 +118,13 @@ Popup {
     }
     function change(target, add, label) {
         if (locked) return
+        if (tab.tag === "word" || tab.key === "following") {
+            if (edits.enqueue(tab.kind, tab.tag, target, add, label) && add) {
+                field.clear()
+                field.forceActiveFocus()
+            }
+            return
+        }
         if (!muting) close()
         edit(tab.kind, tab.tag, target, add, label)
     }
@@ -323,7 +332,7 @@ Popup {
                 HoldAction {
                     id: hold
                     visible: sheet.muting && !sheet.locked
-                    enabled: sheet.visible && !rows.moving && !sheet.pendingAccounts.includes(row.entry.key)
+                    enabled: sheet.visible && !rows.moving && !sheet.edits.pendingMutes.includes(row.entry.key)
                     selected: rows.activeFocus && rows.currentIndex === row.index
                     actionKey: row.entry.key
                     label: qsTr("Hold to unmute %1").arg(row.entry.label)
@@ -333,7 +342,8 @@ Popup {
                 }
                 ActionIcon {
                     visible: !sheet.locked && !sheet.muting
-                    glyph: "close"
+                    enabled: sheet.tab.kind !== 3 || !sheet.edits.pendingFollows.includes(row.entry.key)
+                    glyph: enabled ? "close" : "hourglass"
                     label: sheet.tab.kind === 10000 ? qsTr("Unmute") : qsTr("Unfollow")
                     description: sheet.tab.kind === 10000 ? qsTr("Unmute %1").arg(row.entry.label)
                                                            : qsTr("Unfollow %1").arg(row.entry.label)
@@ -341,6 +351,7 @@ Popup {
                 }
             }
         }
+        ListStatus { Layout.fillWidth: true; edits: sheet.edits }
         Switch {
             text: qsTr("Show sensitive content")
             checked: sheet.sensitive

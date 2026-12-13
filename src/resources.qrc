@@ -20,6 +20,8 @@
         <file>IssueBadge.qml</file>
         <file>IssueComposer.qml</file>
         <file>LinkBody.qml</file>
+        <file>ListEdits.qml</file>
+        <file>ListStatus.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>MentionPicker.qml</file>

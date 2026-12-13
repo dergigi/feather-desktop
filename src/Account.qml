@@ -76,22 +76,10 @@ Item {
         createList = false
         open("editList", {kind: kind, tag: tag, target: target, add: add, label: label})
     }
-    signal muteStarted(string key, bool add, string previousId)
-    signal muteFinished(string key, string eventId)
-    function knownMutes() {
-        const lists = backend.profile.lists || {}
-        return lists["10000"] || lists["30000"]
-    }
-    function editMute(person, add) {
-        if (busy || !pubkey || !person?.author || person.author === pubkey) return
-        editList(10000, "p", person.author, add, person.name || person.author)
-        submit()
-    }
     function unlockList(event) { open("unlockList", event) }
     function listTitle() {
         if (mode === "unlockList") return row.kind === 10015 ? qsTr("Unlock private hashtags?") : qsTr("Unlock private mutes?")
-        if (createList) return row.kind === 3 ? qsTr("Create a follow list?") : qsTr("Create a hashtag list?")
-        if (row.kind === 10000) return row.add ? qsTr("Mute %1?").arg(row.label) : qsTr("Unmute %1?").arg(row.label)
+        if (createList) return qsTr("Create a hashtag list?")
         return row.add ? qsTr("Follow %1?").arg(row.label) : qsTr("Unfollow %1?").arg(row.label)
     }
     function listExplanation() {
@@ -101,8 +89,6 @@ Item {
                 : qsTr("Your signer decrypts the list for this session. Relays will see the hashtags Feather requests."))
             : qsTr("Your signer decrypts the mute list. Feather keeps the private entries in memory until you sign out.")
         if (createList) return qsTr("No existing list was found. Create a new public list with %1 as its first entry?").arg(row.label)
-        if (row.tag === "p") return row.kind === 10000 && row.add ? qsTr("Your signer encrypts this mute.\n%1").arg(row.target) : row.target
-        if (row.kind === 10000) return row.add ? qsTr("New mutes are encrypted by your signer.") : qsTr("Matching posts will appear again.")
         return row.add ? qsTr("This hashtag will be public and posts with this tag will appear on Home.") : qsTr("Remove this hashtag from your list.")
     }
     Connections {
@@ -139,8 +125,6 @@ Item {
             return
         }
         awaitingBridge = true
-        if (action === "editList" && row.kind === 10000 && row.tag === "p")
-            muteStarted(row.target, row.add, knownMutes()?.id || "")
         preparingQr = action === "qr"
         if (writing) {
             editor.save()
@@ -249,7 +233,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.settings || data.report || data.issue || data.deletion) return
+            if (data.listEdit || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || (!self.writing && !self.social) || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
@@ -261,8 +245,6 @@ Item {
                 if (self.writing) editor.updateUpload(data.progress)
                 return
             }
-            const accountMute = self.busy && self.mode === "editList" && self.row.kind === 10000 && self.row.tag === "p"
-            if (accountMute && !data.sent) self.muteFinished(self.row.target, "")
             self.preparingQr = false
             self.awaitingBridge = false
             if (data.missing) {
@@ -312,7 +294,6 @@ Item {
             if (data.sent) {
                 if (data.event) self.published(data.event)
                 if (data.unlocked && data.privateTags) backend.unlock(data.unlocked, data.privateTags)
-                if (accountMute) self.muteFinished(self.row.target, data.event?.id || "")
                 self.mode = "done"
                 self.message = data.sent
                 finish.restart()
