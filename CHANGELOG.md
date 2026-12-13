@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-13
+
+### Added
+
+- Feather checks visible NIP-05 addresses against the public key each domain publishes. Press `Shift+I` on a profile or `Alt+I` on a selected person to inspect the result.
+- Press `Shift+W` to open the profile’s website or `Shift+Z` to copy its Lightning address.
+
+### Changed
+
+- Profile headers show the NIP-05 address under the display name when available. Copy and share actions moved to the toolbar.
+
 ## [0.27.0] - 2026-12-13
 
 ### Added
@@ -337,7 +348,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/dergigi/feather-desktop/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/dergigi/feather-desktop/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...v0.25.0

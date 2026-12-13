@@ -197,6 +197,14 @@ A profile’s red mute icon shows that you’ve muted the account. Click it to r
 
 Feather keeps the last 32 signed reports per account on this device. If a relay doesn’t confirm delivery, send the same report again to reuse its signature. Changing the reason or explanation can create a new report.
 
+## Profiles
+
+Press `P` to open the author’s [profile](docs/profile.png). Press `Shift+W` to visit their website or `Shift+Z` to copy their Lightning address. The toolbar lets you copy their npub, open the profile in another Nostr app or copy a share link.
+
+A green check means the domain lists the profile’s public key for that name. Two checks mark a root identity such as `_@example.org`. Feather displays it as `example.org`. A warning means the claim failed verification. An info icon means Feather couldn’t check it. Click the indicator or press `Shift+I` to inspect and copy the record details.
+
+Feather checks NIP-05 addresses on visible profile headers, search results, mention suggestions and people lists. The domain can see your IP address and the name you’re checking. Feather ignores relay suggestions in the response. It keeps up to 256 results in memory and clears them when you sign out.
+
 ## Search
 
 Press `/` or `Ctrl+F` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
@@ -233,6 +241,9 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
+| `Shift+I` | Inspect the profile’s NIP-05 address |
+| `Alt+I` | Inspect the selected search result, mention suggestion or person in an open list |
+| `Shift+W` / `Shift+Z` | Open profile website / copy Lightning address |
 | `O` | Open the attested note or the first quote |
 | `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
