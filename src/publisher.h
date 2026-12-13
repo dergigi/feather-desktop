@@ -13,6 +13,8 @@ public:
     explicit Publisher(QObject *parent);
     ~Publisher() override;
     void start(const Nostr::Event &event, const QList<QUrl> &urls, const QJsonObject &original);
+    static bool canRebroadcast(int kind);
+    void rebroadcast(const QJsonObject &note, const QList<QUrl> &urls);
     void cancel(const QString &id);
     void reset();
 
@@ -22,6 +24,8 @@ signals:
 
 private:
     struct Job;
+    void dispatch(const QString &id, const QJsonObject &raw, const QList<QUrl> &urls,
+                  const QJsonObject &original, bool rebroadcasting);
     void open(Job *job, const QUrl &url);
     void failed(Job *job, QWebSocket *socket);
     void complete(Job *job, const QUrl &acceptedUrl = {});

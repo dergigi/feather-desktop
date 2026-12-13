@@ -57,6 +57,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(FeedColumn *currentColumn READ currentColumn NOTIFY currentColumnChanged)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
+    Q_PROPERTY(bool rebroadcasting READ rebroadcasting NOTIFY rebroadcastingChanged)
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
     Q_PROPERTY(int albumPosition READ albumPosition NOTIFY exportingChanged)
@@ -133,6 +134,8 @@ public:
     Q_INVOKABLE void copyPhoto(QString url);
     Q_INVOKABLE void openPhoto(QString url);
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
+    bool rebroadcasting() const { return sendingNote; }
+    Q_INVOKABLE void rebroadcast();
     Q_INVOKABLE void sendReport(QString target, QString reason, QString content, QVariantMap event);
     Q_INVOKABLE void published(QVariantMap event, QUrl accepted = {});
     Q_INVOKABLE void more();
@@ -157,6 +160,8 @@ public:
     Q_INVOKABLE QVariantMap findNote(QString id) const { return currentColumn()->findNote(id); }
 signals:
     void queued(QString id, bool saved);
+    void rebroadcastingChanged();
+    void rebroadcastResult(QString id, QString error);
     void reportResult(QString target, QString status, QString id, QString diagnostic);
     void changed();
     void previewReady(int token, QVariantMap metadata);
@@ -190,7 +195,8 @@ private:
     bool autoUpload = false;
     int afterQuit = 0;
     bool allowSensitive = false, connected = false, failed = false;
-    quint64 reportSession = 0;
+    bool sendingNote = false;
+    quint64 accountSession = 0;
     int nextPreview = 0;
     QPointer<MediaProvider> media;
     ProfileSearch search;

@@ -35,9 +35,15 @@ Backend::Backend(QString path, QList<QUrl> urls)
     connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
     connect(reader, &Reader::queued, this, &Backend::queued);
+    connect(reader, &Reader::rebroadcastResult, this, [this](quint64 session, QString id, QString error) {
+        if (!loggedIn() || accountSession != session) return;
+        sendingNote = false;
+        emit rebroadcastingChanged();
+        emit rebroadcastResult(id, error);
+    });
     connect(reader, &Reader::reportResult, this,
             [this](quint64 session, QString target, QString status, QString id, QString diagnostic) {
-        if (loggedIn() && reportSession == session) emit reportResult(target, status, id, diagnostic);
+        if (loggedIn() && accountSession == session) emit reportResult(target, status, id, diagnostic);
     });
     connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
     reader->moveToThread(&thread);
@@ -238,11 +244,15 @@ void Backend::setDeliveryMode(int mode) {
 
 void Backend::logout() {
     if (loggedIn()) QFile::remove(sessionPath);
-    ++reportSession;
+    ++accountSession;
     search.session({});
     if (media) media->session({});
     QMetaObject::invokeMethod(reader, &Reader::stop);
     account.clear();
+    if (sendingNote) {
+        sendingNote = false;
+        emit rebroadcastingChanged();
+    }
     closingOwner.clear();
     afterQuit = 0;
     autoUpload = false;
@@ -535,9 +545,22 @@ void Backend::exportedPhoto(const QString &path) {
     emit exportingChanged();
 }
 
+void Backend::rebroadcast() {
+    // Use the focused thread's verified fields, never an arbitrary QML payload.
+    const auto note = threadNote();
+    if (!loggedIn() || sendingNote || !note.value("canRebroadcast").toBool()) return;
+    const auto raw = QJsonObject::fromVariantMap(note.value("original").toMap());
+    if (raw.isEmpty() || raw["id"].toString() != note.value("id").toString()) return;
+    sendingNote = true;
+    QMetaObject::invokeMethod(reader, [worker = reader, session = accountSession, owner = account, raw] {
+        worker->rebroadcast(session, owner, raw);
+    });
+    emit rebroadcastingChanged();
+}
+
 void Backend::sendReport(QString target, QString reason, QString content, QVariantMap event) {
     if (!loggedIn()) return;
-    QMetaObject::invokeMethod(reader, [worker = reader, session = reportSession, owner = account,
+    QMetaObject::invokeMethod(reader, [worker = reader, session = accountSession, owner = account,
                                         target, reason, content, raw = QJsonObject::fromVariantMap(event)] {
         worker->sendReport(session, owner, target, reason, content, raw);
     });

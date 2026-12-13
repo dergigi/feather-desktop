@@ -7,6 +7,7 @@
 #include "issues.h"
 #include "delivery.h"
 #include "reportdelivery.h"
+#include "publisher.h"
 #include "linklayout.h"
 #include "embeds.h"
 #include "collections.h"
@@ -439,6 +440,8 @@ void Reader::stopReading() {
         save();
     flush->stop();
     reports->close();
+    delete rebroadcastJob;
+    rebroadcastJob = nullptr;
     activityStore.close();
     emojiCollection = {};
     deletions.close();
@@ -735,6 +738,26 @@ void Reader::cacheProfile(const QJsonObject &raw) {
     if (!flush->isActive()) flush->start(1800);
 }
 
+void Reader::rebroadcast(quint64 session, const QString &owner, const QJsonObject &note) {
+    if (owner.isEmpty() || owner != account || rebroadcastJob) return;
+    relayBook.expire();
+    auto writers = relayBook.lists().value(owner).write;
+    if (writers.isEmpty()) writers = relays;
+    const auto unavailable = pool->unavailable();
+    writers.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
+    if (writers.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        return emit rebroadcastResult(session, note["id"].toString(), tr("No available publishing relays."));
+
+    // One explicit attempt, independent of signed outbox delivery and retries.
+    rebroadcastJob = new Publisher(this);
+    connect(rebroadcastJob, &Publisher::finished, this, [this, session](const QString &id, bool confirmed) {
+        rebroadcastJob->deleteLater();
+        rebroadcastJob = nullptr;
+        emit rebroadcastResult(session, id, confirmed ? QString() : tr("No relay confirmed the rebroadcast."));
+    });
+    rebroadcastJob->rebroadcast(note, writers.mid(0, 4));
+}
+
 void Reader::sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event) {
     if (owner.isEmpty() || owner != account) return;
     reports->send(session, directory, owner, actor, reason, content, event);
@@ -957,6 +980,7 @@ QVariantMap Reader::row(Column &pane, const Nostr::Event &event) {
     if (detail) {
         const auto hint = result.value("hints").toStringList().value(0);
         result.insert("pointer", Nostr::publicPointer(event, hint));
+        result.insert("canRebroadcast", Publisher::canRebroadcast(event.kind));
     }
     if (detail && (event.kind == 30023 || event.kind == 32267 || event.kind == 1621)) {
         if (pane.document.source.id != event.id) {

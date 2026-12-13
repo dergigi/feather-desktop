@@ -591,6 +591,10 @@ ApplicationWindow {
                 else postMenu.row = refreshed
             }
         }
+        function onRebroadcastResult(id, error) {
+            if (error) notices.push(error, true, qsTr("Rebroadcast") + "\n" + id + "\n" + error)
+            else win.notify(qsTr("Note rebroadcast"))
+        }
         function onReportResult(target, status, id, diagnostic) {
             if (status === "sent") win.notify(qsTr("Report published"))
         }
@@ -638,6 +642,7 @@ ApplicationWindow {
         identityDetails: verification
         objectName: "account"
         proofOfWork: sync.proofOfWork
+        preferredServer: sync.preferredServer
         onPubkeyChanged: {
             gifSearch.forget()
             notices.clear()
@@ -1314,6 +1319,14 @@ ApplicationWindow {
             text: translations.pending && translations.pending === win.detailNote.id ? qsTr("Cancel translation")
                 : translations.revision && translations.text(win.detailNote.id || "") ? qsTr("Show original") : qsTr("Translate offline")
             onTriggered: translation.request(win.detailNote)
+        }
+        ReferenceItem {
+            visible: !!win.detailNote.canRebroadcast
+            height: visible ? implicitHeight : 0
+            icon.source: "qrc:/icons/rebroadcast.svg"
+            enabled: visible && !backend.rebroadcasting
+            text: qsTr("Rebroadcast")
+            onTriggered: backend.rebroadcast()
         }
         ReferenceItem {
             icon.source: "qrc:/icons/copy.svg"

@@ -68,33 +68,49 @@ Publisher::Publisher(QObject *parent) : QObject(parent) {}
 Publisher::~Publisher() { reset(); }
 
 void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const QJsonObject &original) {
-    if (auto *previous = jobs.value(event.id)) {
+    dispatch(event.id, event.raw, urls, original, false);
+}
+
+bool Publisher::canRebroadcast(int kind) {
+    // Match Android's readableKinds. Desktop also displays lists and project
+    // announcements, which should never be forwarded by this action.
+    return Content::readable(kind) && !Content::collection(kind) && kind != 30617;
+}
+
+void Publisher::rebroadcast(const QJsonObject &note, const QList<QUrl> &urls) {
+    dispatch(note["id"].toString(), note, urls, {}, true);
+}
+
+void Publisher::dispatch(const QString &id, const QJsonObject &raw, const QList<QUrl> &urls,
+                         const QJsonObject &original, bool rebroadcasting) {
+    if (auto *previous = jobs.value(id)) {
         if (!previous->done) return;
-        cancel(event.id);
+        cancel(id);
     }
-    auto *job = new Job(this, event.id);
-    jobs.insert(event.id, job);
+    auto *job = new Job(this, id);
+    jobs.insert(id, job);
     // Even an invalid or unroutable attempt completes outside the scheduler's
     // dispatch loop. Cancellation can win before the first DNS request.
-    QTimer::singleShot(0, job, [this, job, raw = event.raw, urls, original] {
+    QTimer::singleShot(0, job, [this, job, raw, urls, original, rebroadcasting] {
         if (job->done) return;
         const bool report = raw["kind"].toInt() == 1984;
         const auto post = report ? Nostr::verifyReport(raw) : Nostr::verify(raw);
-        if ((!report && !publishable(post.kind)) || post.id.isEmpty() || post.id != job->id) {
+        const bool allowed = rebroadcasting ? canRebroadcast(post.kind) : report || publishable(post.kind);
+        if (!allowed || post.id.isEmpty() || post.id != job->id) {
             complete(job);
             return;
         }
         QJsonArray routes;
         for (const auto &url : urls)
             routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
-        auto writers = RelayPlan::parse(routes).write.mid(0, post.kind == 1621 ? 2 : 4);
+        auto writers = RelayPlan::parse(routes).write.mid(0, !rebroadcasting && post.kind == 1621 ? 2 : 4);
         // Zapstore supplements the four normal routes. Comments carry their
         // own signed scope even when a draft outlives its parent in cache.
         // Reactions, reposts and their undos instead need the journal target.
         const auto kind = original["kind"].toInt();
         const bool social = post.kind == 7 || post.kind == 6 || post.kind == 16 || post.kind == 5;
-        if (post.appDiscussion() || (social && (kind == 32267 || kind == 1111)
-                                     && Nostr::verify(original).appDiscussion())) {
+        if (!rebroadcasting && (post.appDiscussion() || (social && (kind == 32267 || kind == 1111)
+                                                         && Nostr::verify(original).appDiscussion()))) {
             const QUrl zapstore("wss://relay.zapstore.dev");
             if (!writers.contains(zapstore)) writers.append(zapstore);
         }

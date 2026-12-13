@@ -27,6 +27,7 @@ namespace Blossom { class Directory; }
 class Delivery;
 class ProfileSweep;
 class ReportDelivery;
+class Publisher;
 
 class Reader : public QObject {
     Q_OBJECT
@@ -52,6 +53,7 @@ public:
     void profileObserved(const QString &owner, const QString &id, const QUrl &relay);
     void reachable(bool enabled);
     void enqueue(QJsonObject raw, QJsonObject context);
+    void rebroadcast(quint64 session, const QString &owner, const QJsonObject &note);
     void sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event);
     void published(const QJsonObject &raw, const QUrl &accepted);
     void more(qint64 oldest);
@@ -67,6 +69,7 @@ public:
 
 signals:
     void queued(QString id, bool saved);
+    void rebroadcastResult(quint64 session, QString id, QString error);
     void reportResult(quint64 session, QString actor, QString status, QString id, QString diagnostic);
     void snapshot(int column, int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError,
                   QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
@@ -174,6 +177,7 @@ private:
     Blossom::Directory *blossom;
     Delivery *delivery;
     ReportDelivery *reports;
+    Publisher *rebroadcastJob = nullptr;
     QTimer *discovery, *suspend;
     QList<QUrl> base;
     int seedOffset = 0;
