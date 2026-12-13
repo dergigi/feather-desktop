@@ -159,9 +159,7 @@ Popup {
         anchors.fill: parent
         url: album.visible ? album.current : ""
         available: album.ready
-        Accessible.role: Accessible.Graphic
         Accessible.name: album.description || qsTr("Photo %1 of %2").arg(album.index + 1).arg(album.pictures.length)
-        Accessible.description: qsTr("Space for controls, plus and minus to zoom")
         onToggleControls: album.toggle()
         onHideControls: album.controls = false
         onNavigate: direction => { album.step(direction); album.controls = false }

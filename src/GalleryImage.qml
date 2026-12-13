@@ -22,6 +22,11 @@ Item {
     readonly property real ratio: loaded ? photo.implicitWidth / Math.max(1, photo.implicitHeight) : 1
     readonly property real fitWidth: Math.min(width, height * ratio)
     readonly property real fitHeight: fitWidth / ratio
+    Accessible.role: Accessible.Graphic
+    Accessible.description: qsTr("Space for controls, plus and minus to zoom")
+    Accessible.onPressAction: if (available) toggleControls()
+    Accessible.onIncreaseAction: if (available) magnify(Math.max(2.5, zoom * 1.4))
+    Accessible.onDecreaseAction: if (available) reset()
     clip: true
     onUrlChanged: { attempt = 0; reset() }
     onWidthChanged: pan(panX, panY)

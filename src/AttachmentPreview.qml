@@ -116,6 +116,7 @@ Popup {
         anchors.fill: parent
         visible: preview.photo
         available: preview.photo && preview.ready
+        Accessible.name: qsTr("Photo %1 of %2").arg(preview.index + 1).arg(preview.files.length)
         localFile: !preview.linked
         url: preview.photo ? preview.source : ""
         onToggleControls: preview.controls = !preview.controls
