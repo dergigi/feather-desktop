@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-13
+
+### Changed
+
+- Profile and hashtag tabs now span the column. A blue line marks the selected tab.
+- When you open a hashtag from someone’s profile, the title shows whose posts you’re reading. Click it to return to their profile.
+
+### Fixed
+
+- Switching to a short or empty profile tab keeps the bio out of the way once you’ve scrolled past it. Returning to a tab restores your reading position below the toolbar.
+- Press `G` to bring back the profile header even when the selected tab is empty.
+
 ## [0.128.1] - 2026-12-13
 
 ### Fixed
@@ -1439,7 +1451,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...HEAD
+[0.129.0]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...v0.127.0

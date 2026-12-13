@@ -448,7 +448,7 @@ Click a hashtag like `#⭕` or `#山⛰️` to open its feed. When you write a p
 
 Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
 
-Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to keep browsing that author. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.
+Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to see only that author’s posts with the tag. Click the title, such as **#madeira by Theo Marín**, to open the profile. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.
 
 Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Muted words, type a phrase and press `Ctrl+Enter` to add it. Keep typing to add another while your signer handles the first. In Hashtags, the same shortcut opens a review sheet.
 
@@ -495,6 +495,8 @@ Feather keeps the last 32 signed reports per account on this device. If a relay 
 ## Profiles
 
 Press `P` to open the author’s [profile](docs/profile.png). Press `Shift+W` to visit their website or `Shift+Z` to copy their Lightning address. The toolbar lets you copy their npub, open the profile in another Nostr app or copy a share link.
+
+Use `[` and `]` to switch profile tabs. The blue line marks the current tab. Once you scroll past the bio, switching tabs keeps the posts in view. Click the selected tab or press `G` to see the bio again.
 
 A green check means the domain lists the profile’s public key for that name. Two checks mark a root identity such as `_@example.org`. Feather displays it as `example.org`. A warning means the claim failed verification. An info icon means Feather couldn’t check it. Click the indicator or press `Shift+I` to inspect and copy the record details.
 
