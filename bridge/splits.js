@@ -6,8 +6,8 @@ import { normalizeURL } from 'nostr-tools/utils'
 import { hex, now, secureRelays } from './signer.js'
 import { defaults, signerRoutes } from './relays.js'
 
-function fail(publicMessage) {
-  throw Object.assign(Error(publicMessage), { publicMessage })
+function fail(publicMessage, zapFailure) {
+  throw Object.assign(Error(publicMessage), { publicMessage, zapFailure })
 }
 
 function relayHint(raw) {
@@ -137,13 +137,24 @@ export async function resolveRecipients(pool, row, sats, outbox = []) {
   }
   const latest = await profiles(pool, routes)
   return shares.map(share => {
+    const context = { step: 'recipient profile', recipient: share.pubkey }
     const profile = latest.get(share.pubkey)
     if (!profile || profile.content.length > 32768 || profile.tags.length > 5000 ||
         profile.tags.some(([name, value]) => name === 'expiration' && !(Number(value) > now())))
-      fail('Could not load a current profile for every zap recipient.')
-    let data
-    try { data = lightning(JSON.parse(profile.content)) } catch { /* malformed metadata */ }
-    if (!data) fail('A zap recipient has no Lightning address.')
+      fail('Could not load a current profile for every zap recipient.', context)
+    let metadata
+    try { metadata = JSON.parse(profile.content) } catch { /* malformed metadata */ }
+    if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
+      fail('Could not read a zap recipient’s profile.', context)
+    const data = lightning(metadata)
+    if (!data) {
+      // Only a valid, signed profile with no address can confirm this case.
+      if ([metadata.lud16, metadata.lud06].some(v => v != null && typeof v !== 'string'))
+        fail('This recipient has an invalid Lightning address.', context)
+      const name = [metadata.display_name, metadata.name].find(v => typeof v === 'string' && v.trim())
+      fail('A zap recipient has no Lightning address.',
+        { ...context, missingAddress: true, name: name?.slice(0, 162) })
+    }
     return { ...share, ...data }
   })
 }

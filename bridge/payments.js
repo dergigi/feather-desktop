@@ -11,7 +11,7 @@ const capacity = 512
 const full = 'Wallet payment history is full. Check pending payments in Wallet or finish a split first.'
 const settledBatches = `SELECT b.id FROM batches b JOIN shares s ON s.batch=b.id
   GROUP BY b.id HAVING count(*)=b.total AND min(s.paid)=1 AND max(s.paid)=1`
-function stop(publicMessage) { throw Object.assign(Error(), { publicMessage }) }
+function stop(publicMessage, zapFailure) { throw Object.assign(Error(), { publicMessage, zapFailure }) }
 
 // Only store enough to distinguish repeat requests and verify an uncertain payment.
 function open(account, wallet) {
@@ -136,7 +136,13 @@ export async function reviewZap(pool, account, wallet, row, { sats, comment }, r
   const remaining = recipients.filter(r => !done.some(s => s.recipient === r.pubkey))
   if (!remaining.length || recipients.reduce((sum, r) => sum + BigInt(r.sats), 0n) !== BigInt(sats))
     stop('Invalid zap split.')
-  for (const r of remaining) r.destination = displayDestination(r)
+  for (const r of remaining) {
+    try { r.destination = displayDestination(r) }
+    catch (error) {
+      stop(error.publicMessage || 'Could not verify the destination.',
+        { step: 'Lightning address', recipient: r.pubkey })
+    }
+  }
   const due = String(remaining.reduce((sum, r) => sum + BigInt(r.sats), 0n))
   return { due, token: randomUUID(), row, routes, recipients: remaining, total: recipients.length,
     previous: last.id, reviewedThrough, batch: partial ? last.id : 0, completed: done.length, sats, comment, message }
@@ -169,14 +175,19 @@ function reserve(db, plan, recipient, hash) {
 
 export async function sendZap(pool, account, wallet, plan) {
   const db = open(account, wallet)
+  // Expose only the step and public recipient key. Never copy wallet
+  // responses, invoices, comments, tokens or connection strings into errors.
+  let zapFailure
   try {
     // Verify every invoice before paying the first share.
     const bills = []
     for (const recipient of plan.recipients) {
+      zapFailure = { step: 'invoice', recipient: recipient.pubkey }
       const row = { ...plan.row, recipient: recipient.pubkey, lud16: recipient.lud16, lud06: recipient.lud06 }
       bills.push(await invoice(account, row, recipient.sats, plan.comment, plan.routes))
     }
     for (const [index, bill] of bills.entries()) {
+      zapFailure = { step: 'payment', recipient: plan.recipients[index].pubkey }
       if (bill.expiresAt <= Math.floor(Date.now()/1000)) stop('Invoice expired. Review the remaining shares again.')
       let reserved = false, reservationError
       try {
@@ -197,6 +208,6 @@ export async function sendZap(pool, account, wallet, plan) {
     }
   } catch (error) {
     const progress = plan.total > 1 ? plan.completed + ' of ' + plan.total + ' shares confirmed. ' : ''
-    stop(progress + (error.publicMessage || 'Could not verify or record this zap. Check your wallet.'))
+    stop(progress + (error.publicMessage || 'Could not verify or record this zap. Check your wallet.'), zapFailure)
   } finally { db.close() }
 }

@@ -345,6 +345,7 @@ function submitAction(request) {
       send({ error: error?.publicMessage || (zap ? 'Could not confirm the zap. Check your wallet.'
           : action === 'vote' ? 'Vote unconfirmed. Check the poll and your signer.'
           : 'Could not confirm the action. Check your signer.'),
+        zapFailure: zap ? error?.zapFailure : undefined,
         history: zap ? history(session, paymentWallet) : undefined })
     }
   })
@@ -467,7 +468,8 @@ input.on('line', async line => {
       : request.action === 'reviewZap' ? 'Could not verify the zap recipients.'
       : request.action === 'zap' ? 'Could not confirm the zap. Check your wallet.'
       : 'Could not confirm publication. Check your signer and connection.')
-    output({ error, history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
+    output({ error, zapFailure: request.action === 'reviewZap' ? err.zapFailure : undefined,
+      history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
       ? history(account, wallet) : undefined })
   } finally { upload = null; working = false; changingSession = false }
 })
