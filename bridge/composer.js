@@ -46,13 +46,13 @@ export async function compose({ pool, account, action, row, value, outbox, attac
   let servers
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
-    const progress = (stage, percent, media) => output({ progress: { index, stage, percent, media } })
+    const progress = info => output({ progress: { index, ...info } })
     if (confirmed(attachment.upload, picture)) {
       media.push(attachment.upload)
       continue
     }
     if (!servers) {
-      progress('Looking up servers')
+      progress({ stage: 'Looking up servers' })
       servers = await serverList(pool, account.pubkey, outbox, signal)
     }
     media.push(await upload({ account, source: attachment.source, servers, picture, progress, signal }))
@@ -65,7 +65,9 @@ export async function compose({ pool, account, action, row, value, outbox, attac
   const { tags } = template
   for (const file of media) {
     const tag = ['imeta', 'url ' + file.url, 'm ' + file.mime]
-    if (Number.isInteger(file.width) && Number.isInteger(file.height)) tag.push('dim ' + file.width + 'x' + file.height)
+    if ([file.width, file.height].every(n => Number.isSafeInteger(n) && n > 0)) {
+      tag.push('dim ' + file.width + 'x' + file.height)
+    }
     tags.push([...tag, 'x ' + file.hash])
   }
   if (picture) {

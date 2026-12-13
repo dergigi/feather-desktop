@@ -341,11 +341,11 @@ async function put(server, file, authorization, mirror, progress, signal) {
   return url.href
 }
 
-export async function upload({ account, source, servers, picture, progress, signal }) {
+export async function upload({ account, source, servers, picture, progress: report, signal }) {
   const dir = await mkdtemp(join(tmpdir(), 'feather-blossom-'))
   pending.add(dir)
   try {
-    progress('Removing metadata')
+    report({ stage: 'Removing metadata' })
     const file = await prepare(source, dir, picture, signal).catch(error => {
       if (error.publicMessage || signal?.aborted) throw error
       if (error.code === 'ENOENT' && error.syscall?.startsWith('spawn'))
@@ -354,6 +354,9 @@ export async function upload({ account, source, servers, picture, progress, sign
     })
     signal?.throwIfAborted()
     const { path, ...media } = file
+    const progress = (stage, percent, confirmed) => report({
+      stage, percent, size: media.size, originalSize: media.originalSize, media: confirmed
+    })
     const created_at = now() - 1
     const tags = [['t', 'upload'], ['x', file.hash], ['expiration', String(created_at + 1800)],
       ...[...new Set(servers.map(s => new URL(s).hostname))].map(host => ['server', host])]
