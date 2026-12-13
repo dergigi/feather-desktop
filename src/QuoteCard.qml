@@ -22,7 +22,7 @@ Rectangle {
     implicitHeight: excerpt.implicitHeight + 28
     radius: 16
     Accessible.role: Accessible.Button
-    Accessible.name: (entry.name || "") + " " + (entry.text || "")
+    Accessible.name: [entry.name, entry.title, entry.text !== entry.title ? entry.text : ""].filter(Boolean).join(" ")
     Accessible.onPressAction: activated()
 
     // Handle blank space behind the interactive header, text and media.
@@ -72,25 +72,38 @@ Rectangle {
                 onGallery: url => card.gallery(url)
             }
         }
-        LinkBody {
-            onTextSelected: editor => card.textSelected(card.entry, editor)
-            onContextHandled: card.contextHandled()
-            onContextRequested: (editor, link) => card.contextRequested(card.entry, editor, link)
-            onCopied: card.copied()
-            previewLines: 8
-            interactiveFold: false
-            visible: !quotedClaim.active
+        Loader {
+            id: article
             width: parent.width
-            unit: card.unit
-            previews: card.previews
-            parts: quotedClaim.active ? [] : card.entry.parts || []
-            mentions: card.entry.mentions || ({})
-            noteId: card.entry.id || ""
-            controller: card.controller
-            selected: card.selected
-            onActivated: card.activated()
-            onGallery: url => card.gallery(url)
-            onNavigate: link => card.link(link)
+            active: card.entry.kind === 30023
+            visible: active
+            sourceComponent: ArticleSummary {
+                note: card.entry
+                unit: card.unit
+            }
+        }
+        Loader {
+            width: parent.width
+            active: !article.active && !quotedClaim.active
+            visible: active
+            sourceComponent: LinkBody {
+                onTextSelected: editor => card.textSelected(card.entry, editor)
+                onContextHandled: card.contextHandled()
+                onContextRequested: (editor, link) => card.contextRequested(card.entry, editor, link)
+                onCopied: card.copied()
+                previewLines: 8
+                interactiveFold: false
+                unit: card.unit
+                previews: card.previews
+                parts: card.entry.parts || []
+                mentions: card.entry.mentions || ({})
+                noteId: card.entry.id || ""
+                controller: card.controller
+                selected: card.selected
+                onActivated: card.activated()
+                onGallery: url => card.gallery(url)
+                onNavigate: link => card.link(link)
+            }
         }
     }
 }

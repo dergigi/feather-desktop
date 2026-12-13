@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import QtQuick.Effects
 import QtCore
 
 ApplicationWindow {
@@ -2064,71 +2063,12 @@ ApplicationWindow {
                         Loader {
                             width: tile.width
                             visible: active
-                            active: cell.article && !!cell.note.recipe && !!cell.note.photo
-                            sourceComponent: ArticleCover { note: cell.note; reader: false; unit: win.unit }
-                        }
-                        RowLayout {
-                            width: parent.width
-                            visible: !cell.note.recipe || !cell.note.photo
-                            spacing: 16
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Text {
-                                    Layout.fillWidth: true
-                                    textFormat: Text.PlainText
-                                    text: cell.note.title || ""
-                                    font.pixelSize: win.unit * (cell.note.recipe ? 1.375 : 1.125)
-                                    font.weight: Font.Medium
-                                    color: win.ink
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    visible: !!text && !cell.note.recipe
-                                    text: cell.article ? (cell.translated || cell.note.text) : ""
-                                    textFormat: Text.PlainText
-                                    font.pixelSize: win.unit
-                                    lineHeight: 1.18
-                                    color: win.muted
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 2
-                                    elide: Text.ElideRight
-                                }
+                            active: cell.article
+                            sourceComponent: ArticleSummary {
+                                note: cell.note
+                                translated: cell.translated
+                                unit: win.unit
                             }
-                            Image {
-                                visible: cell.article && !!cell.note.photo
-                                source: visible ? backend.imageSource(cell.note.photo) : ""
-                                asynchronous: true
-                                sourceSize: Qt.size(256,256)
-                                Layout.preferredWidth: 88; Layout.preferredHeight: 88
-                                Layout.alignment: Qt.AlignTop
-                                clip: true
-                                fillMode: Image.PreserveAspectCrop
-                                layer.enabled: visible && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
-                                layer.effect: MultiEffect {
-                                    maskEnabled: true
-                                    maskSource: articleCorners
-                                    maskThresholdMin: 0.5
-                                    maskSpreadAtMin: 1
-                                }
-                                Rectangle {
-                                    id: articleCorners
-                                    visible: false
-                                    anchors.fill: parent
-                                    radius: 12
-                                    layer.enabled: parent.layer.enabled
-                                }
-                            }
-                        }
-                        RecipeDetails {
-                            width: tile.width
-                            visible: hasDetails
-                            note: cell.article ? cell.note : ({})
-                            reader: false
-                            unit: win.unit
                         }
                     }
                     Column {
