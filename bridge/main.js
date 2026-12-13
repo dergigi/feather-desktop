@@ -17,7 +17,7 @@ function reset() {
   wallet = null
 }
 
-async function handle({ action, value, row }) {
+async function handle({ action, value, row, outbox }) {
   if (action === 'cancel' && !account) { reset(); return }
   if (action === 'logout') {
     reset()
@@ -63,7 +63,8 @@ async function handle({ action, value, row }) {
     return
   }
   const event = await approve(account, note(action, row, value))
-  await Promise.any(pool.publish(defaults, event, { maxWait: 10000 }))
+  const routes = outbox?.length ? outbox : defaults
+  await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
   output({ sent: action === 'react' ? '🧡' : 'Published' })
 }
 

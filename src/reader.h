@@ -24,6 +24,7 @@ signals:
 private:
     void read();
     void save();
+    void route(const QList<QUrl> &urls);
     void open(const QUrl &url);
     void receive(const QString &message);
     void update();

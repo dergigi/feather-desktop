@@ -26,7 +26,7 @@ Item {
         if (!bridge || busy) return
         busy = true
         message = ""
-        bridge.send({action: action, value: value, row: {id: row.id || "", root: row.root || "",
+        bridge.send({action: action, value: value, outbox: backend.profile.outbox || [], row: {id: row.id || "", root: row.root || "",
             author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
     }
     function open(action, target = {}) {

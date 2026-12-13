@@ -48,8 +48,6 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
         account = key;
         fileName = directory + "/" + key + ".json";
         read();
-        for (const auto &relay : relays)
-            open(relay);
     } else {
         reconcile({});
     }
@@ -121,6 +119,20 @@ void Reader::save() {
     }
 }
 
+void Reader::route(const QList<QUrl> &urls) {
+    auto missing = urls;
+    for (auto *socket : QList(sockets)) {
+        if (missing.removeAll(socket->requestUrl()))
+            continue;
+        sockets.removeOne(socket);
+        socket->disconnect(this);
+        socket->abort();
+        delete socket;
+    }
+    for (const auto &url : std::as_const(missing))
+        open(url);
+}
+
 void Reader::open(const QUrl &url) {
     auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
     sockets << socket;
@@ -184,7 +196,7 @@ void Reader::receive(const QString &message) {
     if (cache.contains(raw["id"].toString()))
         return;
     const auto event = Nostr::verify(raw);
-    if (event.id.isEmpty() || (event.kind == 3 && event.author != account))
+    if (event.id.isEmpty() || ((event.kind == 3 || event.kind == 10002) && event.author != account))
         return;
     retain(event);
     if (subscriptions.contains(event.id)) {
@@ -199,7 +211,7 @@ void Reader::receive(const QString &message) {
 }
 
 void Reader::retain(Nostr::Event event) {
-    if (event.kind == 0 || event.kind == 3) {
+    if (event.kind == 0 || event.kind == 3 || event.kind == 10002) {
         for (auto it = cache.begin(); it != cache.end(); ++it) {
             if (it->author != event.author || it->kind != event.kind)
                 continue;
@@ -225,7 +237,7 @@ void Reader::prune() {
         for (int i = order.size() - 1; i >= 0; --i) {
             const auto id = order[i];
             const auto &event = cache.value(id);
-            if ((saved.contains(id) || event.kind == 3) != protectedPass)
+            if ((saved.contains(id) || event.kind == 3 || event.kind == 10002) != protectedPass)
                 continue;
             const auto size = QJsonDocument(event.raw).toJson(QJsonDocument::Compact).size() + 1;
             if ((event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
@@ -271,7 +283,24 @@ void Reader::update() {
     profiles.clear();
     following = {account};
     QHash<QString, QList<Nostr::Event>> replies;
+    QList<QUrl> routes = relays;
+    QStringList outbox;
     for (const auto &e : std::as_const(cache)) {
+        if (e.kind == 10002 && e.author == account && !relays.isEmpty()) {
+            for (const auto &entry : e.raw["tags"].toArray()) {
+                const auto tag = entry.toArray();
+                const auto url = QUrl(tag.at(1).toString(), QUrl::StrictMode);
+                const auto marker = tag.at(2).toString();
+                if (tag.at(0) != "r" || !url.isValid() || url.scheme() != "wss" ||
+                    url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() ||
+                    url.toString().size() > 512 || (!marker.isEmpty() && marker != "read" && marker != "write"))
+                    continue;
+                if (marker != "read" && outbox.size() < 4 && !outbox.contains(url.toString()))
+                    outbox << url.toString();
+                if (routes.size() < 12 && !routes.contains(url))
+                    routes << url;
+            }
+        }
         if (e.kind == 0)
             profiles.insert(e.author, QJsonDocument::fromJson(e.text.toUtf8()).object());
         if (e.kind == 3 && e.author == account) {
@@ -285,6 +314,8 @@ void Reader::update() {
             replies[e.parent] << e;
     }
     QHash<QString, QJsonArray> filters;
+    route(routes);
+    filters.insert("relays", {QJsonObject{{"kinds", QJsonArray{10002}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     filters.insert("contacts", {QJsonObject{{"kinds", QJsonArray{3}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     QList<Nostr::Event> visible;
     QStringList authors = following.values();
@@ -379,7 +410,9 @@ void Reader::update() {
     reconcile(filters);
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
         [](auto *socket) { return socket->state() == QAbstractSocket::ConnectedState; });
-    emit snapshot(generation, items, identity(mode == "profile" ? target : account), online, cacheError);
+    auto header = identity(mode == "profile" ? target : account);
+    header.insert("outbox", outbox);
+    emit snapshot(generation, items, header, online, cacheError);
 }
 
 void Reader::more(qint64 oldest) {

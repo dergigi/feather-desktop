@@ -30,7 +30,7 @@ Event verify(const QJsonObject &o) {
     const auto now = QDateTime::currentSecsSinceEpoch();
     if (!isId(e.author) || !isId(e.id) || !isId(sig.left(64)) || !isId(sig.mid(64))
         || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
-        || (e.kind != 0 && e.kind != 1 && e.kind != 3 && e.kind != 20))
+        || (e.kind != 0 && e.kind != 1 && e.kind != 3 && e.kind != 20 && e.kind != 10002))
         return {};
     QString first, last;
     for (const auto &tag : o["tags"].toArray()) {
