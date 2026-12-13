@@ -618,7 +618,7 @@ Item {
                 anchors.fill: parent
                 visible: !choice.modelData.image || picture.status === Image.Error
                     || (picture.status === Image.Ready && picture.implicitWidth < 2)
-                text: choice.modelData.content
+                text: choice.modelData.content === "+" ? "♥" : choice.modelData.content === "-" ? "−" : choice.modelData.content
                 textFormat: Text.PlainText
                 font.pixelSize: choice.modelData.image ? 12 : 24
                 color: self.ink

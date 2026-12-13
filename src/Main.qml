@@ -3488,12 +3488,21 @@ ApplicationWindow {
                         Row {
                             spacing: 12
                             visible: !!cell.note.reaction
+                            ControlsImpl.IconImage {
+                                id: likeIcon
+                                visible: cell.note.reaction === "+"
+                                source: "qrc:/icons/heart-filled.svg"
+                                sourceSize: Qt.size(24, 24)
+                                color: win.blue
+                                Accessible.name: qsTr("Liked")
+                            }
                             Text {
-                                visible: !reactionIcon.visible
+                                visible: !likeIcon.visible && !reactionIcon.visible
                                 text: cell.note.reaction || ""
                                 textFormat: Text.PlainText
                                 font.pixelSize: win.unit * 1.6
                                 width: Math.min(implicitWidth, content.width - 80)
+                                maximumLineCount: 1
                                 elide: Text.ElideRight
                                 color: win.blue
                             }
@@ -3501,7 +3510,7 @@ ApplicationWindow {
                                 id: reactionIcon
                                 source: backend.imageSource(cell.note.reactionImage || "")
                                 sourceSize: Qt.size(96,96)
-                                width: 32; height: 32
+                                width: 28; height: 28
                                 asynchronous: true
                                 fillMode: Image.PreserveAspectFit
                                 visible: status === Image.Ready && implicitWidth > 1
@@ -3553,7 +3562,7 @@ ApplicationWindow {
                             visible: !!cell.note.podcast?.reaction
                             spacing: 8
                             ControlsImpl.IconImage {
-                                source: "qrc:/icons/heart.svg"
+                                source: "qrc:/icons/heart-filled.svg"
                                 sourceSize: Qt.size(18, 18)
                                 color: win.blue
                             }

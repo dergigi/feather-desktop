@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.impl as ControlsImpl
 
 Item {
     id: reaction
@@ -34,13 +35,21 @@ Item {
         source: reaction.visible && reaction.note.ownEmojiImage ? backend.imageSource(reaction.note.ownEmojiImage) : ""
         visible: status === Image.Ready && implicitWidth > 1
     }
+    ControlsImpl.IconImage {
+        id: like
+        anchors.centerIn: parent
+        visible: !reaction.note.ownEmoji || reaction.note.ownEmoji === "+"
+        source: "qrc:/icons/heart-filled.svg"
+        sourceSize: Qt.size(20, 20)
+        color: "#ff8a00"
+    }
     Text {
-        visible: !custom.visible
+        visible: !custom.visible && !like.visible
         anchors.centerIn: parent
         color: "#ff8a00"
         font.pixelSize: 18
         textFormat: Text.PlainText
-        text: reaction.note.ownEmojiImage ? "◌" : reaction.note.ownEmoji === "+" ? "♥" : reaction.note.ownEmoji || ""
+        text: reaction.note.ownEmojiImage ? "◌" : reaction.note.ownEmoji === "-" ? "−" : reaction.note.ownEmoji || ""
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight

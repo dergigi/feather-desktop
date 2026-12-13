@@ -6,6 +6,7 @@
 #include "projects.h"
 #include "podcasts.h"
 #include "relayplan.h"
+#include "reactionchoices.h"
 
 #include <QRegularExpression>
 #include <QStringTokenizer>
@@ -493,18 +494,14 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     }
     if (e.kind == 7) {
         const auto reaction = e.text.trimmed();
-        data["reaction"] = reaction.isEmpty() || reaction == "+" ? QString("♥")
+        const auto choice = ReactionChoices::choice(e);
+        // Keep unknown reaction text readable on the event itself. Only a
+        // recognized choice can supply an icon in a notification.
+        data["reaction"] = reaction.isEmpty() ? QString("+")
                          : reaction == "-" ? QString("−") : reaction.left(80);
+        data["reactionValid"] = !choice.isEmpty();
+        if (choice.contains("image")) data["reactionImage"] = choice.value("image");
         data["text"] = "";
-        if (reaction.startsWith(':') && reaction.endsWith(':') && reaction.size() > 2) {
-            for (const auto &item : e.raw["tags"].toArray()) {
-                const auto tag = item.toArray();
-                if (tag.at(0) == "emoji" && tag.at(1).toString() == reaction.mid(1, reaction.size() - 2)) {
-                    data["reactionImage"] = https(tag.at(2).toString());
-                    break;
-                }
-            }
-        }
         return data;
     }
     if ((e.kind == 1 || e.kind == 1111 || e.kind == 17) && Podcasts::matches(e)) {

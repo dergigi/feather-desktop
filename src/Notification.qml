@@ -28,7 +28,8 @@ ItemDelegate {
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color tint: !payment ? blue : note.kind === 9321 ? "#c084fc" : "#ffb300"
-    readonly property string reaction: type === "reaction" ? note.reaction || "♥" : ""
+    readonly property string reaction: type === "reaction" && note.reactionValid ? note.reaction : ""
+    readonly property bool liked: reaction === "+"
     readonly property string preview: note.notificationText || ""
 
     leftPadding: 24
@@ -36,7 +37,7 @@ ItemDelegate {
     topPadding: 12
     bottomPadding: 12
     focusPolicy: Qt.NoFocus
-    Accessible.name: [activity, reaction, name, amount.text, preview, timestamp.text].filter(Boolean).join(", ")
+    Accessible.name: [activity, liked ? qsTr("Liked") : reaction, name, amount.text, preview, timestamp.text].filter(Boolean).join(", ")
     onClicked: activate()
     onPressAndHold: reveal()
     TapHandler { acceptedButtons: Qt.RightButton; onTapped: row.reveal() }
@@ -58,18 +59,20 @@ ItemDelegate {
             Layout.preferredHeight: 24
             ControlsImpl.IconImage {
                 anchors.centerIn: parent
-                visible: !row.reaction && row.type !== "mention"
-                source: row.payment ? "qrc:/icons/bolt.svg"
+                visible: row.liked || (!row.reaction && row.type !== "mention")
+                source: row.liked ? "qrc:/icons/heart-filled.svg"
+                    : row.type === "reaction" ? "qrc:/icons/heart.svg"
+                    : row.payment ? "qrc:/icons/bolt.svg"
                     : row.type === "repost" ? "qrc:/icons/repost.svg" : "qrc:/icons/chat.svg"
-                color: row.tint
+                color: row.liked ? "#ff8a00" : row.tint
                 sourceSize: Qt.size(22, 22)
             }
             Text {
                 anchors.centerIn: parent
-                visible: !custom.visible && (row.type === "mention" || !!row.reaction)
+                visible: !row.liked && !custom.visible && (row.type === "mention" || !!row.reaction)
                 width: parent.width
-                text: row.type === "mention" ? "@" : row.reaction === "+" ? "♥" : row.reaction.slice(0, 16)
-                color: text === "♥" ? "#ff8a00" : row.tint
+                text: row.type === "mention" ? "@" : row.reaction.slice(0, 16)
+                color: row.tint
                 font.pixelSize: 21
                 minimumPixelSize: 13
                 fontSizeMode: Text.HorizontalFit

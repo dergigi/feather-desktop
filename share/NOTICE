@@ -2,6 +2,7 @@ Feather Desktop uses Material Icons from Google, licensed under the Apache
 License 2.0. Utility icons are adapted from Feather for Android. The bolt
 in ZapBolt.qml adapts the Android vector path to Qt Quick.
 https://github.com/google/material-design-icons
+The filled heart uses the outer path of the Material Icons favorite_border icon.
 The Highlights icon adapts Google’s Material Symbols ink_highlighter path
 from Feather for Android. Copyright Google LLC, Apache License 2.0.
 
