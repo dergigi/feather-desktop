@@ -254,6 +254,28 @@ async function signReport({ owner, target, reason, content }) {
   if (account === session) output({ report: { owner, target, event } })
 }
 
+// The bridge signs only the reviewed issue. The desktop saves the returned
+// event before handing it to the two-connection relay publisher.
+let pendingIssue
+async function signIssue(request) {
+  const { owner, ticket, repository, relay, title, type, content, created } = request
+  const session = account
+  const maintainer = typeof repository === 'string' && repository.split(':')[1]
+  if (!session || owner !== session.pubkey || !ticket || !['bug', 'feature', 'crash'].includes(type)
+      || !maintainer || !hex.test(maintainer) || !repository.startsWith('30617:')
+      || !repository.slice(71).trim() || typeof relay !== 'string' || !relay.startsWith('wss://')
+      || !signerRoutes([relay]).length || typeof title !== 'string' || !title.trim() || title.length > 160
+      || typeof content !== 'string' || !content.trim() || Buffer.byteLength(content) > 55000
+      || !Number.isSafeInteger(created) || Math.abs(created - now()) > 60
+      || /(?:nsec|ncryptsec|nbunksec)1[a-z0-9]{20,}|(?:bunker|nostr\+?walletconnect|nostrconnect):\/\//i.test(title + '\n' + content))
+    throw Error('Invalid issue')
+  const tags = [['a', repository, relay], ['p', maintainer], ['subject', title],
+    ['t', type === 'feature' ? 'enhancement' : 'bug'], ['client', 'Feather Desktop']]
+  if (type === 'crash') tags.push(['t', 'crash'])
+  const event = await approve(session, { kind: 1621, created_at: created, tags, content })
+  if (pendingIssue === request && session === account) output({ issue: { ticket, event } })
+}
+
 const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
@@ -272,6 +294,30 @@ input.on('line', async line => {
       const old = editing[kind]
       if (!old || event.created_at > old.created_at || (event.created_at === old.created_at && event.id < old.id))
         editing[kind] = event
+    }
+    return
+  }
+  if (request.action === 'cancelIssue') {
+    if (pendingIssue && pendingIssue.ticket === request.ticket) {
+      pendingIssue = null
+      working = false
+    }
+    return
+  }
+  if (request.action === 'signIssue') {
+    const { ticket } = request
+    if (working) return output({ issue: { ticket, error: 'Signer busy. Try again.' } })
+    pendingIssue = request
+    working = true
+    try { await signIssue(request) }
+    catch {
+      if (pendingIssue === request)
+        output({ issue: { ticket, error: 'Could not verify the signed issue. Check your signer and try again.' } })
+    } finally {
+      if (pendingIssue === request) {
+        pendingIssue = null
+        working = false
+      }
     }
     return
   }
