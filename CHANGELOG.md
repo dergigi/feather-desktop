@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-13
+
+### Added
+
+- If an uploaded link won’t fit in your draft, you can copy it from the thumbnail or press `Y` in the attachment preview. The link stays available after you reopen the draft.
+
+### Fixed
+
+- Feather can use trailing spaces and blank lines to fit an uploaded link into a nearly full draft.
+- If you paste a recovered link into a note or reply and then delete it, Feather removes the attachment from the draft.
+
 ## [0.149.0] - 2026-12-13
 
 ### Changed
@@ -1683,7 +1694,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...HEAD
+[0.150.0]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...v0.150.0
 [0.149.0]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...v0.149.0
 [0.148.0]: https://github.com/dergigi/feather-desktop/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/dergigi/feather-desktop/compare/v0.146.0...v0.147.0
