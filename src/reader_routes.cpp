@@ -89,6 +89,28 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         }
         if (!requests.isEmpty()) routes[url].insert(requests);
     }
+    // Additional writers only see delete requests for their own authors.
+    int remaining = 8 - base.size();
+    const auto watched = filters.value("deletions").at(0).toObject()["#e"].toArray();
+    auto candidates = plan.authors.keys();
+    std::sort(candidates.begin(), candidates.end());
+    for (const auto &url : std::as_const(candidates)) {
+        if (!remaining || watched.isEmpty()) break;
+        if (base.contains(url)) continue;
+        QJsonArray ids, addresses;
+        for (const auto &id : watched) {
+            const auto event = cache.value(id.toString());
+            if (!plan.authors.value(url).contains(event.author)) continue;
+            ids.append(id);
+            if (!event.address.isEmpty() && !addresses.contains(event.address)) addresses.append(event.address);
+        }
+        if (ids.isEmpty()) continue;
+        QJsonArray requests{QJsonObject{{"kinds", QJsonArray{5}}, {"#e", ids}, {"limit", 128}}};
+        if (!addresses.isEmpty())
+            requests.append(QJsonObject{{"kinds", QJsonArray{5}}, {"#a", addresses}, {"limit", 128}});
+        routes[url].insert("deletions", requests);
+        --remaining;
+    }
     // Distinguish late EOSEs from the previous page when the reader moves on.
     if (until) {
         for (auto &requests : routes) {

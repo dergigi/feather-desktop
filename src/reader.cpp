@@ -157,6 +157,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     if (account.isEmpty()) {
         account = key;
         fileName = directory + "/" + key + ".json";
+        deletions.open(directory, account);
         read();
         delivery->open(directory, account);
         for (const auto &event : delivery->records()) {
@@ -236,6 +237,8 @@ void Reader::stop() {
         save();
     flush->stop();
     delivery->close();
+    deletions.close();
+    threads = {};
     account.clear();
     cache.clear();
     relayBook = {};
@@ -274,6 +277,7 @@ void Reader::read() {
         cacheError = true;
         return;
     }
+    threads.load(o["threads"].toArray());
     for (const auto &item : o["events"].toArray()) {
         const auto event = Nostr::verify(item.toObject());
         if (!event.id.isEmpty())
@@ -297,7 +301,9 @@ void Reader::read() {
 }
 
 void Reader::save() {
-    if (account.isEmpty() || cacheError)
+    if (account.isEmpty()) return;
+    deletions.save();
+    if (cacheError)
         return;
     QJsonArray events;
     // A large outbox must never make the separate timeline cache unreadable.
@@ -321,7 +327,7 @@ void Reader::save() {
     QJsonObject seen;
     for (auto it = sources.cbegin(); it != sources.cend(); ++it)
         seen.insert(it.key(), QJsonArray::fromStringList(it.value()));
-    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"relayLists", relayBook.save()}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"threads", threads.save()}, {"relayLists", relayBook.save()}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
         {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
@@ -466,6 +472,7 @@ void Reader::published(const QJsonObject &raw) {
 }
 
 void Reader::retain(Nostr::Event event) {
+    if (event.kind == 5) deletions.put(event);
     if (event.kind == 9734) return; // Only used to verify a receipt's nested request.
     if (event.kind == 1018) {
         // Busy polls must not evict the timeline or the account's contact list.
@@ -519,12 +526,13 @@ void Reader::prune() {
     const auto now = QDateTime::currentSecsSinceEpoch();
     qint64 bytes = 0;
     int count = 0, podcastReactions = 0;
+    const auto recent = threads.protectedIds(cache);
     // Preserve signed list versions even if saved notes fill the cache.
-    for (int pass : {0, 1, 2}) {
+    for (int pass : {0, 1, 2, 3}) {
         for (int i = order.size() - 1; i >= 0; --i) {
             const auto id = order[i];
             const auto &event = cache.value(id);
-            if ((event.author == account && Content::accountList(event) ? 0 : saved.contains(id) ? 1 : 2) != pass)
+            if ((event.author == account && Content::accountList(event) ? 0 : saved.contains(id) ? 1 : recent.contains(id) && !deletions.hides(event) ? 2 : 3) != pass)
                 continue;
             const auto size = event.bytes;
             if (delivery->pinned(id) && !(event.expires && event.expires <= now)) {
@@ -615,25 +623,12 @@ void Reader::update() {
     QSet<QString> hidden;
     QHash<QString, Engagement::Events> engagement;
     Engagement::Events myReactions;
-    for (const auto &deletion : std::as_const(cache)) {
-        if (deletion.kind != 5) continue;
-        for (const auto &item : deletion.raw["tags"].toArray()) {
-            const auto tag = item.toArray();
-            if (tag.at(0) != "e") continue;
-            const auto id = tag.at(1).toString();
-            const auto it = cache.constFind(id);
-            if (it != cache.cend() && it->author == deletion.author && it->time <= deletion.time)
-                hidden.insert(id);
-            if (it == cache.cend()) {
-                for (const auto &group : std::as_const(ballots)) {
-                    const auto vote = group.events.constFind(id);
-                    if (vote != group.events.cend() && vote->author == deletion.author && vote->time <= deletion.time)
-                        hidden.insert(id);
-                }
-            }
-        }
-    }
-    const auto deleted = hidden; // Mutes and display preferences never cancel a signed post.
+    const auto deleted = deletions.resolve(cache);
+    threads.forget(deleted);
+    hidden = deleted;
+    for (const auto &group : std::as_const(ballots))
+        for (const auto &vote : group.events)
+            if (deletions.hides(vote)) hidden.insert(vote.id);
     QVariantMap lists;
     QVariantList locked;
     QHash<int, const Nostr::Event *> own;
@@ -1198,7 +1193,7 @@ void Reader::update() {
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
-    if (!expanded.isEmpty() && cache.contains(expanded)) {
+    if (!expanded.isEmpty() && cache.contains(expanded) && !hidden.contains(expanded)) {
         QJsonArray detail;
         for (const auto &kinds : {QJsonArray{1, 1111, 1244}, QJsonArray{6, 16}, QJsonArray{7}, QJsonArray{9735}})
             detail.append(QJsonObject{{"kinds", kinds}, {"#e", QJsonArray{expanded}}, {"limit", 80}});
@@ -1212,7 +1207,7 @@ void Reader::update() {
         filters.insert("activity", {
             QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", activity}, {"limit", 80}},
             QJsonObject{{"kinds", QJsonArray{9735}}, {"#e", activity}, {"limit", 64}},
-            QJsonObject{{"kinds", QJsonArray{5, 6, 7, 16}}, {"#e", activity}, {"limit", 160}},
+            QJsonObject{{"kinds", QJsonArray{6, 7, 16}}, {"#e", activity}, {"limit", 160}},
             QJsonObject{{"kinds", QJsonArray{6, 7, 16}}, {"authors", QJsonArray{account}},
                         {"#e", activity}, {"limit", 128}}
         });
@@ -1221,6 +1216,27 @@ void Reader::update() {
         if (!ids.isEmpty())
             filters.insert("undos", {QJsonObject{{"kinds", QJsonArray{5}},
                 {"#e", QJsonArray::fromStringList(ids)}, {"limit", 128}}});
+    }
+    // Check deletion targets across feeds, embedded notes and open threads.
+    // Addresses cover older versions without hiding future replacements.
+    QJsonArray watched, addresses;
+    auto watch = [&](const QString &id) {
+        if (watched.size() >= 48 || !cache.contains(id) || hidden.contains(id) || watched.contains(id)) return;
+        watched.append(id);
+        const auto address = cache.value(id).address;
+        if (!address.isEmpty() && !addresses.contains(address)) addresses.append(address);
+    };
+    for (int i = first; i < items.size() && i < first + 2 * activityStep; ++i) {
+        const auto item = items.at(i).toMap();
+        watch(item.value("id").toString());
+        for (const auto &quote : item.value("quotes").toList()) watch(quote.toMap().value("id").toString());
+        watch(item.value("zap").toMap().value("id").toString());
+    }
+    if (!watched.isEmpty()) {
+        QJsonArray requests{QJsonObject{{"kinds", QJsonArray{5}}, {"#e", watched}, {"limit", 128}}};
+        if (!addresses.isEmpty())
+            requests.append(QJsonObject{{"kinds", QJsonArray{5}}, {"#a", addresses}, {"limit", 128}});
+        filters.insert("deletions", requests);
     }
     if (!reactionTargets.isEmpty()) filters.insert("reactions", {QJsonObject{{"ids", reactionTargets}}});
     if (!bookmarkTargets.isEmpty()) filters.insert("bookmarks", {QJsonObject{{"ids", bookmarkTargets}}});

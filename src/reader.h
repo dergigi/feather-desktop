@@ -11,6 +11,8 @@
 #include <QVariantMap>
 #include "relaypool.h"
 #include "relaybook.h"
+#include "deletions.h"
+#include "threadhistory.h"
 
 class Delivery;
 
@@ -59,6 +61,8 @@ private:
     QHash<QString, Nostr::Reference> pointers;
     QStringList pointerOrder;
     RelayBook relayBook;
+    Deletions deletions;
+    ThreadHistory threads;
     RelayPool *pool;
     Delivery *delivery;
     QTimer *discovery, *historyDeadline, *opening, *suspend;
