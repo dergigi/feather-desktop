@@ -16,8 +16,8 @@ input.on('line', async line => {
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(guid ? 24000 : 12000)])
   let metadata
   try {
-    metadata = guid ? await podcastMetadata(reference, signal)
-      : await webMetadata(await fetchPage(reference.url, { signal }), reference.id ? reference : null, signal)
+    metadata = reference.id ? await podcastMetadata(reference, signal)
+      : await webMetadata(await fetchPage(reference.url, { signal }), null, signal)
     signal.throwIfAborted()
   } catch { metadata = null }
   running.delete(key)

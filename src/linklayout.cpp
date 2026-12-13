@@ -1,0 +1,117 @@
+#include "linklayout.h"
+#include "nostr.h"
+#include "podcasts.h"
+#include <QRegularExpression>
+#include <QSet>
+#include <QUrl>
+
+namespace {
+QString page(QString raw) {
+    while (!raw.isEmpty() && QStringLiteral(".,)]!?").contains(raw.back())) raw.chop(1);
+    if (raw.size() > 4096) return {};
+    QUrl url(raw, QUrl::StrictMode);
+    if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty() || !url.userInfo().isEmpty() ||
+        url.port(443) != 443 || !Nostr::decode(raw).address.isEmpty()) return {};
+    url.setScheme("https");
+    url.setFragment({});
+    const auto fountain = Podcasts::canonical(url);
+    return fountain.isEmpty() ? url.toString(QUrl::FullyEncoded) : fountain;
+}
+
+bool media(const QString &url) {
+    static const QRegularExpression extensions(
+        R"(\.(jpg|jpeg|png|gif|webp|avif|svg|mp4|m4v|mov|webm|mp3|wav|ogg|opus|aac|flac|m4a|pdf|zip|apk)$)",
+        QRegularExpression::CaseInsensitiveOption);
+    return extensions.match(QUrl(url).path()).hasMatch();
+}
+}
+
+void LinkLayout::prepare(QVariantMap &note, bool full, int budget) {
+    if (note.contains("rich")) {
+        note["parts"] = QVariantList{QVariantMap{{"rich", note.value("rich")}}};
+        return;
+    }
+    auto text = note.value("text").toString();
+    const auto podcasts = note.value("podcast").toMap().value("items").toList();
+    const auto direct = note.value("podcast").toMap().value("audio").toString();
+    auto remove = [&text](const QString &url) {
+        if (!url.isEmpty()) text.remove(url);
+    };
+    for (const auto &photo : note.value("photos").toStringList()) remove(photo);
+    remove(note.value("clip").toString());
+    remove(note.value("audio").toString());
+    for (const auto &quote : note.value("quotes").toList()) remove(quote.toMap().value("token").toString());
+    text = text.trimmed();
+
+    QHash<QString, QVariantMap> references;
+    for (const auto &podcast : podcasts) {
+        const auto ref = podcast.toMap();
+        const auto key = page(ref.value("url").toString());
+        if (!key.isEmpty()) references.insert(key, ref);
+    }
+
+    // Work backwards through the gaps between links. A paragraph suffix may
+    // contain several URLs, but a single word of prose keeps them inline.
+    static const QRegularExpression links(R"(https?://[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression paragraph(R"(\r?\n[ \t\r]*\n)");
+    struct Link { int start, end; QString url; bool eligible = false; };
+    QList<Link> matches;
+    QSet<QString> inText;
+    for (auto it = links.globalMatch(text); it.hasNext();) {
+        const auto match = it.next();
+        auto url = page(match.captured());
+        if (url.isEmpty()) continue;
+        inText.insert(url);
+        matches.append({int(match.capturedStart()), int(match.capturedEnd()), url});
+    }
+    int next = text.size();
+    bool trailing = true;
+    for (auto it = matches.rbegin(); it != matches.rend(); ++it) {
+        const auto gap = QStringView(text).sliced(it->end, next - it->end);
+        const auto end = paragraph.matchView(gap);
+        trailing = end.hasMatch() ? gap.first(end.capturedStart()).trimmed().isEmpty()
+                                  : trailing && gap.trimmed().isEmpty();
+        bool standalone = true;
+        for (int i = it->start - 1; i >= 0 && text.at(i) != '\n'; --i)
+            if (!text.at(i).isSpace()) { standalone = false; break; }
+        it->eligible = trailing || (standalone && gap.toString().section('\n', 0, 0).trimmed().isEmpty()
+            && (gap.contains('\n') || next == text.size()));
+        next = it->start;
+    }
+
+    const int limit = full ? text.size() : qMin(text.size(), 720);
+    auto clipped = text.left(limit);
+    if (limit < text.size()) clipped += "…";
+    QVariantList parts;
+    auto appendText = [&](QString value) {
+        if (!value.trimmed().isEmpty()) parts << QVariantMap{{"text", value.trimmed()}};
+    };
+    QSet<QString> shown;
+    int offset = 0;
+    for (const auto &link : std::as_const(matches)) {
+        if (link.end > limit || shown.size() >= budget) break;
+        if (!link.eligible || shown.contains(link.url)) continue;
+        auto ref = references.value(link.url);
+        if (ref.isEmpty() && media(link.url)) continue;
+        if (ref.isEmpty()) ref.insert("url", link.url);
+        appendText(text.mid(offset, link.start - offset));
+        parts << QVariantMap{{"text", text.mid(link.start, link.end - link.start)}, {"reference", ref}};
+        shown.insert(link.url);
+        offset = link.end;
+    }
+    appendText(clipped.mid(offset));
+    for (const auto &podcast : podcasts) {
+        if (shown.size() >= budget) break;
+        const auto ref = podcast.toMap();
+        const auto url = ref.value("url").toString();
+        if (inText.contains(page(url))) continue;
+        QVariantMap part{{"reference", ref}};
+        if (!direct.isEmpty() && url == direct) {
+            part["direct"] = direct;
+            if (note.value("audio") == direct) note["audio"] = QString();
+        }
+        parts << part;
+        shown.insert(ref.value("id").toString());
+    }
+    note["parts"] = parts;
+}

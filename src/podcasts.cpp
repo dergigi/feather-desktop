@@ -88,6 +88,8 @@ bool eligible(const Nostr::Event &e) {
 }
 }
 
+QString Podcasts::canonical(const QUrl &url) { return fountain(url); }
+
 QJsonArray Podcasts::kinds() { return {1, 1111, 17}; }
 
 bool Podcasts::matches(const Nostr::Event &event) {

@@ -76,7 +76,7 @@ void PreviewCache::watch(int token, QVariantMap reference) {
         emit ready(token, {});
         return;
     }
-    requests.insert(key, {request, {token}, path});
+    requests.insert(key, {request, {token}, path, generation});
     queue.enqueue(key);
     pump();
 }
@@ -120,7 +120,7 @@ void PreviewCache::complete(const QString &key, const QVariantMap &metadata) {
         return;
     }
     const auto expires = QDateTime::currentSecsSinceEpoch() + (metadata.isEmpty() ? 300 : week);
-    if (generation == disk.generation()) {
+    if (request.epoch == disk.generation()) {
         memory.insert(key, new Entry{metadata, expires});
         if (!metadata.isEmpty() && disk.prepare(request.file)) {
             const auto bytes = line({{"expires", expires}, {"metadata", QJsonObject::fromVariantMap(metadata)}});

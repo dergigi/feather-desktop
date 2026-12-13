@@ -1,4 +1,6 @@
 #include "reader.h"
+#include "linklayout.h"
+#include "podcasts.h"
 #include "engagement.h"
 #include "reactionchoices.h"
 #include "content.h"
@@ -1144,7 +1146,16 @@ void Reader::update() {
             previews.append(QVariantMap{{"id", id}, {"token", it.key()},
                 {"name", identity(cited.author)["name"]}, {"text", cited.text.left(440)}});
         }
+        for (auto &value : previews) {
+            auto quote = value.toMap();
+            const auto cited = cache.value(quote.value("id").toString());
+            if (cited.kind == 1) quote["podcast"] = Podcasts::presentation(cited);
+            LinkLayout::prepare(quote, true, 1);
+            value = quote;
+        }
         item.insert("quotes", previews);
+        if (e.zap.isEmpty() && mode != "notifications")
+            LinkLayout::prepare(item, mode == "thread" && e.id == threadId);
         const bool inspect = expanded == e.id;
         const bool nearby = e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
         if (nearby) activity.append(e.id);

@@ -23,6 +23,7 @@ private:
         QJsonObject reference;
         QSet<int> tokens;
         QString file;
+        int epoch;
         bool cancelled = false;
     };
     struct Entry { QVariantMap metadata; qint64 expires; };

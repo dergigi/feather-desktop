@@ -215,7 +215,7 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
     static const QRegularExpression link(
-        R"((?:https://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
+        R"((?:https?://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
     QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
     int last = 0;
     for (auto it = link.globalMatch(text); it.hasNext();) {
