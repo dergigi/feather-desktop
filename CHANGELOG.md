@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.138.1] - 2026-12-13
+
+### Fixed
+
+- Pasting a picture into Search or the notification filter no longer starts a public upload. The picture stays in your draft until you upload it or send the post.
+- Feather now accepts pictures from apps that put only JPEG data on the clipboard. It captures the picture when you press `Ctrl+V`, before opening the draft.
+
 ## [0.138.0] - 2026-12-13
 
 ### Changed
@@ -1568,7 +1575,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.138.1...HEAD
+[0.138.1]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...v0.138.1
 [0.138.0]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...v0.138.0
 [0.137.1]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...v0.137.1
 [0.137.0]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...v0.137.0

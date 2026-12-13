@@ -208,13 +208,13 @@ On Linux, linked videos can start playing while they download. The same [streami
 
 Press `Ctrl+W` to close the editor and keep your draft on this computer. To reopen it, press `Ctrl+Shift+N` while the draft notice is on screen.
 
-Drop pictures or videos on the reader or composer, paste a screenshot with `Ctrl+V`, or pick files with `Ctrl+O`. **Auto-upload is on by default. Files become public on Blossom before you send the post.** Feather asks your signer to approve the upload. You can keep writing while it runs. The post waits for **Send**.
+Drop pictures or videos on the reader or composer, paste a screenshot or copied image with `Ctrl+V`, or pick files with `Ctrl+O`. **Auto-upload is on by default. Files become public on Blossom before you send the post.** Feather asks your signer to approve the upload. You can keep writing while it runs. The post waits for **Send**.
 
 If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can drag a picture straight from another app if it offers PNG or JPEG data. Feather keeps a private PNG copy of each pasted screenshot or dropped image without a file path alongside the draft. Feather removes the copy when you send the post or close the draft after removing the picture.
 
 To skip an upload, drop files on **Attach only**. You can also hold `Shift` and check that the overlay says **Attach only**. To keep all new attachments local until you press `Ctrl+U` or **Send**, turn off **Auto-upload media to Blossom (public)** in Settings. Feather remembers your choice for this account on this computer.
 
-Files copied in a file manager, shared through **Open With → Feather** or restored from a draft wait for `Ctrl+U` or **Send**. If you’re signed out, shared files wait in memory until you connect your signer, discard them or quit.
+Pasting an image into Search or the notification filter opens the draft and keeps the image local. Like files copied in a file manager, shared through **Open With → Feather** or restored from a draft, it waits for `Ctrl+U` or **Send**. If you’re signed out, shared files wait in memory until you connect your signer, discard them or quit.
 
 You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
 
