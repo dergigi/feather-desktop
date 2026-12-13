@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Column {
     id: root
     required property var poll
+    property bool pending: false
     property bool busy: false
     property bool current: false
     readonly property bool votersOpen: voters.visible
@@ -123,7 +124,7 @@ Column {
                         wrapMode: Text.Wrap
                         color: root.ink
                     }
-                    Text { text: "✓"; color: root.blue; visible: option.chosen }
+                    Text { text: root.pending ? "…" : "✓"; color: root.blue; visible: option.chosen }
                     Text {
                         id: percent
                         color: root.muted
@@ -155,12 +156,12 @@ Column {
             enabled: root.canVote
             implicitWidth: 40
             implicitHeight: 40
-            Accessible.name: qsTr("Vote")
+            Accessible.name: root.pending ? qsTr("Submitting vote") : qsTr("Vote")
             ToolTip.visible: hovered
-            ToolTip.text: qsTr("Vote")
+            ToolTip.text: root.pending ? qsTr("Submitting vote") : qsTr("Vote")
             onClicked: root.submit()
             contentItem: Text {
-                text: "✓"
+                text: root.pending ? "…" : "✓"
                 font.pixelSize: 21
                 color: root.canVote ? (theme.light ? "#ffffff" : "#082f46") : root.muted
                 horizontalAlignment: Text.AlignHCenter

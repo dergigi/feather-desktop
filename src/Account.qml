@@ -43,6 +43,17 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: postDeletion.session(pubkey)
+    signal actionNotice(string message)
+    readonly property bool paying: tasks.zaps.length > 0
+    function pending(lane, id) { return tasks.pending(lane, id) }
+    ActionTasks {
+        id: tasks
+        owner: self.pubkey
+        bridge: self.bridge
+        onNotice: message => self.actionNotice(message)
+        onVoted: event => self.published(event)
+        onPayments: history => self.history = history
+    }
     signal deletionNotice(string message)
     Connections {
         target: postDeletion
@@ -123,7 +134,6 @@ Item {
             message = qsTr("Can’t open the delivery queue. Check for another running copy of Feather or a storage error.")
             return
         }
-        awaitingBridge = true
         preparingQr = action === "qr"
         if (writing) {
             editor.save()
@@ -131,7 +141,7 @@ Item {
             editor.cancelling = false
         }
         message = ""
-        bridge.send({action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+        const request = {action: action, durable: true, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
@@ -144,10 +154,20 @@ Item {
             ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
-            author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}})
+            author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}}
+        if (social || action === "zap" || action === "vote") {
+            if (tasks.submit(request, JSON.stringify([emoji, emojiImage]))) {
+                mode = "done"
+                sheet.close()
+            }
+            return
+        }
+        awaitingBridge = true
+        bridge.send(request)
     }
     function open(action, target = {}, selected = "") {
         if (busy) return
+        finish.stop()
         review = ({})
         if (action === "zap") picker.reset()
         mode = action
@@ -172,11 +192,17 @@ Item {
     }
     function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
-    function zap(target) { open(wallet ? "zap" : "wallet", target) }
+    function zap(target) {
+        if (pending("zap", target.id)) { actionNotice(qsTr("Zap in progress.")); return }
+        open(wallet ? "zap" : "wallet", target)
+    }
     function reply(target, selected = "") { open("reply", target, selected) }
     function sendPoll(target, choices) {
-        open("vote", target)
+        if (active || busy || pending("vote", target.id)) return
+        mode = "vote"
+        row = target
         send("vote", choices)
+        row = ({})
     }
     function compose() { open("compose") }
     function chooseReaction(choice) {
@@ -238,9 +264,9 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.listEdit || data.settings || data.report || data.issue || data.deletion) return
+            if (data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
-                if (!self.busy || (!self.writing && !self.social) || self.pubkey !== data.delivery.pubkey) return
+                if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id
                 backend.enqueue(data.delivery, self.row.original || {})
                 return
@@ -573,6 +599,7 @@ Item {
                 Layout.fillWidth: true
                 visible: self.mode === "balance"
                 busy: self.busy
+                pendingZaps: tasks.zaps
                 history: self.history
                 details: self.details
                 onCheck: hash => self.send("checkPayment", hash)
@@ -642,6 +669,7 @@ Item {
                 }
                 Button {
                     visible: self.mode === "balance"
+                    enabled: !self.paying
                     text: qsTr("Disconnect")
                     onClicked: self.send("remove")
                 }

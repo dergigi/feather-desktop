@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: panel
+    required property var pendingZaps
     required property var history
     required property var details
     required property bool busy
@@ -29,6 +30,12 @@ ColumnLayout {
         wrapMode: Text.Wrap
         text: qsTr("Can't read the local payment history. Zaps are paused.")
     }
+    Label {
+        Layout.fillWidth: true
+        visible: panel.pendingZaps.length > 0
+        text: panel.pendingZaps.length === 1 ? qsTr("One zap in progress")
+            : qsTr("%1 zaps in progress").arg(panel.pendingZaps.length)
+    }
     ListView {
         Layout.fillWidth: true
         Layout.preferredHeight: Math.min(contentHeight, 148)
@@ -46,7 +53,7 @@ ColumnLayout {
             }
             Button {
                 text: qsTr("Check")
-                enabled: !panel.busy
+                enabled: !panel.busy && !panel.pendingZaps.includes(parent.modelData.note)
                 onClicked: panel.check(parent.modelData.hash)
             }
         }

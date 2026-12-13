@@ -5,6 +5,7 @@
         <file alias="i18n/da.json">i18n/da.json</file>
         <file>Account.qml</file>
         <file>AccountSettings.qml</file>
+        <file>ActionTasks.qml</file>
         <file>Album.qml</file>
         <file>AttestationCard.qml</file>
         <file>Avatar.qml</file>

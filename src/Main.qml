@@ -337,6 +337,7 @@ ApplicationWindow {
             sync.session(pubkey)
         }
         onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
+        onActionNotice: message => win.notify(message)
         onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
@@ -379,6 +380,7 @@ ApplicationWindow {
         onWallet: account.showWallet()
         onLogout: {
             if (account.busy) return
+            if (account.paying) { win.notify(qsTr("Wait for pending zaps before signing out.")); return }
             listEdits.cancel()
             account.logout()
         }
@@ -866,6 +868,7 @@ ApplicationWindow {
     component SocialButton: IconButton {
         id: social
         required property Item row
+        property string progress: ""
         required property bool pending
         required property bool publishing
         readonly property string deliveryLabel: (delivery.item as DeliveryIndicator)?.label || ""
@@ -878,6 +881,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             sourceComponent: DeliveryIndicator {
                 badge: true
+                progress: social.progress
                 row: social.row
                 viewport: list
                 publishing: social.publishing
@@ -2279,7 +2283,8 @@ ApplicationWindow {
                             visible: active
                             sourceComponent: Poll {
                                 poll: cell.note.poll || ({})
-                                busy: account.busy
+                                pending: account.pending("vote", cell.note.id)
+                                busy: account.busy || pending
                                 current: win.picked && cell.host.ListView.isCurrentItem
                                 onVote: choices => account.sendPoll(cell.note, choices)
                                 onProfile: key => win.go("profile", key)
@@ -2320,7 +2325,8 @@ ApplicationWindow {
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
                             SocialButton {
                                 row: cell.host
-                                pending: !!cell.note.pendingRepost
+                                progress: account.pending("repost", cell.note.id) ? qsTr("Waiting for approval") : ""
+                                pending: !!progress || !!cell.note.pendingRepost
                                 publishing: !!cell.note.publishingRepost
                                 glyph: "repost"
                                 selected: !!cell.note.ownRepost
@@ -2344,7 +2350,8 @@ ApplicationWindow {
                             Item { Layout.fillWidth: true }
                             SocialButton {
                                 row: cell.host
-                                pending: !!cell.note.pendingReaction
+                                progress: account.pending("reaction", cell.note.id) ? qsTr("Waiting for approval") : ""
+                                pending: !!progress || !!cell.note.pendingReaction
                                 publishing: !!cell.note.publishingReaction
                                 glyph: "heart"
                                 selected: !!cell.note.ownReaction
@@ -2356,7 +2363,11 @@ ApplicationWindow {
                             }
                             ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
-                            IconButton {
+                            SocialButton {
+                                row: cell.host
+                                pending: account.pending("zap", cell.note.id)
+                                publishing: false
+                                progress: qsTr("Zap in progress")
                                 glyph: "bolt"
                                 selected: !!cell.note.zapped || (account.history.paid || []).includes(cell.note.id)
                                 tint: selected ? (theme.light ? "#966200" : "#ffb300") : hovered ? win.blue : win.muted

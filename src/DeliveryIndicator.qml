@@ -10,7 +10,8 @@ Item {
     required property bool foreground
     required property color tint
     property bool badge: false
-    readonly property string label: publishing ? qsTr("Publishing") : qsTr("Queued for delivery")
+    property string progress: ""
+    readonly property string label: progress || (publishing ? qsTr("Publishing") : qsTr("Queued for delivery"))
     implicitWidth: 14
     implicitHeight: 14
     Accessible.role: Accessible.Graphic
