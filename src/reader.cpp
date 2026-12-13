@@ -177,10 +177,9 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
                 const auto parent = Nostr::verify(context);
                 if (!parent.id.isEmpty()) retain(parent);
             }
-            // Only persisted relay observations count, never the mere presence
-            // of a local optimistic copy in the timeline.
-            const bool seen = !sources.value(event.id).isEmpty() && cache.contains(event.id)
-                && signedFields(cache.value(event.id)) == event.raw;
+            // The journal verifies each signed event at load. Only a recorded
+            // delivery of this exact ID settles it, even after timeline eviction.
+            const bool seen = !sources.value(event.id).isEmpty();
             retain(event);
             if (seen) delivery->acknowledge(event.id);
         }
