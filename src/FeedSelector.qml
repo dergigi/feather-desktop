@@ -6,6 +6,7 @@ Rectangle {
     id: selector
     required property string page
     required property bool profile
+    property bool topic: false
     required property var discovered
     required property color tint
     required property color secondary
@@ -25,11 +26,13 @@ Rectangle {
         ["apps", "apps", qsTr("Apps")], ["projects", "project", qsTr("Projects")], ["issues", "issue", qsTr("Issues")],
         ["emoji", "emoji", qsTr("Emoji packs")]
     ]
+    readonly property string selectedPage: page === "profile" || (topic && page === "search") ? "home" : page
     readonly property var feeds: {
         const available = all.filter(f => {
-            if (profile) return f[0] === "home" || f[0] === page || discovered.includes(f[0])
-            return ["search","notifications","home","photos","videos","saved",page].includes(f[0])
-                || discovered.includes(f[0])
+            const name = f[0]
+            if (["search", "notifications", "saved"].includes(name)) return !profile && !topic
+            if (name === "home" || name === selectedPage || discovered.includes(name)) return true
+            return !profile && !topic && ["photos", "videos", "hashtags"].includes(name)
         })
         if (profile) {
             const replies = available.findIndex(f => f[0] === "replies")
@@ -37,7 +40,7 @@ Rectangle {
         }
         return available
     }
-    readonly property int index: Math.max(0, feeds.findIndex(f => f[0] === (page === "profile" ? "home" : page)))
+    readonly property int index: Math.max(0, feeds.findIndex(f => f[0] === selectedPage))
     readonly property real progress: Math.max(0, Math.min(feeds.length - 1,
         index - (drag.active ? drag.activeTranslation.x / step : 0)))
     readonly property real start: Math.max(0, Math.min(feeds.length - 5, progress - 2))
@@ -48,6 +51,15 @@ Rectangle {
     function move(delta) {
         const next = index + delta
         if (next >= 0 && next < feeds.length) navigate(feeds[next][0])
+    }
+    function cycle(delta) {
+        // Search opens a modal. Keep cycling among the reader pages, using the
+        // requested page even while a previous tab is still sliding into place.
+        const pages = feeds.map(f => f[0]).filter(name => name !== "search")
+        const from = pages.indexOf(selectedPage)
+        const next = from < 0 ? (delta > 0 ? 0 : pages.length - 1)
+            : (from + delta + pages.length) % pages.length
+        if (next !== from) navigate(pages[next])
     }
     Item {
         anchors.fill: parent
