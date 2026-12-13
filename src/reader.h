@@ -17,6 +17,7 @@
 #include "issuebrowser.h"
 #include "activitystore.h"
 
+namespace Blossom { class Directory; }
 class Delivery;
 class ReportDelivery;
 
@@ -24,6 +25,7 @@ class Reader : public QObject {
     Q_OBJECT
 public:
     Reader(QString directory, QList<QUrl> relays);
+    Blossom::Directory *blossomDirectory() const { return blossom; }
     void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref);
     void unlock(QString eventId, QJsonArray privateTags);
     void previewMute(QString owner, QString key, int state);
@@ -95,6 +97,7 @@ private:
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;
+    Blossom::Directory *blossom;
     Delivery *delivery;
     ReportDelivery *reports;
     QTimer *discovery, *topicDiscovery, *historyDeadline, *opening, *suspend;

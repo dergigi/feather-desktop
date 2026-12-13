@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "blossom.h"
 
 namespace {
 bool timeline(const QString &name) {
@@ -140,6 +141,7 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
                 requests.insert(name + "/batch-" + QString::number(i), {group.at(i)});
         }
     }
+    blossom->routes(routes, lists, base, unavailable);
     pool->reconcile(routes);
     return pool->online(base);
 }

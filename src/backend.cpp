@@ -385,7 +385,7 @@ void Backend::copySelection(QString text) const {
 }
 
 void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
-    media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path);
+    media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path, blossomDirectory());
     connect(media, &MediaProvider::previewReady, this, &Backend::previewReady);
     connect(media, &MediaProvider::photoSaved, this, &Backend::photoSaved);
     engine.addImageProvider("media", media);

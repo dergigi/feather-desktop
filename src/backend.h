@@ -21,6 +21,7 @@ public:
     explicit Backend(QObject *parent = nullptr);
     Backend(QString path, QList<QUrl> urls);
     ~Backend() override;
+    Blossom::Directory *blossomDirectory() const { return reader->blossomDirectory(); }
     ProfileSearch *profileSearch() { return &search; }
     void setupMedia(QQmlEngine &engine, const QString &path = {});
     Q_INVOKABLE QString imageSource(QString url) const { return MediaProvider::source(account, url); }

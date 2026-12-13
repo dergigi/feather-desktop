@@ -166,11 +166,12 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
         // Match whole URLs first so a pointer in a path or query does not
         // trigger a separate Nostr lookup.
         static const QRegularExpression pointer(
-            R"(https?://[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
+            R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+)",
             QRegularExpression::CaseInsensitiveOption);
         int scanned = 0;
         for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
             auto token = it.next().captured();
+            if (token.startsWith("blossom:", Qt::CaseInsensitive)) continue;
             if (token.startsWith("http", Qt::CaseInsensitive)) {
                 if (!token.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) continue;
                 while (QStringLiteral(".,)]!?").contains(token.back())) token.chop(1);

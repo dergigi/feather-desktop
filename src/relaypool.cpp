@@ -164,6 +164,7 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     const auto filters = requests.value(url).value(sub);
     if (filters.isEmpty()) return;
     if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
+        emit ended(url, sub);
         if (history.remove({url, sub}) && history.isEmpty()) emit changed();
         if (initial.remove({url, sub}) && (initial.isEmpty() || sub.size() == 64 || sub == "address"
             || sub.startsWith("parent-"))) emit changed();

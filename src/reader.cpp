@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "blossom.h"
 #include "photogrid.h"
 #include "hashtags.h"
 #include "topicfilters.h"
@@ -38,6 +39,7 @@ QString relayHint(const QUrl &url) {
 }
 
 QString safeImage(const QString &s) {
+    if (s.startsWith("blossom:")) return Blossom::Source(s).valid() ? s : QString();
     const QUrl url(s, QUrl::StrictMode);
     if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty()
         || url.port(443) != 443 || s.size() > 2048)
@@ -106,6 +108,11 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
         save();
     });
     pool = new RelayPool(this);
+    blossom = new Blossom::Directory(this);
+    connect(pool, &RelayPool::ended, blossom, &Blossom::Directory::ended);
+    connect(blossom, &Blossom::Directory::changed, this, [this] {
+        if (active && !batch->isActive()) batch->start(40);
+    });
     connect(pool, &RelayPool::received, this, &Reader::receive);
     connect(pool, &RelayPool::changed, this, [this] {
         if (active && !batch->isActive()) batch->start(120);
@@ -154,6 +161,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         return;
     if (account.isEmpty()) {
         account = key;
+        blossom->session(account);
         fileName = directory + "/" + key + ".json";
         deletions.open(directory, account);
         activityStore.open(directory, account);
@@ -264,6 +272,7 @@ void Reader::stop() {
     historyDeadline->stop();
     suspend->stop();
     opening->stop();
+    blossom->session({});
     pool->reset();
     base.clear();
     seedOffset = 0;
@@ -404,6 +413,10 @@ bool Reader::rememberRelay(const QString &id, const QUrl &url) {
 }
 
 void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request) {
+    if (raw["kind"].toInt() == 10063) {
+        if (sub.startsWith("blossom-")) blossom->observe(Nostr::verify(raw));
+        return;
+    }
     if (raw["kind"].toInt() == 10002 && raw["pubkey"] != account) {
         if (!relayBook.knows(raw) && relayBook.remember(Nostr::verify(raw))) {
             if (!flush->isActive()) flush->start(1800);

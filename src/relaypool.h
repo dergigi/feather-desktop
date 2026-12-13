@@ -23,6 +23,7 @@ public:
     bool online(const QList<QUrl> &urls) const;
 
 signals:
+    void ended(const QUrl &relay, const QString &name);
     void changed();
     void received(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
 

@@ -62,7 +62,7 @@ int main(int argc, char *argv[]) {
     DeleteKey deleteKey;
     IssuePublisher issuePublisher(&accountBridge);
     AttachmentPicker attachmentPicker;
-    StreamCache streamCache;
+    StreamCache streamCache(backend.blossomDirectory());
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
