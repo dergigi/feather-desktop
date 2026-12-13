@@ -55,6 +55,16 @@ Press `N` to write a note. In Photos, `N` starts a photo post. Select text befor
 
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
+## Note activity
+
+Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address. When available, Feather includes public relay hints in copied note links, replies, quotes, reposts and reactions.
+
+Press `E` or click a count to see the people behind it. Use `1` through `4` for replies, reposts, reactions and zaps. Move with `J` and `K`. Press `Enter` to read a reply or `P` to visit a profile.
+
+Counts reflect the events Feather has found. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
+
+Press `V` to pick a reaction. Feather suggests recent and frequent choices, including custom emoji. Press `Alt+1` through `Alt+6` to select one and `Ctrl+Enter` to confirm. Choosing a checked emoji removes that reaction.
+
 ## Notifications and public lists
 
 Press `3` for notifications. Toggle replies, reactions, zaps, reposts and mentions with `Alt+1` through `Alt+5`. Combine filters or press `Alt+0` to clear them. In this view, `Ctrl+F` searches notifications locally.
@@ -109,6 +119,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `N` / `R` | Write a note / reply |
 | `Ctrl+O` | Attach photos or video to a draft |
 | `Ctrl+Enter` | Ask the signer to sign and publish the draft |
+| `D` / `E` | Expand note details / browse activity |
 | `V` / `Z` | Choose or undo a reaction / zap |
 | `T` / `Delete` | Review a repost or undo it / review deletion of your post |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |

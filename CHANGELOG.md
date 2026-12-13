@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-13
+
+### Added
+
+- Press `D` to see a note’s zap split, reposts, reactions, zaps, relay sources and posting client.
+- Press `E` or click a count to browse replies, reposts, reactions and zaps. Open a reply with `Enter` or a profile with `P`.
+- See sat totals from verified public zap receipts. Feather checks the invoice and provider in the background and counts each payment hash once per note.
+
+### Changed
+
+- The reaction picker remembers recent and frequent emoji, including custom ones. A check mark shows which reactions you can remove.
+- Copied note links and outgoing references can carry relay hints from the local cache.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added
@@ -104,7 +117,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/dergigi/feather-desktop/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/dergigi/feather-desktop/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/dergigi/feather-desktop/compare/v0.4.0...v0.5.0
