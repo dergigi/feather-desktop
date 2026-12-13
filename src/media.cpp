@@ -44,13 +44,14 @@ struct ImageSource {
     QUrl url;
     Blossom::Source blob;
 
-    explicit ImageSource(const QString &value) : raw(value), url(QUrl::fromEncoded(value.toUtf8())), blob(value) {}
+    explicit ImageSource(const QString &value) : raw(value), url(QUrl::fromEncoded(value.toUtf8())), blob(Blossom::Source::forMedia(value)) {}
+    qint64 limit() const { return blob.isUpload() ? 20 * 1024 * 1024 : maxDownload; }
     QString path(const MediaDisk &disk, const QString &account) const {
-        if (blob.valid()) return blob.size > maxDownload ? QString{} : disk.path(account, raw);
+        if (blob.valid()) return blob.size > limit() ? QString{} : disk.path(account, raw);
         return secureImage(url) ? disk.path(account, url) : QString{};
     }
     bool verified(QByteArrayView data) const {
-        return !data.isEmpty() && data.size() <= maxDownload && (!blob.valid() || blob.matches(data));
+        return !data.isEmpty() && data.size() <= limit() && (!blob.valid() || blob.matches(data));
     }
 };
 
@@ -472,8 +473,8 @@ public:
             auto *job = new Fetch(this, request, disk);
             QFile file(job->file);
             if (!request->avatar && !job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
-                && file.size() <= maxDownload) {
-                const auto bytes = file.read(maxDownload + 1);
+                && file.size() <= job->source.limit()) {
+                const auto bytes = file.read(job->source.limit() + 1);
                 if (job->source.verified(bytes) && request->decode(bytes)) {
                     disk.touch(file);
                     delete job;
@@ -565,7 +566,7 @@ public:
             if (request->canceled) return finish(job);
             if (reply->error() != QNetworkReply::NoError
                 || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
-                || reply->bytesAvailable() > maxDownload) return next(job);
+                || reply->bytesAvailable() > job->source.limit()) return next(job);
             const auto bytes = reply->readAll();
             if (!job->source.verified(bytes)) return next(job);
             if (request->decode(bytes) && request->generation == disk.generation()) {

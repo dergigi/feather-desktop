@@ -1,5 +1,6 @@
 // Adapted from Feather's BlossomUri and BlossomTransport (MIT, Gigi).
 #include "blossom.h"
+#include "streamformat.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QRegularExpression>
@@ -29,12 +30,33 @@ void add(QList<QUrl> &servers, const QString &raw) {
 
 namespace Blossom {
 struct Source::State {
+    QUrl upload;
     QList<QUrl> servers;
     QStringList authors;
     QSet<QUrl> tried;
     QElapsedTimer clock;
     bool fallback = false;
 };
+
+Source Source::forMedia(const QString &raw) {
+    if (!raw.startsWith("draft-upload:")) return Source(raw);
+    if (raw.size() > 2200) return {};
+    const auto digest = raw.section(':', 1, 1);
+    const auto bytes = raw.section(':', 2, 2).toLongLong();
+    const QUrl url(raw.section(':', 3), QUrl::StrictMode);
+    if (!Nostr::isId(digest) || bytes <= 0 || bytes > 250 * 1024 * 1024 ||
+        !StreamFormat::mediaUrl(url) || !url.fileName().startsWith(digest)) return {};
+    Source source;
+    source.hash = QByteArray::fromHex(digest.toLatin1());
+    source.size = bytes;
+    source.state = std::make_shared<State>();
+    source.state->upload = url;
+    return source;
+}
+
+bool Source::isUpload() const {
+    return state && !state->upload.isEmpty();
+}
 
 Source::Source(const QString &raw) {
     if (!raw.startsWith("blossom:") || raw.size() > 8192) return;
@@ -95,6 +117,13 @@ void Source::next(Directory *directory, QObject *context, const QString &account
             QObject::disconnect(*connection);
             auto &state = *source.state;
             if (!active || state.clock.hasExpired(30000)) return callback({});
+            // Check the account as usual, then fetch only the exact URL
+            // confirmed by the uploader. Never share draft hashes with mirrors.
+            if (source.isUpload()) {
+                if (state.tried.contains(state.upload)) return callback({});
+                state.tried.insert(state.upload);
+                return callback(state.upload);
+            }
             if (!author.isEmpty()) {
                 state.servers = found;
                 return source.next(directory, context, account, callback);

@@ -241,7 +241,7 @@ public:
 
     void acquire(int id, const QString &account, const QString &source, const Hls::Soundtracks &tracks = {}) {
         const QUrl url(source, QUrl::StrictMode);
-        Blossom::Source blob(source);
+        auto blob = Blossom::Source::forMedia(source);
         if (!Nostr::isId(account) || (!blob.valid() && !mediaUrl(url))) {
             emit available(id, {}, tr("Invalid media URL"));
             return;
@@ -614,7 +614,7 @@ private:
             job->reply = nullptr;
             reply->deleteLater();
             const auto next = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
-            if (!next.isEmpty() && job->bytes == 0 && ++job->redirects <= 3) {
+            if (!job->blob.isUpload() && !next.isEmpty() && job->bytes == 0 && ++job->redirects <= 3) {
                 lookup(job, reply->url().resolved(next));
                 return;
             }

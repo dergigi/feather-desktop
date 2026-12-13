@@ -9,9 +9,16 @@ Popup {
     property int index: 0
     property var files: []
     readonly property var file: files[index] || ({})
-    readonly property bool video: !!file.video
+    // The local path can be replaced after an upload. Never silently show
+    // different bytes as the confirmed copy or fetch a file just by paging.
+    property bool serverCopy: false
+    readonly property var receipt: file.upload
+    readonly property string source: serverCopy && receipt
+        ? "draft-upload:" + receipt.hash + ":" + receipt.size + ":" + receipt.url
+        : file.gif?.url || file.source || ""
+    readonly property bool video: serverCopy && receipt ? receipt.mime.startsWith("video/") : !!file.video
     readonly property bool photo: visible && !video
-    readonly property bool linked: !!file.linked || !!file.gif
+    readonly property bool linked: serverCopy || !!file.linked || !!file.gif
     property bool controls: true
     signal removeRequested(var entry)
     parent: Overlay.overlay
@@ -26,6 +33,7 @@ Popup {
         if (!items[at]) return
         // New files can arrive over D-Bus while previewing. Keep the
         // current selection stable until the editor regains focus.
+        serverCopy = false
         files = items.slice()
         index = at
         controls = true
@@ -33,8 +41,14 @@ Popup {
     }
     function step(direction) {
         if (!files[index + direction]) return
+        serverCopy = false
         index += direction
         controls = true
+    }
+    function toggleCopy() {
+        if (!receipt) return
+        controls = true
+        serverCopy = !serverCopy
     }
     function removeCurrent() {
         const entry = file
@@ -42,12 +56,19 @@ Popup {
         removeRequested(entry)
     }
     onClosed: {
+        serverCopy = false
         files = []
         picture.brightness = 100
     }
     component Key: Shortcut { enabled: preview.visible }
     Key { sequence: "Left"; onActivated: preview.step(-1) }
     Key { sequence: "Right"; onActivated: preview.step(1) }
+    Shortcut {
+        sequence: "B"
+        enabled: preview.visible && !!preview.receipt
+        autoRepeat: false
+        onActivated: preview.toggleCopy()
+    }
     Key { sequence: "Delete"; autoRepeat: false; onActivated: preview.removeCurrent() }
     component PhotoKey: Shortcut { enabled: preview.photo }
     PhotoKey { sequence: "Space"; onActivated: preview.controls = !preview.controls }
@@ -65,7 +86,7 @@ Popup {
         visible: preview.photo
         available: preview.photo
         localFile: !preview.linked
-        url: preview.photo ? preview.file.gif?.url || preview.file.source || "" : ""
+        url: preview.photo ? preview.source : ""
         onToggleControls: preview.controls = !preview.controls
         onHideControls: preview.controls = false
         onNavigate: direction => preview.step(direction)
@@ -79,14 +100,14 @@ Popup {
         property string opened: ""
         readonly property var player: item
         function start() {
-            if (!active || !player || opened === preview.file.source) return
-            opened = preview.file.source
-            player.open(preview.account, preview.file)
+            if (!active || !player || !preview.source || opened === preview.source) return
+            opened = preview.source
+            player.open(preview.account, {source: opened, linked: preview.linked})
         }
         onActiveChanged: if (!active) opened = ""
         onLoaded: start()
     }
-    onFileChanged: if (visible && file.video) Qt.callLater(movie.start)
+    onSourceChanged: if (visible) Qt.callLater(movie.start)
     Label {
         anchors.centerIn: parent
         visible: movie.status === Loader.Error
@@ -129,13 +150,21 @@ Popup {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: preview.file.details || preview.file.host || ""
+                    text: preview.receipt ? (preview.serverCopy
+                        ? qsTr("Blossom") + " · " + preview.file.details
+                        : qsTr("Local file")) : preview.file.host || ""
                     visible: !!text
                     font.pixelSize: 12
                     textFormat: Text.PlainText
                     color: "#dceffb"
                     elide: Text.ElideRight
                 }
+            }
+            Tool {
+                visible: !!preview.receipt
+                symbol: preview.serverCopy ? "attach" : "link"
+                hint: (preview.serverCopy ? qsTr("Show local file") : qsTr("Preview uploaded copy")) + " (B)"
+                onClicked: preview.toggleCopy()
             }
             Tool { hint: qsTr("Previous attachment"); symbol: "previous"; visible: preview.files.length > 1
                 enabled: preview.index > 0; onClicked: preview.step(-1) }

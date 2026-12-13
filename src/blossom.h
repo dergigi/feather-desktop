@@ -47,6 +47,10 @@ class Source {
 public:
     Source() = default;
     explicit Source(const QString &raw);
+    // Media workers also accept private composer receipts. Public event
+    // parsing only accepts standard Blossom references via the constructor.
+    static Source forMedia(const QString &raw);
+    bool isUpload() const;
     bool valid() const { return hash.size() == 32; }
     bool matches(QByteArrayView bytes) const;
     void next(Directory *directory, QObject *context, const QString &account,
