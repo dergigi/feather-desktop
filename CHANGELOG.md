@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-13
+
+### Added
+
+- Wide windows show up to six feeds side by side. Each column scrolls independently. Notes and profiles open in the column you’re reading, and `Esc` takes you back to your place.
+- Click a column or press `Ctrl+←` or `Ctrl+→` to switch columns. If you narrow the window, Feather keeps the active column visible.
+
 ## [0.111.12] - 2026-12-13
 
 ### Changed
@@ -1254,7 +1261,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...HEAD
+[0.112.0]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...v0.112.0
 [0.111.12]: https://github.com/dergigi/feather-desktop/compare/v0.111.11...v0.111.12
 [0.111.11]: https://github.com/dergigi/feather-desktop/compare/v0.111.10...v0.111.11
 [0.111.10]: https://github.com/dergigi/feather-desktop/compare/v0.111.9...v0.111.10
