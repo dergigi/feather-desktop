@@ -204,6 +204,8 @@ Press `Ctrl+M` while writing to preview your attachments. Use `←` and `→` to
 
 In regular notes and replies, Feather also lists direct HTTPS image and video links in the attachment strip. Opening a linked preview contacts the host unless Feather already has the file cached. The host can see your IP address. These links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. For a pasted link, this removes every occurrence of that exact URL.
 
+On Linux, linked videos can start playing while they download. The same [streaming limits](#video) apply as in the feed. Draft previews stay out of desktop media controls and don’t change where you left off in the feed.
+
 Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
