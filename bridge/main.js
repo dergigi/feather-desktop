@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Actions } from './actions.js'
 import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
@@ -64,6 +65,8 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
 
 let plan, account, wallet, pool, pairing, upload, editing, working = false
 let actions = new Actions(), changingSession = false
+// Never persist the wallet's quick-zap grant or restore it from settings.
+let quickGrant = null
 const waitForZaps = 'Wait for pending zaps to finish.'
 
 // A slow balance query must not monopolize the foreground action slot.
@@ -152,6 +155,7 @@ function reset() {
   plan = null
   pairing?.abort()
   pairing = null
+  quickGrant = null
   actions.close()
   actions = new Actions()
   account?.signer.close()
@@ -276,6 +280,7 @@ async function handle(request) {
     stopWalletRead()
     wallet?.key.fill(0)
     plan = null
+    quickGrant = null
     wallet = next
     return output({ wallet: !!wallet, history: history(account, wallet) })
   }
@@ -358,6 +363,22 @@ async function publish(request, account, pool, signal) {
   return { sent: sent[action] || 'Published', event }
 }
 
+// A quick zap is always a new 21-sat payment to the verified author.
+// Fetch a signed profile instead of accepting an address from the UI.
+async function quickPlan(pool, account, wallet, request) {
+  const { id, author, kind, address, original } = request.row
+  const row = { id, author, kind, address, original }
+  if (author === account.pubkey || previewSplit(row).length)
+    throw Object.assign(Error(), { publicMessage: 'Review the zap recipients first.' })
+  const routes = signerRoutes(request.outbox || [])
+  const payment = await reviewZap(pool, account, wallet, row, { sats: '21', comment: '' },
+    routes.length ? routes : defaults)
+  if (payment.previous || payment.total !== 1 || payment.due !== '21' ||
+      payment.recipients[0]?.pubkey !== author || payment.recipients[0].sats !== '21')
+    throw Object.assign(Error(), { publicMessage: 'Review this zap before paying again.' })
+  return payment
+}
+
 // Results are addressed to the originating action, never whichever editor
 // is visible now. A reviewed zap is consumed once, before entering the queue.
 function submitAction(request) {
@@ -367,14 +388,20 @@ function submitAction(request) {
     return send({ error: 'Account changed. Review the action again.' })
   const session = account, connection = pool, paymentWallet = wallet
   const zap = action === 'zap'
+  const quick = zap && request.quickGrant !== undefined
   let approved
-  if (zap) {
+  if (quick) {
+    if (!paymentWallet || !quickGrant || request.quickGrant !== quickGrant || request.value !== undefined ||
+        actions.hasZap(row.id)) return send({ error: 'Review the zap again.' })
+  } else if (zap) {
     try { approved = takeReview(request) }
     catch { return send({ error: 'Review the zap again.' }) }
   }
   const accepted = actions.submit(action, row.id, async signal => {
     try {
       if (zap) {
+        if (quick) approved = await quickPlan(connection, session, paymentWallet, request)
+        signal.throwIfAborted()
         await sendZap(connection, session, paymentWallet, approved)
         if (!signal.aborted) send({ sent: 'Zap confirmed · ' + approved.sats + ' sats', history: history(session, paymentWallet) })
       } else {
@@ -441,6 +468,14 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.action === 'quickZaps') {
+    const { owner, enabled } = request
+    if (!wallet || changingSession || owner !== account?.pubkey || actions.paying ||
+        process.env.OMARCHY_LOOK_SCREENSHOT !== undefined)
+      return output({ quickZaps: { owner, error: true } })
+    quickGrant = enabled === true ? randomUUID() : null
+    return output({ quickZaps: { owner, grant: quickGrant } })
+  }
   if (request.action === 'previewSplit') {
     const { ticket, owner, row } = request
     let recipients = []
