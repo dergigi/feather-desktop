@@ -28,6 +28,7 @@
 #include <QUuid>
 #include <QVideoFrame>
 #include <memory>
+#include <optional>
 
 namespace {
 constexpr qint64 maxDownload = 8 * 1024 * 1024;
@@ -55,8 +56,8 @@ struct ImageSource {
     }
 };
 
-// Only cached GIFs and animated WebP files from the normal photo pipeline
-// are eligible. Keep the compressed bytes and decoder state, never a list
+// Cached pictures and local draft previews share the same animation budget.
+// Keep the compressed bytes and decoder state, never a list
 // of decompressed frames. A frozen first frame is the fallback.
 struct Gif {
     QBuffer bytes;
@@ -188,13 +189,24 @@ public:
     std::unique_ptr<QTemporaryFile> sessionCover;
 
     bool openGif(quint64 token, const QUrl &source) {
-        if (playing.size() >= 6 || key.isEmpty() || source.scheme() != "image" || source.host() != "media")
-            return false;
-        const auto path = source.path();
-        if (path.section('/', 1, 1) != key) return false;
-        const auto raw = QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding);
-        const ImageSource image(QString::fromUtf8(raw));
-        QFile file(image.path(disk, key));
+        if (playing.size() >= 6 || key.isEmpty()) return false;
+        QFile file;
+        std::optional<ImageSource> image;
+        if (source.isLocalFile()) {
+            // The draft preview has already loaded this local poster. Never
+            // copy its contents into the network cache or resolve a host.
+            if (!source.host().isEmpty() || source.hasQuery()) return false;
+            const auto path = source.toLocalFile();
+            if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isFile()) return false;
+            file.setFileName(path);
+        } else {
+            if (source.scheme() != "image" || source.host() != "media") return false;
+            const auto path = source.path();
+            if (path.section('/', 1, 1) != key) return false;
+            const auto raw = QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding);
+            image.emplace(QString::fromUtf8(raw));
+            file.setFileName(image->path(disk, key));
+        }
         if (file.fileName().isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
             || file.size() > maxDownload) return false;
         // VP8X flag 1 identifies an animation. Avoid reading static WebP
@@ -207,7 +219,7 @@ public:
         for (const auto &activeGif : std::as_const(playing)) budget -= activeGif->pixels;
         auto gif = std::make_shared<Gif>();
         const auto data = file.read(maxDownload + 1);
-        if (!image.verified(data) || !gif->load(data, budget)) return false;
+        if ((image && !image->verified(data)) || !gif->load(data, budget)) return false;
         playing.insert(token, gif);
         return true;
     }

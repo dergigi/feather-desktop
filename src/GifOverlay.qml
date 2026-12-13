@@ -1,7 +1,6 @@
 import QtQuick
 
-// The ordinary image provider remains responsible for downloading,
-// validating and caching. An animation can only replace a ready poster.
+// Use only a ready poster from the image provider or the local draft preview.
 Item {
     id: overlay
     required property Image poster

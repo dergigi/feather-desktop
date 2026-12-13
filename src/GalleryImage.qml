@@ -66,7 +66,7 @@ Item {
             fillMode: Image.PreserveAspectFit
             visible: !animation.ready
         }
-        GifOverlay { id: animation; poster: photo; playing: view.available && !view.localFile }
+        GifOverlay { id: animation; poster: photo; playing: view.available }
     }
     Rectangle { anchors.fill: parent; color: "black"; opacity: 1 - view.brightness / 100 }
     TapHandler {
