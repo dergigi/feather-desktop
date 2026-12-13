@@ -38,6 +38,7 @@ public:
     QVariantMap profile() const { return metadata; }
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE QString addressLink(QString value) const { return Nostr::encodeAddress(value); }
     Q_INVOKABLE bool isAddress(QString link) const { return !Nostr::decode(link).address.isEmpty(); }
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);

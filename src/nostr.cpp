@@ -36,7 +36,6 @@ Event verify(const QJsonObject &o) {
         || !Content::supported(e.kind))
         return {};
     QString first, last;
-    bool muteList = false;
     for (const auto &tag : o["tags"].toArray()) {
         const auto parts = tag.toArray();
         if (!tag.isArray()) return {};
@@ -49,10 +48,6 @@ Event verify(const QJsonObject &o) {
                 return {};
         const auto k = parts.at(0).toString(), value = parts.at(1).toString();
         if (k == "-") return {};
-        if (e.kind == 30000 && k == "d" && !muteList) {
-            if (value != "mute") return {};
-            muteList = true;
-        }
         const auto label = k.toLower();
         if (label == "content-warning" || label == "nsfw"
             || (label == "t" && (value.toLower() == "nsfw" || value.toLower() == "porn" || value.toLower() == "pornography"))
@@ -104,7 +99,6 @@ Event verify(const QJsonObject &o) {
     if (e.root.isEmpty())
         e.root = first;
 
-    if (e.kind == 30000 && !muteList) return {};
     if ((e.kind == 1018 || e.kind == 6 || e.kind == 16 || e.kind == 7) && !isId(e.parent)) return {};
     const auto hash = digest(o);
     if (hash.toHex() != e.id.toLatin1())
@@ -164,7 +158,24 @@ quint32 prefix(const QByteArray &hrp) {
 QString encode(const QString &hex, bool profile) {
     if (!isId(hex))
         return {};
-    QByteArray result = profile ? "npub" : "note";
+    return encodeBech32(profile ? "npub" : "note", QByteArray::fromHex(hex.toLatin1()));
+}
+
+QString encodeAddress(const QString &address) {
+    const auto kind = address.section(':', 0, 0).toUInt();
+    const auto author = address.section(':', 1, 1);
+    const auto identifier = address.section(':', 2).toUtf8();
+    if (kind < 30000 || kind > 39999 || !Content::readable(kind) || !isId(author)
+        || address.count(':') < 2 || identifier.size() > 255) return {};
+    QByteArray data;
+    data.append(char(0)).append(char(identifier.size())).append(identifier);
+    data.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
+    const auto number = qToBigEndian(quint32(kind));
+    data.append(char(3)).append(char(4)).append(reinterpret_cast<const char *>(&number), 4);
+    return encodeBech32("naddr", data);
+}
+
+QString encodeBech32(QByteArray result, const QByteArray &data) {
     quint32 sum = prefix(result), acc = 0;
     int bits = 0;
     result += '1';
@@ -172,7 +183,7 @@ QString encode(const QString &hex, bool profile) {
         result += alphabet[v];
         sum = step(sum, v);
     };
-    for (quint8 byte : QByteArray::fromHex(hex.toLatin1())) {
+    for (quint8 byte : data) {
         acc = (acc << 8) | byte;
         bits += 8;
         while (bits >= 5) {

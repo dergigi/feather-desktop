@@ -27,6 +27,8 @@ struct Reference {
     QString author;
     QString address;
 };
+QString encodeBech32(QByteArray hrp, const QByteArray &data);
+QString encodeAddress(const QString &address);
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
 }
