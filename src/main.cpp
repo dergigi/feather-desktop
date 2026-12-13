@@ -1,5 +1,6 @@
 // Feather Desktop, a keyboard-driven Nostr reader.
 
+#include "platform/displayidle.h"
 #include "issuepublisher.h"
 #include "postdeletion.h"
 #include "deletekey.h"
@@ -78,7 +79,7 @@ int main(int argc, char *argv[]) {
     char *qtArgv[] = {argv[0], nullptr};
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.89.0");
+    app.setApplicationVersion("0.90.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -119,6 +120,7 @@ int main(int argc, char *argv[]) {
     };
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &blockTime, foreground);
     foreground(app.applicationState());
+    DisplayIdle displayIdle;
     Mpris mediaSession;
     AccountBridge accountBridge;
     WalletQr walletQr(&accountBridge);
@@ -140,6 +142,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("draftMentions", &draftMentions);
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
+    engine.rootContext()->setContextProperty("displayIdle", &displayIdle);
     engine.rootContext()->setContextProperty("mediaSession", &mediaSession);
     engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
     engine.rootContext()->setContextProperty("deleteKey", &deleteKey);

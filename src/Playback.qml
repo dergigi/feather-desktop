@@ -92,6 +92,10 @@ Item {
     property var planned: []
     property var failures: []
     readonly property bool fullscreen: !!pinned
+    readonly property bool keepScreenOn: fullscreen && screen.visible && available && !pickingApp
+        && manager.Window.window.visibility === Window.FullScreen && !!pinned.token && !pinned.error
+        && !pinned.paused && !!pinned.player?.playing && pinned.player.loaded
+    onKeepScreenOnChanged: displayIdle.setPlaying(manager.Window.window, keepScreenOn)
     readonly property Item stage: screen.contentItem
     readonly property bool available: !!identity && !suspended && manager.Window.active
     readonly property var current: {

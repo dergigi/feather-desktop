@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(feather-desktop VERSION 0.89.0 LANGUAGES CXX)
+project(feather-desktop VERSION 0.90.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,9 +16,32 @@ pkg_check_modules(MD4C REQUIRED IMPORTED_TARGET md4c-html)
 pkg_check_modules(ZXING REQUIRED IMPORTED_TARGET zxing>=2.2)
 pkg_check_modules(SECP REQUIRED IMPORTED_TARGET libsecp256k1>=0.3)
 
+# Keep the optional Qt platform headers local to the Wayland adapter.
+add_library(displayidle STATIC src/platform/displayidle.cpp src/platform/displayidle.h)
+target_link_libraries(displayidle PRIVATE Qt6::Gui Qt6::DBus)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Qt6_VERSION VERSION_GREATER_EQUAL 6.10)
+  find_package(Qt6GuiPrivate QUIET)
+  pkg_check_modules(WAYLAND QUIET IMPORTED_TARGET wayland-client)
+  pkg_get_variable(protocols wayland-protocols pkgdatadir)
+  find_program(scanner wayland-scanner)
+  set(idle_xml "${protocols}/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml")
+  if(TARGET Qt6::GuiPrivate AND WAYLAND_FOUND AND scanner AND EXISTS "${idle_xml}" AND QT_FEATURE_wayland)
+    enable_language(C)
+    add_custom_command(OUTPUT idle-inhibit-client.h idle-inhibit.c
+      COMMAND "${scanner}" client-header "${idle_xml}" idle-inhibit-client.h
+      COMMAND "${scanner}" private-code "${idle_xml}" idle-inhibit.c
+      DEPENDS "${idle_xml}" VERBATIM)
+    target_sources(displayidle PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/idle-inhibit-client.h" "${CMAKE_CURRENT_BINARY_DIR}/idle-inhibit.c")
+    target_include_directories(displayidle PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_definitions(displayidle PRIVATE FEATHER_IDLE_WAYLAND)
+    target_link_libraries(displayidle PRIVATE Qt6::GuiPrivate PkgConfig::WAYLAND)
+    message(STATUS "Using Wayland idle inhibition for fullscreen video")
+  endif()
+endif()
+
 file(GLOB sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(feather-desktop ${sources} src/resources.qrc)
-target_link_libraries(feather-desktop PRIVATE
+target_link_libraries(feather-desktop PRIVATE displayidle
   Qt6::Core Qt6::Concurrent Qt6::Gui Qt6::Sql Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets Qt6::DBus Qt6::Multimedia OpenSSL::Crypto PkgConfig::SECP PkgConfig::MD4C PkgConfig::ZXING)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
