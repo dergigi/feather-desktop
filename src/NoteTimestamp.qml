@@ -9,7 +9,9 @@ Text {
     required property bool foreground
     required property real seconds
     required property string eventId
-    readonly property int mode: blockTime.mode
+    // Notification timestamps are part of the row's click and hold target.
+    property bool notification: false
+    readonly property int mode: notification ? 2 : blockTime.mode
     readonly property bool inView: {
         if (!visible || !foreground || !Window.active || !viewport?.visible || !delegateItem?.height || !(seconds > 0))
             return false
@@ -63,15 +65,17 @@ Text {
     color: mode === 1 && block >= 0 || hit.containsMouse
         ? (theme.light ? "#2479a9" : "#79c4f2") : (theme.light ? "#647582" : "#a8bac6")
     horizontalAlignment: Text.AlignRight
+    Accessible.ignored: notification
     Accessible.role: Accessible.Button
     Accessible.name: mode === 1 && block >= 0 ? qsTr("Bitcoin block %1 at note time").arg(text) : text
     Accessible.description: hint
-    Accessible.onPressAction: blockTime.cycle()
+    Accessible.onPressAction: if (!notification) blockTime.cycle()
     ToolTip.visible: hit.containsMouse
     ToolTip.delay: 500
     ToolTip.text: hint + "  ⇧T"
     MouseArea {
         id: hit
+        enabled: !stamp.notification
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(36, stamp.paintedWidth)

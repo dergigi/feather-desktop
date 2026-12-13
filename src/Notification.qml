@@ -153,6 +153,7 @@ ItemDelegate {
         }
         NoteTimestamp {
             id: timestamp
+            notification: true
             viewport: row.viewport
             delegateItem: row.delegateItem
             foreground: row.foreground

@@ -336,6 +336,7 @@ ApplicationWindow {
     Connections {
         target: backend
         function onChanged() {
+            if (alerts.visible && win.actionsFor && backend.locate(win.actionsFor) < 0) win.actionsFor = ""
             if (gallery.visible && gallery.gridKeys.length) {
                 if (backend.mode === "photos") gallery.refreshGrid()
                 else gallery.close()
@@ -613,7 +614,7 @@ ApplicationWindow {
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
     Shortcut { sequence: "?"; enabled: !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
-    Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
+    Shortcut { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
@@ -2609,7 +2610,10 @@ ApplicationWindow {
                             controls: Component {
                                 PersonStrip { token: cell.note.id; person: cell.note; alert: true }
                             }
-                            onActivate: win.openNote(cell.note)
+                            onActivate: {
+                                if (win.actionsFor) win.actionsFor = ""
+                                else win.openNote(cell.note)
+                            }
                             onProfile: key => win.go("profile", key)
                         }
                     }
@@ -3475,9 +3479,21 @@ ApplicationWindow {
                 running: !win.lookup && !list.count && !!backend.profile.loadingFeed && !backend.cacheError
                 Accessible.name: qsTr("Loading notes")
             }
+            IconButton {
+                id: emptyAlerts
+                anchors.centerIn: list
+                readonly property bool searching: !!alerts.query.trim()
+                visible: alerts.visible && !list.count && !loading.running
+                    && (searching || (!readerStatus.problem && !readerStatus.offline && !readerStatus.hidden))
+                glyph: searching ? "search" : "bell"
+                hint: searching ? qsTr("No matching notifications") : qsTr("No notifications")
+                icon.width: 24
+                icon.height: 24
+                onClicked: searching ? alerts.focusSearch() : win.refreshFeed()
+            }
             ReaderIndicator {
                 anchors.centerIn: list
-                visible: !win.lookup && !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
+                visible: !emptyAlerts.visible && !win.lookup && !list.count && !loading.running && !win.profilePage && backend.mode !== "search"
                     && (readerStatus.hidden || !!readerStatus.problem || readerStatus.offline || readerStatus.missing)
             }
             ReaderIndicator {
