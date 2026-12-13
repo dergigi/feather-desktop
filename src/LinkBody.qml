@@ -113,13 +113,26 @@ Column {
                             asynchronous: true
                             fillMode: Image.PreserveAspectFit
                             sourceSize: Qt.size(prose.box * 2, prose.box * 2)
-                            source: visible && symbol.entry.url ? backend.imageSource(symbol.entry.url) : ""
+                            visible: !animation.ready
+                            source: symbol.visible && symbol.entry.url ? backend.imageSource(symbol.entry.url) : ""
                             // The shared image provider returns a transparent pixel on failure.
-                            onStatusChanged: if (status === Image.Error || (status === Image.Ready && implicitWidth <= 1))
+                            onStatusChanged: if (status === Image.Error || status === Image.Ready)
                                 Qt.callLater(restore, symbol.entry.url)
                             function restore(url) {
+                                if (status !== Image.Error && !(status === Image.Ready && implicitWidth <= 1)) return
                                 if (url && symbol.entry.url === url && !prose.failed.includes(url))
                                     prose.failed = [...prose.failed, url]
+                            }
+                        }
+                        GifOverlay {
+                            id: animation
+                            poster: icon
+                            playing: {
+                                const viewport = body.controller.viewport
+                                if (!body.controller.available || body.controller.fullscreen || !viewport?.visible
+                                    || !viewport.contentHeight || !symbol.cursor.height) return false
+                                const top = symbol.mapToItem(viewport.contentItem, 0, 0).y - viewport.contentY
+                                return top < viewport.height && top + symbol.height > 0
                             }
                         }
                     }
