@@ -58,7 +58,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -357,7 +357,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || previousCrash.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -366,7 +366,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -2157,6 +2157,52 @@ ApplicationWindow {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         background: Rectangle { color: win.panel; radius: 20 }
+    }
+    Sheet {
+        id: previousCrash
+        property bool offered: false
+        readonly property bool available: !!crashNotice.details && backend.loggedIn && !account.active && !issueForm.visible
+        onAvailableChanged: if (available && !offered) {
+            offered = true
+            open()
+        }
+        onClosed: if (backend.loggedIn) crashNotice.dismiss()
+        contentItem: ColumnLayout {
+            spacing: 14
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Feather stopped unexpectedly")
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+            }
+            Label {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: crashNotice.details
+                color: win.muted
+                lineHeight: 1.25
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                IconButton {
+                    glyph: "bug-report"
+                    hint: qsTr("Draft a bug report")
+                    onClicked: {
+                        const details = crashNotice.details
+                        previousCrash.close()
+                        issueForm.show(false, "", details)
+                    }
+                }
+                IconButton {
+                    glyph: "copy"
+                    hint: qsTr("Copy diagnostics")
+                    onClicked: { backend.copySelection(crashNotice.details); win.notify(qsTr("Copied")) }
+                }
+                Item { Layout.fillWidth: true }
+                Button { text: qsTr("Close"); flat: true; onClicked: previousCrash.close() }
+            }
+        }
     }
     Search {
         id: search
