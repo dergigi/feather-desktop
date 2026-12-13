@@ -9,11 +9,52 @@
 #include <QColor>
 #include <QQuickTextDocument>
 
-class Backend : public QAbstractListModel {
+// Routes and row identities belong to a column. The account, signer and
+// reader worker are shared even when several columns display the same feed.
+class FeedColumn : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QVariantMap threadNote READ threadNote NOTIFY changed)
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QString target READ target NOTIFY changed)
+    Q_PROPERTY(QVariantMap profile READ profile NOTIFY changed)
+public:
+    using QAbstractListModel::QAbstractListModel;
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "note"}}; }
+    QVariantMap threadNote() const;
+    QString mode() const { return page; }
+    QString target() const { return argument; }
+    QVariantMap profile() const { return metadata; }
+    Q_INVOKABLE QVariantMap get(int i) const { return rows.value(i).toMap(); }
+    Q_INVOKABLE int locate(QString id) const;
+    Q_INVOKABLE int photoIndex(QString key) const;
+    Q_INVOKABLE QVariantMap gridAlbum() const;
+    Q_INVOKABLE QVariantMap findNote(QString id) const;
+signals:
+    void changed();
+    void beforeUpdate();
+    void updated();
+private:
+    friend class Backend;
+    void clear();
+    bool canPrefetch(int first) const {
+        return displayedGeneration == generation && first >= 0 && first < rows.size() && page != "notifications";
+    }
+    void apply(QVariantList items, QVariantMap profile, QSet<QString> hidden);
+    QString page = "home", argument;
+    QVariantList rows;
+    QVariantMap metadata;
+    QSet<QString> hiddenLinks;
+    int generation = 0, displayedGeneration = -1;
+};
+
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap threadNote READ threadNote NOTIFY changed)
+    Q_PROPERTY(QString mode READ mode NOTIFY changed)
+    Q_PROPERTY(QString target READ target NOTIFY changed)
+    Q_PROPERTY(FeedColumn *currentColumn READ currentColumn NOTIFY currentColumnChanged)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
@@ -32,12 +73,13 @@ public:
     ProfileSearch *profileSearch() { return &search; }
     void setupMedia(QQmlEngine &engine, const QString &path = {});
     Q_INVOKABLE QString imageSource(QString url) const { return MediaProvider::source(account, url); }
-    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override { return {{Qt::UserRole, "note"}}; }
-    QVariantMap threadNote() const;
-    QString mode() const { return page; }
-    QString target() const { return argument; }
+    Q_INVOKABLE FeedColumn *column(int index) const { return columns.value(index); }
+    FeedColumn *currentColumn() const { return columns.at(focused); }
+    Q_INVOKABLE void setColumns(QList<int> visible, int selected);
+    Q_INVOKABLE void setNotificationFilter(QString filter);
+    QVariantMap threadNote() const { return currentColumn()->threadNote(); }
+    QString mode() const { return currentColumn()->mode(); }
+    QString target() const { return currentColumn()->target(); }
     bool loggedIn() const { return !account.isEmpty(); }
     bool finishDelivery() const { return finishOnClose; }
     void setFinishDelivery(bool enabled);
@@ -56,7 +98,7 @@ public:
     Q_INVOKABLE void unlock(QString eventId, QVariantList tags);
     bool online() const { return connected; }
     bool cacheError() const { return failed; }
-    QVariantMap profile() const { return metadata; }
+    QVariantMap profile() const { return currentColumn()->profile(); }
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
     Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
@@ -95,7 +137,7 @@ public:
     Q_INVOKABLE void copyRelay(QString relay);
     Q_INVOKABLE void prefetchImages(int first, int last, bool previews);
     Q_INVOKABLE QStringList videoWindow(int first, int last) const;
-    Q_INVOKABLE QVariantMap get(int i) const { return rows.value(i).toMap(); }
+    Q_INVOKABLE QVariantMap get(int i) const { return currentColumn()->get(i); }
     Q_INVOKABLE QVariantList translatedParts(const QVariantMap &row, const QString &text) const;
     Q_INVOKABLE QString format(QString text, QColor linkColor, const QVariantMap &mentions,
                                const QVariantList &emoji, int box, const QVariantMap &indexed) const;
@@ -103,10 +145,10 @@ public:
                                  bool expanded, bool interactive, bool hasCards) const;
     Q_INVOKABLE QVariantList emojiPositions(QQuickTextDocument *document) const;
     Q_INVOKABLE void copySelection(QString text) const;
-    Q_INVOKABLE int locate(QString id) const;
-    Q_INVOKABLE int photoIndex(QString key) const;
-    Q_INVOKABLE QVariantMap gridAlbum() const;
-    Q_INVOKABLE QVariantMap findNote(QString id) const;
+    Q_INVOKABLE int locate(QString id) const { return currentColumn()->locate(id); }
+    Q_INVOKABLE int photoIndex(QString key) const { return currentColumn()->photoIndex(key); }
+    Q_INVOKABLE QVariantMap gridAlbum() const { return currentColumn()->gridAlbum(); }
+    Q_INVOKABLE QVariantMap findNote(QString id) const { return currentColumn()->findNote(id); }
 signals:
     void queued(QString id, bool saved);
     void reportResult(QString target, QString status, QString id, QString diagnostic);
@@ -117,8 +159,7 @@ signals:
     void photoCopied(bool ok);
     void photoPrepared(QString key, QString path);
     void exportingChanged();
-    void beforeUpdate();
-    void updated();
+    void currentColumnChanged();
 private:
     enum class ExportMode { One, All, Copy, Open };
     struct PhotoExport {
@@ -130,14 +171,15 @@ private:
     } photoExport;
     void startExport(QStringList urls, ExportMode mode);
     void exportedPhoto(const QString &path);
-    void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
+    void navigate(int index, QString view, QString target, Nostr::Reference ref = {});
+    void apply(int index, int serial, QVariantList items, QVariantMap profile, bool online, bool error,
                QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
     Mentions mentions;
-    QSet<QString> hiddenLinks;
-    QString page = "home", argument, account;
-    QVariantList rows;
-    QVariantMap metadata;
-    int generation = 0, displayedGeneration = -1;
+    QList<FeedColumn *> columns;
+    QList<int> visibleColumns{0};
+    int focused = 0, nextGeneration = 0;
+    QString notificationFilter;
+    QString account;
     QString closingOwner;
     bool finishOnClose = false;
     bool allowSensitive = false, connected = false, failed = false;

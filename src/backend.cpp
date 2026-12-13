@@ -14,6 +14,10 @@
 #include <QSettings>
 #include <QUrl>
 
+namespace {
+const QStringList initialFeeds{"home", "notifications", "photos", "articles", "videos", "replies"};
+}
+
 Backend::Backend(QObject *parent)
     : Backend(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
               RelayPlan::seeds()) {
@@ -21,6 +25,13 @@ Backend::Backend(QObject *parent)
 }
 
 Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
+    for (int i = 0; i < initialFeeds.size(); ++i) {
+        auto *model = new FeedColumn(this);
+        columns.append(model);
+        connect(model, &FeedColumn::changed, this, [this, i] {
+            if (i == focused && loggedIn()) emit changed();
+        });
+    }
     connect(&search, &ProfileSearch::observed, reader, &Reader::profileObserved);
     connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
@@ -57,11 +68,11 @@ Backend::~Backend() {
     thread.wait();
 }
 
-QVariant Backend::data(const QModelIndex &index, int role) const {
+QVariant FeedColumn::data(const QModelIndex &index, int role) const {
     return role == Qt::UserRole ? rows.value(index.row()) : QVariant{};
 }
 
-int Backend::photoIndex(QString key) const {
+int FeedColumn::photoIndex(QString key) const {
     if (key.isEmpty()) return -1;
     int index = 0;
     for (const auto &row : rows) {
@@ -75,7 +86,7 @@ int Backend::photoIndex(QString key) const {
     return -1;
 }
 
-QVariantMap Backend::gridAlbum() const {
+QVariantMap FeedColumn::gridAlbum() const {
     QStringList photos, keys;
     for (const auto &row : rows) {
         const auto tiles = row.toMap().value("grid").toList();
@@ -87,7 +98,7 @@ QVariantMap Backend::gridAlbum() const {
     return {{"photos", photos}, {"keys", keys}};
 }
 
-int Backend::locate(QString id) const {
+int FeedColumn::locate(QString id) const {
     if (id.isEmpty()) return -1;
     if (!rows.isEmpty() && get(0).contains("grid")) {
         const int index = photoIndex(id);
@@ -98,16 +109,16 @@ int Backend::locate(QString id) const {
     return -1;
 }
 
-QVariantMap Backend::threadNote() const {
+QVariantMap FeedColumn::threadNote() const {
     // Navigation changes the target before the worker returns the new
     // rows. Never expose a previous thread or a hidden placeholder here.
-    if (!loggedIn() || page != "thread" || displayedGeneration != generation) return {};
+    if (page != "thread" || displayedGeneration != generation) return {};
     const auto row = findNote(metadata.value("threadId").toString());
     if (row.contains("gap") || row.value("pointer").toString().isEmpty()) return {};
     return row;
 }
 
-QVariantMap Backend::findNote(QString id) const {
+QVariantMap FeedColumn::findNote(QString id) const {
     if (rows.isEmpty() || id.isEmpty()) return {};
     if (!get(0).contains("grid")) {
         const auto index = locate(id);
@@ -127,6 +138,65 @@ QVariantMap Backend::findNote(QString id) const {
     return get(index / 3).value("grid").toList().value(index % 3).toMap().value("note").toMap();
 }
 
+void FeedColumn::clear() {
+    if (!generation) return;
+    beginResetModel();
+    generation = 0;
+    displayedGeneration = -1;
+    page = "home";
+    argument.clear();
+    rows.clear();
+    metadata.clear();
+    hiddenLinks.clear();
+    endResetModel();
+    emit changed();
+}
+
+void Backend::setColumns(QList<int> visible, int selected) {
+    if (!loggedIn() || !visible.contains(selected) || visible.size() > columns.size()) return;
+    for (int index : visible)
+        if (!column(index) || visible.count(index) != 1) return;
+    const bool switching = focused != selected;
+    if (!switching && visibleColumns == visible) return;
+    visibleColumns = visible;
+    focused = selected;
+    // Keep the worker's focus in lockstep with subsequent queued actions.
+    // Previously opened columns resume their routes without a fresh visit.
+    QMetaObject::invokeMethod(reader, [worker = reader, visible, selected] {
+        worker->setColumns(visible, selected);
+    });
+    // A user may already be reading Photos or Notifications in the first
+    // column when the window grows. Only choose defaults for new columns.
+    auto unused = initialFeeds;
+    for (int index : visible) {
+        const auto *model = column(index);
+        if (model->generation && (model->target().isEmpty() || model->mode() == "notifications"))
+            unused.removeOne(model->mode());
+    }
+    for (int index : visible) {
+        const auto *model = column(index);
+        if (!model->generation) {
+            const auto preferred = initialFeeds.at(index);
+            const auto view = unused.removeOne(preferred) ? preferred : unused.takeFirst();
+            navigate(index, view, view == "notifications" ? notificationFilter : QString());
+        } else if (model->mode() == "notifications" && model->target() != notificationFilter) {
+            navigate(index, "notifications", notificationFilter);
+        }
+    }
+    if (switching) {
+        emit currentColumnChanged();
+        emit changed();
+    }
+}
+
+void Backend::setNotificationFilter(QString filter) {
+    if (!loggedIn() || filter == notificationFilter) return;
+    notificationFilter = filter;
+    for (int index : std::as_const(visibleColumns))
+        if (column(index)->mode() == "notifications")
+            navigate(index, "notifications", filter);
+}
+
 void Backend::login(QString key) {
     if (account == key)
         return;
@@ -138,7 +208,6 @@ void Backend::login(QString key) {
         finishOnClose = QSettings("dergigi", "feather-desktop").value("finishDelivery/" + key, false).toBool();
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
         visit("home");
-        emit changed();
     }
 }
 
@@ -151,24 +220,22 @@ void Backend::setFinishDelivery(bool enabled) {
 
 void Backend::logout() {
     ++reportSession;
-    ++generation;
     search.session({});
     if (media) media->session({});
     QMetaObject::invokeMethod(reader, &Reader::stop);
-    beginResetModel();
     account.clear();
     closingOwner.clear();
     finishOnClose = false;
     const bool interrupted = exporting();
     photoExport = {};
-    page = "home";
-    argument.clear();
-    rows.clear();
-    metadata.clear();
     mentions.setProfiles({});
-    hiddenLinks.clear();
     allowSensitive = connected = failed = false;
-    endResetModel();
+    notificationFilter.clear();
+    const bool switching = focused != 0;
+    focused = 0;
+    visibleColumns = {0};
+    for (auto *model : std::as_const(columns)) model->clear();
+    if (switching) emit currentColumnChanged();
     if (interrupted) emit exportingChanged();
     emit changed();
 }
@@ -188,7 +255,7 @@ void Backend::searchNotifications(QString query) {
 
 void Backend::focusVoters(QString poll, int first, int count) {
     if (!loggedIn()) return;
-    QMetaObject::invokeMethod(reader, [worker = reader, serial = generation, poll, first, count] {
+    QMetaObject::invokeMethod(reader, [worker = reader, serial = currentColumn()->generation, poll, first, count] {
         worker->focusVoters(serial, poll, first, count);
     });
 }
@@ -222,13 +289,15 @@ QVariantMap Backend::incomingLink(const QString &raw) const {
     if (ref.key.isEmpty() && ref.address.isEmpty()) return {};
     const auto author = ref.profile ? ref.key : ref.author;
     const auto target = ref.address.isEmpty() ? ref.key : ref.address;
-    const bool blocked = (!ref.profile && hiddenLinks.contains(target))
-        || (!author.isEmpty() && metadata.value("muted").toStringList().contains(author));
+    const bool blocked = (!ref.profile && currentColumn()->hiddenLinks.contains(target))
+        || (!author.isEmpty() && currentColumn()->metadata.value("muted").toStringList().contains(author));
     return {{"blocked", blocked}, {"external", ref.external},
             {"profile", ref.profile}, {"key", ref.key}};
 }
 
 bool Backend::isCurrentReference(const QString &raw) const {
+    const auto page = mode();
+    const auto argument = target();
     if (page != "thread" && page != "profile") return false;
     const auto ref = Nostr::decode(raw.trimmed());
     if (ref.profile != (page == "profile")) return false;
@@ -279,15 +348,22 @@ void Backend::visit(QString view, QString target) {
         if (ref.address.isEmpty()) ref = Nostr::decode(target);
         if (ref.address.isEmpty()) return;
     }
-    if (media) media->prefetchImages(account);
-    page = view;
-    argument = target;
+    navigate(focused, view, target, ref);
+}
+
+void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref) {
+    if (index == focused && media) media->prefetchImages(account);
+    auto *model = column(index);
+    model->page = view;
+    model->argument = target;
     if (!ref.address.isEmpty()) target = ref.address;
-    const auto serial = ++generation;
-    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref, sensitive = allowSensitive] {
-        worker->visit(serial, key, view, target, ref, sensitive);
+    const auto serial = ++nextGeneration;
+    model->generation = serial;
+    QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref,
+                                       sensitive = allowSensitive, index] {
+        worker->visit(serial, key, view, target, ref, sensitive, index);
     });
-    emit changed();
+    emit model->changed();
 }
 
 void Backend::watchAudio(QString id) {
@@ -396,14 +472,15 @@ void Backend::published(QVariantMap event, QUrl accepted) {
 }
 
 void Backend::more() {
-    if (rows.isEmpty()) return;
-    const auto last = get(rows.size() - 1);
+    const int count = currentColumn()->rowCount();
+    if (!count) return;
+    const auto last = get(count - 1);
     const auto oldest = last.value("historyTime", last.value("time")).toLongLong();
     QMetaObject::invokeMethod(reader, [worker = reader, oldest] { worker->more(oldest); });
 }
 
 void Backend::expandThread(QString id) {
-    if (loggedIn() && page == "thread")
+    if (loggedIn() && mode() == "thread")
         QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->expandThread(id); });
 }
 
@@ -443,12 +520,21 @@ void Backend::copyRelay(QString relay) {
     if (loggedIn() && relay.startsWith("wss://")) QGuiApplication::clipboard()->setText(relay);
 }
 
-void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
+void Backend::apply(int index, int serial, QVariantList items, QVariantMap profile, bool online, bool error,
                     QSet<QString> hidden, QHash<QString, QJsonObject> profiles) {
-    if (serial != generation || account.isEmpty())
-        return;
+    auto *model = column(index);
+    if (!model || serial != model->generation || !loggedIn()) return;
+    if (index == focused) {
+        mentions.setProfiles(std::move(profiles));
+        connected = online;
+        failed = error;
+    }
+    model->apply(std::move(items), std::move(profile), std::move(hidden));
+}
+
+void FeedColumn::apply(QVariantList items, QVariantMap profile, QSet<QString> hidden) {
     // Preserve playback and unfinished poll selections when only row contents change.
-    bool reset = rows.size() != items.size() || displayedGeneration != serial;
+    bool reset = rows.size() != items.size() || displayedGeneration != generation;
     // A parent arriving in place of its placeholder changes the layout
     // even when the event IDs and order stay the same. Keep delegates alive.
     bool gapChanged = false;
@@ -460,12 +546,9 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
             gapChanged = true;
     }
     if (reset || gapChanged) emit beforeUpdate();
-    displayedGeneration = serial;
-    metadata = profile;
-    mentions.setProfiles(std::move(profiles));
+    displayedGeneration = generation;
+    metadata = std::move(profile);
     hiddenLinks = std::move(hidden);
-    connected = online;
-    failed = error;
     if (reset) {
         beginResetModel();
         rows = std::move(items);
@@ -600,7 +683,7 @@ void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
 }
 
 void Backend::rememberMedia(QString url, QString source, QString mime) {
-    if (!loggedIn() || displayedGeneration != generation) return;
+    if (!loggedIn() || currentColumn()->displayedGeneration != currentColumn()->generation) return;
     QMetaObject::invokeMethod(reader, [worker = reader, owner = account, url, source, mime] {
         worker->detected(owner, url, source, mime);
     });
@@ -663,20 +746,22 @@ static QVariantMap mediaRow(QVariantMap row) {
 
 void Backend::prefetchImages(int first, int last, bool previews) {
     if (!media || !loggedIn()) return;
-    if (displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications")
+    const auto *model = currentColumn();
+    if (!model->canPrefetch(first))
         return media->prefetchImages(account);
-    last = qBound(first, last, qMin(first + 64, rowCount() - 1));
+    last = qBound(first, last, qMin(first + 64, model->rowCount() - 1));
     const auto start = qMax(0, first - 2);
-    auto window = rows.mid(start, last + 7 - start);
-    if (page == "bookmarks")
+    auto window = model->rows.mid(start, last + 7 - start);
+    if (model->mode() == "bookmarks")
         for (auto &row : window) row = mediaRow(row.toMap());
     media->prefetchImages(account, window, first - start, last - start, previews);
 }
 
 QStringList Backend::videoWindow(int first, int last) const {
     QStringList sources;
-    if (!loggedIn() || displayedGeneration != generation || first < 0 || first >= rows.size() || page == "notifications") return sources;
-    last = qBound(first, last, qMin(first + 64, rowCount() - 1));
+    const auto *model = currentColumn();
+    if (!loggedIn() || !model->canPrefetch(first)) return sources;
+    last = qBound(first, last, qMin(first + 64, model->rowCount() - 1));
     auto clip = [&](const QVariantMap &row) {
         if (row.value("hls").toBool()) return;
         const auto url = row.value("clip").toString();
@@ -694,7 +779,7 @@ QStringList Backend::videoWindow(int first, int last) const {
         }
         for (const auto &quote : row.value("quotes").toList()) clip(quote.toMap());
     };
-    for (int i = first; i <= last + 12 && i < rows.size(); ++i) append(i);
+    for (int i = first; i <= last + 12 && i < model->rowCount(); ++i) append(i);
     for (int i = first - 1; i >= 0 && i >= first - 2; --i) append(i);
     return sources;
 }
