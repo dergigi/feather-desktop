@@ -78,7 +78,7 @@ int main(int argc, char *argv[]) {
     char *qtArgv[] = {argv[0], nullptr};
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.71.0");
+    app.setApplicationVersion("0.72.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -198,5 +198,9 @@ int main(int argc, char *argv[]) {
         });
     }
 
-    return app.exec();
+    const int result = app.exec();
+    // Backend outlives the QML engine and AccountBridge. Only a normal
+    // window exit can grant its reader thread a final delivery window.
+    if (!result && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) backend.windowClosed();
+    return result;
 }

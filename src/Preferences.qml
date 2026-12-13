@@ -147,6 +147,13 @@ Popup {
                 onChange: value => sheet.state.edit({proofOfWork: value})
             }
             Toggle {
+                visible: backend.loggedIn
+                glyph: "hourglass"
+                label: qsTr("Keep sending signed posts for up to 2 minutes after quitting")
+                selected: backend.finishDelivery
+                onChange: value => backend.finishDelivery = value
+            }
+            Toggle {
                 glyph: "photo"
                 label: qsTr("Photo carousel")
                 selected: sheet.carousel

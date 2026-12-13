@@ -17,6 +17,7 @@ class Backend : public QAbstractListModel {
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
     Q_PROPERTY(int albumPosition READ albumPosition NOTIFY exportingChanged)
+    Q_PROPERTY(bool finishDelivery READ finishDelivery WRITE setFinishDelivery NOTIFY changed)
     Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
     Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
@@ -36,6 +37,9 @@ public:
     QString mode() const { return page; }
     QString target() const { return argument; }
     bool loggedIn() const { return !account.isEmpty(); }
+    bool finishDelivery() const { return finishOnClose; }
+    void setFinishDelivery(bool enabled);
+    void windowClosed() { if (finishOnClose) closingOwner = account; }
     bool sensitive() const { return allowSensitive; }
     void setSensitive(bool enabled);
     Q_INVOKABLE void previewWords(QString owner, QStringList additions, QStringList removals);
@@ -126,6 +130,8 @@ private:
     QVariantList rows;
     QVariantMap metadata;
     int generation = 0, displayedGeneration = -1;
+    QString closingOwner;
+    bool finishOnClose = false;
     bool allowSensitive = false, connected = false, failed = false;
     quint64 reportSession = 0;
     int nextPreview = 0;

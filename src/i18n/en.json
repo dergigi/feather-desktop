@@ -319,6 +319,7 @@
   "Issue published": "Issue published",
   "Issues": "Issues",
   "Keep private keys and connection details out of search.": "Keep private keys and connection details out of search.",
+  "Keep sending signed posts for up to 2 minutes after quitting": "Keep sending signed posts for up to 2 minutes after quitting",
   "Keyboard shortcuts": "Keyboard shortcuts",
   "Keyring unavailable. Connected for this session.": "Keyring unavailable. Connected for this session.",
   "Lightning address copied": "Lightning address copied",

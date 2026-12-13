@@ -21,7 +21,15 @@ bool IncomingMedia::forward(const QStringList &files, const QString &link) {
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || !bus.registerObject(path, this, QDBusConnection::ExportScriptableSlots))
         return false;
-    if (bus.registerService(service)) return false;
+    if (bus.registerService(service)) {
+        // A closing window may still be delivering signed posts. Let the
+        // next launch receive files and links as soon as the UI goes away.
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [bus]() mutable {
+            bus.unregisterObject(path);
+            bus.unregisterService(service);
+        });
+        return false;
+    }
     bus.unregisterObject(path);
     if (files.isEmpty() && link.isEmpty()) return false;
     auto message = QDBusMessage::createMethodCall(service, path, "org.dergigi.Feather.Media",

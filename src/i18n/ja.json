@@ -319,6 +319,7 @@
   "Issue published": "報告を提出しました",
   "Issues": "課題",
   "Keep private keys and connection details out of search.": "検索に秘密鍵や接続情報を入力しないでください。",
+  "Keep sending signed posts for up to 2 minutes after quitting": "終了後も最長2分間、署名済みの投稿の送信を続ける",
   "Keyboard shortcuts": "キーボードショートカット",
   "Keyring unavailable. Connected for this session.": "キーリングを利用できないため、このセッション中のみ接続します。",
   "Lightning address copied": "Lightningアドレスをコピーしました",

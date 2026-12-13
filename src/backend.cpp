@@ -50,7 +50,9 @@ Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)
 }
 
 Backend::~Backend() {
-    QMetaObject::invokeMethod(reader, &Reader::stop, Qt::BlockingQueuedConnection);
+    QMetaObject::invokeMethod(reader, [this] {
+        reader->shutdown(closingOwner == account ? closingOwner : QString{});
+    }, Qt::BlockingQueuedConnection);
     thread.quit();
     thread.wait();
 }
@@ -133,10 +135,18 @@ void Backend::login(QString key) {
         account = key;
         search.session(key);
         if (media) media->session(key);
+        finishOnClose = QSettings("dergigi", "feather-desktop").value("finishDelivery/" + key, false).toBool();
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
         visit("home");
         emit changed();
     }
+}
+
+void Backend::setFinishDelivery(bool enabled) {
+    if (!loggedIn() || finishOnClose == enabled) return;
+    finishOnClose = enabled;
+    QSettings("dergigi", "feather-desktop").setValue("finishDelivery/" + account, enabled);
+    emit changed();
 }
 
 void Backend::logout() {
@@ -147,6 +157,8 @@ void Backend::logout() {
     QMetaObject::invokeMethod(reader, &Reader::stop);
     beginResetModel();
     account.clear();
+    closingOwner.clear();
+    finishOnClose = false;
     const bool interrupted = exporting();
     photoExport = {};
     page = "home";
