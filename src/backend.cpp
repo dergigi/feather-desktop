@@ -376,11 +376,15 @@ void Backend::inspectNote(QString id) {
     if (loggedIn()) QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->inspectNote(id); });
 }
 
-void Backend::focusIndex(int index) {
-    const auto tiles = get(index).value("grid").toList();
+void Backend::focusIndex(int id, int index) {
+    const auto *model = column(id);
+    if (!loggedIn() || !model || model->generation != model->displayedGeneration
+        || index < 0 || index >= model->rowCount()) return;
+    const auto tiles = model->get(index).value("grid").toList();
     if (!tiles.isEmpty()) index = tiles.first().toMap().value("post").toInt();
-    if (!account.isEmpty() && index >= 0)
-        QMetaObject::invokeMethod(reader, [worker = reader, index] { worker->focusIndex(index); });
+    QMetaObject::invokeMethod(reader, [worker = reader, id, serial = model->generation, index] {
+        worker->focusIndex(id, serial, index);
+    });
 }
 
 void Backend::savePhoto(const QString &url) {

@@ -24,6 +24,8 @@
 
 namespace {
 constexpr int activityStep = 16;
+// Keep the first visible alert near the start of the lookup window.
+constexpr int notificationStep = 8;
 // Leave room for the visible cards and twelve upcoming clips before
 // advancing the 24-entry bookmark window.
 constexpr int bookmarkStep = 8;
@@ -1714,7 +1716,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
     QSet<QString> publicDirectory;
     if (!pane.document.source.id.isEmpty() && (pane.document.source.id != threadId || hidden.contains(threadId)))
         pane.document = {};
-    QJsonArray reactionTargets;
+    QSet<QString> reactionTargets;
     auto mentionNames = [&](const Nostr::Event &source) {
         QVariantMap mentions;
         for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
@@ -1780,7 +1782,22 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
     const int referenceStart = mode == "bookmarks" ? qMax(0, pane.focus / bookmarkStep * bookmarkStep - 2)
                                                    : qMax(0, pane.focus / activityStep * activityStep - 4);
     int remainingReferences = 5000;
-    for (const auto &e : std::as_const(visible)) {
+    // A long inbox can exhaust profile, quote and post lookups before
+    // reaching the viewport. Project those rows first, keeping the model
+    // in chronological order and the request limits shared with other rows.
+    const bool inbox = mode == "notifications";
+    const int start = inbox && pane.focus < visible.size() ? pane.focus / notificationStep * notificationStep : 0;
+    if (inbox) {
+        items.resize(visible.size());
+        for (int i = start; i < visible.size() && i < start + 2 * activityStep; ++i) {
+            const auto &event = visible.at(i);
+            const auto actor = event.zap.isEmpty() ? event.author : event.zap.value("sender").toString();
+            if (!actor.isEmpty() && !people.contains(actor)) people.append(actor);
+        }
+    }
+    for (int n = 0; n < visible.size(); ++n) {
+        const int index = n + start < visible.size() ? n + start : n + start - visible.size();
+        const auto &e = visible.at(index);
         if (mode == "bookmarks" || mode == "people") {
             if (!remainingReferences) break;
             const auto group = Collections::presentation(e);
@@ -2003,7 +2020,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
                 item["quotes"] = QVariantList{card};
             }
         }
-        items.append(item);
+        if (inbox) items[index] = item;
+        else items.append(item);
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
@@ -2066,7 +2084,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
             requests.append(QJsonObject{{"kinds", QJsonArray{5}}, {"#a", addresses}, {"limit", 128}});
         filters.insert("deletions", requests);
     }
-    if (!reactionTargets.isEmpty()) filters.insert("reactions", {QJsonObject{{"ids", reactionTargets}}});
+    if (!reactionTargets.isEmpty())
+        filters.insert("reactions", {QJsonObject{{"ids", QJsonArray::fromStringList(sorted(reactionTargets))}}});
     // A verified zap split has its own short-lived subscription. Use the
     // normal profile routes and leave payment relay hints for final review.
     QStringList missingSplits;
@@ -2194,10 +2213,12 @@ void Reader::present(Projection &result) {
     emit snapshot(id, pane.generation, items, header, pool->online(base), cacheError(), hidden, people);
 }
 
-void Reader::focusIndex(int index) {
-    auto &pane = column(focusedColumn);
-    if (index < 0 || index == pane.focus) return;
-    const int step = pane.mode == "bookmarks" ? bookmarkStep : activityStep;
+void Reader::focusIndex(int id, int serial, int index) {
+    if (!visibleColumns.contains(id)) return;
+    auto &pane = column(id);
+    if (pane.generation != serial || index < 0 || index == pane.focus) return;
+    const int step = pane.mode == "bookmarks" ? bookmarkStep
+                   : pane.mode == "notifications" ? notificationStep : activityStep;
     const bool newWindow = index / step != pane.focus / step;
     pane.focus = index;
     if ((pane.mode == "thread" || pane.trackingPolls || newWindow) && !batch->isActive()) batch->start(100);

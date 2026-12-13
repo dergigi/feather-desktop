@@ -67,7 +67,7 @@ ApplicationWindow {
         expandedId = ""
         columnIndex = index
         layoutColumns()
-        backend.focusIndex(list.currentIndex)
+        list.reportFocus()
         if (lookup) searchPage.focusQuery()
         else list.forceActiveFocus()
     }
@@ -1973,6 +1973,7 @@ ApplicationWindow {
                         list.alignRow(anchor, first >= 0 ? offset : -list.cover)
                     }
                     lane.restore = null
+                    list.reportFocus()
                     list.previousSummary = ""
                 }
             }
@@ -2463,7 +2464,15 @@ ApplicationWindow {
                     releaseToRefresh = false
                 }
                 ScrollBar.vertical: ScrollBar {}
-                onCurrentIndexChanged: if (lane.selected && currentIndex >= 0) backend.focusIndex(currentIndex)
+                // Each visible column keeps its own lookup window. A model
+                // reset can briefly select row zero before the anchor returns.
+                function reportFocus() {
+                    if (!visible || lane.restore || !count) return
+                    const top = alerts.visible ? indexAt(10, contentY + cover + 1) : -1
+                    backend.focusIndex(lane.slot, top >= 0 ? top : currentIndex)
+                }
+                onCurrentIndexChanged: if (!lane.restore) Qt.callLater(reportFocus)
+                onVisibleChanged: if (visible) Qt.callLater(reportFocus)
                 // Keep a newly opened profile at its banner while image sizes settle.
                 property bool pinHeader: true
                 function showBeginning() {
@@ -2531,6 +2540,7 @@ ApplicationWindow {
                 onContentYChanged: {
                     const delta = contentY - previousY
                     previousY = contentY
+                    if (alerts.visible && !lane.restore) Qt.callLater(reportFocus)
                     if (!moving || lane.restore) return
                     followScroll(delta)
                     if (lane.selected && !requesting && !releaseToRefresh && (atYEnd || indexAt(10, contentY + height - 1) >= count - 6)) backend.more()

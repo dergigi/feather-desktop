@@ -23,7 +23,7 @@ struct Embeds {
     bool cacheError;
     int pending = 0, assertions = 0;
 
-    QVariantList project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets, bool expanded = false);
+    QVariantList project(QVariantMap &item, const Nostr::Event &event, QSet<QString> &reactionTargets, bool expanded = false);
     struct ReplyPreview { QString icon, excerpt; };
     static ReplyPreview replyPreview(int kind, const Nostr::Event *post);
     void parentSummary(QVariantMap &item, const Nostr::Event &event, bool thread);

@@ -246,14 +246,14 @@ QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &ke
     return card;
 }
 
-QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets, bool expanded) {
+QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QSet<QString> &reactionTargets, bool expanded) {
     QVariantList previews;
     attach(item, event, false);
     if (event.kind == 7 || event.kind == 6 || event.kind == 16) {
         const auto it = view.constFind(event.parent);
         if (it == view.cend()) {
             if (allowed(event.parent, {})) {
-                if (reactionTargets.size() < 160) reactionTargets.append(event.parent);
+                if (reactionTargets.size() < 160) reactionTargets.insert(event.parent);
                 const auto target = missingActivity(event, event.parent);
                 if (item.contains("notification")) item["notificationTarget"] = target;
                 else previews.append(target);
