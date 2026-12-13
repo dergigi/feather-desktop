@@ -1,7 +1,10 @@
 // Register inside Feather so Qt Quick draft previews and the account image
 // provider use the same decoder even without a system AVIF plugin.
 #define QT_STATICPLUGIN
+#include "avifupload.h"
+#include <QFile>
 #include <QImageIOPlugin>
+#include <QImageWriter>
 #include <QIODevice>
 #include <QTransform>
 #include <QVariant>
@@ -54,6 +57,9 @@ public:
             ? crop.size().transposed() : crop.size();
     }
 
+    bool hasAlpha() const { return decoder->alphaPresent; }
+    bool singleFrame() const { return parse() && decoder->imageCount == 1; }
+
     bool read(QImage *result) override {
         if (!parse() || avifDecoderNextImage(decoder.get()) != AVIF_RESULT_OK) return false;
         const auto *image = decoder->image;
@@ -75,6 +81,22 @@ public:
         return !result->isNull();
     }
 };
+}
+
+// Only decode the private staged copy. The bridge applies its normal photo
+// compression and size limits to the oriented pixels, never the source metadata.
+bool decodeAvifUpload(const QString &input, const QString &output) {
+    QFile source(input), destination(output);
+    if (!source.open(QIODevice::ReadOnly)) return false;
+    AvifHandler handler;
+    handler.setDevice(&source);
+    QImage frame;
+    if (!handler.singleFrame() || !handler.read(&frame)) return false;
+    if (!handler.hasAlpha()) frame = frame.convertToFormat(QImage::Format_RGB888);
+    if (!destination.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+    QImageWriter writer(&destination, "png");
+    writer.setCompression(10);
+    return writer.write(frame) && destination.flush();
 }
 
 class FeatherAvifPlugin final : public QImageIOPlugin {

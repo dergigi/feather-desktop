@@ -52,6 +52,9 @@ public:
         if (process.state() == QProcess::NotRunning) {
             const QString dir = QCoreApplication::applicationDirPath();
             const auto script = dir + "/../share/feather-desktop/bridge/main.js";
+            auto environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("FEATHER_EXECUTABLE", QCoreApplication::applicationFilePath());
+            process.setProcessEnvironment(environment);
             process.start("node", {QFileInfo::exists(script) ? script : dir + "/bridge/main.js"});
         }
         process.write(QJsonDocument::fromVariant(message).toJson(QJsonDocument::Compact) + '\n');
