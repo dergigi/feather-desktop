@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-13
+
+### Added
+
+- Notes and polls now show posts quoted only in `q` tags. They appear after inline quotes in the feed and in the `Shift+O` picker.
+- Click a missing quote’s short ID to open its thread.
+
+### Fixed
+
+- A post linked twice takes up one quote slot. Replies no longer repeat the parent as a quote.
+
 ## [0.80.0] - 2026-12-13
 
 ### Added
@@ -863,7 +874,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...HEAD
+[0.81.0]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...v0.79.0
 [0.78.0]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...v0.78.0
