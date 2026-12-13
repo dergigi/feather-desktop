@@ -512,7 +512,7 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
         const bool web = token.startsWith("http", Qt::CaseInsensitive);
         const auto pointerText = token.startsWith("#[") ? indexed.value(token).toString() : token;
         if (pointerText.isEmpty()) continue;
-        const auto ref = Nostr::decode(pointerText);
+        const auto ref = LinkLayout::reference(pointerText);
         if (!web && !token.startsWith('#') && ref.key.isEmpty() && ref.address.isEmpty()) continue;
         prose(match.capturedStart());
         auto href = token;

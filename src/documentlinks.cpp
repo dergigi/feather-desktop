@@ -15,10 +15,10 @@ void DocumentLinks::scan(const QVariantMap &document, Nostr::Event &event) {
     auto record = [&](qsizetype start, qsizetype end, const QString &token, const QString &label) {
         if (budget <= 0 || token.startsWith('#')) return;
         --budget;
-        const auto ref = Nostr::decode(token);
+        const auto ref = LinkLayout::reference(token);
         const auto key = ref.address.isEmpty() ? ref.key : ref.address;
         if (key.isEmpty()) return;
-        const bool embed = !ref.profile && !compact && key != event.id && key != event.address
+        const bool embed = !ref.profile && ref.external.isEmpty() && !compact && key != event.id && key != event.address
             && event.quotes.size() < limit;
         if (ref.profile) {
             if (event.mentions.size() < 24) event.mentions.insert(token, key);

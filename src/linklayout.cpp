@@ -17,6 +17,16 @@ const QRegularExpression &LinkLayout::tokens() {
     return link;
 }
 
+// Keep valid public pointers for unsupported kinds clickable. Only the
+// strict activation parser can supply an external destination.
+Nostr::Reference LinkLayout::reference(const QString &token) {
+    auto pointer = QStringView(token);
+    if (pointer.startsWith(u"nostr:", Qt::CaseInsensitive)) pointer = pointer.sliced(6);
+    if (pointer.startsWith(u"naddr1", Qt::CaseInsensitive) || pointer.startsWith(u"nevent1", Qt::CaseInsensitive))
+        return Nostr::incoming("nostr:" + pointer.toString());
+    return Nostr::decode(token);
+}
+
 QString LinkLayout::tokenText(QString raw) {
     if (raw.startsWith("http", Qt::CaseInsensitive) || raw.startsWith("blossom:", Qt::CaseInsensitive))
         while (QStringLiteral(".,)]!?…").contains(raw.back())) raw.chop(1);

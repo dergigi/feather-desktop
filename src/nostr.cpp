@@ -64,7 +64,7 @@ void scanReferences(Event &e) {
         const auto ref = tokenReference(token, e);
         const auto target = ref.address.startsWith("31871:") || ref.address.startsWith("30023:")
             || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
-        if (target.isEmpty()) continue;
+        if (target.isEmpty() || (ref.kindHint >= 0 && !Content::readable(ref.kindHint))) continue;
         if (ref.profile) e.mentions.insert(token, ref.key);
         else if (target != e.parent && target != e.parentAddress && target != e.id
                  && (selected.size() < 3 || selected.contains(target))) {

@@ -144,7 +144,12 @@ ApplicationWindow {
     function openTextLink(link) {
         if (/^https:\/\//i.test(link) && backend.isAddress(link)) win.go("search", link)
         else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
-        else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
+        else if (link.startsWith("nostr:")) {
+            const pointer = backend.incomingLink(link)
+            if (pointer.blocked) return
+            if (pointer.external) win.openExternalPointer(pointer.external)
+            else if (pointer.key !== undefined) win.go("search", link)
+        } else if (link.startsWith("#")) win.go("search", link)
     }
     function openReference(key) {
         if (!key) return
