@@ -218,7 +218,7 @@ Feather tries servers named in the link first. If the link includes an author ke
 
 On Linux, ordinary HTTPS videos and audio can start playing while they download if the server gives Feather the file size. Some formats need the whole file. [Portrait clips](docs/portrait-video.png) use the width of the feed. Feather reads the dimensions from the post when available and corrects them once playback starts.
 
-Feather plays HLS recordings and [live streams](docs/live-video.png) in the feed. It favors a rendition near 720p with audio and video together. The playlist can point to several hosts, each of which can see your IP address. Feather skips known playlists when it preloads videos ahead of you.
+Feather plays HLS recordings and [live streams](docs/live-video.png) in the feed. It favors a rendition near 720p. On Linux, if the sound comes from a separate playlist, Feather selects the default track and combines it with the video using FFmpeg. Feather fetches both tracks and passes the media bytes to FFmpeg through local pipes. The playlist can point to several hosts, each of which can see your IP address. Feather skips known playlists when it preloads videos ahead of you.
 
 On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
 
@@ -450,7 +450,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 
 ## What still needs work
 
-Clips are limited to 256 MiB each. Seeking beyond the downloaded part can take a while. HLS playback supports unencrypted MPEG-TS and fragmented MP4 with segments up to 32 MiB. Separate audio playlists and encrypted streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
+Clips are limited to 256 MiB each. Seeking beyond the downloaded part can take a while. HLS playback supports unencrypted MPEG-TS and fragmented MP4 with segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. Encrypted streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 

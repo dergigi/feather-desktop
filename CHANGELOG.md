@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-13
+
+### Added
+
+- On Linux, Feather can now play HLS recordings and live streams that deliver sound and picture separately. It picks the default soundtrack and combines the tracks locally without re-encoding. Saved recordings include both tracks.
+
 ## [0.64.0] - 2026-12-13
 
 ### Added
@@ -723,7 +729,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/dergigi/feather-desktop/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dergigi/feather-desktop/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dergigi/feather-desktop/compare/v0.61.0...v0.62.0
