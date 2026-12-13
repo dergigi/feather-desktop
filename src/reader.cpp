@@ -104,6 +104,14 @@ bool newer(const Nostr::Event &a, const Nostr::Event &b) {
 }
 
 Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
+    pool = new RelayPool(this);
+    connect(pool, &RelayPool::received, this, &Reader::receive);
+    connect(pool, &RelayPool::changed, this, [this] {
+        if (active && !batch->isActive()) batch->start(120);
+    });
+    discovery = new QTimer(this);
+    discovery->setInterval(30000);
+    connect(discovery, &QTimer::timeout, this, &Reader::refreshRoutes);
     verifier = new ZapVerifier(this);
     connect(verifier, &ZapVerifier::changed, this, [this] {
         if (!batch->isActive()) batch->start(65);
@@ -126,8 +134,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
         account = key;
         fileName = directory + "/" + key + ".json";
         read();
-    } else {
-        reconcile({});
+        if (active) discovery->start();
     }
     if (page == "home") ++discoveryPage;
     expanded.clear();
@@ -146,28 +153,32 @@ void Reader::inspectNote(QString id) {
 
 void Reader::foreground(bool enabled) {
     active = enabled;
-    if (!enabled) verifier->pause();
-    else if (!account.isEmpty() && !batch->isActive()) batch->start(250);
+    if (!enabled) {
+        verifier->pause();
+        discovery->stop();
+        pool->pauseDiscovery();
+    } else if (!account.isEmpty()) {
+        discovery->start();
+        if (!batch->isActive()) batch->start(250);
+    }
 }
 
 void Reader::stop() {
     expanded.clear();
     verifier->reset();
     batch->stop();
-    for (auto *socket : std::as_const(sockets)) {
-        socket->disconnect(this);
-        socket->abort();
-        delete socket;
-    }
-    sockets.clear();
-    subscriptions.clear();
-    pollRoutes.clear();
+    discovery->stop();
+    pool->reset();
+    base.clear();
+    seedOffset = authorOffset = 0;
+    foundPersonal = false;
     trackingPolls = false;
     if (flush->isActive())
         save();
     flush->stop();
     account.clear();
     cache.clear();
+    relayBook = {};
     sources.clear();
     ballots.clear();
     pollOrder.clear();
@@ -192,7 +203,7 @@ void Reader::read() {
     QFile file(fileName);
     if (!file.exists())
         return;
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxSources + maxEvent + maxPolls * maxBallotBytes) {
+    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + RelayBook::maxBytes + maxSources + maxEvent + maxPolls * maxBallotBytes) {
         cacheError = true;
         return;
     }
@@ -206,6 +217,7 @@ void Reader::read() {
         if (!event.id.isEmpty())
             retain(event);
     }
+    relayBook.read(o["relayLists"].toArray());
     const auto seen = o["sources"].toObject();
     for (auto it = seen.begin(); it != seen.end(); ++it)
         for (const auto &value : it.value().toArray())
@@ -238,7 +250,7 @@ void Reader::save() {
     QJsonObject seen;
     for (auto it = sources.cbegin(); it != sources.cend(); ++it)
         seen.insert(it.key(), QJsonArray::fromStringList(it.value()));
-    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"relayLists", relayBook.save()}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
         {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
@@ -248,78 +260,11 @@ void Reader::save() {
     }
 }
 
-void Reader::route(const QList<QUrl> &urls, const PollRoutes &restricted) {
-    auto missing = urls;
-    for (auto *socket : QList(sockets)) {
-        const auto url = socket->requestUrl();
-        if (pollRoutes.value(url) == restricted.value(url) && missing.removeAll(url))
-            continue;
-        sockets.removeOne(socket);
-        socket->disconnect(this);
-        socket->abort();
-        delete socket;
-    }
-    pollRoutes = restricted;
-    for (const auto &url : std::as_const(missing))
-        open(url);
-}
-
-void Reader::open(const QUrl &url) {
-    auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
-    sockets << socket;
-    socket->setMaxAllowedIncomingMessageSize(maxEvent);
-    socket->setMaxAllowedIncomingFrameSize(maxEvent);
-    auto *retry = new QTimer(socket);
-    retry->setSingleShot(true);
-    retry->setInterval(2000);
-    connect(retry, &QTimer::timeout, socket, [socket, retry, url] {
-        retry->setInterval(qMin(60000, retry->interval() * 2));
-        socket->open(url);
-    });
-    connect(socket, &QWebSocket::stateChanged, this, [this, retry](auto state) {
-        if (state == QAbstractSocket::UnconnectedState) {
-            retry->start();
-            batch->start(100);
-        }
-    });
-    connect(socket, &QWebSocket::connected, this, [this, socket, retry] {
-        retry->stop();
-        retry->setInterval(2000);
-        for (auto it = subscriptions.cbegin(); it != subscriptions.cend(); ++it) {
-            QJsonArray message{"REQ", it.key()};
-            for (const auto &filter : it.value())
-                message.append(filter);
-            send(socket, message);
-        }
-        batch->start(100);
-    });
-    connect(socket, &QWebSocket::textMessageReceived, this, &Reader::receive);
-    socket->open(url);
-}
-
-void Reader::send(QWebSocket *socket, const QJsonArray &message) {
-    // A relay advertised by a poll only gets that poll's requests.
-    const auto allowed = pollRoutes.constFind(socket->requestUrl());
-    if (allowed != pollRoutes.cend() && !allowed->contains(message.at(1).toString())) return;
-    if (socket->state() == QAbstractSocket::ConnectedState)
-        socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
-}
-
-void Reader::reconcile(const QHash<QString, QJsonArray> &filters) {
-    for (auto it = subscriptions.cbegin(); it != subscriptions.cend(); ++it)
-        if (filters.value(it.key()) != it.value())
-            for (auto *socket : std::as_const(sockets))
-                send(socket, {"CLOSE", it.key()});
-    for (auto it = filters.cbegin(); it != filters.cend(); ++it) {
-        if (subscriptions.value(it.key()) == it.value())
-            continue;
-        QJsonArray message{"REQ", it.key()};
-        for (const auto &filter : it.value())
-            message.append(filter);
-        for (auto *socket : std::as_const(sockets))
-            send(socket, message);
-    }
-    subscriptions = filters;
+void Reader::refreshRoutes() {
+    if (!active || account.isEmpty() || relays.isEmpty()) return;
+    if (!foundPersonal || !pool->online(base)) seedOffset = (seedOffset + 4) % relays.size();
+    authorOffset = (authorOffset + 500 >= following.size()) ? 0 : authorOffset + 500;
+    update();
 }
 
 bool Reader::rememberRelay(const QString &id, const QUrl &url) {
@@ -332,21 +277,19 @@ bool Reader::rememberRelay(const QString &id, const QUrl &url) {
     return true;
 }
 
-void Reader::receive(const QString &message) {
-    const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
-    const auto sub = wire.at(1).toString();
-    if (wire.at(0) != "EVENT" || !subscriptions.contains(sub))
+void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request) {
+    if (raw["kind"].toInt() == 10002 && raw["pubkey"] != account) {
+        if (!relayBook.knows(raw) && relayBook.remember(Nostr::verify(raw))) {
+            if (!flush->isActive()) flush->start(1800);
+            if (!batch->isActive()) batch->start(300);
+        }
         return;
-    const auto *socket = qobject_cast<QWebSocket *>(sender());
-    if (!socket) return;
-    const auto allowed = pollRoutes.constFind(socket->requestUrl());
-    if (allowed != pollRoutes.cend() && !allowed->contains(sub)) return;
-    const auto raw = wire.at(2).toObject();
+    }
     const bool vote = sub.startsWith("vote-");
     if (vote != (raw["kind"].toInt() == 1018)) return;
     QString pollId;
     if (vote) {
-        const auto filter = subscriptions.value(sub).at(0).toObject();
+        const auto filter = request.at(0).toObject();
         pollId = filter["#e"].toArray().at(0).toString();
         const auto group = ballots.constFind(pollId);
         if (group != ballots.cend() && group->events.contains(raw["id"].toString())) return;
@@ -355,7 +298,7 @@ void Reader::receive(const QString &message) {
     }
     const auto known = cache.constFind(raw["id"].toString());
     if (known != cache.cend()) {
-        if (signedFields(*known) == raw && rememberRelay(known->id, socket->requestUrl())) {
+        if (signedFields(*known) == raw && rememberRelay(known->id, url)) {
             if (!flush->isActive()) flush->start(1800);
             if (!batch->isActive()) batch->start(180);
         }
@@ -366,7 +309,7 @@ void Reader::receive(const QString &message) {
         return;
     if (vote && event.parent != pollId) return;
     retain(event);
-    rememberRelay(event.id, socket->requestUrl());
+    rememberRelay(event.id, url);
     if (!flush->isActive())
         flush->start(1800);
     if (!batch->isActive())
@@ -469,11 +412,6 @@ void Reader::retain(Nostr::Event event) {
             const auto inner = Nostr::verify(QJsonDocument::fromJson(event.text.toUtf8()).object());
             if (Content::readable(inner.kind) && inner.id == event.parent && (event.kind == 16 || inner.kind == 1)) retain(inner);
         }
-    }
-    if (subscriptions.contains(event.id)) {
-        subscriptions.remove(event.id);
-        for (auto *socket : std::as_const(sockets))
-            send(socket, {"CLOSE", event.id});
     }
     bytesHeld += event.bytes;
     order.append(event.id);
@@ -680,30 +618,16 @@ void Reader::update() {
         if (e.zap.isEmpty()) return includes(e.author);
         return includes(e.zap.value("recipient").toString()) || includes(e.zap.value("sender").toString());
     };
-    QList<QUrl> routes = relays;
-    if (mode == "recipes") routes.prepend(QUrl("wss://pantry.zap.cooking"));
+    const auto personal = own.contains(10002)
+        ? RelayPlan::parse(own.value(10002)->raw["tags"].toArray()) : RelayPlan::List{};
+    foundPersonal = own.contains(10002);
     QStringList outbox;
+    for (const auto &url : personal.write.mid(0, 4)) outbox << url.toString();
     for (const auto &e : std::as_const(cache)) {
         if (hidden.contains(e.id)) continue;
         if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
         if (e.kind == 7 && e.author == account) myReactions << &e;
         if (e.kind == 9735) engagement[e.zap.value("id").toString()].append(&e);
-        if (e.kind == 10002 && e.author == account && !relays.isEmpty()) {
-            for (const auto &entry : e.raw["tags"].toArray()) {
-                const auto tag = entry.toArray();
-                const auto url = QUrl(tag.at(1).toString(), QUrl::StrictMode);
-                const auto marker = tag.at(2).toString();
-                if (url.host().endsWith('.') || url.host() == "damus.io" || url.host().endsWith(".damus.io")) continue;
-                if (tag.at(0) != "r" || !url.isValid() || url.scheme() != "wss" ||
-                    url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() ||
-                    url.toString().size() > 512 || (!marker.isEmpty() && marker != "read" && marker != "write"))
-                    continue;
-                if (marker != "read" && outbox.size() < 4 && !outbox.contains(url.toString()))
-                    outbox << url.toString();
-                if (routes.size() < 12 && !routes.contains(url))
-                    routes << url;
-            }
-        }
         if (e.kind == 0)
             profiles.insert(e.author, QJsonDocument::fromJson(e.text.toUtf8()).object());
         if ((e.kind == 1 || e.kind == 1111 || e.kind == 1244) && !parentId(e).isEmpty())
@@ -987,10 +911,10 @@ void Reader::update() {
     std::stable_sort(polls.begin(), polls.end(), [this](int a, int b) {
         return qAbs(a - focus) < qAbs(b - focus);
     });
-    PollRoutes restricted;
-    // Leave room for poll relays without replacing configured seeds.
-    if (trackingPolls && routes.size() > 8 && relays.size() <= 8) routes.resize(8);
-    const auto base = routes;
+    QHash<QUrl, QSet<QString>> special;
+    if (mode == "recipes") special[QUrl("wss://pantry.zap.cooking")] = {"feed", "older"};
+    if (mode == "apps" || (mode == "thread" && target.startsWith("32267:")))
+        special[QUrl("wss://relay.zapstore.dev")] = mode == "apps" ? QSet<QString>{"feed", "older"} : QSet<QString>{"address"};
     for (int index : polls.mid(0, 8)) {
         // A repost's timeline timestamp is not the start of the poll.
         const auto &poll = cache.value(visible.at(index).id);
@@ -998,22 +922,8 @@ void Reader::update() {
         if (request.isEmpty()) continue;
         const auto sub = "vote-" + poll.id.left(48);
         filters.insert(sub, {request});
-        if (relays.isEmpty()) continue;
-        for (const auto &url : Polls::relays(poll)) {
-            if (base.contains(url)) continue;
-            if (!routes.contains(url)) {
-                if (routes.size() >= 12) continue;
-                routes << url;
-            }
-            restricted[url].insert(sub);
-        }
-    }
-    if (!relays.isEmpty() && (mode == "apps" || (mode == "thread" && target.startsWith("32267:")))) {
-        const QUrl store("wss://relay.zapstore.dev");
-        if (!routes.contains(store)) {
-            routes << store;
-            restricted[store] = mode == "apps" ? QSet<QString>{"feed", "older"} : QSet<QString>{"address"};
-        }
+        for (const auto &url : Polls::relays(poll))
+            if (special.size() < 4 || special.contains(url)) special[url].insert(sub);
     }
     QVariantList items;
     QJsonArray activity;
@@ -1205,10 +1115,10 @@ void Reader::update() {
         filters.insert("directory", authorsFilter(directoryKeys, {{"kinds", QJsonArray{0}}, {"limit", directoryKeys.size()}}));
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
-    route(routes, restricted);
-    reconcile(filters);
-    const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
-        [this](auto *socket) { return !pollRoutes.contains(socket->requestUrl()) && socket->state() == QAbstractSocket::ConnectedState; });
+    const auto threadAuthor = mode != "thread" ? QString()
+        : cache.contains(threadId) ? cache.value(threadId).author
+        : target.contains(':') ? target.section(':', 1, 1) : QString();
+    const bool online = route(filters, special, authors, profile ? target : QString(), threadAuthor, personal);
     auto header = identity(profile ? target : account);
     header["suggestions"] = ReactionChoices::suggestions(myReactions);
     header["recentReactions"] = ReactionChoices::recent(myReactions);

@@ -113,7 +113,7 @@ RelayPlan::Plan RelayPlan::choose(const QList<QUrl> &seeds, int offset, const QS
     prioritize(usable(lists.value(profile).write), 2);
     prioritize(inbox, 2);
     prioritize(usable(thread.write), 2);
-    prioritize(personal, limit);
+    prioritize(personal, 4);
 
     // Score each candidate by the number of authors still below two routes.
     // QMap order provides deterministic ties independent of the hash seed.

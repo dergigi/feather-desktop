@@ -1,0 +1,75 @@
+#include "reader.h"
+
+namespace {
+bool timeline(const QString &name) {
+    return name == "feed" || name == "older" || name.startsWith("podcast-") || name.startsWith("older-podcast-");
+}
+}
+
+bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
+                   const QStringList &authors, const QString &profile, const QString &threadAuthor,
+                   const RelayPlan::List &personal) {
+    if (!active || relays.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
+        return pool->online(base);
+    relayBook.expire();
+    auto lists = relayBook.lists();
+    lists.insert(account, personal);
+    const auto unavailable = pool->unavailable();
+    RelayPool::Routes routes;
+    for (auto it = special.cbegin(); it != special.cend(); ++it) {
+        if (unavailable.contains(it.key())) continue;
+        for (const auto &name : it.value())
+            if (filters.contains(name)) routes[it.key()].insert(name, filters.value(name));
+    }
+
+    // Only the base receives a batch of follows. Other authors' relays see
+    // just the public requests for their own writers or the selected thread.
+    auto sample = following.values();
+    sample.sort();
+    sample = sample.mid(authorOffset, 500);
+    if (!threadAuthor.isEmpty()) sample.prepend(threadAuthor);
+    if (!profile.isEmpty()) sample.prepend(profile);
+    sample.removeAll(account);
+    sample.removeDuplicates();
+    auto shared = filters;
+    if (!sample.isEmpty())
+        shared.insert("relay-lists", {QJsonObject{{"kinds", QJsonArray{10002}},
+            {"authors", QJsonArray::fromStringList(sample)}, {"limit", sample.size()}}});
+
+    QStringList writers = authors;
+    if (mode == "thread") writers = threadAuthor.isEmpty() ? QStringList{} : QStringList{threadAuthor};
+    else if (mode == "notifications" || mode == "search" || mode == "saved") writers.clear();
+    const auto plan = RelayPlan::choose(relays, seedOffset, unavailable, lists, account, writers,
+                                        profile, threadAuthor, 12 - routes.size());
+    base = plan.base;
+    QList<QUrl> inbox;
+    for (const auto &url : personal.read)
+        if (plan.authors.contains(url)) inbox.append(url);
+    if (inbox.isEmpty()) inbox = base;
+
+    // Slice only author-constrained timeline requests. Global hashtags,
+    // activity, directory and account requests keep their base coverage.
+    for (auto it = filters.cbegin(); it != filters.cend(); ++it)
+        if (timeline(it.key()) && it.value().at(0).toObject().contains("authors"))
+            shared.remove(it.key());
+    shared.remove("notifications");
+    shared.remove("older-notifications");
+
+    for (auto it = plan.authors.cbegin(); it != plan.authors.cend(); ++it) {
+        const auto &url = it.key();
+        auto requests = RelayFilters::scoped(filters, it.value(), plan.replies.contains(url));
+        if (base.contains(url)) {
+            requests.insert(shared);
+        } else if (personal.read.contains(url) || personal.write.contains(url)) {
+            for (const auto &name : {"contacts", "relays", "my-reactions"})
+                requests.insert(name, filters.value(name));
+        }
+        if (inbox.contains(url)) {
+            for (const auto &name : {"notifications", "older-notifications"})
+                if (filters.contains(name)) requests.insert(name, filters.value(name));
+        }
+        if (!requests.isEmpty()) routes[url].insert(requests);
+    }
+    pool->reconcile(routes);
+    return pool->online(base);
+}

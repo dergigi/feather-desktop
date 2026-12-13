@@ -9,7 +9,8 @@
 #include <QSet>
 #include <QTimer>
 #include <QVariantMap>
-#include <QWebSocket>
+#include "relaypool.h"
+#include "relaybook.h"
 
 class Reader : public QObject {
     Q_OBJECT
@@ -35,13 +36,12 @@ signals:
 private:
     void read();
     void save();
-    using PollRoutes = QHash<QUrl, QSet<QString>>;
-    void route(const QList<QUrl> &urls, const PollRoutes &restricted);
-    void open(const QUrl &url);
-    void receive(const QString &message);
+    void receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
     void update();
-    void reconcile(const QHash<QString, QJsonArray> &filters);
-    void send(QWebSocket *socket, const QJsonArray &message);
+    void refreshRoutes();
+    bool route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<QString>> &special,
+               const QStringList &authors, const QString &profile, const QString &threadAuthor,
+               const RelayPlan::List &personal);
     QVariantMap identity(QString key) const;
     QVariantMap row(const Nostr::Event &event) const;
     void retain(Nostr::Event event);
@@ -51,15 +51,18 @@ private:
 
     QString directory, fileName, account, mode, target;
     QList<QUrl> relays;
-    QList<QWebSocket *> sockets;
-    QHash<QString, QJsonArray> subscriptions;
+    RelayBook relayBook;
+    RelayPool *pool;
+    QTimer *discovery;
+    QList<QUrl> base;
+    int seedOffset = 0, authorOffset = 0;
+    bool foundPersonal = false;
     struct Ballots {
         QHash<QString, Nostr::Event> events;
         QMap<QPair<qint64, QString>, QString> ordered;
         qint64 bytes = 0;
         bool partial = false;
     };
-    PollRoutes pollRoutes;
     QHash<QString, Ballots> ballots;
     QStringList pollOrder;
     ZapVerifier *verifier;

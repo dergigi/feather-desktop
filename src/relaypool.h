@@ -13,6 +13,7 @@ public:
     explicit RelayPool(QObject *parent);
     void reconcile(const Routes &routes);
     void reset();
+    void pauseDiscovery();
     QSet<QUrl> unavailable();
     bool online(const QList<QUrl> &urls) const;
 

@@ -33,7 +33,7 @@ void RelayPool::reset() {
 
 QSet<QUrl> RelayPool::unavailable() {
     const auto now = clock.elapsed();
-    cooldown.removeIf([now](const auto &pair) { return pair.second <= now; });
+    cooldown.removeIf([now](const auto &pair) { return pair.value() <= now; });
     return QSet<QUrl>(cooldown.keyBegin(), cooldown.keyEnd());
 }
 
@@ -123,4 +123,16 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     if (wire.at(0) != "EVENT") return;
     const auto raw = wire.at(2).toObject();
     if (RelayFilters::matches(filters, raw)) emit received(url, sub, raw, filters);
+}
+
+void RelayPool::pauseDiscovery() {
+    // Switching windows on a tiling desktop is frequent. Leave live feed
+    // sockets alone, but stop discovery and do not open replacements.
+    for (auto it = requests.begin(); it != requests.end(); ++it) {
+        const auto previous = it.value();
+        it->remove("relay-lists");
+        it->remove("relays");
+        if (auto *socket = sockets.value(it.key()); socket && socket->state() == QAbstractSocket::ConnectedState)
+            sync(socket, previous, it.value());
+    }
 }
