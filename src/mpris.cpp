@@ -1,4 +1,5 @@
 #include "mpris.h"
+#include "media.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -7,7 +8,11 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QRegularExpression>
+#include <QQmlEngine>
+#include <QTimer>
 #include <QUuid>
+#include <QVideoFrame>
+#include <QVideoSink>
 #include <QVariantMap>
 #include <cmath>
 
@@ -129,6 +134,60 @@ Mpris::Mpris(QObject *parent) : QObject(parent), player(new MprisPlayer(this)) {
 
 Mpris::~Mpris() { clear(); }
 
+void Mpris::setupMedia(QQmlEngine &engine) {
+    media = qobject_cast<MediaProvider *>(engine.imageProvider("media"));
+    if (!media) return;
+    connect(media, &MediaProvider::artworkReady, this, [this](quint64 token, const QString &url) {
+        if (token != generation || service.isEmpty()) return;
+        if (url.isEmpty()) {
+            if (attempts < 8) QTimer::singleShot(250, this, [this, token] {
+                if (token == generation) captureArtwork();
+            });
+            return;
+        }
+        cover = url;
+        player->fields.insert("mpris:artUrl", url);
+        notify({{"Metadata", player->fields}});
+    });
+}
+
+void Mpris::artwork(const QString &trackId, const QString &account, const QString &sourceUrl,
+                    const QString &poster, QObject *videoSink, const QString &avatar, bool light) {
+    if (!media || service.isEmpty() || sourceUrl.isEmpty()
+        || QCryptographicHash::hash(trackId.toUtf8(), QCryptographicHash::Sha256) != player->token) return;
+    auto *output = qobject_cast<QVideoSink *>(videoSink);
+    if (source == sourceUrl && owner == account && thumbnail == poster && portrait == avatar
+        && sink == output && lightTheme == light) return;
+    ++generation;
+    source = sourceUrl;
+    owner = account;
+    thumbnail = poster;
+    portrait = avatar;
+    lightTheme = light;
+    sink = output;
+    attempts = 0;
+    captureArtwork();
+}
+
+void Mpris::captureArtwork() {
+    // One shallow reference to an already decoded frame. Retry briefly while
+    // the player attaches. No video decoder or network request is created.
+    if (!media) return;
+    const auto frame = sink ? sink->videoFrame() : QVideoFrame{};
+    media->requestArtwork(generation, owner, source, thumbnail, portrait, lightTheme, frame, ++attempts >= 8);
+}
+
+void Mpris::resetArtwork() {
+    ++generation;
+    if (media && !source.isEmpty()) media->clearArtwork();
+    source.clear();
+    owner.clear();
+    thumbnail.clear();
+    portrait.clear();
+    cover.clear();
+    sink.clear();
+}
+
 void Mpris::update(const QString &trackId, const QString &title, const QString &artist,
                    double durationMs, double positionMs, bool playing, bool canSeek,
                    double rate, double volume) {
@@ -137,6 +196,7 @@ void Mpris::update(const QString &trackId, const QString &title, const QString &
     const bool first = player->token.isEmpty();
     const bool trackChanged = player->token != token;
     if (trackChanged) {
+        resetArtwork();
         player->token = token;
         // A temporary object path cannot be correlated with the media URL.
         player->track = QDBusObjectPath("/org/mpris/MediaPlayer2/track/t" + QUuid::createUuid().toString(QUuid::Id128));
@@ -163,6 +223,7 @@ void Mpris::update(const QString &trackId, const QString &title, const QString &
                        {"xesam:title", label(title, tr("Audio"))},
                        {"xesam:artist", QStringList{label(artist, "Feather")}}};
     if (player->length > 0) fields.insert("mpris:length", player->length);
+    if (!cover.isEmpty()) fields.insert("mpris:artUrl", cover);
     assign(player->fields, fields, "Metadata");
 
     if (first) {
@@ -171,11 +232,14 @@ void Mpris::update(const QString &trackId, const QString &title, const QString &
         const auto name = QStringLiteral("org.mpris.MediaPlayer2.feather.instance%1").arg(QCoreApplication::applicationPid());
         if (bus.registerService(name)) service = name;
         else bus.unregisterObject(objectPath);
-    } else if (!service.isEmpty() && !changed.isEmpty()) {
-        auto message = QDBusMessage::createSignal(objectPath, "org.freedesktop.DBus.Properties", "PropertiesChanged");
-        message << QStringLiteral("org.mpris.MediaPlayer2.Player") << changed << QStringList{};
-        QDBusConnection::sessionBus().send(message);
-    }
+    } else notify(changed);
+}
+
+void Mpris::notify(const QVariantMap &changed) {
+    if (service.isEmpty() || changed.isEmpty()) return;
+    auto message = QDBusMessage::createSignal(objectPath, "org.freedesktop.DBus.Properties", "PropertiesChanged");
+    message << QStringLiteral("org.mpris.MediaPlayer2.Player") << changed << QStringList{};
+    QDBusConnection::sessionBus().send(message);
 }
 
 void Mpris::seeked(double positionMs) {
@@ -185,6 +249,7 @@ void Mpris::seeked(double positionMs) {
 }
 
 void Mpris::clear() {
+    resetArtwork();
     if (!service.isEmpty()) {
         auto bus = QDBusConnection::sessionBus();
         bus.unregisterService(service);

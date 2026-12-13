@@ -13,6 +13,7 @@
 #include <QImageReader>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPainter>
 #include <QQueue>
 #include <QSet>
 #include <QSaveFile>
@@ -20,6 +21,7 @@
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QUuid>
+#include <QVideoFrame>
 #include <memory>
 
 namespace {
@@ -155,6 +157,7 @@ public:
     QNetworkAccessManager *network = nullptr;
 
     QHash<quint64, std::shared_ptr<Gif>> playing;
+    std::unique_ptr<QTemporaryFile> sessionCover;
 
     bool openGif(quint64 token, const QUrl &source) {
         if (playing.size() >= 6 || key.isEmpty() || source.scheme() != "image" || source.host() != "media")
@@ -177,12 +180,89 @@ public:
 
     void session(QString account) {
         playing.clear();
+        sessionCover.reset();
         previews.session(account);
         key.clear();
         while (!queue.isEmpty())
             queue.dequeue()->finish();
         for (auto *job : active.values()) finish(job);
         key = account;
+    }
+
+    QImage cachedArtwork(const QString &path, const ImageSource *image = nullptr) {
+        QFile file(path);
+        if (path.isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
+            || file.size() > (image ? maxDownload : 512000)) return {};
+        const auto bytes = file.read(maxDownload + 1);
+        Request decoded;
+        decoded.size = QSize(512, 512);
+        if ((image && !image->verified(bytes)) || !decoded.decode(bytes)
+            || decoded.image.width() > 512 || decoded.image.height() > 512) return {};
+        disk.touch(file);
+        return decoded.image;
+    }
+
+    QImage providerArtwork(const QUrl &source) {
+        if (source.scheme() != "image" || source.host() != "media"
+            || source.path().section('/', 1, 1) != key) return {};
+        const auto encoded = source.path().section('/', 2).toLatin1();
+        const ImageSource image(QString::fromUtf8(QByteArray::fromBase64(encoded, QByteArray::Base64UrlEncoding)));
+        return cachedArtwork(image.path(disk, key), &image);
+    }
+
+    // Only the image worker touches the LRU, encodes JPEGs and owns the
+    // short-lived MPRIS file. Never hand a client the original cache path,
+    // a source URL or embedded image metadata.
+    QString artwork(const QString &url, const QString &poster, const QString &avatar,
+                    bool light, QVideoFrame frame, bool last) {
+        const auto path = disk.path(key, QStringLiteral("video-frame-512-v1:") + url);
+        QImage image = providerArtwork(QUrl(poster));
+        if (image.isNull()) image = cachedArtwork(path);
+        bool captured = false;
+        if (image.isNull() && frame.isValid() && !frame.size().isEmpty()
+            && qint64(frame.width()) * frame.height() <= 24000000) {
+            auto size = frame.size();
+            if (frame.rotation() == QtVideo::Rotation::Clockwise90
+                || frame.rotation() == QtVideo::Rotation::Clockwise270) size.transpose();
+            if (size.width() > 512 || size.height() > 512) size.scale(512, 512, Qt::KeepAspectRatio);
+            image = QImage(size, QImage::Format_RGB32);
+            if (!image.isNull()) {
+                image.fill(Qt::black);
+                QPainter painter(&image);
+                painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                QVideoFrame::PaintOptions options;
+                options.paintFlags = QVideoFrame::PaintOptions::DontDrawSubtitles;
+                frame.paint(&painter, image.rect(), options);
+                captured = true;
+            }
+        }
+        if (image.isNull() && !last) return {};
+        if (image.isNull()) image = providerArtwork(QUrl(avatar));
+        const auto background = light ? QColor(232, 244, 252) : QColor(15, 24, 29);
+        if (!captured) {
+            const bool fallback = image.isNull();
+            QImage canvas(fallback ? QSize(512, 512) : image.size(), QImage::Format_RGB32);
+            canvas.fill(background);
+            QPainter painter(&canvas);
+            if (fallback) {
+                QImageReader reader(":/feather-desktop.svg");
+                reader.setScaledSize(QSize(256, 256));
+                painter.drawImage(128, 128, reader.read());
+            } else painter.drawImage(0, 0, image);
+            painter.end();
+            image = canvas;
+        }
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "JPEG", 85)
+            || bytes.size() > 512000) return {};
+        if (captured) save(path, bytes);
+        auto file = std::make_unique<QTemporaryFile>(QDir::tempPath() + "/feather-XXXXXX.jpg");
+        if (!file->open() || file->write(bytes) != bytes.size() || !file->flush()) return {};
+        const auto result = QUrl::fromLocalFile(file->fileName()).toString(QUrl::FullyEncoded);
+        file->close();
+        sessionCover = std::move(file);
+        return result;
     }
 
     QString exportPhoto(const QString &account, const QString &raw) {
@@ -353,6 +433,19 @@ QString MediaProvider::source(QString key, QString url) {
 
 void MediaProvider::session(QString key) {
     QMetaObject::invokeMethod(loader, [this, key] { loader->session(key); });
+}
+
+void MediaProvider::requestArtwork(quint64 token, const QString &account, const QString &url,
+                                   const QString &poster, const QString &avatar, bool light,
+                                   const QVideoFrame &frame, bool last) {
+    QMetaObject::invokeMethod(loader, [this, token, account, url, poster, avatar, light, frame, last] {
+        if (!Nostr::isId(account) || account != loader->key) return;
+        emit artworkReady(token, loader->artwork(url, poster, avatar, light, frame, last));
+    });
+}
+
+void MediaProvider::clearArtwork() {
+    QMetaObject::invokeMethod(loader, [this] { loader->sessionCover.reset(); });
 }
 
 void MediaProvider::savePhoto(QString account, QString url) {

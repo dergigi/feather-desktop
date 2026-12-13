@@ -7,6 +7,7 @@
 namespace Blossom { class Directory; }
 class MediaDisk;
 class MediaLoader;
+class QVideoFrame;
 class MediaProvider : public QQuickAsyncImageProvider {
     Q_OBJECT
 public:
@@ -15,6 +16,10 @@ public:
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);
     static QString source(QString key, QString url);
+    void requestArtwork(quint64 token, const QString &account, const QString &url,
+                        const QString &poster, const QString &avatar, bool light,
+                        const QVideoFrame &frame, bool last);
+    void clearArtwork();
     void savePhoto(QString account, QString url);
     MediaDisk *disk() const;
     void watchPreview(int token, QVariantMap reference);
@@ -23,6 +28,7 @@ public:
 signals:
     void gifFrame(quint64 token, const QImage &frame, int delay);
     void previewReady(int token, QVariantMap metadata);
+    void artworkReady(quint64 token, QString url);
     void photoSaved(QString path);
 private:
     friend class GifLayer;
