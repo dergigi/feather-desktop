@@ -27,6 +27,7 @@
 #include <QTemporaryFile>
 #include <QUuid>
 #include <QVideoFrame>
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -169,6 +170,12 @@ public:
         });
         watch.setInterval(250);
         connect(&watch, &QTimer::timeout, this, [this] {
+            // Scrolling can cancel many delegates while the network is busy.
+            queue.removeIf([](Request *request) {
+                if (!request->canceled) return false;
+                request->finish();
+                return true;
+            });
             for (auto *job : active.values())
                 if (job->request->canceled || job->deadline.hasExpired()) finish(job);
         });
@@ -430,9 +437,7 @@ public:
     }
 
     Request *background() {
-        int count = 0;
-        for (auto *job : std::as_const(active)) count += job->request->speculative;
-        if (count >= 2 || key.isEmpty()) return nullptr;
+        if (key.isEmpty()) return nullptr;
         while (!pending.isEmpty()) {
             const auto image = pending.takeFirst();
             const auto id = image.key();
@@ -470,9 +475,15 @@ public:
     }
 
     void pump() {
-        while (active.size() < 4) {
-            auto *request = !queue.isEmpty() ? queue.dequeue()
-                : nextExport ? nextExport.release() : background();
+        // A prefetch must never take one of the four visible-image slots.
+        while (active.size() < 6) {
+            const auto speculative = std::count_if(active.cbegin(), active.cend(),
+                [](Fetch *job) { return job->request->speculative; });
+            Request *request = nullptr;
+            if (active.size() - speculative < 4 && (!queue.isEmpty() || nextExport))
+                request = !queue.isEmpty() ? queue.dequeue() : nextExport.release();
+            else if (speculative < 2 && queue.isEmpty())
+                request = background();
             if (!request) return;
             if (request->speculative) {
                 // Yield between cached decodes for new visible requests and cancellations.
@@ -704,8 +715,7 @@ void MediaProvider::savePhoto(QString account, QString url, bool sharing) {
                 if (sessionId == session) emit photoSaved(path);
             });
         };
-        // One explicit export at a time, independent of speculative work
-        // and never evicted by the bounded queue of scrolling delegates.
+        // Keep one explicit export pending independently of scrolling delegates.
         if (loader->promote(request.get())) {
             request.release();
             return;
@@ -730,8 +740,8 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
         }
         request->generation = loader->disk.generation();
         if (!request->cacheOnly && loader->promote(request)) return;
-        if (loader->queue.size() >= 48)
-            loader->queue.dequeue()->finish();
+        // Qt owns live responses. Completing one early leaves a transparent
+        // placeholder in its image cache even when the tile is still visible.
         loader->queue.enqueue(request);
         loader->pump();
     });
