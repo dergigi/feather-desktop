@@ -6,8 +6,8 @@
 
 Backend::Backend(QObject *parent)
     : Backend(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
-              {QUrl("wss://relay.damus.io"), QUrl("wss://nos.lol"),
-               QUrl("wss://relay.primal.net"), QUrl("wss://relay.nostr.band")}) {
+              {QUrl("wss://relay.snort.social"), QUrl("wss://nos.lol"),
+               QUrl("wss://relay.primal.net"), QUrl("wss://offchain.pub")}) {
     setParent(parent);
 }
 

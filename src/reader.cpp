@@ -320,6 +320,7 @@ void Reader::update() {
                 const auto tag = entry.toArray();
                 const auto url = QUrl(tag.at(1).toString(), QUrl::StrictMode);
                 const auto marker = tag.at(2).toString();
+                if (url.host() == "damus.io" || url.host().endsWith(".damus.io")) continue;
                 if (tag.at(0) != "r" || !url.isValid() || url.scheme() != "wss" ||
                     url.host().isEmpty() || !url.userInfo().isEmpty() || url.hasFragment() ||
                     url.toString().size() > 512 || (!marker.isEmpty() && marker != "read" && marker != "write"))

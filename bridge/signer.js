@@ -5,7 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import qr from 'qrcode-generator'
 
 export const hex = /^[a-f0-9]{64}$/
-export const defaults = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net']
+export { defaults } from './relays.js'
+import { signerRoutes } from './relays.js'
 export const now = () => Math.floor(Date.now() / 1000)
 
 export function secureRelays(relays) {
@@ -14,10 +15,10 @@ export function secureRelays(relays) {
   return relays
 }
 
-export function invite() {
+export function invite(relays) {
   const key = generateSecretKey()
   const uri = createNostrConnectURI({
-    clientPubkey: getPublicKey(key), relays: ['wss://relay.primal.net', 'wss://relay.snort.social', ...defaults.slice(0, 2)],
+    clientPubkey: getPublicKey(key), relays: secureRelays(relays),
     secret: randomBytes(16).toString('hex'), name: 'Feather Desktop',
     url: 'https://github.com/dergigi/feather-desktop'
   })
@@ -46,7 +47,7 @@ export async function connect(pool, input, pair, signal) {
     if (!input.startsWith('bunker://')) throw Error('Expected a bunker link')
     const bp = await parseBunkerInput(input)
     if (!bp || !hex.test(bp.pubkey)) throw Error('Invalid signer')
-    secureRelays(bp.relays)
+    bp.relays = secureRelays(signerRoutes(bp.relays))
     signer = BunkerSigner.fromBunker(key, bp, params)
     await signer.connect()
   }
@@ -61,7 +62,7 @@ export async function resume(pool, session) {
   const { remote, client, relays, pubkey } = session
   if (![remote, client, pubkey].every(s => hex.test(s))) throw Error('Invalid session')
   const signer = BunkerSigner.fromBunker(Buffer.from(client, 'hex'),
-    { pubkey: remote, relays: secureRelays(relays), secret: null }, { pool, timeout: 90000 })
+    { pubkey: remote, relays: secureRelays(signerRoutes(relays)), secret: null }, { pool, timeout: 90000 })
   if (await signer.getPublicKey() !== pubkey) throw Error('Account changed')
   return { signer, pubkey, session }
 }

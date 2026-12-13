@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline'
+import { pairingRelays, signerRoutes } from './relays.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, invite, note, resume } from './signer.js'
@@ -45,10 +46,12 @@ async function handle({ action, value, row, outbox, remember }) {
     reset()
     pool = new SimplePool({ maxWaitForConnection: 15000 })
     const controller = pairing = new AbortController()
-    const pair = action === 'qr' ? invite() : null
-    if (pair) output({ image: pair.image })
-    const timer = setTimeout(() => controller.abort(), 600000)
+    let timer
     try {
+      const pair = action === 'qr' ? invite(await pairingRelays(pool, controller.signal)) : null
+      if (pairing !== controller) return
+      if (pair) output({ image: pair.image })
+      timer = setTimeout(() => controller.abort(), 600000)
       const cancelled = new Promise((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(controller.signal.reason), { once: true })
       })
@@ -60,6 +63,7 @@ async function handle({ action, value, row, outbox, remember }) {
     } catch (err) {
       if (pairing === controller) {
         const error = controller.signal.aborted ? 'Pairing expired. Start a new connection.'
+          : err.message === 'No pairing relay' ? 'No pairing relay answered. Check your connection and try again.'
           : err.message?.includes('timeout') ? 'The signer did not answer. Check for an approval request.'
           : 'Could not connect. Check your signer and relays.'
         reset()
@@ -93,7 +97,8 @@ async function handle({ action, value, row, outbox, remember }) {
     return
   }
   const event = await approve(account, note(action, row, value))
-  const routes = outbox?.length ? outbox : defaults
+  const preferred = signerRoutes(outbox || [])
+  const routes = preferred.length ? preferred : defaults
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
   output({ sent: action === 'react' ? '🧡' : 'Published' })
 }
