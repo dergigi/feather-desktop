@@ -223,7 +223,8 @@ ApplicationWindow {
         if (page === "notifications") arg = sync.filterArg
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
         if (page === backend.mode && arg === backend.target) {
-            jump(page === "thread" ? Math.max(0, backend.locate(backend.profile.threadId || "")) : 0)
+            if (page === "thread") focusThread()
+            else jump(0)
             return
         }
         history = history.slice(-23).concat([position()])
@@ -236,6 +237,17 @@ ApplicationWindow {
         restore = history[history.length - 1]
         history = history.slice(0, -1)
         backend.visit(restore.page, restore.page === "notifications" ? sync.filterArg : restore.arg)
+    }
+    function focusThread() {
+        const index = backend.locate(backend.profile.threadId || "")
+        if (index < 0 || restore) return
+        keyboard = true
+        list.cancelFlick()
+        bar.fraction = 1
+        list.pinHeader = false
+        list.currentIndex = index
+        list.setEntry(index, 0)
+        list.alignRow(index, -list.cover)
     }
     function jump(i) {
         if (feedHint.visible) preferences.feedHintSeen = true
@@ -343,20 +355,13 @@ ApplicationWindow {
             // position. Live snapshots retain it even as row indices change.
             const floor = thread && saved.floorId ? backend.locate(saved.floorId) : -1
             const returning = thread && !saved.floorId && first >= 0
-            list.entryIndex = floor >= 0 ? floor : returning ? first : focus
-            list.entryId = list.entryIndex >= 0 ? backend.get(list.entryIndex).id : ""
-            list.entryOffset = floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0
-            list.tailSpace = list.entryId ? list.height + list.entryOffset : 0
+            list.setEntry(floor >= 0 ? floor : returning ? first : focus,
+                          floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
             list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
             if (list.pinHeader) list.showBeginning()
             else {
                 const anchor = first >= 0 ? first : focus >= 0 ? focus : i
-                list.positionViewAtIndex(anchor, ListView.Beginning)
-                list.forceLayout()
-                const cell = list.itemAtIndex(anchor)
-                list.fitThread()
-                if (cell) list.contentY = cell.y + (first >= 0 ? offset : -list.cover)
-                list.returnToBounds()
+                list.alignRow(anchor, first >= 0 ? offset : -list.cover)
             }
             win.restore = null
             list.previousSummary = ""
@@ -445,7 +450,8 @@ ApplicationWindow {
             }
             const page = pointer.profile ? "profile" : "thread"
             if (backend.mode === page && backend.target === (pointer.key || raw)) {
-                win.jump(pointer.profile ? 0 : Math.max(0, backend.locate(backend.profile.threadId || "")))
+                if (pointer.profile) win.jump(0)
+                else win.focusThread()
                 return
             }
             // Pass the original pointer so scoped relay hints survive routing.
@@ -634,6 +640,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+5"; onActivated: selectFeed("apps") }
     Key { sequence: "Ctrl+6"; onActivated: selectFeed("emoji") }
     Shortcut { sequence: "Home"; enabled: win.reading && bar.floating; onActivated: win.returnToPosts() }
+    Shortcut { sequence: "Shift+Home"; enabled: win.reading && backend.mode === "thread"; onActivated: win.focusThread() }
     Key { sequence: "1"; onActivated: selectFeed("home") }
     Key { sequence: "2"; onActivated: selectFeed("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
@@ -1627,11 +1634,29 @@ ApplicationWindow {
                 property real tailSpace: 0
                 property string previousSummary: ""
                 bottomMargin: tailSpace
+                function setEntry(index, offset) {
+                    entryIndex = index
+                    entryId = index >= 0 ? backend.get(index).id : ""
+                    entryOffset = offset
+                    tailSpace = entryId ? height + entryOffset : 0
+                }
+                function alignRow(index, offset) {
+                    positionViewAtIndex(index, ListView.Beginning)
+                    forceLayout()
+                    const cell = itemAtIndex(index)
+                    fitThread()
+                    if (cell) contentY = cell.y + (entryId ? Math.min(offset, Math.max(0, cell.height - cover - 1)) : offset)
+                    returnToBounds()
+                }
                 function fitThread() {
                     if (entryIndex < 0 || !count) return
                     const start = itemAtIndex(entryIndex)
                     const end = itemAtIndex(count - 1)
-                    if (start) tailSpace = end ? Math.max(0, height + entryOffset - (end.y + end.height - start.y)) : 0
+                    if (start) {
+                        // A folded post may now be shorter than its saved offset.
+                        const offset = Math.min(entryOffset, Math.max(0, start.height - 1))
+                        tailSpace = end ? Math.max(0, height + offset - (end.y + end.height - start.y)) : 0
+                    }
                     else if (end) tailSpace = 0
                 }
                 onContentHeightChanged: {
@@ -3160,6 +3185,7 @@ ApplicationWindow {
                         ["Alt+I", qsTr("Inspect a selected identity")],
                         ["⇧ W / ⇧ Z", qsTr("Profile website / copy Lightning address")],
                         ["Home", qsTr("Return to Posts at your reading position")],
+                        ["Shift+Home", qsTr("Return to the post that opened the thread")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],
