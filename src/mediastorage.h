@@ -25,6 +25,7 @@ public:
     void release(const QString &file);
 
 signals:
+    void cleared();
     void measured(qint64 bytes, bool ok, int serial);
 
 private:

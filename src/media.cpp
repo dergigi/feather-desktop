@@ -1,4 +1,5 @@
 #include "media.h"
+#include "imagewindow.h"
 #include "avatarthumbnail.h"
 #include "blossom.h"
 #include "giflayer.h"
@@ -89,7 +90,8 @@ public:
     QString key, source;
     QSize size;
     int generation = 0;
-    bool avatar = false, placeholder = false;
+    bool avatar = false, placeholder = false, speculative = false;
+    QString cacheKey() const { return avatar ? "avatar:" + source : source; }
     QString thumbnail;
     QImage image;
     std::atomic_bool canceled{false};
@@ -146,6 +148,12 @@ class MediaLoader : public QObject {
 public:
     MediaLoader(const QString &path, Blossom::Directory *directory)
         : directory(directory), disk(this, path, 256) {
+        connect(&disk, &MediaDisk::cleared, this, [this] {
+            pending.clear();
+            recent.clear();
+            for (auto *job : active.values())
+                if (job->request->speculative) job->request->cancel();
+        });
         watch.setInterval(250);
         connect(&watch, &QTimer::timeout, this, [this] {
             for (auto *job : active.values())
@@ -159,6 +167,9 @@ public:
     QString key;
     QQueue<Request *> queue;
     QSet<Fetch *> active;
+    QList<ImageCandidate> pending;
+    QCache<QString, QDeadlineTimer> recent{128};
+    std::function<void(QString, QString, qreal)> remember;
     QNetworkAccessManager *network = nullptr;
 
     QHash<quint64, std::shared_ptr<Gif>> playing;
@@ -195,6 +206,8 @@ public:
         sessionCover.reset();
         previews.session(account);
         key.clear();
+        pending.clear();
+        recent.clear();
         while (!queue.isEmpty())
             queue.dequeue()->finish();
         for (auto *job : active.values()) finish(job);
@@ -354,11 +367,82 @@ public:
         return true;
     }
 
+    void updateWindow(ImageWindow window) {
+        pending = std::move(window.upcoming);
+        auto useful = std::move(window.visible);
+        for (const auto &image : std::as_const(pending)) useful.insert(image.key());
+        for (auto *job : active.values()) {
+            if (job->request->speculative && !useful.contains(job->request->cacheKey())) {
+                job->request->cancel();
+                finish(job, false);
+            }
+        }
+        pump();
+    }
+
+    // Only the Fetch owns the background request. Hand its connection to
+    // Qt's response before decoding, so the delegate gets its requested size.
+    bool promote(Request *request) {
+        if (request->canceled || request->key != key) return false;
+        for (auto *job : std::as_const(active)) {
+            auto *old = job->request;
+            if (old->speculative && !old->canceled && old->cacheKey() == request->cacheKey()) {
+                job->request = request;
+                delete old;
+                pump();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Request *background() {
+        int count = 0;
+        for (auto *job : std::as_const(active)) count += job->request->speculative;
+        if (count >= 2 || key.isEmpty()) return nullptr;
+        while (!pending.isEmpty()) {
+            const auto image = pending.takeFirst();
+            const auto id = image.key();
+            const auto *until = recent.object(id);
+            if (until && !until->hasExpired()) continue;
+            if (std::any_of(active.cbegin(), active.cend(), [&](Fetch *job) {
+                return job->request->cacheKey() == id;
+            })) continue;
+            auto *request = new Request;
+            request->speculative = true;
+            request->generation = disk.generation();
+            request->key = key;
+            request->source = image.url;
+            request->avatar = image.avatar;
+            request->size = image.small ? QSize(128, 128) : QSize(1024, 1536);
+            return request;
+        }
+        return nullptr;
+    }
+
+    void complete(Request *request) {
+        if (!request->canceled && request->key == key && request->generation == disk.generation()) {
+            const auto size = request->image.size();
+            if (!size.isEmpty() || request->speculative)
+                recent.insert(request->cacheKey(), new QDeadlineTimer(size.isEmpty() ? 30000 : 300000));
+            if (!request->avatar && size.width() > 1 && size.height() > 1)
+                remember(key, request->source, qreal(size.width()) / size.height());
+        }
+        if (request->speculative) delete request;
+        else request->finish();
+    }
+
     void pump() {
-        while (active.size() < 4 && !queue.isEmpty()) {
-            auto *request = queue.dequeue();
+        while (active.size() < 4) {
+            auto *request = queue.isEmpty() ? background() : queue.dequeue();
+            if (!request) return;
+            if (request->speculative) {
+                // Yield between cached decodes for new visible requests and cancellations.
+                QTimer::singleShot(0, this, &MediaLoader::pump);
+                if (request->avatar && cachedAvatar(request)) return complete(request);
+            }
             if (request->canceled || key.isEmpty() || request->key != key) {
-                request->finish();
+                complete(request);
                 continue;
             }
             auto *job = new Fetch(this, request, disk);
@@ -369,13 +453,15 @@ public:
                 if (job->source.verified(bytes) && request->decode(bytes)) {
                     disk.touch(file);
                     delete job;
-                    request->finish();
+                    if (request->speculative) return complete(request);
+                    complete(request);
                     continue;
                 }
             }
             if (job->file.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
                 delete job;
-                request->finish();
+                if (request->speculative) return complete(request);
+                complete(request);
                 continue;
             }
             active.insert(job);
@@ -385,7 +471,7 @@ public:
         }
     }
 
-    void finish(Fetch *job) {
+    void finish(Fetch *job, bool refill = true) {
         if (!active.remove(job)) return;
         if (active.isEmpty()) watch.stop();
         if (job->lookup >= 0) QHostInfo::abortHostLookup(job->lookup);
@@ -394,9 +480,9 @@ public:
             job->reply->abort();
             job->reply->deleteLater();
         }
-        job->request->finish();
+        complete(job->request);
         job->deleteLater();
-        pump();
+        if (refill) pump();
     }
 
     void next(Fetch *job) {
@@ -475,6 +561,13 @@ public:
 };
 
 MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : week(AvatarThumbnail::week()), loader(new MediaLoader(path, directory)) {
+    loader->remember = [this](QString account, QString url, qreal ratio) {
+        QMetaObject::invokeMethod(this, [this, account, url, ratio] {
+            if (owner == account && ratio >= 1.0 / 16 && ratio <= 16)
+                ratios.insert(url, new qreal(ratio));
+        });
+    };
+    connect(&loader->disk, &MediaDisk::cleared, this, [this] { ratios.clear(); });
     auto *rollover = new QTimer(this);
     connect(rollover, &QTimer::timeout, this, [this] {
         const int current = AvatarThumbnail::week();
@@ -503,7 +596,21 @@ QString MediaProvider::source(QString key, QString url) {
     return "image://media/" + key + "/" + QString::fromLatin1(url.toUtf8().toBase64(QByteArray::Base64UrlEncoding));
 }
 
+qreal MediaProvider::aspect(const QString &url) const {
+    const auto *ratio = ratios.object(url);
+    return ratio ? *ratio : 16.0 / 9;
+}
+
+void MediaProvider::prefetchImages(QString account, QVariantList rows, int first, int last, bool previews) {
+    QMetaObject::invokeMethod(loader, [this, account, rows, first, last, previews] {
+        if (!account.isEmpty() && account == loader->key)
+            loader->updateWindow(ImageWindow(rows, first, last, previews));
+    });
+}
+
 void MediaProvider::session(QString key) {
+    owner = key;
+    ratios.clear();
     QMetaObject::invokeMethod(loader, [this, key] { loader->session(key); });
 }
 
@@ -539,9 +646,10 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
             request->finish();
             return;
         }
+        request->generation = loader->disk.generation();
+        if (loader->promote(request)) return;
         if (loader->queue.size() >= 48)
             loader->queue.dequeue()->finish();
-        request->generation = loader->disk.generation();
         loader->queue.enqueue(request);
         loader->pump();
     });

@@ -2,6 +2,7 @@
 
 #include <QQuickAsyncImageProvider>
 #include <QThread>
+#include <QCache>
 #include <QQuickItem>
 
 namespace Blossom { class Directory; }
@@ -17,6 +18,8 @@ public:
     int avatarWeek() const { return week; }
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);
+    void prefetchImages(QString account, QVariantList rows = {}, int first = 0, int last = -1, bool previews = false);
+    Q_INVOKABLE qreal aspect(const QString &url) const;
     static QString source(QString key, QString url);
     void requestArtwork(quint64 token, const QString &account, const QString &url,
                         const QString &poster, const QString &avatar, bool light,
@@ -38,6 +41,8 @@ private:
     quint64 startGif(const QUrl &source);
     void nextGif(quint64 token);
     void stopGif(quint64 token);
+    QCache<QString, qreal> ratios{256};
+    QString owner;
     int week;
     quint64 serial = 0;
     MediaLoader *loader;

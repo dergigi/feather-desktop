@@ -89,6 +89,7 @@ void MediaDisk::configure(qint64 bytes, bool clear, int serial) {
     limit = bytes;
     if (clear) {
         ++epoch;
+        emit cleared();
         discard.unite(held);
     }
     // Never recurse into arbitrary folders or unlink exports, symlinks,
