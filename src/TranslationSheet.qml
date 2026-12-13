@@ -17,12 +17,16 @@ Popup {
     readonly property bool running: passage && !!translations.pending
     signal notice(string message)
 
-    function eligible(row) {
-        return !!row?.original?.content?.trim() && row.id === row.original.id && !row.gap
-            && !row.notification && [1, 1111, 1222, 1244, 30023, 1621].includes(row.kind)
+    function eligible(row, selection = "") {
+        if (!row?.id || row.gap || row.notification) return false
+        // A passage uses only the selected text. Embedded notes carry an
+        // event ID and a preview, but may have no full event on the card.
+        if (selection.length) return !!selection.trim()
+        return !!row.original?.content?.trim() && row.id === row.original.id
+            && [1, 1111, 1222, 1244, 30023, 1621].includes(row.kind)
     }
     function request(row, selection = "") {
-        if (!eligible(row)) return
+        if (!eligible(row, selection)) return
         if (translations.installing) { notice(qsTr("Translation download in progress.")); return }
         if (translations.pending) {
             if (translations.pending === row.id) translations.cancel()

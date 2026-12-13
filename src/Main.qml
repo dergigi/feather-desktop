@@ -1049,7 +1049,7 @@ ApplicationWindow {
         MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Note activity"); onTriggered: engagement.show(postMenu.row, "") }
         MenuItem { enabled: win.canAct(postMenu.row); text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
         MenuItem {
-            visible: translation.eligible(postMenu.row)
+            visible: translation.eligible(postMenu.row, postMenu.passage)
             height: visible ? implicitHeight : 0
             icon.source: "qrc:/icons/translate.svg"
             enabled: !translations.pending || translations.pending === postMenu.row.id
@@ -2543,7 +2543,7 @@ ApplicationWindow {
                     function context(row, editor, link, centered = false) {
                         if (!editor || editor.ownerId !== row.id) return
                         list.currentIndex = index
-                        passageMenu.show(row, editor, link, win.canAct(row), translation.eligible(row), centered)
+                        passageMenu.show(row, editor, link, win.canAct(row), translation.eligible(row, editor.plainSelection), centered)
                     }
                     readonly property var directory: collectionView.item
                     readonly property NoteDetails detailsPanel: detailsLoader.item as NoteDetails
