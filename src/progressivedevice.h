@@ -1,21 +1,27 @@
 #pragma once
 
 #include <QIODevice>
+#include <QList>
 #include <QMutex>
 #include <QWaitCondition>
 #include <memory>
 
 class QTemporaryFile;
 
-// The downloader owns the writer. Each decoder leases a read cursor on the
-// same inode, even while the worker renames the completed file into the cache.
+// Each decoder leases an independent cursor. A file stays readable while
+// the worker renames it into the cache. Live segments stay in memory only.
 class ProgressiveFile final {
 public:
+    // Pass -1 for a segmented file whose final length isn't known yet.
     static std::shared_ptr<ProgressiveFile> create(QTemporaryFile &file, qint64 total);
+    static std::shared_ptr<ProgressiveFile> live();
     ~ProgressiveFile();
 
     // Publish the cumulative length only after flushing the writer.
     void publish(qint64 bytes);
+    void setInit(const QByteArray &data);
+    void append(const QByteArray &segment);
+    void finish();
     void cancel();
 
 private:
@@ -25,7 +31,11 @@ private:
     const qint64 length;
     QMutex mutex;
     QWaitCondition changed;
+    struct Segment { qint64 start; QByteArray bytes; };
+    QList<Segment> segments;
+    QByteArray init;
     qint64 available = 0;
+    bool finished = false;
     bool cancelled = false;
 };
 
@@ -35,6 +45,9 @@ class ProgressiveDevice final : public QIODevice {
 public:
     ProgressiveDevice(std::shared_ptr<ProgressiveFile> file, QObject *parent);
     void cancel();
+    bool isSequential() const override;
+    bool atEnd() const override;
+    qint64 bytesAvailable() const override;
     qint64 size() const override;
     bool seek(qint64 offset) override;
 
@@ -44,5 +57,11 @@ protected:
 
 private:
     const std::shared_ptr<ProgressiveFile> file;
+    // Sequential cursors, guarded by file->mutex. Keep one partial segment
+    // per reader so eviction during a pause can't truncate a packet.
+    qint64 unread() const;
+    qint64 cursor = 0;
+    QByteArray pending;
+    qsizetype consumed = 0;
     bool cancelled = false; // protected by file->mutex
 };
