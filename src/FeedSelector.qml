@@ -19,7 +19,7 @@ Rectangle {
     signal returnToPosts()
     readonly property var all: [
         ["search", "search", qsTr("Search")], ["notifications", "bell", qsTr("Notifications")],
-        ["home", profile ? "posts" : "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
+        ["home", profile || topic ? "posts" : "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
         ["videos", "video", qsTr("Videos")], ["zaps", "bolt", qsTr("Zap activity")],
         ["highlights", "highlight", qsTr("Highlights")],
         ["articles", "article", qsTr("Articles")], ["replies", "chat", qsTr("Replies")],
@@ -80,11 +80,12 @@ Rectangle {
         enabled: selector.animate && !selector.updating && !drag.active && !selector.swipeOffset
         NumberAnimation { id: settling; duration: 170; easing.type: Easing.OutCubic }
     }
-    readonly property real start: Math.max(0, Math.min(feeds.length - 5, progress - 2))
-    readonly property int step: mainFeed ? 48 : 44
-    width: Math.min(5, feeds.length) * step + (mainFeed ? 0 : 10)
+    readonly property int slots: mainFeed ? 5 : Math.max(1, Math.floor(width / 60))
+    readonly property real start: Math.max(0, Math.min(feeds.length - slots, progress - Math.floor((slots - 1) / 2)))
+    readonly property real step: mainFeed ? 48 : width / slots
+    width: mainFeed ? Math.min(5, feeds.length) * 48 : (parent?.width ?? 0)
     height: 48
-    radius: height / 2
+    radius: mainFeed ? height / 2 : 0
     function move(delta) {
         const next = index + delta
         if (next >= 0 && next < feeds.length) navigate(feeds[next][0])
@@ -98,11 +99,27 @@ Rectangle {
     }
     Item {
         anchors.fill: parent
-        anchors.margins: selector.mainFeed ? 0 : 4
         clip: true
+        Rectangle {
+            visible: !selector.mainFeed
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: selector.secondary
+            opacity: 0.22
+        }
+        Rectangle {
+            visible: !selector.mainFeed && selector.feeds.length > 0
+            anchors.bottom: parent.bottom
+            width: selector.step
+            height: 2
+            color: selector.tint
+            readonly property real position: selector.progress - selector.start
+            x: selector.direction > 0 ? position * width : parent.width - (position + 1) * width
+        }
         Row {
-            x: (selector.mainFeed ? 0 : 1) - selector.step * (selector.direction > 0
-                ? selector.start : Math.max(0, selector.feeds.length - 5) - selector.start)
+            x: selector.direction > 0 ? -selector.start * selector.step
+                : parent.width - (selector.feeds.length - selector.start) * selector.step
             Repeater {
                 model: selector.visible ? selector.feeds : []
                 delegate: ToolButton {
@@ -111,9 +128,9 @@ Rectangle {
                     required property var modelData
                     readonly property real distance: Math.abs(index - selector.progress)
                     width: selector.step
-                    height: selector.mainFeed ? 48 : 40
+                    height: selector.height
                     focusPolicy: Qt.NoFocus
-                    opacity: hovered ? 1 : !selector.mainFeed ? Math.max(0.48, 1 - distance * 0.26)
+                    opacity: hovered || !selector.mainFeed ? 1
                         : distance < 1 ? 1 - distance * 0.58 : Math.max(0.16, 0.42 - (distance - 1) * 0.26)
                     Accessible.name: modelData[2]
                     Accessible.selected: index === Math.round(selector.progress)
@@ -126,10 +143,10 @@ Rectangle {
                     icon.source: "qrc:/icons/" + modelData[1] + ".svg"
                     icon.width: 24
                     icon.height: 24
-                    Binding { target: tab.contentItem; property: "scale"; value: 1 - Math.min(1, tab.distance) / 6 }
+                    Binding { target: tab.contentItem; property: "scale"; value: selector.mainFeed ? 1 - Math.min(1, tab.distance) / 6 : 1 }
                     icon.color: distance < 0.5 || hovered ? selector.tint : selector.secondary
                     background: Rectangle {
-                        radius: height / 2
+                        radius: selector.mainFeed ? height / 2 : 0
                         color: selector.tint
                         opacity: tab.hovered ? 0.1 : 0
                     }

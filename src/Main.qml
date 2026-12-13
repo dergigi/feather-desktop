@@ -5,6 +5,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
 import "ReadingSession.js" as ReadingSession
+import "NoticeContext.js" as NoticeContext
 
 ApplicationWindow {
     id: win
@@ -2237,7 +2238,9 @@ ApplicationWindow {
                     if (lane.selected) win.actionsFor = ""
                 }
                 width: parent.width
-                height: lane.hashtag || lane.tracker ? 120 : floating ? 56 : 76
+                readonly property bool tabRow: !!lane.hashtag || lane.view.mode === "search"
+                readonly property real controlOffset: tabRow ? -categories.height / 2 : lane.tracker ? -22 : 0
+                height: tabRow ? 76 + categories.height : lane.tracker ? 120 : floating ? 56 : 76
                 RowLayout {
                     visible: lane.tracker
                     width: parent.width - 66
@@ -2295,40 +2298,39 @@ ApplicationWindow {
                         }
                     }
                 }
-                RowLayout {
+                Label {
                     visible: !!lane.hashtag
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: Math.min(parent.width - 8, 460)
-                    y: 66
-                    spacing: 6
-                    Avatar {
-                        visible: !!lane.topicAuthor
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
-                        person: lane.view.profile.topicAuthor || ({})
-                        TapHandler { onTapped: win.go("profile", lane.topicAuthor) }
-                        Accessible.name: lane.view.profile.topicAuthor?.name || ""
+                    anchors.left: parent.left
+                    anchors.leftMargin: 58
+                    anchors.right: toolbarActions.left
+                    anchors.rightMargin: 6
+                    y: 10
+                    height: 56
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: win.unit * 1.14
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: lane.topicAuthor ? qsTr("#%1 by %2").arg(lane.hashtag)
+                        .arg(NoticeContext.profileName(lane.topicAuthor, lane.view.profile.topicAuthor?.name))
+                        : "#" + lane.hashtag
+                    Accessible.role: lane.topicAuthor ? Accessible.Link : Accessible.StaticText
+                    Accessible.name: text
+                    function openAuthor() {
+                        if (!lane.topicAuthor) return
+                        win.activateColumn(lane.slot)
+                        win.go("profile", lane.topicAuthor)
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        font.pixelSize: win.unit * 1.14
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignHCenter
-                        textFormat: Text.PlainText
-                        text: "#" + lane.hashtag
-                    }
-                    IconButton {
-                        selected: lane.tagFollowed
-                        glyph: selected ? "check" : "plus"
-                        hint: selected ? qsTr("Unfollow hashtag") : qsTr("Follow hashtag")
-                        onClicked: win.followHere()
-                    }
+                    Accessible.onPressAction: openAuthor()
+                    TapHandler { enabled: !!lane.topicAuthor; onTapped: parent.openAuthor() }
+                    ToolTip.visible: tagHover.hovered && truncated
+                    ToolTip.text: text
+                    HoverHandler { id: tagHover }
                 }
                 Image {
                     visible: !lane.history.length && !lane.profilePage && lane.view.mode !== "thread" && (!bar.floating || lane.gutters)
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: bar.controlOffset
                     anchors.left: parent.left
                     anchors.leftMargin: bar.floating ? -54 : 8
                     source: "qrc:/feather-desktop.svg"
@@ -2346,7 +2348,7 @@ ApplicationWindow {
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: bar.controlOffset
                     anchors.left: parent.left
                     anchors.leftMargin: bar.floating ? -54 : 0
                     visible: (!bar.floating || lane.gutters) && (!!lane.history.length || lane.profilePage || lane.view.mode === "thread")
@@ -2355,7 +2357,7 @@ ApplicationWindow {
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: bar.controlOffset
                     anchors.left: parent.left
                     anchors.leftMargin: 58
                     width: parent.width - toolbarActions.width - 78
@@ -2375,8 +2377,15 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: bar.floating && lane.gutters ? -58 : 8
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: lane.hashtag || lane.tracker ? -22 : 0
+                    anchors.verticalCenterOffset: bar.controlOffset
                     spacing: 6
+                    IconButton {
+                        visible: !!lane.hashtag
+                        selected: lane.tagFollowed
+                        glyph: selected ? "check" : "plus"
+                        hint: selected ? qsTr("Unfollow hashtag") : qsTr("Follow hashtag")
+                        onClicked: win.followHere()
+                    }
                     IconButton {
                         visible: !!lane.publicPointer
                         glyph: "share"
@@ -2475,7 +2484,7 @@ ApplicationWindow {
             Rectangle {
                 id: categories
                 width: parent.width
-                height: lane.multiple && bar.floating ? 0 : lane.profilePage || bar.floating ? 64 : 76
+                height: bar.floating ? (lane.multiple ? 0 : 64) : 56
                 z: 4
                 visible: lane.view.mode !== "thread" && !lane.tracker
                 property real lift: 0
@@ -2507,7 +2516,7 @@ ApplicationWindow {
                 readonly property real natural: list.headerItem
                     ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
                 y: lane.profilePage ? Math.max(list.cover - height, natural)
-                    : bar.floating ? lane.height - Math.max(bar.fraction, lift) * height : bar.y
+                    : bar.floating ? lane.height - Math.max(bar.fraction, lift) * height : bar.y + bar.height - height
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
@@ -2529,7 +2538,7 @@ ApplicationWindow {
                     id: selector
                     visible: !lane.multiple || !bar.floating
                     anchors.centerIn: parent
-                    color: Qt.alpha(win.panel, bar.floating ? 0.82 : 0.96)
+                    color: bar.floating ? Qt.alpha(win.panel, 0.82) : win.color
                     tint: win.blue
                     secondary: bar.floating ? win.blue : win.muted
                     page: lane.lookup ? "search" : lane.view.mode
@@ -2541,7 +2550,10 @@ ApplicationWindow {
                     profile: lane.profilePage
                     discovered: bar.floating ? win.discoveredFeeds : lane.view.profile.categories || []
                     onProgressChanged: if (progress !== index) categories.reveal()
-                    onNavigate: page => win.selectFeed(page)
+                    onNavigate: page => {
+                        win.activateColumn(lane.slot)
+                        win.selectFeed(page)
+                    }
                     onReturnToPosts: win.returnToPosts()
                 }
             }
