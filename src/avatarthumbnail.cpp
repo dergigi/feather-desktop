@@ -50,7 +50,7 @@ QImage load(MediaDisk &disk, const QString &path, bool allowPrevious) {
     return image;
 }
 
-QByteArray encode(const QImage &square) {
+QByteArray encode(const QImage &square, int refreshed) {
     if (square.size() != QSize(edge, edge)) return {};
     QBuffer buffer;
     buffer.open(QIODevice::WriteOnly);
@@ -59,6 +59,6 @@ QByteArray encode(const QImage &square) {
         buffer.seek(0);
         if (!square.save(&buffer, "PNG")) return {};
     }
-    return QByteArray::number(week()) + '\n' + buffer.data();
+    return QByteArray::number(refreshed) + '\n' + buffer.data();
 }
 }

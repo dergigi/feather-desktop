@@ -191,6 +191,7 @@ public:
 
     void session(QString account) {
         playing.clear();
+        writes.clear();
         sessionCover.reset();
         previews.session(account);
         key.clear();
@@ -303,6 +304,32 @@ public:
         return target;
     }
 
+    struct ThumbnailWrite {
+        QImage square;
+        int week;
+        int generation;
+    };
+    QHash<QString, ThumbnailWrite> writes;
+
+    // Keep at most four optional encodes behind the display path. If an
+    // old original and a network result race, prefer the refreshed image.
+    void thumbnail(Request *request, int refreshed) {
+        const auto path = request->thumbnail;
+        const ThumbnailWrite next{request->image, refreshed, disk.generation()};
+        if (writes.contains(path)) {
+            if (refreshed) writes.insert(path, next);
+            return;
+        }
+        if (writes.size() >= 4) return;
+        writes.insert(path, next);
+        QTimer::singleShot(0, this, [this, path] {
+            const auto write = writes.take(path);
+            if (write.square.isNull() || write.generation != disk.generation()) return;
+            const auto bytes = AvatarThumbnail::encode(write.square, write.week);
+            if (!bytes.isEmpty()) save(path, bytes);
+        });
+    }
+
     // Local placeholders must not wait behind four slow network requests.
     bool cachedAvatar(Request *request) {
         if (request->canceled || key.isEmpty() || request->key != key) return true;
@@ -319,7 +346,10 @@ public:
         QFile file(original);
         if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly) && file.size() <= maxDownload) {
             const auto bytes = file.read(maxDownload + 1);
-            if (source.verified(bytes) && request->decode(bytes)) disk.touch(file);
+            if (source.verified(bytes) && request->decode(bytes)) {
+                disk.touch(file);
+                thumbnail(request, 0);
+            }
         }
         return true;
     }
@@ -430,10 +460,7 @@ public:
             if (!job->source.verified(bytes)) return next(job);
             if (request->decode(bytes) && request->generation == disk.generation()) {
                 save(job->file, bytes);
-                if (request->avatar) {
-                    const auto thumbnail = AvatarThumbnail::encode(request->image);
-                    if (!thumbnail.isEmpty()) save(request->thumbnail, thumbnail);
-                }
+                if (request->avatar) thumbnail(request, AvatarThumbnail::week());
             }
             finish(job);
         });
