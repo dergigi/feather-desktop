@@ -2,6 +2,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QStandardPaths>
+#include <QSettings>
 #include <QRegularExpression>
 
 Backend::Backend(QObject *parent)
@@ -43,6 +44,9 @@ void Backend::login(QString key) {
         account = key;
         if (media) media->session(key);
         visit("home");
+        allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
+        QMetaObject::invokeMethod(reader, [worker = reader, enabled = allowSensitive] { worker->showSensitive(enabled); });
+        emit changed();
     }
 }
 
@@ -56,9 +60,24 @@ void Backend::logout() {
     argument.clear();
     rows.clear();
     metadata.clear();
-    connected = failed = false;
+    allowSensitive = connected = failed = false;
     endResetModel();
     emit changed();
+}
+
+void Backend::setSensitive(bool enabled) {
+    if (!loggedIn() || enabled == allowSensitive) return;
+    allowSensitive = enabled;
+    QSettings("dergigi", "feather-desktop").setValue("sensitive/" + account, enabled);
+    QMetaObject::invokeMethod(reader, [worker = reader, enabled] { worker->showSensitive(enabled); });
+    emit changed();
+}
+
+void Backend::unlock(QString eventId, QVariantList tags) {
+    if (!loggedIn() || !Nostr::isId(eventId)) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, eventId, data = QJsonArray::fromVariantList(tags)] {
+        worker->unlock(eventId, data);
+    });
 }
 
 void Backend::visit(QString view, QString target) {

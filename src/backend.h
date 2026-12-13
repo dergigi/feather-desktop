@@ -11,6 +11,7 @@ class Backend : public QAbstractListModel {
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
+    Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
     Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
     Q_PROPERTY(QVariantMap profile READ profile NOTIFY changed)
@@ -26,6 +27,9 @@ public:
     QString mode() const { return page; }
     QString target() const { return argument; }
     bool loggedIn() const { return !account.isEmpty(); }
+    bool sensitive() const { return allowSensitive; }
+    void setSensitive(bool enabled);
+    Q_INVOKABLE void unlock(QString eventId, QVariantList tags);
     bool online() const { return connected; }
     bool cacheError() const { return failed; }
     QVariantMap profile() const { return metadata; }
@@ -52,7 +56,7 @@ private:
     QVariantList rows;
     QVariantMap metadata;
     int generation = 0, displayedGeneration = -1;
-    bool connected = false, failed = false;
+    bool allowSensitive = false, connected = false, failed = false;
     QPointer<MediaProvider> media;
     Reader *reader;
     QThread thread;
