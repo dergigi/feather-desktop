@@ -22,7 +22,7 @@ Item {
         [4, "bolt", qsTr("Zaps and nutzaps")], [8, "repost", qsTr("Reposts")],
         [16, "", qsTr("Mentions")]
     ]
-    implicitHeight: 64
+    implicitHeight: 56
     implicitWidth: 360
 
     function toggle(bit) { change(bit ? mask ^ bit : 0) }
@@ -43,7 +43,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.horizontalCenterOffset: -bar.accountSpace / 2
         y: 8
-        spacing: Math.max(0, Math.min(20, (bar.width - bar.accountSpace - 304) / 5))
+        spacing: Math.max(0, Math.min(20, (bar.width - bar.accountSpace - 256) / 5))
         Repeater {
             model: bar.filters
             ToolButton {
@@ -51,8 +51,8 @@ Item {
                 required property var modelData
                 readonly property int bit: modelData[0]
                 readonly property bool selected: bit ? !!(bar.mask & bit) : !bar.mask
-                width: 48
-                height: 48
+                width: 40
+                height: 40
                 enabled: !!bit || !!bar.mask
                 focusPolicy: Qt.NoFocus
                 Accessible.name: modelData[2]
@@ -63,8 +63,8 @@ Item {
                 ToolTip.delay: 350
                 icon.source: modelData[1] ? "qrc:/icons/" + modelData[1] + ".svg" : ""
                 icon.color: selected ? bar.blue : bar.muted
-                icon.width: 24
-                icon.height: 24
+                icon.width: 21
+                icon.height: 21
                 text: bit === 16 ? "@" : ""
                 font.pixelSize: 22
                 Material.foreground: selected ? bar.blue : bar.muted

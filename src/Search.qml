@@ -128,7 +128,7 @@ FocusScope {
         remember()
     }
     function focusQuery() {
-        if (visible) field.forceActiveFocus()
+        if (running) field.forceActiveFocus()
     }
     function remember() {
         if (!matches[rows.currentIndex]) return

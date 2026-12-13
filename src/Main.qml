@@ -20,7 +20,7 @@ ApplicationWindow {
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color wash: theme.light ? "#f0f9ff" : "#172d3a"
     readonly property color panel: theme.light ? "#f5fafd" : "#18232b"
-    readonly property real unit: Math.max(14, font.pixelSize * 1.15)
+    readonly property real unit: Math.max(14, font.pixelSize)
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: blue
     Material.foreground: ink
@@ -52,7 +52,8 @@ ApplicationWindow {
     property int columnIndex: 0
     property int firstColumn: 0
     readonly property var order: paneAt(0) ? paneAt(0).tabs.mainTabs(discoveredFeeds) : []
-    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / 460))) : 1
+    readonly property int columnWidth: 370
+    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
     readonly property int lastStart: Math.max(0, order.length - columnCount)
     readonly property var pane: paneAt(columnIndex)
     function paneAt(index) {
@@ -1425,7 +1426,7 @@ ApplicationWindow {
         required property bool picture
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        width: 56; height: 56
+        width: 48; height: 48
         background: Rectangle {
             radius: height / 2
             color: feather.hovered ? win.wash : win.panel
@@ -1434,12 +1435,12 @@ ApplicationWindow {
         hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
         icon.source: picture ? "qrc:/icons/photo.svg" : "qrc:/feather-desktop.svg"
         icon.color: picture ? win.blue : "transparent"
-        icon.width: 33; icon.height: 33
+        icon.width: 28; icon.height: 28
         Image {
             visible: feather.picture
-            x: 29; y: 25
+            x: 25; y: 21
             source: "qrc:/feather-desktop.svg"
-            sourceSize: Qt.size(22, 22)
+            sourceSize: Qt.size(19, 19)
         }
     }
 
@@ -2147,7 +2148,7 @@ ApplicationWindow {
                     if (lane.selected) win.actionsFor = ""
                 }
                 width: parent.width
-                height: lane.hashtag || lane.tracker ? 120 : floating ? 64 : 76
+                height: lane.hashtag || lane.tracker ? 120 : floating ? 56 : 76
                 RowLayout {
                     visible: lane.tracker
                     width: parent.width - 66
@@ -2573,8 +2574,9 @@ ApplicationWindow {
                     onClicked: win.actionsFor = ""
                 }
                 // The rail runs through the center of the 36 px author picture.
-                readonly property int railX: 24 + 18
-                readonly property int actionHeight: 48
+                readonly property int postMargin: 16
+                readonly property int railX: postMargin + 18
+                readonly property int actionHeight: 40
                 visible: !lane.lookup
                 anchors.bottomMargin: lane.gutters || lane.multiple ? 0 : 68
                 objectName: "feed"
@@ -3413,8 +3415,8 @@ ApplicationWindow {
                     readonly property real avatarInset: bar.floating && !lane.gutters && !list.inset && index === 0 ? 48 : 0
                     Column {
                         id: tile
-                        x: 24; y: 20
-                        width: parent.width - 48
+                        x: list.postMargin; y: 16
+                        width: parent.width - 2 * x
                         visible: cell.article
                         spacing: 12
                         Attribution {
@@ -3446,10 +3448,10 @@ ApplicationWindow {
                     Column {
                         id: content
                         visible: !cell.article && !alertRow.active
-                        x: 24
-                        y: cell.threaded || cell.note.zap ? 12 : lane.tracker ? 16 : 24
+                        x: list.postMargin
+                        y: cell.threaded || cell.note.zap ? 10 : 16
                         width: parent.width - 2 * x
-                        spacing: cell.articleDetail ? 20 : lane.tracker || cell.note.zap ? 8 : 12
+                        spacing: cell.articleDetail ? 16 : 8
                         Attribution {
                             x: cell.note.railAbove ? 48 : 0
                             width: content.width - x - cell.avatarInset
@@ -3486,8 +3488,8 @@ ApplicationWindow {
                             id: authorRow
                             visible: !cell.articleDetail && !cell.note.zap && !lane.tracker && !cell.appCard
                             width: parent.width - cell.avatarInset
-                            height: Math.max(48, implicitHeight)
-                            spacing: 12
+                            height: Math.max(40, implicitHeight)
+                            spacing: 10
                             Avatar {
                                 id: authorPicture
                                 person: cell.note
