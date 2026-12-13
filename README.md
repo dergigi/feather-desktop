@@ -212,6 +212,8 @@ Press `N` to write a note. On someone else’s profile, Feather starts the note 
 
 Press `R` to reply. Above the editor, you’ll see the author and a line from the post. When you attach a file, the reply window grows to make room for it. In a short window, Feather shrinks the thumbnail instead.
 
+Replies to short notes tag the author and up to 63 people already tagged in the note. Replies to comments keep the original discussion, including podcast episodes and web pages. When the original is unclear, Feather replies directly to the comment.
+
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
 Tab to the attachment strip, move with `←` and `→`, then press `Enter` to preview the selected file. From the text field in a note or reply, `Shift+Tab` goes straight to the strip.
@@ -272,7 +274,7 @@ With search enabled, opening the picker asks gifs.nostr.build for “gm”. Feat
 
 Search results already have a public URL. Feather uses it directly and skips the Blossom upload. In a note or reply, delete the URL to remove the GIF. In a photo post, use the × on its thumbnail.
 
-To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft.
+To [mention someone](docs/mentions.png), type `@` and at least two characters of their name. After a short pause, Feather sends the name to Vertex. Use the arrow keys and `Enter` or `Tab` to pick a profile. The editor shows the name in blue and saves the full Nostr reference in your draft. Feather checks the first 32 profile mentions and 16 quoted notes for tags. Pointers inside web links stay part of the link.
 
 Paste an `npub` or `nprofile` into the editor and Feather shows the name it has on this computer, or a short key for someone it hasn’t seen. Select the whole blue @name and press `Ctrl+C` to copy the original reference, including any relay hints. Select part of a name to copy just those letters.
 

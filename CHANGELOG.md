@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.158.0] - 2026-12-13
+
+### Fixed
+
+- Replies to short notes now tag the author and up to 63 other participants, as on Android.
+- You can reply to comments on podcast episodes and web pages. When an older comment lacks thread details, Feather uses a cached copy of the original post or replies directly to the comment.
+- Feather now checks up to 32 profile mentions and 16 quoted notes per post. A profile link inside a web address no longer tags that person.
+
 ## [0.157.3] - 2026-12-13
 
 ### Fixed
@@ -1791,7 +1799,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.3...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.158.0...HEAD
+[0.158.0]: https://github.com/dergigi/feather-desktop/compare/v0.157.3...v0.158.0
 [0.157.3]: https://github.com/dergigi/feather-desktop/compare/v0.157.2...v0.157.3
 [0.157.2]: https://github.com/dergigi/feather-desktop/compare/v0.157.1...v0.157.2
 [0.157.1]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...v0.157.1
