@@ -7,6 +7,7 @@ import QtQuick.Controls.Material as Style
 Item {
     id: self
     required property IdentityDetails identityDetails
+    readonly property color surface: theme.light ? "#f5fafd" : "#18232b"
     required property color ink
     required property color blue
     required property bool busy
@@ -490,7 +491,7 @@ Item {
                 z: 1
                 enabled: self.canWrite
                 blue: self.blue
-                panel: theme.light ? "#f5fafd" : "#18232b"
+                panel: self.surface
                 allowUpload: self.canSave && !self.cancelling
                 onUploadRequested: files => self.add(files, true)
             }
@@ -502,95 +503,125 @@ Item {
                     Layout.column: 0
                     Layout.row: self.picture ? 0 : 1
                     Layout.fillWidth: true
-                    Layout.preferredHeight: self.picture ? (strip.count ? 200 : 180) : 88
+                    readonly property int overhang: strip.count && height >= 56 ? 14 : 0
+                    readonly property real side: height - overhang
+                    Layout.preferredHeight: self.picture ? (strip.count ? 214 : 180) : 102
                     Layout.maximumHeight: self.picture ? dropZone.height * 0.62 : Math.min(dropZone.height * 0.45, Math.max(48, dropZone.height - 110))
                     visible: self.picture || strip.count > 0
                     ListView {
                         id: strip
                         height: tray.height
                         width: self.picture ? Math.min(Math.max(0, tray.width - addPhoto.width - spacing),
-                            Math.max(0, count * (height + spacing) - spacing)) : tray.width
+                            Math.max(0, count * (tray.side + spacing))) : tray.width
                         enabled: self.canWrite
+                        rightMargin: spacing
                         clip: true
                         spacing: 8
                         orientation: ListView.Horizontal
                         model: self.media
                         ScrollBar.horizontal: ScrollBar {}
-                        delegate: Rectangle {
+                        WheelHandler {
+                            enabled: strip.contentWidth + strip.rightMargin > strip.width
+                            onWheel: event => {
+                                const delta = event.pixelDelta.y || event.angleDelta.y / 2
+                                if (!delta) return
+                                const end = strip.originX + strip.contentWidth + strip.rightMargin - strip.width
+                                strip.contentX = Math.max(strip.originX, Math.min(end, strip.contentX - delta))
+                            }
+                        }
+                        delegate: Item {
                             id: tile
                             required property var modelData
                             required property int index
                             height: strip.height
-                            width: Math.min(height, strip.width)
-                            color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
-                            radius: 16
-                            Image {
-                                id: thumb
-                                anchors.fill: parent
-                                source: tile.modelData.gif
-                                    ? backend.imageSource(tile.modelData.gif.still || tile.modelData.gif.url)
-                                    : tile.modelData.video || tile.modelData.linked ? "" : tile.modelData.source
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                autoTransform: true
-                                cache: false
-                                sourceSize.width: 600
-                                sourceSize.height: 420
-                            }
-                            ControlsImpl.IconImage {
-                                anchors.centerIn: parent
-                                width: 32; height: 32
-                                visible: !!tile.modelData.video || !!tile.modelData.linked
-                                source: tile.modelData.video ? "icons/play.svg" : "icons/link.svg"
-                                sourceSize: Qt.size(32, 32)
-                                opacity: 0.9
-                                color: self.ink
-                            }
-                            Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 8
-                                visible: !tile.modelData.video && !tile.modelData.linked && (thumb.status !== Image.Ready || thumb.implicitWidth <= 1)
-                                elide: Text.ElideMiddle
-                                textFormat: Text.PlainText
-                                horizontalAlignment: Text.AlignHCenter
-                                text: tile.modelData.name
-                                color: self.ink
-                            }
-                            Label {
+                            width: Math.min(tray.side, Math.max(0, strip.width - strip.spacing))
+                            Rectangle {
+                                id: frame
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 5
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                width: parent.width - 8
-                                visible: !!tile.modelData.linked && tile.height >= 72
-                                text: tile.modelData.host || ""
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                font.pixelSize: 11
-                                color: self.ink
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                            ToolButton {
-                                anchors.fill: parent
-                                Accessible.name: qsTr("Preview %1").arg(tile.modelData.name)
-                                ToolTip.text: tile.modelData.linked ? tile.modelData.host + " · " + tile.modelData.name : tile.modelData.name
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 450
-                                onClicked: self.inspect(tile.index)
-                                background: Item {}
-                            }
-                            ToolButton {
-                                anchors.right: parent.right
-                                anchors.margins: 3
-                                implicitHeight: 28
-                                implicitWidth: 28
-                                visible: self.removable(tile.modelData)
-                                Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
-                                icon.source: "icons/close.svg"
-                                icon.color: "white"
-                                icon.width: 16
-                                icon.height: 16
-                                background: Rectangle { color: "#8c1d18"; radius: width / 2 }
-                                onClicked: self.remove(tile.index)
+                                height: tray.side
+                                width: parent.width
+                                color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
+                                radius: 16
+                                Image {
+                                    id: thumb
+                                    anchors.fill: parent
+                                    source: tile.modelData.gif
+                                        ? backend.imageSource(tile.modelData.gif.still || tile.modelData.gif.url)
+                                        : tile.modelData.video || tile.modelData.linked ? "" : tile.modelData.source
+                                    fillMode: Image.PreserveAspectCrop
+                                    clip: true
+                                    asynchronous: true
+                                    autoTransform: true
+                                    cache: false
+                                    sourceSize.width: 600
+                                    sourceSize.height: 420
+                                    // Paint just the corners, including on the software renderer.
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        anchors.margins: -16
+                                        radius: frame.radius + 16
+                                        color: "transparent"
+                                        border.width: 16
+                                        border.color: self.surface
+                                    }
+                                }
+                                ControlsImpl.IconImage {
+                                    anchors.centerIn: parent
+                                    width: 32; height: 32
+                                    visible: !!tile.modelData.video || !!tile.modelData.linked
+                                    source: tile.modelData.video ? "icons/play.svg" : "icons/link.svg"
+                                    sourceSize: Qt.size(32, 32)
+                                    opacity: 0.9
+                                    color: self.ink
+                                }
+                                Label {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 8
+                                    visible: !tile.modelData.video && !tile.modelData.linked && (thumb.status !== Image.Ready || thumb.implicitWidth <= 1)
+                                    elide: Text.ElideMiddle
+                                    textFormat: Text.PlainText
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: tile.modelData.name
+                                    color: self.ink
+                                }
+                                Label {
+                                    anchors.bottom: parent.bottom
+                                    anchors.bottomMargin: 5
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: parent.width - 8
+                                    visible: !!tile.modelData.linked && frame.height >= 72
+                                    text: tile.modelData.host || ""
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                    font.pixelSize: 11
+                                    color: self.ink
+                                    horizontalAlignment: Text.AlignHCenter
+                                }
+                                ToolButton {
+                                    anchors.fill: parent
+                                    Accessible.name: qsTr("Preview %1").arg(tile.modelData.name)
+                                    ToolTip.text: tile.modelData.linked ? tile.modelData.host + " · " + tile.modelData.name : tile.modelData.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 450
+                                    onClicked: self.inspect(tile.index)
+                                    background: Item {}
+                                }
+                                ToolButton {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    anchors.topMargin: -tray.overhang
+                                    anchors.rightMargin: -strip.spacing
+                                    implicitHeight: 28
+                                    implicitWidth: 28
+                                    visible: self.removable(tile.modelData)
+                                    Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
+                                    icon.source: "icons/close.svg"
+                                    icon.color: "white"
+                                    icon.width: 16
+                                    icon.height: 16
+                                    background: Rectangle { color: "#8c1d18"; radius: width / 2 }
+                                    onClicked: self.remove(tile.index)
+                                }
                             }
                         }
                     }
@@ -599,7 +630,8 @@ Item {
                         visible: self.picture
                         x: strip.count ? strip.width + strip.spacing : 0
                         width: strip.count ? 96 : tray.width
-                        height: tray.height
+                        y: tray.overhang
+                        height: tray.side
                         enabled: self.editable || (self.uploading && !self.cancelling)
                         Accessible.name: self.uploading ? qsTr("Cancel") : backend.uploadOnPick ? qsTr("Upload publicly") : qsTr("Add pictures")
                         Accessible.description: self.busy ? self.status() : ""
