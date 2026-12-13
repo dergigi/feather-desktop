@@ -330,16 +330,21 @@ function response(socket, wallet, request, method, beforeSend) {
   })
 }
 
-async function rpc(wallet, method, params, expiresAt = Infinity, beforeSend) {
+async function rpc(wallet, method, params, { expiresAt = Infinity, beforeSend, signal } = {}) {
+  signal?.throwIfAborted()
   const { key, pubkey, relays } = wallet
   const sockets = []
+  const close = () => { for (const socket of sockets) socket.close() }
+  signal?.addEventListener('abort', close, { once: true })
   let shared
   try {
     const { socket, modern } = await Promise.any(relays.map(url => connect(wallet, url, method, sockets)))
+    signal?.throwIfAborted()
     for (const other of sockets) if (other !== socket) other.close()
     const plain = JSON.stringify({ method, params })
     if (modern) shared = nip44.getConversationKey(key, pubkey)
     const content = modern ? nip44.encrypt(plain, shared) : await legacy.encrypt(key, pubkey, plain)
+    signal?.throwIfAborted()
     const created_at = now()
     const expiration = Math.min(created_at + 90, expiresAt)
     requireValid(expiration > created_at)
@@ -351,7 +356,8 @@ async function rpc(wallet, method, params, expiresAt = Infinity, beforeSend) {
     return reply.result
   } finally {
     shared?.fill(0)
-    for (const socket of sockets) socket.close()
+    signal?.removeEventListener('abort', close)
+    close()
   }
 }
 
@@ -362,7 +368,7 @@ function proof(result, paymentHash) {
 export async function pay(_pool, wallet, { pr, paymentHash, requestHash, sats }, beforeSend) {
   const invoice = decodeInvoice(pr, requestHash, sats)
   requireValid(invoice.paymentHash === paymentHash)
-  const result = await rpc(wallet, 'pay_invoice', { invoice: pr }, invoice.expiresAt, beforeSend)
+  const result = await rpc(wallet, 'pay_invoice', { invoice: pr }, { expiresAt: invoice.expiresAt, beforeSend })
   requireValid(proof(result, paymentHash))
   return true
 }
@@ -379,15 +385,18 @@ export async function lookup(_pool, wallet, paymentHash, sats) {
   return settled > 0n && settled <= BigInt(now() + 300)
 }
 
-export async function details(_pool, wallet) {
-  const info = await rpc(wallet, 'get_info', {})
-  requireValid(Array.isArray(info.methods) && info.methods.includes('pay_invoice'))
+// Only metadata reads are cancellable. Closing the wallet sheet never
+// cancels a payment or changes the evidence required to confirm it.
+export async function details(wallet, signal, onName) {
+  const read = method => rpc(wallet, method, {}, { signal })
+  const info = await read('get_info')
   const name = typeof info.alias === 'string'
     ? info.alias.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 80) : ''
   let balanceSats = null
-  if (info.methods.includes('get_balance')) {
+  if (Array.isArray(info.methods) && info.methods.includes('get_balance')) {
+    onName?.(name)
     try {
-      const result = await rpc(wallet, 'get_balance', {})
+      const result = await read('get_balance')
       balanceSats = String(integer(result.balance) / 1000n)
     } catch { /* The wallet may grant payments without balance access. */ }
   }

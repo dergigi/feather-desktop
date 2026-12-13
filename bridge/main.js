@@ -65,6 +65,36 @@ let plan, account, wallet, pool, pairing, upload, editing, working = false
 let actions = new Actions(), changingSession = false
 const waitForZaps = 'Wait for pending zaps to finish.'
 
+// A slow balance query must not monopolize the foreground action slot.
+// Bind every reply to the open sheet and the exact wallet that started it.
+let walletRead
+function stopWalletRead() {
+  walletRead?.abort()
+  walletRead = null
+}
+
+async function readWallet({ owner, ticket }) {
+  if (!ticket || !owner || account?.pubkey !== owner) return
+  stopWalletRead()
+  const session = account, connection = wallet
+  const job = walletRead = new AbortController()
+  const reply = data => {
+    if (walletRead === job && account === session && wallet === connection)
+      output({ walletInfo: { owner, ticket, ...data } })
+  }
+  try {
+    if (!connection || changingSession || actions.paying) return reply({ done: true })
+    reply({ history: history(session, connection) })
+    const info = await details(connection, job.signal, name => reply({ name }))
+    reply({ ...info, done: true })
+  } catch {
+    // Metadata permissions are optional. Keep the payment journal usable.
+    reply({ done: true })
+  } finally {
+    if (walletRead === job) walletRead = null
+  }
+}
+
 // One active list operation. Carry verified versions across consecutive edits
 // until the reader thread catches up. Never keep decrypted tags here.
 let listJob, winners = {}
@@ -113,6 +143,7 @@ async function changeEntry({ owner, ticket, value }) {
 }
 
 function reset() {
+  stopWalletRead()
   cancelList()
   winners = {}
   pendingSettings = null
@@ -241,13 +272,14 @@ async function handle(request) {
       catch { return output({ error: 'Unlock your keyring to change the wallet.' }) }
       account.session = session
     }
+    stopWalletRead()
     wallet?.key.fill(0)
     plan = null
     wallet = next
     return output({ wallet: !!wallet, history: history(account, wallet) })
   }
   if (action === 'details') {
-    return output({ details: await details(pool, wallet), history: history(account, wallet) })
+    return output({ details: await details(wallet), history: history(account, wallet) })
   }
   if (action === 'checkPayment') {
     const confirmed = await checkPayment(pool, account, wallet, value, id => actions.hasZap(id))
@@ -400,6 +432,8 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.action === 'walletInfo') return readWallet(request)
+  if (request.action === 'stopWalletInfo') return stopWalletRead()
   if (request.action === 'validateWalletQr') {
     // Parsing is local. Never replace the active wallet, persist a link, or
     // echo its secret back to the UI during the scan.
