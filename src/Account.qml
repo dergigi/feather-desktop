@@ -9,6 +9,8 @@ Item {
     readonly property bool active: sheet.visible
     property string pubkey: ""
     property bool wallet: false
+    property bool proofOfWork: true
+    signal viewSettings()
     property var history: ({})
     property var details: ({})
     property var review: ({})
@@ -87,7 +89,7 @@ Item {
             editor.cancelling = false
         }
         message = ""
-        bridge.send({action: action, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+        bridge.send({action: action, proofOfWork: proofOfWork, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
@@ -157,6 +159,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
+            if (data.settings) return
             if (data.progress) {
                 if (self.writing) editor.updateUpload(data.progress)
                 return

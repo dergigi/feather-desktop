@@ -71,7 +71,7 @@ ApplicationWindow {
     }
     function selectFeed(name) {
         if (name === "search") { search.show(true); return }
-        const key = profilePage ? backend.target : ""
+        const key = name === "notifications" ? sync.filterArg : profilePage ? backend.target : ""
         const pageId = key && name === "home" ? "profile" : name
         if (pageId === backend.mode && key === backend.target) { jump(0); return }
         const here = position()
@@ -81,6 +81,7 @@ ApplicationWindow {
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
+        if (page === "notifications") arg = sync.filterArg
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
         if (page === backend.mode && arg === backend.target) { jump(0); return }
         history = history.slice(-23).concat([position()])
@@ -91,7 +92,7 @@ ApplicationWindow {
         if (!history.length) return
         restore = history[history.length - 1]
         history = history.slice(0, -1)
-        backend.visit(restore.page, restore.arg)
+        backend.visit(restore.page, restore.page === "notifications" ? sync.filterArg : restore.arg)
     }
     function jump(i) {
         if (!list.count) return
@@ -156,9 +157,17 @@ ApplicationWindow {
         }
     }
 
+    AccountSettings {
+        id: sync
+        bridge: account.bridge
+    }
+    onActiveChanged: if (active && sync) sync.refresh()
+    onClosing: sync.flush()
+
     Account {
         id: account
         objectName: "account"
+        proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
             win.history = []
             win.restore = null
@@ -171,6 +180,7 @@ ApplicationWindow {
             win.places = ({})
             if (pubkey) backend.login(pubkey)
             else backend.logout()
+            sync.session(pubkey)
         }
         onPublished: event => backend.published(event)
         onViewProfile: key => win.go("profile", key)
@@ -180,7 +190,7 @@ ApplicationWindow {
     Lists {
         id: lists
         sensitive: backend.sensitive
-        onToggleSensitive: show => backend.sensitive = show
+        onToggleSensitive: show => sync.edit({showSensitive: show})
         onEdit: (kind, tag, target, add, label) => account.editList(kind, tag, target, add, label)
         onUnlock: event => account.unlockList(event)
         onProfile: key => win.go("profile", key)
@@ -482,8 +492,9 @@ ApplicationWindow {
                 searchable: true
                 onChange: mask => {
                     win.restore = {top: true}
-                    backend.visit("notifications", mask ? String(mask) : "")
+                    sync.edit({filters: mask})
                 }
+                onVisibleChanged: if (visible) sync.refresh(!!sync.warning)
                 onSearch: query => backend.searchNotifications(query)
             }
             ListView {

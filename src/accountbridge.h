@@ -10,14 +10,16 @@
 
 class AccountBridge : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool preview READ preview CONSTANT)
     Q_PROPERTY(bool canRemember READ canRemember CONSTANT)
     Q_PROPERTY(bool hasSession READ hasSession CONSTANT)
 public:
+    bool preview() const { return qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"); }
     bool canRemember() const {
         return !QStandardPaths::findExecutable("secret-tool").isEmpty();
     }
     bool hasSession() const {
-        return !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")
+        return !preview()
             && QSettings("dergigi", "feather-desktop").value("paired", false).toBool();
     }
     AccountBridge() {

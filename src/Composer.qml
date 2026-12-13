@@ -20,7 +20,7 @@ Item {
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
     readonly property bool canSend: editable && text.length <= 8000 && !sensitive
         && (attachments.length > 0 || (!picture && text.trim().length > 0))
-    readonly property bool uploading: busy && attachments.length > 0 && progress.stage !== "signing"
+    readonly property bool uploading: busy && (progress.stage === "mining" || (attachments.length > 0 && progress.stage !== "signing"))
     signal submit()
     signal cancelUpload()
     signal warning(string message)
@@ -91,6 +91,7 @@ Item {
             "Removing metadata": qsTr("Removing metadata…"),
             "Waiting for signer": qsTr("Approve upload in your signer"),
             "Connecting": qsTr("Connecting…"),
+            "mining": qsTr("Computing proof of work…"),
             "Uploading": qsTr("Uploading %1%").arg(progress.percent || 0),
             "Uploaded": qsTr("Uploaded"),
             "Mirroring": qsTr("Mirroring…")

@@ -2,6 +2,8 @@ import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
 import { vote, verifyOpen, voteRelays } from './polls.js'
 import { editList, unlockList } from './lists.js'
+import { mine } from './pow.js'
+import { readSettings, syncSettings } from './settings.js'
 import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
@@ -11,9 +13,48 @@ import { parseWallet, details } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
 const output = data => process.stdout.write(JSON.stringify(data) + '\n')
+let pendingSettings, syncing = false, settingsRevision = 0
+
+// Coalesce quick filter changes while Amber is handling an earlier request.
+// A settings reply is independent of the foreground editor or wallet sheet.
+async function updateSettings({ owner, local, changes, revision, outbox, action }) {
+  if (!account || owner !== account.pubkey) return
+  if (action === 'localSettings') {
+    try { output({ owner, revision, settings: readSettings(account, local) }) }
+    catch { output({ owner, revision, settings: local }) }
+    return
+  }
+  if (!changes && pendingSettings) return
+  const edits = changes ? { ...pendingSettings?.changes, ...changes } : null
+  pendingSettings = { local, changes: edits, revision, outbox, session: account }
+  settingsRevision++
+  if (syncing) return
+  syncing = true
+  try {
+    while (pendingSettings) {
+      const current = pendingSettings
+      const version = settingsRevision
+      const active = () => current.session === account && version === settingsRevision
+      let settings
+      try {
+        const preferred = signerRoutes(current.outbox || [])
+        settings = await syncSettings({ ...current, account, pool, active,
+          routes: preferred.length ? preferred : defaults })
+      } catch {
+        settings = { ...current.local, ...current.changes, warning: 'Could not sync settings. Open Settings to retry.' }
+      }
+      if (!active()) continue
+      pendingSettings = null
+      output({ owner: account.pubkey, revision: current.revision, settings })
+    }
+  } finally { syncing = false }
+}
+
 let plan, account, wallet, pool, pairing, upload, editing, working = false
 
 function reset() {
+  pendingSettings = null
+  settingsRevision++
   plan = null
   pairing?.abort()
   pairing = null
@@ -24,7 +65,7 @@ function reset() {
   wallet = null
 }
 
-async function handle({ action, value, row, outbox, remember, choices, attachments = [], picture = false }) {
+async function handle({ action, value, row, outbox, remember, choices, attachments = [], picture = false, proofOfWork = true }) {
   if (action === 'resume') {
     const controller = pairing = new AbortController()
     try {
@@ -153,6 +194,12 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
     template = note(action, row, value, account.pubkey, routes[0])
   }
   upload?.signal.throwIfAborted()
+  if (proofOfWork && [1, 7, 20, 1111].includes(template.kind)) {
+    if (upload) output({ progress: { stage: 'mining' } })
+    template = await mine(template, account.pubkey, upload?.signal)
+    upload?.signal.throwIfAborted()
+    if (upload) output({ progress: { stage: 'signing' } })
+  }
   const event = await approve(account, template)
   upload?.signal.throwIfAborted()
   if (action === 'vote') verifyOpen(row)
@@ -166,6 +213,7 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.action === 'settings' || request.action === 'localSettings') return updateSettings(request)
   if (request.action === 'cancel') {
     if (!account) reset()
     return
