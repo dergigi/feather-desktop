@@ -71,23 +71,36 @@ Item {
 
     readonly property color base: pulsing ? Qt.tint("#ffb300", Qt.rgba(1, 244/255, 191/255, glow))
         : confirmed ? "#ffb300" : quick ? session.blue : tint
-    Shape {
+    // Use the ordinary clipped icon for idle rows. Only the animated
+    // gradient needs a shape, which can paint past a software viewport.
+    ControlsImpl.IconImage {
+        anchors.centerIn: parent
+        visible: !effect.active
+        sourceSize: Qt.size(20, 20)
+        source: "qrc:/icons/bolt.svg"
+        color: bolt.base
+    }
+    Loader {
+        id: effect
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
-        scale: (20 / 24) * (1 + 0.18 * bolt.glow)
-        ShapePath {
-            strokeColor: "transparent"
-            fillGradient: LinearGradient {
-                x1: 24 * (-1 + 3 * bolt.sheen)
-                y1: 24
-                x2: x1 + 24 * 0.65
-                y2: 0
-                GradientStop { position: 0; color: bolt.base }
-                GradientStop { position: 0.5; color: Qt.tint(bolt.base, "#e6ffffff") }
-                GradientStop { position: 1; color: bolt.base }
+        active: bolt.pulsing || bolt.sheen >= 0
+        sourceComponent: Shape {
+            preferredRendererType: Shape.CurveRenderer
+            scale: (20 / 24) * (1 + 0.18 * bolt.glow)
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: LinearGradient {
+                    x1: 24 * (-1 + 3 * bolt.sheen)
+                    y1: 24
+                    x2: x1 + 24 * 0.65
+                    y2: 0
+                    GradientStop { position: 0; color: bolt.base }
+                    GradientStop { position: 0.5; color: Qt.tint(bolt.base, "#e6ffffff") }
+                    GradientStop { position: 1; color: bolt.base }
+                }
+                // Material Icons bolt, Google, Apache-2.0. Same path as Android's zap.xml.
+                PathSvg { path: "M11,21h-1l1,-7H7.5c-0.58,0 -0.57,-0.32 -0.38,-0.66C7.31,13 7.17,13.26 7.19,13.22 8.48,10.94 10.42,7.54 13,3h1l-1,7h3.5c0.49,0 0.56,0.33 0.47,0.51l-0.07,0.15C12.96,17.55 11,21 11,21z" }
             }
-            // Material Icons bolt, Google, Apache-2.0. Same path as Android's zap.xml.
-            PathSvg { path: "M11,21h-1l1,-7H7.5c-0.58,0 -0.57,-0.32 -0.38,-0.66C7.31,13 7.17,13.26 7.19,13.22 8.48,10.94 10.42,7.54 13,3h1l-1,7h3.5c0.49,0 0.56,0.33 0.47,0.51l-0.07,0.15C12.96,17.55 11,21 11,21z" }
         }
     }
     ControlsImpl.IconImage {
