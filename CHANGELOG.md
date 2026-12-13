@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-13
+
+### Added
+
+- Add more files to a note, reply or photo post while the first batch uploads. The new files stay on your device until you choose **Upload now** again or **Send**.
+
 ## [0.110.0] - 2026-12-13
 
 ### Added
@@ -1162,7 +1168,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...HEAD
+[0.111.0]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...v0.111.0
 [0.110.0]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...v0.110.0
 [0.109.0]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...v0.109.0
 [0.108.0]: https://github.com/dergigi/feather-desktop/compare/v0.107.0...v0.108.0

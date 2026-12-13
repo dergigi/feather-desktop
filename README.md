@@ -194,6 +194,8 @@ Each draft holds up to 32 attachments. Feather saves local file paths with the d
 
 Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel and keep editing. After **Upload now** finishes, the last file’s size stays visible for four seconds. Feather saves confirmed uploads with the draft and reuses them when you send.
 
+While an upload runs, you can drop or paste more files, press `Ctrl+O`, or share files from your file manager. They stay in the open draft until you choose **Upload now** again or **Send**. Cancelling the upload keeps them in the draft.
+
 In notes and replies, `Ctrl+U` puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
 If one Blossom server accepts the file and others fail, Feather keeps the working link and names the servers that didn’t confirm a copy.
