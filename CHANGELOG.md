@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.157.2] - 2026-12-13
+
+### Fixed
+
+- When two pictures upload to the same Blossom URL, only the last copy counts toward the 32-picture limit. The draft, preview and published photo post now agree on the order.
+
 ## [0.157.1] - 2026-12-13
 
 ### Fixed
@@ -1779,7 +1785,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.2...HEAD
+[0.157.2]: https://github.com/dergigi/feather-desktop/compare/v0.157.1...v0.157.2
 [0.157.1]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...v0.157.1
 [0.157.0]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...v0.157.0
 [0.156.0]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...v0.156.0

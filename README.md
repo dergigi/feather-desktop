@@ -236,7 +236,7 @@ To skip an upload, drop files on **Attach only**. You can also hold `Shift` and 
 
 Pasting an image into Search or the notification filter opens the draft and keeps the image local. Like files copied in a file manager, shared through **Open With → Feather** or restored from a draft, it waits for `Ctrl+U` or **Send**. If you’re signed out, shared files wait in memory until you connect your signer, discard them or quit.
 
-You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
+You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts hold up to 32 pictures. If two uploads return the same Blossom URL, Feather keeps the last copy in the strip and frees up one spot.
 
 If a file is already on Blossom and its link won’t fit, click the copy icon on the thumbnail. You can also press `Ctrl+M`, select the uploaded file and press `Y` to copy its link, even while viewing the local original.
 
