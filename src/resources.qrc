@@ -30,6 +30,7 @@
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>FirstUseHint.qml</file>
+        <file>GalleryActions.qml</file>
         <file>GalleryImage.qml</file>
         <file>GalleryNavigation.qml</file>
         <file>GifOverlay.qml</file>

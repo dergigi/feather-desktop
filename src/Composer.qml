@@ -6,6 +6,7 @@ import QtQuick.Controls.Material as Style
 
 Item {
     id: self
+    signal previewNotice(string message)
     required property IdentityDetails identityDetails
     readonly property color surface: theme.light ? "#f5fafd" : "#18232b"
     required property color ink
@@ -907,6 +908,7 @@ Item {
         id: preview
         account: self.account
         removable: self.removable(preview.file)
+        onNotice: message => self.previewNotice(message)
         onClosed: {
             ++self.previewRevision
             if (self.visible && self.canWrite) field.forceActiveFocus()

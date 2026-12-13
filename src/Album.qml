@@ -47,11 +47,10 @@ Popup {
     readonly property color ink: shade === 1 ? "black" : "white"
     readonly property color surface: theme.light ? "#f0f9ff" : "#172d3a"
     readonly property color tint: theme.light ? "#293945" : "#dceffb"
-    readonly property bool external: current.startsWith("https://")
     readonly property bool pending: galleryBolt.pending || (!!note.id && session.pending("reaction", note.id))
-    readonly property bool paused: (showDescription && !!description) || covered || more.visible || confirm.visible || backend.exporting || pending
+    readonly property bool paused: (showDescription && !!description) || covered || more.busy || backend.exporting || pending
     property bool covered: false
-    readonly property bool ready: visible && !covered && !more.visible && !confirm.visible
+    readonly property bool ready: visible && !covered && !more.busy
     readonly property string current: pictures[index] || ""
     signal action(string command, var note)
     signal moved(int photoIndex)
@@ -78,18 +77,11 @@ Popup {
     function reveal() { controls = true; hide.restart() }
     function toggle() { if (controls) controls = false; else reveal() }
     function contrast() { shade = (shade + 1) % 3; reveal() }
-    function copyLink() { streamCache.copy(current); copied() }
     signal copied()
     signal openFile(bool asShare)
-    function saveAll() {
-        if (backend.exporting || pictures.length < 2) return
-        confirm.urls = pictures.slice()
-        confirm.open()
-    }
     onClosed: {
         backend.stopAlbumSave()
-        more.close()
-        confirm.close()
+        more.dismiss()
         showDescription = false
         gridKeys = []
         pictures = []
@@ -127,14 +119,6 @@ Popup {
     Key { sequence: "Shift+Up"; onActivated: canvas.dim(canvas.brightness + 10) }
     Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
     Key { sequence: "R"; onActivated: canvas.retry() }
-    Key { sequence: "Y"; onActivated: album.copyLink() }
-    Key { sequence: "Alt+M"; onActivated: { album.reveal(); more.open() } }
-    Key { sequence: "O"; enabled: album.ready && album.external; onActivated: Qt.openUrlExternally(album.current) }
-    Key { sequence: "Alt+O"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile(false) }
-    Key { sequence: "Ctrl+Shift+S"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile(true) }
-    Key { sequence: "Ctrl+C"; enabled: album.ready && !backend.exporting; onActivated: backend.copyPhoto(album.current) }
-    Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
-    Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
     Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
     Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
@@ -255,42 +239,18 @@ Popup {
                     id: overflow
                     symbol: "overflow"; hint: qsTr("More image actions")
                     onClicked: more.open()
-                    Menu {
+                    GalleryActions {
                         id: more
-                        width: 232
-                        background: Rectangle { radius: 16; color: album.surface }
-                        y: overflow.height
-                        x: overflow.width - width
-                        MenuItem {
-                            text: album.showDescription ? qsTr("Hide description") : qsTr("Show description")
-                            enabled: !!album.description
-                            icon.source: "qrc:/icons/info.svg"
-                            onTriggered: album.toggleDescription()
-                        }
-                        MenuItem {
-                            text: qsTr("Save all images")
-                            enabled: album.pictures.length > 1 && !backend.exporting
-                            icon.source: "qrc:/icons/save.svg"
-                            onTriggered: album.saveAll()
-                        }
-                        MenuItem {
-                            visible: Qt.platform.os === "linux"
-                            enabled: !backend.exporting
-                            text: qsTr("Open in another app")
-                            icon.source: "qrc:/icons/external.svg"
-                            onTriggered: album.openFile(false)
-                        }
-                        MenuItem {
-                            text: qsTr("Copy image link")
-                            icon.source: "qrc:/icons/link.svg"
-                            onTriggered: album.copyLink()
-                        }
-                        MenuItem {
-                            text: qsTr("Open in browser")
-                            icon.source: "qrc:/icons/external.svg"
-                            enabled: album.external
-                            onTriggered: Qt.openUrlExternally(album.current)
-                        }
+                        available: album.visible && !album.covered
+                        source: album.current
+                        pictures: album.pictures
+                        surface: album.surface
+                        hasDescription: !!album.description
+                        showingDescription: album.showDescription
+                        onToggleDescription: album.toggleDescription()
+                        onCopied: album.copied()
+                        onOpenFile: asShare => album.openFile(asShare)
+                        onReveal: album.reveal()
                     }
                 }
             }
@@ -384,30 +344,5 @@ Popup {
             }
             Tool { social: true; symbol: "chat"; hint: qsTr("Open thread"); onClicked: album.action("thread", album.note) }
         }
-    }
-    Dialog {
-        id: confirm
-        implicitHeight: visible ? implicitHeaderHeight + topPadding + implicitContentHeight
-            + bottomPadding + implicitFooterHeight + 2 * spacing : 0
-        property var urls: []
-        anchors.centerIn: parent
-        width: Math.min(380, album.width - 32)
-        modal: true
-        focus: true
-        background: Rectangle { radius: 24; color: theme.light ? "#ffffff" : "#10171c" }
-        title: qsTr("Save all images?")
-        onOpened: standardButton(Dialog.Save).forceActiveFocus()
-        Shortcut {
-            sequences: ["Return", "Enter"]
-            enabled: confirm.visible && confirm.standardButton(Dialog.Save).activeFocus
-            onActivated: confirm.accept()
-        }
-        standardButtons: Dialog.Save | Dialog.Cancel
-        contentItem: Label {
-            text: qsTr("Save %1 images to Pictures/Feather? Feather will download any missing images.").arg(confirm.urls.length)
-            wrapMode: Text.Wrap
-        }
-        onAccepted: if (album.visible && !backend.exporting) backend.savePhotos(urls)
-        onClosed: urls = []
     }
 }

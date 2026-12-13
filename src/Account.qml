@@ -1065,6 +1065,7 @@ Item {
                 blue: self.blue
                 uploadingDraft: self.uploadingDraft
                 onUploadNow: files => self.uploadDraft(files)
+                onPreviewNotice: message => self.actionNotice(message, false, "")
                 onSubmit: self.submit()
                 onWarning: message => self.message = message
                 onCancelUpload: {

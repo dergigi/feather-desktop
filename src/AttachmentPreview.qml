@@ -24,7 +24,20 @@ Popup {
     readonly property bool video: serverCopy && receipt ? (receipt.mime || "").startsWith("video/") : !!file.video
     readonly property bool photo: visible && !video
     readonly property bool linked: serverCopy || !!file.linked || !!file.gif
+    readonly property bool publicPhoto: photo && linked && !!source
+    readonly property bool ready: visible && !more.busy && !apps.visible
+    signal notice(string message)
     property bool controls: true
+    function publicPictures() {
+        const urls = new Set()
+        for (const item of files) {
+            if (item.video || item.upload?.mime?.startsWith("video/")) continue
+            if (item.upload) urls.add(uploadedSource(item.upload))
+            else if (item.gif) urls.add(item.gif.url)
+            else if (item.linked) urls.add(item.source)
+        }
+        return Array.from(urls)
+    }
     signal removeRequested(var entry)
     parent: Overlay.overlay
     width: parent ? parent.width : 0
@@ -67,22 +80,25 @@ Popup {
         removeRequested(entry)
     }
     onClosed: {
+        more.dismiss()
+        apps.close()
+        backend.stopAlbumSave()
         switched = false
         files = []
         picture.brightness = 100
         shade = 0
     }
-    component Key: Shortcut { enabled: preview.visible }
+    component Key: Shortcut { enabled: preview.ready }
     Key { sequence: "Left"; onActivated: preview.step(-1) }
     Key { sequence: "Right"; onActivated: preview.step(1) }
     Shortcut {
         sequence: "B"
-        enabled: preview.visible && !!preview.receipt
+        enabled: preview.ready && !!preview.receipt
         autoRepeat: false
         onActivated: preview.toggleCopy()
     }
     Key { sequence: "Delete"; autoRepeat: false; onActivated: preview.removeCurrent() }
-    component PhotoKey: Shortcut { enabled: preview.photo }
+    component PhotoKey: Shortcut { enabled: preview.photo && preview.ready }
     PhotoKey { sequence: "Space"; onActivated: preview.controls = !preview.controls }
     PhotoKey { sequence: "D"; onActivated: preview.contrast() }
     PhotoKey { sequence: "Shift+Up"; onActivated: picture.dim(picture.brightness + 10) }
@@ -99,7 +115,7 @@ Popup {
         id: picture
         anchors.fill: parent
         visible: preview.photo
-        available: preview.photo
+        available: preview.photo && preview.ready
         localFile: !preview.linked
         url: preview.photo ? preview.source : ""
         onToggleControls: preview.controls = !preview.controls
@@ -140,8 +156,19 @@ Popup {
         ToolTip.text: hint
         ToolTip.visible: hovered
         ToolTip.delay: 350
-        implicitWidth: 48
+        implicitWidth: preview.publicPhoto && preview.width < 500 ? 40 : 48
         implicitHeight: 48
+    }
+    AppPicker {
+        id: apps
+        uri: preview.publicPhoto ? "image:" + preview.source : ""
+        webLink: ""
+        shareTitle: ""
+        panel: theme.light ? "#f5fafd" : "#18232b"
+        ink: theme.light ? "#10171c" : "#f0f9ff"
+        accent: theme.light ? "#2479a9" : "#79c4f2"
+        onPrepareFile: backend.openPhoto(preview.source)
+        onNotice: message => preview.notice(message)
     }
     GalleryNavigation {
         count: preview.photo && preview.controls ? preview.files.length : 0
@@ -193,11 +220,43 @@ Popup {
             }
             Tool { hint: qsTr("Switch background") + " (D)"; symbol: "contrast"; visible: preview.photo
                 onClicked: preview.contrast() }
+            Tool {
+                visible: preview.publicPhoto
+                enabled: !backend.exporting || backend.albumTotal > 0
+                symbol: backend.albumTotal ? "close" : "save"
+                hint: backend.albumTotal ? qsTr("Stop saving images") : qsTr("Save image")
+                onClicked: backend.albumTotal ? backend.stopAlbumSave() : backend.savePhoto(preview.source)
+            }
+            Tool {
+                visible: preview.publicPhoto
+                enabled: !backend.exporting
+                readonly property bool share: Qt.platform.os === "linux"
+                symbol: share ? "share" : "copy"
+                hint: share ? qsTr("Share image") : qsTr("Copy image file")
+                onClicked: share ? apps.show(true) : backend.copyPhoto(preview.source)
+            }
             Tool { hint: qsTr("Previous attachment"); symbol: "previous"; visible: preview.video && preview.files.length > 1
                 enabled: preview.index > 0; onClicked: preview.step(-1) }
             Label { text: (preview.index + 1) + " / " + preview.files.length; color: "white"; visible: preview.video && preview.files.length > 1 }
             Tool { hint: qsTr("Next attachment"); symbol: "next"; visible: preview.video && preview.files.length > 1
                 enabled: preview.index + 1 < preview.files.length; onClicked: preview.step(1) }
+            Tool {
+                visible: preview.publicPhoto
+                hint: qsTr("More image actions")
+                symbol: "overflow"
+                onClicked: more.open()
+                GalleryActions {
+                    id: more
+                    available: preview.publicPhoto && !apps.visible
+                    source: preview.source
+                    link: preview.serverCopy ? preview.receipt.url : preview.source
+                    pictures: preview.publicPhoto ? preview.publicPictures() : []
+                    surface: apps.panel
+                    onCopied: preview.notice(qsTr("Copied"))
+                    onOpenFile: asShare => apps.show(asShare)
+                    onReveal: preview.controls = true
+                }
+            }
             Tool { visible: preview.removable; hint: qsTr("Remove from draft"); symbol: "trash"; onClicked: preview.removeCurrent() }
         }
     }
