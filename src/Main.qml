@@ -3455,6 +3455,7 @@ ApplicationWindow {
                         ["N / R", qsTr("New note / reply")],
                         ["Shift+Q", qsTr("Quote post")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
+                        ["Ctrl+U", qsTr("Upload attachments while writing")],
                         ["Ctrl+V", qsTr("Paste a Nostr link or files")],
                         ["Ctrl+G", qsTr("Add a GIF while writing")],
                         ["Ctrl+M", qsTr("Preview draft attachments and links")],

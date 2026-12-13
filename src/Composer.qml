@@ -43,6 +43,11 @@ Item {
     readonly property bool canSend: editable && text.length <= 8000 && !sensitive
         && (media.length > 0 || (!picture && text.trim().length > 0))
     readonly property bool uploading: busy && (progress.stage === "mining" || (attachments.length > 0 && progress.stage !== "signing"))
+    required property bool uploadingDraft
+    readonly property bool canWrite: ready && (!busy || uploadingDraft)
+    readonly property bool pendingFiles: attachments.some(file => !file.upload)
+    readonly property bool canUpload: editable && pendingFiles && !sensitive && text.length <= 8000
+    signal uploadNow()
     signal submit()
     signal cancelUpload()
     signal warning(string message)
@@ -271,6 +276,12 @@ Item {
         onActivated: gifPicker.open()
     }
     Shortcut {
+        sequence: "Ctrl+U"
+        autoRepeat: false
+        enabled: self.visible && self.canUpload && !preview.visible && !gifPicker.visible
+        onActivated: self.uploadNow()
+    }
+    Shortcut {
         sequence: "Ctrl+O"
         enabled: self.visible && self.editable && !preview.visible && !gifPicker.visible
         onActivated: attachmentPicker.open(self.picture)
@@ -485,7 +496,7 @@ Item {
                     }
                     TextArea {
                         id: field
-                        readOnly: !self.editable
+                        readOnly: !self.canWrite
                         Accessible.name: self.picture ? qsTr("Add a caption…")
                             : self.target === "compose" ? qsTr("Write a note") : qsTr("Write a reply")
                         leftPadding: 16
@@ -528,7 +539,7 @@ Item {
             editor: field
             accent: self.blue
             Layout.fillWidth: true
-            available: self.visible && self.editable && !self.sensitive && !preview.visible && !gifPicker.visible
+            available: self.visible && self.canWrite && !self.sensitive && !preview.visible && !gifPicker.visible
             onWarn: message => self.warning(message)
         }
         Label {
@@ -539,6 +550,29 @@ Item {
                                  : qsTr("%1 of 8,000 characters").arg(self.text.length)
             color: self.ink
             wrapMode: Text.Wrap
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: !self.busy && self.attachments.length > 0
+            Label {
+                Layout.fillWidth: true
+                color: self.ink
+                opacity: 0.8
+                wrapMode: Text.Wrap
+                text: self.pendingFiles ? qsTr("Files become public on Blossom when you upload or send.")
+                                        : qsTr("Files uploaded to Blossom. Your draft is still private.")
+            }
+            Button {
+                visible: self.pendingFiles
+                enabled: self.canUpload
+                text: qsTr("Upload now")
+                ToolTip.text: Accessible.name + " (Ctrl+U)"
+                ToolTip.visible: hovered
+                onClicked: {
+                    field.forceActiveFocus()
+                    self.uploadNow()
+                }
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -565,8 +599,7 @@ Item {
                 wrapMode: Text.Wrap
                 color: self.ink
                 opacity: 0.8
-                text: self.picture ? "" : self.busy ? self.status() : self.attachments.length
-                    ? qsTr("Files upload to your Blossom servers when you send.")
+                text: self.picture ? "" : self.busy ? self.status()
                     : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
             }
             ToolButton {
@@ -591,8 +624,7 @@ Item {
             ToolButton {
                 enabled: self.canSend
                 Accessible.name: qsTr("Send")
-                ToolTip.text: qsTr("Send (Ctrl+Enter)") + (self.picture && self.attachments.length
-                    ? "\n" + qsTr("Files upload to your Blossom servers when you send.") : "")
+                ToolTip.text: qsTr("Send (Ctrl+Enter)")
                 ToolTip.visible: hovered
                 BusyIndicator {
                     anchors.centerIn: parent

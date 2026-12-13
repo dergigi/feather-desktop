@@ -40,6 +40,7 @@ Item {
     property var row: ({})
     property string message: ""
     property string code: ""
+    property bool uploadingDraft: false
     property bool awaitingBridge: false
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
@@ -194,6 +195,17 @@ Item {
     function quickRepost(target) {
         if (active || !target?.id || pending("repost", target.id)) return
         submitSocial(target, target.ownRepost ? "undoRepost" : "repost")
+    }
+    function uploadDraft() {
+        if (!bridge || bridge.preview || busy || !writing || !editor.canUpload || editor.account !== pubkey) return
+        editor.save()
+        editor.progress = ({})
+        editor.cancelling = false
+        message = ""
+        uploadingDraft = true
+        awaitingBridge = true
+        bridge.send({action: "uploadDraft", owner: editor.account, picture: editor.picture,
+                     attachments: editor.attachments, outbox: backend.profile.outbox || []})
     }
     function send(action, value = "") {
         if (!bridge || busy) return
@@ -379,6 +391,8 @@ Item {
             }
             self.preparingQr = false
             self.awaitingBridge = false
+            self.uploadingDraft = false
+            if (data.uploaded) return
             if (data.missing) {
                 if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
                 else self.createList = true
@@ -890,6 +904,8 @@ Item {
                 busy: self.busy
                 ink: self.ink
                 blue: self.blue
+                uploadingDraft: self.uploadingDraft
+                onUploadNow: self.uploadDraft()
                 onSubmit: self.submit()
                 onWarning: message => self.message = message
                 onCancelUpload: {
