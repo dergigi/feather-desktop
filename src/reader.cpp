@@ -319,6 +319,14 @@ void Reader::showSensitive(bool enabled) {
     update();
 }
 
+void Reader::cacheProfile(const QJsonObject &raw) {
+    if (account.isEmpty()) return;
+    const auto event = Nostr::verify(raw);
+    if (event.kind != 0 || event.id.isEmpty()) return;
+    retain(event);
+    if (!flush->isActive()) flush->start(1800);
+}
+
 void Reader::published(const QJsonObject &raw) {
     if (account.isEmpty() || cache.contains(raw["id"].toString())) return;
     auto event = Nostr::verify(raw);
@@ -434,7 +442,7 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("time", event.time);
     result.insert("text", event.text);
     result.insert("photo", safeImage(event.photo));
-    result.insert(Content::presentation(event, mode == "thread" && target == event.id));
+    result.insert(Content::presentation(event, mode == "thread" && (target == event.id || target == event.address)));
     result.insert("saved", saved.contains(event.id));
     return result;
 }
@@ -626,8 +634,17 @@ void Reader::update() {
     }
 
     QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
+    QString threadId;
     if (mode == "thread") {
-        QString id = target;
+        threadId = target;
+        if (!Nostr::isId(target)) {
+            threadId = latestVersion.value(target);
+            filters.insert("address", {QJsonObject{
+                {"kinds", QJsonArray{target.section(':', 0, 0).toInt()}},
+                {"authors", QJsonArray{target.section(':', 1, 1)}},
+                {"#d", QJsonArray{target.section(':', 2)}}, {"limit", 1}}});
+        }
+        QString id = threadId;
         QSet<QString> visited;
         while (!id.isEmpty() && !visited.contains(id) && visited.size() < 32) {
             visited.insert(id);
@@ -642,15 +659,15 @@ void Reader::update() {
             visible.prepend(e);
             id = parentId(e);
         }
-        QJsonArray ids{target};
-        if (cache.contains(target) && !cache.value(target).root.isEmpty())
-            ids.append(cache.value(target).root);
+        QJsonArray ids{threadId};
+        if (cache.contains(threadId) && !cache.value(threadId).root.isEmpty())
+            ids.append(cache.value(threadId).root);
         QJsonArray children{QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", ids}, {"limit", 320}}};
-        const auto scope = cache.value(target);
+        const auto scope = cache.value(threadId);
         const auto address = scope.address.isEmpty() ? scope.rootAddress : scope.address;
         if (!address.isEmpty())
             children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {"#a", QJsonArray{address}}, {"limit", 320}});
-        filters.insert("children", children);
+        if (!threadId.isEmpty()) filters.insert("children", children);
         auto appendChildren = [&](auto &&self, const QString &parent) -> void {
             auto children = replies.value(parent);
             std::sort(children.begin(), children.end(), [](const auto &a, const auto &b) { return newer(b, a); });
@@ -662,8 +679,8 @@ void Reader::update() {
                 self(self, e.id);
             }
         };
-        if (cache.contains(target) && !hidden.contains(target))
-            appendChildren(appendChildren, target);
+        if (cache.contains(threadId) && !hidden.contains(threadId))
+            appendChildren(appendChildren, threadId);
     } else {
         if (profile) authors = {target};
         if (mode == "home" || mode == "profile") {
@@ -918,6 +935,7 @@ void Reader::update() {
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
         [this](auto *socket) { return !pollRoutes.contains(socket->requestUrl()) && socket->state() == QAbstractSocket::ConnectedState; });
     auto header = identity(profile ? target : account);
+    header["threadId"] = threadId;
     header["lists"] = lists;
     header["locked"] = locked;
     header["following"] = sorted(contacts);

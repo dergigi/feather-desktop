@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QtEndian>
+#include <QUrl>
 #include <secp256k1_schnorrsig.h>
 
 namespace Nostr {
@@ -190,9 +191,16 @@ QString encode(const QString &hex, bool profile) {
 }
 
 Reference decode(QString text) {
+    if (text.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) {
+        const QUrl url(text, QUrl::StrictMode);
+        if (!url.isValid() || url.host() != "attestr.xyz" || url.port(443) != 443 || !url.userInfo().isEmpty()
+            || !url.path().startsWith("/attestations/naddr1")) return {};
+        const auto ref = decode(url.path().mid(14));
+        return ref.address.startsWith("31871:") ? ref : Reference{};
+    }
     if (text.startsWith("nostr:", Qt::CaseInsensitive))
         text.remove(0, 6);
-    if (text.size() > 2048 || (text != text.toLower() && text != text.toUpper()))
+    if (text.size() > 8192 || (text != text.toLower() && text != text.toUpper()))
         return {};
     const auto raw = text.toLower().toLatin1();
     const auto hrp = raw.left(raw.indexOf('1'));

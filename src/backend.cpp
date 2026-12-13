@@ -13,6 +13,7 @@ Backend::Backend(QObject *parent)
 }
 
 Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
+    connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
     connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
     reader->moveToThread(&thread);
@@ -42,6 +43,7 @@ void Backend::login(QString key) {
     logout();
     if (Nostr::isId(key)) {
         account = key;
+        search.session(key);
         if (media) media->session(key);
         visit("home");
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
@@ -52,6 +54,7 @@ void Backend::login(QString key) {
 
 void Backend::logout() {
     ++generation;
+    search.session({});
     if (media) media->session({});
     QMetaObject::invokeMethod(reader, &Reader::stop);
     beginResetModel();
@@ -88,20 +91,29 @@ void Backend::unlock(QString eventId, QVariantList tags) {
 void Backend::visit(QString view, QString target) {
     if (account.isEmpty())
         return;
+    QString address;
     if (view == "search") {
-        target = target.trimmed().left(2048);
+        target = target.trimmed().left(8192);
         if (target.isEmpty() || target.contains("nsec1", Qt::CaseInsensitive))
             return;
         const auto ref = Nostr::decode(target);
         if (!ref.key.isEmpty()) {
             view = ref.profile ? "profile" : "thread";
             target = ref.key;
+        } else if (!ref.address.isEmpty()) {
+            view = "thread";
+            address = ref.address;
         }
     }
-    if ((view == "thread" || view == "profile") && !Nostr::isId(target))
-        return;
+    if (view == "profile" && !Nostr::isId(target)) return;
+    if (view == "thread" && !Nostr::isId(target)) {
+        // Keep the original NIP-19 link in history for Back and refresh.
+        if (address.isEmpty()) address = Nostr::decode(target).address;
+        if (address.isEmpty()) return;
+    }
     page = view;
     argument = target;
+    if (!address.isEmpty()) target = address;
     const auto serial = ++generation;
     QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target] {
         worker->visit(serial, key, view, target);
@@ -172,7 +184,7 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
     static const QRegularExpression link(
-        R"((?:https://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
+        R"((?:https://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
     QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
     int last = 0;
     for (auto it = link.globalMatch(text); it.hasNext();) {
@@ -181,7 +193,7 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
         const auto url = match.captured();
         const auto ref = Nostr::decode(url);
         const auto caption = mentions.contains(url) ? "@" + mentions.value(url).toString()
-                            : ref.key.isEmpty() ? url : url.mid(6, 14) + "…";
+                            : ref.key.isEmpty() && ref.address.isEmpty() ? url : url.mid(6, 14) + "…";
         html += "<a style=\"text-decoration:none;color:" + linkColor.name() + "\" href=\""
             + url.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
         last = match.capturedEnd();

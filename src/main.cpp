@@ -43,6 +43,7 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
+    engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
     engine.rootContext()->setContextProperty("streamCache", &streamCache);

@@ -18,6 +18,7 @@ public:
     void unlock(QString eventId, QJsonArray privateTags);
     void requestContacts(QStringList keys);
     void showSensitive(bool enabled);
+    void cacheProfile(const QJsonObject &raw);
     void published(const QJsonObject &raw);
     void more(qint64 oldest);
     void focusIndex(int index);

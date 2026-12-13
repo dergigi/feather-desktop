@@ -1,5 +1,6 @@
 #pragma once
 #include "reader.h"
+#include "profilesearch.h"
 #include "media.h"
 #include <QPointer>
 #include <QAbstractListModel>
@@ -19,6 +20,7 @@ public:
     explicit Backend(QObject *parent = nullptr);
     Backend(QString path, QList<QUrl> urls);
     ~Backend() override;
+    ProfileSearch *profileSearch() { return &search; }
     void setupMedia(QQmlEngine &engine, const QString &path = {});
     Q_INVOKABLE QString imageSource(QString url) const { return MediaProvider::source(account, url); }
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
@@ -36,6 +38,7 @@ public:
     QVariantMap profile() const { return metadata; }
     Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE bool isAddress(QString link) const { return !Nostr::decode(link).address.isEmpty(); }
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
     Q_INVOKABLE void savePhoto(const QString &url);
@@ -59,6 +62,7 @@ private:
     int generation = 0, displayedGeneration = -1;
     bool allowSensitive = false, connected = false, failed = false;
     QPointer<MediaProvider> media;
+    ProfileSearch search;
     Reader *reader;
     QThread thread;
 };
