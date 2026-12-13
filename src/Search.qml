@@ -234,7 +234,14 @@ Popup {
             clip: true
             ScrollBar.vertical: ScrollBar {}
             model: sheet.matches
+            readonly property var selectedRow: currentItem
+            Shortcut {
+                sequence: "Alt+I"
+                enabled: sheet.visible && !sheet.identityDetails.visible && !!rows.selectedRow?.identity?.visible && rows.selectedRow.identity.exposed
+                onActivated: rows.selectedRow.identity.click()
+            }
             delegate: ItemDelegate {
+                readonly property IdentityBadge identity: claimBadge
                 id: row
                 required property var modelData
                 required property int index
@@ -317,11 +324,6 @@ Popup {
                         claim: row.modelData.nip05 || ""
                         author: row.modelData.author
                         exposed: sheet.visible && row.y + row.height > rows.contentY && row.y < rows.contentY + rows.height
-                        Shortcut {
-                            sequence: "Alt+I"
-                            enabled: claimBadge.visible && claimBadge.exposed && row.highlighted && !sheet.identityDetails.visible
-                            onActivated: claimBadge.click()
-                        }
                     }
                     ControlsImpl.IconImage {
                         source: row.following ? "qrc:/icons/person-check.svg" : "qrc:/icons/person.svg"

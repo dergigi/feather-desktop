@@ -89,7 +89,14 @@ ColumnLayout {
         clip: true
         keyNavigationWraps: true
         boundsBehavior: Flickable.StopAtBounds
+        readonly property var selectedRow: currentItem
+        Shortcut {
+            sequence: "Alt+I"
+            enabled: picker.visible && !picker.identityDetails.visible && !!people.selectedRow?.identity?.visible && people.selectedRow.identity.exposed
+            onActivated: people.selectedRow.identity.click()
+        }
         delegate: ItemDelegate {
+            readonly property IdentityBadge identity: claimBadge
             id: row
             required property int index
             required property var modelData
@@ -129,11 +136,6 @@ ColumnLayout {
                     claim: row.modelData.nip05 || ""
                     author: row.modelData.author
                     exposed: picker.visible && row.y + row.height > people.contentY && row.y < people.contentY + people.height
-                    Shortcut {
-                        sequence: "Alt+I"
-                        enabled: claimBadge.visible && claimBadge.exposed && row.highlighted && !picker.identityDetails.visible
-                        onActivated: claimBadge.click()
-                    }
                 }
                 ControlsImpl.IconImage {
                     readonly property bool following: !!backend.profile.following?.includes(row.modelData.author)

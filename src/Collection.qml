@@ -77,7 +77,14 @@ Column {
         Keys.onReturnPressed: root.visit(root.entries[currentIndex])
         Keys.onEnterPressed: root.visit(root.entries[currentIndex])
         ScrollBar.vertical: ScrollBar { policy: rows.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        readonly property var selectedRow: currentItem
+        Shortcut {
+            sequence: "Alt+I"
+            enabled: root.expanded && root.foreground && !!rows.selectedRow?.identity?.visible && rows.selectedRow.identity.exposed
+            onActivated: rows.selectedRow.identity.click()
+        }
         delegate: ItemDelegate {
+            readonly property IdentityBadge identity: claimBadge
             id: item
             required property int index
             readonly property var entry: root.entries[index] || ({})
@@ -161,11 +168,6 @@ Column {
                     readonly property real claimY: root.outerTop + rows.y + offset
                     exposed: root.foreground && offset + item.height > 0 && offset < rows.height
                         && claimY < root.outerHeight && claimY + item.height > root.covered
-                    Shortcut {
-                        sequence: "Alt+I"
-                        enabled: claimBadge.visible && claimBadge.exposed && root.expanded && item.ListView.isCurrentItem
-                        onActivated: claimBadge.click()
-                    }
                 }
                 ToolButton {
                     visible: root.people
