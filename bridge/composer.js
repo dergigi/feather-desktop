@@ -6,7 +6,12 @@ function references(tags, text) {
   function add(name, value, ...extra) {
     if (!tags.some(tag => tag[0] === name && tag[1] === value)) tags.push([name, value, ...extra])
   }
-  for (const match of text.matchAll(/(?:^|\s)#([\p{L}\p{M}\p{N}_]+)/gu)) add('t', match[1].toLowerCase())
+  // Consume links first so a URL fragment never becomes a public hashtag.
+  // Match the reader's Unicode boundaries, including joined emoji and flag tags.
+  const tokens = /(?:https?:\/\/|blossom:)[^\s<>"']+|(?<![\p{L}\p{N}\p{M}\p{So}\p{Sk}_\/])#[\p{L}\p{N}\p{So}_][\p{L}\p{N}\p{M}\p{So}\p{Sk}_\u{200D}\u{E0020}-\u{E007F}]*/giu
+  for (const [token] of text.matchAll(tokens)) {
+    if (token.startsWith('#')) add('t', token.slice(1).toLowerCase())
+  }
   for (const match of text.matchAll(/\b(?:nostr:((?:note|nevent)1[a-z0-9]{6,2048})|(?:nostr:)?((?:npub|nprofile)1[a-z0-9]{6,2048}))\b/gi)) {
     try {
       const { type, data } = decode(match[1] || match[2])

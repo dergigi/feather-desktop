@@ -9,8 +9,10 @@
 #include <algorithm>
 
 const QRegularExpression &LinkLayout::tokens() {
+    // Keep hashtag boundaries in sync with bridge/composer.js and Android NostrContent.
     static const QRegularExpression link(
-        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+)",
+        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|)"
+        R"((?<![\p{L}\p{N}\p{M}\p{So}\p{Sk}_/])#[\p{L}\p{N}\p{So}_][\p{L}\p{N}\p{M}\p{So}\p{Sk}_\x{200D}\x{E0020}-\x{E007F}]*)",
         QRegularExpression::CaseInsensitiveOption);
     return link;
 }
