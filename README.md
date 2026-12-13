@@ -108,6 +108,8 @@ In Posts, you’ll see up to three notes together when someone continues their o
 
 Press `Shift+Home` to bring the post you opened back to the top of the window. If you visit a profile or another conversation, press `Backspace` to pick up where you left off.
 
+In [Replies](docs/reply-context.png), the line above a reply shows who wrote the original post and a few words from it. Click that line or press `Alt+Up` to open the post. If the reply is about a web page, Feather shows the URL and opens it in your browser only when you follow it.
+
 Follow the [line between avatars](docs/conversation.png) to read one exchange. A break in the line marks another branch. Press `.` on three dots to see more replies or load earlier notes. Feather remembers the last eight conversations on this device so you can reopen them while the relays catch up. Some replies may still be missing.
 
 A crossed-out person marks a muted account. A crossed-out speech bubble marks a muted phrase. Direct replies that match either filter appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. Revealing one reply leaves your filters in place.
@@ -407,6 +409,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `J` / `K` or `↓` / `↑` | Next / previous note |
 | `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
 | `Home` | Return to your place in Posts from another main tab |
+| `Alt+Up` | Open the post or web page shown above a reply |
 | `Shift+Home` | Return to the post that opened the thread |
 | `Alt+M` | Show thread or profile actions |
 | `Ctrl+Shift+S` | Share the opening post or profile |

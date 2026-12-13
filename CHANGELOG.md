@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-13
+
+### Added
+
+- Replies show the original author and a short excerpt. An icon marks photos, videos, audio, articles and highlights. Click the preview or press `Alt+Up` to open the post.
+
+### Fixed
+
+- Comments on web pages now appear in Replies. When the author includes an HTTPS link to the page, you can open it in your browser.
+
 ## [0.81.0] - 2026-12-13
 
 ### Added
@@ -874,7 +884,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...HEAD
+[0.82.0]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...v0.80.0
 [0.79.0]: https://github.com/dergigi/feather-desktop/compare/v0.78.0...v0.79.0
