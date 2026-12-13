@@ -168,6 +168,8 @@ Use `Ctrl+C` to paste the original file into another app. Feather keeps a privat
 
 Press `N` to write a note. On someone else’s profile, Feather starts the note with their @mention. In Photos, `N` opens a separate photo draft. Use the plus tile or `Ctrl+O` to add pictures. The caption is optional.
 
+Press `R` to reply. Above the editor, you’ll see the author and a line from the post. When you attach a file, the reply window grows to make room for it. In a short window, Feather shrinks the thumbnail instead.
+
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
 Press `Ctrl+M` while writing to preview your attachments. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.

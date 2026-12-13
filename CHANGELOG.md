@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-13
+
+### Changed
+
+- The reply editor shows the same author, excerpt and media icon you see in Replies. A photo’s caption appears without the image URL.
+- Attaching a file gives the reply editor more room. In short windows the thumbnail shrinks so you can still see what you’re typing.
+
+### Fixed
+
+- Pressing `Ctrl+Enter` before a draft is ready to send no longer inserts a blank line. Pressing `Ctrl+N` while writing leaves your draft in place.
+
 ## [0.82.0] - 2026-12-13
 
 ### Added
@@ -884,7 +895,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...HEAD
+[0.83.0]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/dergigi/feather-desktop/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/dergigi/feather-desktop/compare/v0.79.0...v0.80.0
