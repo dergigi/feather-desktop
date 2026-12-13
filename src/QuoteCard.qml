@@ -13,17 +13,24 @@ Rectangle {
     required property bool selected
     required property real unit
     required property bool previews
+    property bool carousel: false
+    property string rememberedUrl: ""
+    property string galleryNote: ""
+    property string galleryUrl: ""
+    signal photoSelected(string url)
+    readonly property Photos pictures: media.firstPhoto >= 0 && media.firstPhoto < media.count
+        ? (media.itemAt(media.firstPhoto) as Loader)?.item as Photos : null
     signal activated()
     signal navigate(string key)
     signal profile(string key)
     signal link(string url)
-    signal gallery(string url)
+    signal openGallery(string url)
     signal textSelected(var row, var editor)
     signal contextHandled()
     signal contextRequested(var row, var editor, string link)
     signal copied()
 
-    implicitHeight: excerpt.implicitHeight + 28
+    implicitHeight: excerpt.implicitHeight + 32
     radius: 20
     Accessible.role: Accessible.Button
     Accessible.description: entry.unresolved ? qsTr("Open referenced post") : ""
@@ -37,7 +44,7 @@ Rectangle {
     }
     Column {
         id: excerpt
-        x: 16; y: 14
+        x: 16; y: 16
         width: parent.width - 32
         spacing: 12
         Loader {
@@ -82,7 +89,7 @@ Rectangle {
                 selected: card.selected
                 compact: true
                 unit: card.unit
-                onGallery: url => card.gallery(url)
+                onGallery: url => card.openGallery(url)
             }
         }
         Loader {
@@ -108,7 +115,7 @@ Rectangle {
                 unit: card.unit
                 onThread: card.activated()
                 onProfile: key => card.profile(key)
-                onGallery: (photos, index) => card.gallery(photos[index])
+                onGallery: (photos, index) => card.openGallery(photos[index])
             }
         }
         Loader {
@@ -120,7 +127,7 @@ Rectangle {
                 onContextHandled: card.contextHandled()
                 onContextRequested: (editor, link) => card.contextRequested(card.entry, editor, link)
                 onCopied: card.copied()
-                previewLines: 8
+                previewLines: card.entry.expandedQuote ? 0 : 8
                 interactiveFold: false
                 unit: card.unit
                 previews: card.previews
@@ -130,41 +137,69 @@ Rectangle {
                 controller: card.controller
                 selected: card.selected
                 onActivated: card.activated()
-                onGallery: url => card.gallery(url)
+                onGallery: url => card.openGallery(url)
                 onNavigate: link => card.link(link)
             }
         }
-        Loader {
-            width: parent.width
-            active: !article.active && !!card.entry.photos?.length
-            visible: active
-            sourceComponent: Photos {
-                viewport: card.controller.viewport
-                delegateItem: card.delegateItem
-                foreground: card.controller.available
-                noteId: card.entry.id
-                mediaInfo: card.entry.mediaInfo || ({})
-                photos: card.entry.photos || []
-                carousel: false
-                onOpen: index => card.gallery(photos[index])
+        Repeater {
+            id: media
+            readonly property var blocks: {
+                const note = card.entry
+                if (article.active) return []
+                if (note.blocks) return note.blocks
+                const entries = []
+                if (note.photos?.length) entries.push({type: "photo"})
+                if (note.clip || (note.audio && note.kind !== 1222 && note.kind !== 1244))
+                    entries.push({type: note.clip ? "video" : "audio", key: note.clip || note.audio,
+                                  hls: note.hls, ratio: note.videoRatio, poster: note.poster})
+                return entries
             }
-        }
-        Loader {
-            width: parent.width
-            active: !!card.entry.clip || (!!card.entry.audio && card.entry.kind !== 1222 && card.entry.kind !== 1244)
-            visible: active
-            sourceComponent: Clip {
-                noteId: card.entry.id
-                audioOnly: !card.entry.clip
-                hls: !!card.entry.hls
-                sourceUrl: card.entry.clip || card.entry.audio || ""
-                description: card.entry.mediaInfo?.[sourceUrl]?.alt || ""
-                declaredRatio: card.entry.videoRatio || 0
-                artist: card.entry.name || ""
-                avatar: card.entry.avatar ? backend.imageSource(card.entry.avatar) : ""
-                poster: backend.imageSource(card.entry.poster || "")
-                controller: card.controller
-                selected: card.selected
+            readonly property int firstPhoto: blocks.findIndex(block => block.type === "photo")
+            model: blocks.length
+            delegate: Loader {
+                id: slot
+                required property int index
+                readonly property var block: media.blocks[index] || ({})
+                width: excerpt.width
+                active: !!block.type && !(card.carousel && block.type === "photo" && index !== media.firstPhoto)
+                visible: active
+                sourceComponent: block.type === "photo" ? photosFactory : clipFactory
+                Component {
+                    id: photosFactory
+                    Photos {
+                        viewport: card.controller.viewport
+                        delegateItem: card.delegateItem
+                        foreground: card.controller.available
+                        noteId: card.entry.id
+                        mediaInfo: card.entry.mediaInfo || ({})
+                        readonly property bool single: !card.carousel && slot.block.photoIndex !== undefined
+                        photos: single ? [slot.block.key] : card.entry.photos || []
+                        startIndex: single ? slot.block.photoIndex : 0
+                        total: card.entry.photos?.length || 0
+                        carousel: card.carousel
+                        rememberedUrl: card.rememberedUrl
+                        galleryNote: card.galleryNote
+                        galleryUrl: card.galleryUrl
+                        onSelected: url => card.photoSelected(url)
+                        onOpen: at => card.openGallery(photos[at])
+                    }
+                }
+                Component {
+                    id: clipFactory
+                    Clip {
+                        noteId: card.entry.id
+                        audioOnly: slot.block.type === "audio"
+                        hls: !!slot.block.hls
+                        sourceUrl: slot.block.key || ""
+                        description: card.entry.mediaInfo?.[sourceUrl]?.alt || ""
+                        declaredRatio: slot.block.ratio || 0
+                        artist: card.entry.name || ""
+                        avatar: card.entry.avatar ? backend.imageSource(card.entry.avatar) : ""
+                        poster: backend.imageSource(slot.block.poster || "")
+                        controller: card.controller
+                        selected: card.selected
+                    }
+                }
             }
         }
         Loader {

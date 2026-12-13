@@ -959,7 +959,10 @@ ApplicationWindow {
         } else if (current.photos?.length) showAlbum(current, focusedCell?.photoIndex || 0)
         else {
             const card = [current.reference, ...(current.quotes || [])].find(item => item?.galleryPhotos?.length)
-            if (card) quoteAlbum(card, current.id, card.galleryPhotos[0])
+            if (card) {
+                const at = focusedCell?.post?.pictures?.currentIndex || 0
+                quoteAlbum(card, current.id, card.galleryPhotos[at] || card.galleryPhotos[0])
+            }
         }
     } }
     NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
@@ -1323,6 +1326,11 @@ ApplicationWindow {
     component ReaderQuote: QuoteCard {
         accent: win.blue
         id: quote
+        carousel: !!entry.expandedQuote && preferences.carousel
+        rememberedUrl: win.photoSelections[entry.id] || ""
+        galleryNote: gallery.note.id || ""
+        galleryUrl: gallery.current
+        onPhotoSelected: url => win.rememberPhoto(entry.id, url)
         required property string ownerToken
         color: win.wash
         unit: win.unit
@@ -1333,14 +1341,14 @@ ApplicationWindow {
         onNavigate: key => win.openReference(key)
         onProfile: key => win.go("profile", key)
         onLink: url => win.openTextLink(url)
-        onGallery: url => win.quoteAlbum(entry, ownerToken, url)
+        onOpenGallery: url => win.quoteAlbum(entry, ownerToken, url)
         onCopied: win.notify(qsTr("Copied"))
         heading: RowLayout {
             id: quoteHeading
             readonly property string token: quote.ownerToken + "/" + quote.entry.id
             Avatar {
-                Layout.preferredWidth: 26
-                Layout.preferredHeight: 26
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
                 person: quote.entry
                 PersonTap {
                     token: quoteHeading.token
@@ -1354,7 +1362,7 @@ ApplicationWindow {
                 Layout.minimumWidth: 0
                 textFormat: Text.PlainText
                 text: quote.entry.name || ""
-                color: win.muted
+                color: win.ink
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 PersonTap {
@@ -2799,7 +2807,13 @@ ApplicationWindow {
                     readonly property int photoIndex: pictures?.currentIndex || 0
                     readonly property Photos pictures: {
                         const at = ordered.firstPhoto
-                        return at >= 0 && at < ordered.count ? (ordered.itemAt(at) as Loader)?.item as Photos : null
+                        if (at >= 0 && at < ordered.count) return (ordered.itemAt(at) as Loader)?.item as Photos
+                        for (let i = 0; i < ordered.count; ++i) {
+                            if (ordered.entries[i]?.type !== "quote") continue
+                            const quote = (ordered.itemAt(i) as Loader)?.item as QuoteCard
+                            if (quote?.pictures) return quote.pictures
+                        }
+                        return null
                     }
                     function toggleText() { body.toggleText() }
                     function overCarousel(x, y) {

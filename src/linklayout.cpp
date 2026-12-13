@@ -219,7 +219,8 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     const auto podcasts = note.value("podcast").toMap().value("items").toList();
     const auto direct = note.value("podcast").toMap().value("audio").toString();
     QVariantList blocks;
-    if ((view == View::Feed || view == View::Thread) && !event.attachments.isEmpty()) {
+    if ((view == View::Feed || view == View::Thread || note.value("expandedQuote").toBool())
+        && !event.attachments.isEmpty()) {
         blocks = orderedBlocks(event, note);
         if (!blocks.isEmpty()) note.insert("blocks", blocks);
     }

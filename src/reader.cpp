@@ -1212,7 +1212,7 @@ void Reader::update() {
     QStringList people{account};
     if (profile) people << target;
     if (!topicAuthor.isEmpty()) people << topicAuthor;
-    const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
+    const Engagement::Context engagementContext{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
     auto prepareActions = [&](QVariantMap &card, const Nostr::Event &post) {
         card["original"] = signedFields(post);
         card["address"] = post.address;
@@ -1226,7 +1226,7 @@ void Reader::update() {
                   [this](const Nostr::Event &event) { return replyContext(event); },
                   [&](QVariantMap &card, const Nostr::Event &post) {
                       prepareActions(card, post);
-                      Engagement::populate(card, post, context, engagement.value(post.id), {}, false, false, people);
+                      Engagement::populate(card, post, engagementContext, engagement.value(post.id), {}, false, false, people);
                   }, highlights, cacheError()};
     if (mode == "thread") {
         threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
@@ -1875,7 +1875,7 @@ void Reader::update() {
         const auto &source = markdown ? document.source : e;
         const auto mentions = mentionNames(source);
         item.insert("mentions", mentions);
-        auto quotes = embeds.project(item, source, reactionTargets);
+        auto quotes = embeds.project(item, source, reactionTargets, !markdown && mode == "thread" && e.id == threadId);
         if (markdown) document.links.render(item, mentions, quotes);
         if (mode != "notifications" && item.value("zap").toMap().value("unresolved").toBool())
             quotes.append(embeds.missingActivity(e, zapKey(e)));
@@ -1909,7 +1909,7 @@ void Reader::update() {
                 if (!card.contains("original")) prepareActions(card, post);
                 card["saved"] = saved.contains(post.id);
             }
-            Engagement::populate(cited ? card : item, post, context, events, replies.value(post.id),
+            Engagement::populate(cited ? card : item, post, engagementContext, events, replies.value(post.id),
                 active && (expanded.isEmpty() ? nearby : inspect), inspect, people);
             if (cited) {
                 zapCards.insert(post.id, card);

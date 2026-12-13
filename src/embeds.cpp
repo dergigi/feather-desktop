@@ -69,7 +69,7 @@ void Embeds::attach(QVariantMap &item, const Nostr::Event &event, bool nested) {
     item["attestation"] = card;
 }
 
-QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool nested) {
+QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool nested, bool expanded) {
     if (people.size() < 160 && !people.contains(event.author)) people.append(event.author);
     const auto person = identity(event.author);
     QVariantMap result{{"id", event.id}, {"key", key}, {"kind", event.kind}, {"author", event.author},
@@ -77,6 +77,7 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
                        {"text", event.tags.value("title", event.text)}};
     result.insert(replyContext(event));
     result["time"] = event.time;
+    if (expanded) result["expandedQuote"] = true;
     if (event.kind == 31871) {
         result.insert(Content::presentation(event, false));
         attach(result, event, nested);
@@ -91,24 +92,29 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
         result["text"] = result.value("title");
     } else if (!nested) {
         if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
-        // One attachment per compact quote. Leave other URLs accessible in the text.
-        const auto info = Content::mediaInfo(event, true);
-        if (!info.isEmpty()) result.insert("mediaInfo", info);
         using Media = Nostr::Event::Attachment;
-        for (const auto &item : event.attachments) {
-            if (item.kind == Media::Unknown) continue;
-            if (item.kind == Media::Photo) {
-                result["photos"] = QStringList{item.url};
-                result["galleryPhotos"] = event.photos;
-                result["mediaInfo"] = Content::mediaInfo(event);
-                photoActions(result, event);
-            } else if (item.kind == Media::Video) {
-                result["clip"] = item.url;
-                result["poster"] = event.poster;
-                result["videoRatio"] = item.ratio;
-                result["hls"] = item.hls;
-            } else result["audio"] = item.url;
-            break;
+        if (expanded) {
+            result["photos"] = event.photos;
+        } else {
+            // Compact quotes leave the remaining links in the text.
+            for (const auto &item : event.attachments) {
+                if (item.kind == Media::Unknown) continue;
+                if (item.kind == Media::Photo) result["photos"] = QStringList{item.url};
+                else if (item.kind == Media::Video) {
+                    result["clip"] = item.url;
+                    result["poster"] = event.poster;
+                    result["videoRatio"] = item.ratio;
+                    result["hls"] = item.hls;
+                } else result["audio"] = item.url;
+                break;
+            }
+        }
+        const bool gallery = !result.value("photos").toStringList().isEmpty();
+        const auto info = Content::mediaInfo(event, !expanded && !gallery);
+        if (!info.isEmpty()) result["mediaInfo"] = info;
+        if (gallery) {
+            result["galleryPhotos"] = event.photos;
+            photoActions(result, event);
         }
     }
     QVariantMap mentions;
@@ -209,7 +215,7 @@ QVariantMap Embeds::missingActivity(const Nostr::Event &event, const QString &ke
     return missing(key, author, kind, {}, hints);
 }
 
-QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets) {
+QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets, bool expanded) {
     QVariantList previews;
     attach(item, event, false);
     if (event.kind == 7 || event.kind == 6 || event.kind == 16) {
@@ -220,7 +226,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
                 if (!item.contains("notification")) previews.append(missingActivity(event, event.parent));
             }
         } else if (!hidden.contains(it->id) && Content::readable(it->kind) && !Content::collection(it->kind)) {
-            const auto card = preview(*it, it->id, false);
+            const auto card = preview(*it, it->id, false, expanded);
             item["excerpt"] = card.value("text").toString().simplified().left(320);
             previews.append(card);
         }
@@ -283,7 +289,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;
-        auto card = preview(*cited, key, false);
+        auto card = preview(*cited, key, false, expanded);
         card["token"] = ref.token;
         previews.append(card);
     }
