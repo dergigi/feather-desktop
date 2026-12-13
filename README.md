@@ -162,6 +162,10 @@ Each draft holds up to 32 attachments. Feather saves local file paths with the d
 
 Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. Press `Esc` during an upload to cancel it and keep editing. Feather saves confirmed uploads with the draft and reuses them when you send.
 
+In notes and replies, `Ctrl+U` puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
+
+If one Blossom server accepts the file and others fail, Feather keeps the working link and names the servers that didn’t confirm a copy.
+
 **Uploaded files are public.** Closing the draft or removing a thumbnail leaves the file on Blossom.
 
 Press `Ctrl+G` while writing to add a GIF. You can choose a local file with `Ctrl+O` at any time. To search online, register a client at [gifs.nostr.build](https://gifs.nostr.build/developers/) and set `GIFS_NOSTR_BUILD_API_KEY` in Feather’s launch environment. Quit and reopen Feather after setting the key.

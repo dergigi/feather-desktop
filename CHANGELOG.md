@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-13
+
+### Changed
+
+- After `Ctrl+U`, you can move or delete uploaded links in notes and replies. Photo captions stay as you wrote them.
+- Feather now tells you which Blossom servers failed to confirm a copy when at least one server accepted the file.
+- The 8,000-character limit now includes links added at send time.
+
 ## [0.68.0] - 2026-12-13
 
 ### Added
@@ -757,7 +765,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...HEAD
+[0.69.0]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...v0.69.0
 [0.68.0]: https://github.com/dergigi/feather-desktop/compare/v0.67.1...v0.68.0
 [0.67.1]: https://github.com/dergigi/feather-desktop/compare/v0.67.0...v0.67.1
 [0.67.0]: https://github.com/dergigi/feather-desktop/compare/v0.66.0...v0.67.0
