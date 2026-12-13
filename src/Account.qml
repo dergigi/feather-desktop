@@ -14,8 +14,7 @@ Item {
     property string message: ""
     property string code: ""
     property bool busy: false
-    property string draft: ""
-    property string draftId: ""
+    property var drafts: ({})
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -37,7 +36,7 @@ Item {
         code = ""
         secret.clear()
         if (writing) {
-            editor.text = draftId === (row.id || "") ? draft : ""
+            editor.text = drafts[row.id || "compose"] || ""
             editor.cursorPosition = editor.length
         }
         sheet.open()
@@ -74,7 +73,8 @@ Item {
             }
             if (data.pubkey !== undefined) self.pubkey = data.pubkey
             if (data.wallet !== undefined) self.wallet = data.wallet
-            if (self.writing) { editor.clear(); self.draft = "" }
+            if (!self.pubkey) self.drafts = ({})
+            if (self.writing) { delete self.drafts[self.row.id || "compose"]; editor.clear() }
             if (data.sent) {
                 self.mode = "done"
                 self.message = data.sent
@@ -83,6 +83,12 @@ Item {
         }
     }
     Timer { id: finish; interval: 1200; onTriggered: if (self.mode === "done") sheet.close() }
+
+    Shortcut {
+        sequence: "Ctrl+Return"
+        enabled: sheet.visible && self.mode === "login" && !self.busy && !self.code
+        onActivated: self.send("qr")
+    }
 
     Popup {
         id: sheet
@@ -98,10 +104,7 @@ Item {
             if (self.code && self.bridge) self.bridge.send({action: "cancel"})
             self.code = ""
             secret.clear()
-            if (self.writing && editor.text) {
-                self.draft = editor.text
-                self.draftId = self.row.id || ""
-            }
+            if (self.writing) self.drafts[self.row.id || "compose"] = editor.text
             editor.clear()
         }
         Material.accent: self.blue
@@ -138,7 +141,7 @@ Item {
             }
             Image {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredHeight: Math.min(300, sheet.height - 160, body.width)
+                Layout.preferredHeight: Math.min(320, sheet.parent ? sheet.parent.height - 145 : 320, body.width)
                 Layout.preferredWidth: Layout.preferredHeight
                 visible: self.code.length > 0
                 source: self.code
@@ -186,6 +189,8 @@ Item {
                 Button {
                     visible: self.mode === "login" || self.mode === "account"
                     text: self.mode === "login" ? qsTr("Scan QR") : qsTr("Profile")
+                    ToolTip.text: "Ctrl+Enter"
+                    ToolTip.visible: hovered && self.mode === "login"
                     onClicked: {
                         if (self.mode === "login") self.send("qr")
                         else { sheet.close(); self.viewProfile(self.pubkey) }
