@@ -174,7 +174,7 @@ Item {
     }
     signal draftOpened(string target)
     signal draftClosed(var draft)
-    function open(action, target = {}, selected = "", draftId = "") {
+    function open(action, target = {}, selected = "", draftId = "", person = {}, reference = "") {
         if (busy) return
         finish.stop()
         review = ({})
@@ -184,7 +184,7 @@ Item {
         message = ""
         code = ""
         secret.clear()
-        if (writing) editor.openDraft(pubkey, row.id || draftId || (backend.mode === "photos" ? "picture" : "compose"), selected)
+        if (writing) editor.openDraft(pubkey, row.id || draftId || (backend.mode === "photos" ? "picture" : "compose"), selected, person, reference)
         if (writing) draftOpened(editor.target)
         sheet.open()
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
@@ -221,9 +221,14 @@ Item {
         if (!editing) open("compose", {}, "", "compose")
         editor.receive(files)
     }
-    function compose(pick = false) {
+    function quote(target) {
+        if (!pubkey || busy || active || !target?.id) return
+        const reference = backend.reference(target)
+        if (reference) open("compose", {}, "", "compose", {}, reference)
+    }
+    function compose(pick = false, person = null) {
         if (!pubkey || busy || active) return
-        open("compose")
+        open("compose", {}, "", person ? "compose" : "", person)
         if (pick) editor.pickWhenReady = true
     }
     function chooseReaction(choice) {
@@ -451,10 +456,15 @@ Item {
     Popup {
         id: sheet
         parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(self.writing ? 640 : 456, parent ? parent.width - 24 : 456)
+        readonly property bool standalone: self.mode === "compose"
+        readonly property bool reply: self.mode === "reply"
+        x: parent ? (parent.width - width) / 2 : 0
+        y: parent ? (reply ? parent.height - height : (parent.height - height) / 2) : 0
+        width: standalone ? (parent?.width || 640) : Math.min(reply ? 640 : 456, parent ? parent.width - 24 : 456)
         readonly property bool compactReaction: self.mode === "react" && !!parent && parent.height < 450
-        height: Math.min(self.writing ? 490 : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
+        height: standalone ? (parent?.height || 580)
+            : Math.min(reply ? 440 : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
+        horizontalPadding: standalone ? Math.max(22, (width - 704) / 2) : padding
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
@@ -471,13 +481,13 @@ Item {
             self.suggestions = []
             if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
-            if (self.writing && editor.ready && !editor.sensitive && editor.account === self.pubkey
+            if (self.writing && editor.ready && !editor.sensitive && editor.text.length <= 8000 && editor.account === self.pubkey
                 && (editor.text || editor.attachments.length)) {
                 const row = self.row
                 self.draftClosed({mode: self.mode, target: editor.target, row: {
                     id: row.id, name: row.name, root: row.root, address: row.address, rootAddress: row.rootAddress,
                     hints: row.hints, rootHint: row.rootHint, rootAuthor: row.rootAuthor, rootKind: row.rootKind,
-                    author: row.author, kind: row.kind}})
+                    text: NoticeContext.preview(row.title || row.text), author: row.author, kind: row.kind}})
             }
             if (!self.busy) self.row = ({})
             self.review = ({})
@@ -488,10 +498,60 @@ Item {
         }
         Material.accent: self.blue
         Material.foreground: self.ink
-        background: Rectangle { radius: 22; color: theme.light ? "#f5fafd" : "#18232b" }
+        background: Rectangle {
+            radius: sheet.standalone ? 0 : 22
+            bottomLeftRadius: sheet.reply ? 0 : radius
+            bottomRightRadius: sheet.reply ? 0 : radius
+            color: theme.light ? "#f5fafd" : "#18232b"
+        }
         contentItem: ColumnLayout {
             id: body
             spacing: sheet.compactReaction ? 5 : 12
+            RowLayout {
+                visible: self.writing
+                Layout.fillWidth: true
+                ToolButton {
+                    enabled: !self.busy
+                    icon.source: "qrc:/icons/close.svg"
+                    icon.color: self.ink
+                    Accessible.name: qsTr("Close and keep draft")
+                    ToolTip.visible: hovered || visualFocus
+                    ToolTip.text: Accessible.name + "  Esc"
+                    onClicked: sheet.close()
+                }
+                Item { Layout.fillWidth: true }
+                Avatar {
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
+                    person: backend.profile.self || ({})
+                    Accessible.name: qsTr("Posting as %1").arg(person.name || NoticeContext.shortKey(self.pubkey))
+                    ToolTip.visible: authorHover.hovered
+                    ToolTip.text: Accessible.name
+                    HoverHandler { id: authorHover }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: sheet.reply
+                spacing: 8
+                Label {
+                    Layout.maximumWidth: body.width * 0.45
+                    text: qsTr("Reply to %1").arg(self.row.name || NoticeContext.shortKey(self.row.author))
+                    textFormat: Text.PlainText
+                    font.weight: Font.DemiBold
+                    color: self.blue
+                    elide: Text.ElideRight
+                }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: (self.row.title || self.row.text || self.row.photo || "").slice(0, 512).replace(/\s+/g, " ").trim()
+                    textFormat: Text.PlainText
+                    color: self.ink
+                    opacity: 0.75
+                    elide: Text.ElideRight
+                }
+            }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
@@ -504,9 +564,8 @@ Item {
                     : self.mode === "review" ? qsTr("Review zap")
                     : self.mode === "wallet" ? qsTr("Nostr Wallet Connect")
                     : self.mode === "logout" ? qsTr("Log out")
-                    : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
+                    : self.writing ? ""
                     : self.mode === "vote" ? qsTr("Vote")
-                    : self.mode === "reply" ? qsTr("Reply to %1").arg(self.row.name || "")
                     : self.undoReaction ? qsTr("Remove your %1 reaction?").arg(self.emoji)
                     : self.mode === "react" ? qsTr("React to %1").arg(self.row.name || "")
                     : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
@@ -518,7 +577,7 @@ Item {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: self.row.text || self.row.title || self.row.photo || ""
-                visible: text.length > 0 && (self.writing || self.social) && !(sheet.compactReaction && sheet.parent.height < 370)
+                visible: text.length > 0 && self.social && !(sheet.compactReaction && sheet.parent.height < 370)
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight

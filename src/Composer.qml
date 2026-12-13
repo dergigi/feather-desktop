@@ -164,6 +164,7 @@ Item {
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        autoRepeat: false
         enabled: self.visible && self.canSend && !preview.visible
         onActivated: self.submit()
     }
@@ -333,10 +334,17 @@ Item {
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    background: Rectangle {
+                        radius: 20
+                        color: theme.light ? "#e9f2f8" : "#20303b"
+                    }
                     TextArea {
                         id: field
                         readOnly: !self.editable
-                        Accessible.name: self.picture ? qsTr("Add a caption…") : qsTr("Write a note")
+                        Accessible.name: self.picture ? qsTr("Add a caption…")
+                            : self.target === "compose" ? qsTr("Write a note") : qsTr("Write a reply")
+                        leftPadding: 16
+                        rightPadding: 16
                         topPadding: 12
                         bottomPadding: 12
                         Label {
@@ -394,7 +402,10 @@ Item {
                 Accessible.name: qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
                 ToolTip.visible: hovered
-                icon.source: "icons/attach.svg"
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                icon.source: "icons/photo.svg"
                 icon.color: self.blue
                 onClicked: attachmentPicker.open(false)
             }
@@ -421,9 +432,9 @@ Item {
                 ToolTip.visible: hovered
                 icon.source: "icons/send.svg"
                 icon.color: theme.light ? "#ffffff" : "#18232b"
-                implicitWidth: 44
-                implicitHeight: 44
-                background: Rectangle { radius: 22; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle { radius: width / 2; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
                 onClicked: self.submit()
             }
         }
