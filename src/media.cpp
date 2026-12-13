@@ -148,6 +148,7 @@ struct Fetch : QObject {
     ImageSource source;
     QString file;
     int lookup = -1;
+    int redirects = 0;
     QNetworkReply *reply = nullptr;
     QDeadlineTimer deadline{30000};
 
@@ -528,12 +529,13 @@ public:
         job->source.blob.next(directory, job, key, [this, job](QUrl url) {
             if (!active.contains(job)) return;
             if (job->request->canceled || job->deadline.hasExpired() || url.isEmpty()) return finish(job);
-            if (!secureImage(url)) return next(job);
+            job->redirects = 0;
             lookup(job, url);
         });
     }
 
     void lookup(Fetch *job, const QUrl &url) {
+        if (!secureImage(url)) return next(job);
         job->lookup = QHostInfo::lookupHost(url.host(), job, [this, job, url](const QHostInfo &host) {
             if (!active.contains(job) || job->lookup != host.lookupId()) return;
             job->lookup = -1;
@@ -576,9 +578,16 @@ public:
             reply->deleteLater();
             auto *request = job->request;
             if (request->canceled) return finish(job);
-            if (reply->error() != QNetworkReply::NoError
-                || reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200
-                || reply->bytesAvailable() > job->source.limit()) return next(job);
+            if (reply->error() != QNetworkReply::NoError) return next(job);
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                // Recheck each CDN hop. Draft previews stay on the server in the upload receipt.
+                const auto target = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+                if (job->source.blob.isUpload() || target.isEmpty() || ++job->redirects > 3)
+                    return next(job);
+                return lookup(job, reply->url().resolved(target));
+            }
+            if (status != 200 || reply->bytesAvailable() > job->source.limit()) return next(job);
             const auto bytes = reply->readAll();
             if (!job->source.verified(bytes)) return next(job);
             if (request->decode(bytes) && request->generation == disk.generation()) {
