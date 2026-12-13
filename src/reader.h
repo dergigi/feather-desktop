@@ -24,6 +24,7 @@ public:
     Reader(QString directory, QList<QUrl> relays);
     void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref);
     void unlock(QString eventId, QJsonArray privateTags);
+    void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
     void showSensitive(bool enabled);
@@ -114,7 +115,7 @@ private:
     QHash<QString, QJsonArray> decrypted;
     bool sensitive = false;
     QString activeMuteList, notificationQuery;
-    QHash<QString, bool> mutedText;
+    QHash<QString, bool> mutedText, pendingMutes;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles, visibleContacts;
     qint64 tagSince = 0;

@@ -32,6 +32,9 @@ public:
     bool loggedIn() const { return !account.isEmpty(); }
     bool sensitive() const { return allowSensitive; }
     void setSensitive(bool enabled);
+    Q_INVOKABLE void previewMute(QString key, int state);
+    Q_INVOKABLE QString npub(QString key) const;
+    Q_INVOKABLE void copyNpub(QString key, bool webLink);
     Q_INVOKABLE void searchNotifications(QString query);
     Q_INVOKABLE void requestContacts(QStringList keys);
     Q_INVOKABLE void unlock(QString eventId, QVariantList tags);

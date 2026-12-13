@@ -363,3 +363,19 @@ int Backend::watchPreview(QVariantMap ref) {
 void Backend::cancelPreview(int token) {
     if (media && token > 0) media->cancelPreview(token);
 }
+
+void Backend::previewMute(QString key, int state) {
+    if (!loggedIn() || key == account || !Nostr::isId(key)) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, key, state, owner = account] {
+        worker->previewMute(owner, key, state);
+    });
+}
+
+QString Backend::npub(QString key) const {
+    return loggedIn() && Nostr::isId(key) ? Nostr::encode(key, true) : QString();
+}
+
+void Backend::copyNpub(QString key, bool webLink) {
+    const auto value = npub(key);
+    if (!value.isEmpty()) QGuiApplication::clipboard()->setText(webLink ? "https://njump.me/" + value : value);
+}

@@ -286,6 +286,7 @@ void Reader::stop() {
     decrypted.clear();
     activeMuteList.clear();
     notificationQuery.clear();
+    pendingMutes.clear();
     mutedText.clear();
     sensitive = false;
     categories.clear();
@@ -732,6 +733,12 @@ void Reader::update() {
         }
     }
     following.unite(contacts);
+    // Keep the signed list and its decrypted entries intact until the signer
+    // and relays settle the edit. The override is local to this account.
+    for (auto it = pendingMutes.cbegin(); it != pendingMutes.cend(); ++it) {
+        if (it.value()) muted.insert(it.key());
+        else muted.remove(it.key());
+    }
 
     // All presentation paths, including search, quotes and saved notes,
     // use the same local visibility decisions. Preserve metadata for unmuting.
@@ -1303,6 +1310,8 @@ void Reader::update() {
         for (auto &value : previews) {
             auto quote = value.toMap();
             const auto cited = view.value(quote.value("id").toString());
+            quote["author"] = cited.author;
+            quote["avatar"] = identity(cited.author).value("avatar");
             if (cited.kind == 1) quote["podcast"] = Podcasts::presentation(cited);
             LinkLayout::prepare(quote, cited, LinkLayout::View::Quote);
             value = quote;
@@ -1455,5 +1464,12 @@ void Reader::bookmark(QString id) {
     if (!saved.remove(id) && saved.size() < 100)
         saved.insert(id);
     flush->start(100);
+    update();
+}
+
+void Reader::previewMute(QString owner, QString key, int state) {
+    if (owner != account || account.isEmpty()) return;
+    if (state < 0) pendingMutes.remove(key);
+    else pendingMutes.insert(key, state != 0);
     update();
 }
