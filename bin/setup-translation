@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Install Feather's local translation engine and optional Argos language models."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import tempfile
+import zipfile
+
+
+WHEELS = (
+    "ctranslate2==4.9.3", "numpy==2.5.5", "pyyaml==6.0.4",
+    "sentencepiece==0.2.3", "lingua-language-detector==2.2.0",
+    "sacremoses==0.2.0", "subword-nmt==0.3.8", "click==8.5.1",
+    "cloudpickle==3.1.3", "joblib==1.6.0", "mock==5.2.0",
+    "regex==2026.12.10", "tqdm==4.70.1",
+)
+
+# Official filenames from https://github.com/argosopentech/argospm-index
+# SHA-256 pins from the LFS manifests at huggingface.co/TiberiuCristianLeon/Argostranslate
+# revisions 0fbbd0e16e6b24c56685217b8a0b3bbffc9775c7 and
+# 87d203bb2f327468181aded3cfe89b2c57c5df70 (versioned filenames).
+# Only download from Argos itself. Reject updates until their hashes are pinned.
+MODELS = {
+    "ar_en": ("1_0", "bc98cd4e27ca1cebfae9b7086b2ebc635e4dbed45e7cb5f0891cb7d22feacfad"),
+    "az_en": ("1_5", "6d5c5d44d268433aaa33b75ac0e50b857bb20350652dcf5b5dbbe10e07990981"),
+    "bg_en": ("1_9", "a9fd00e8d67fbe6dd9cf07012a284d51916f2d0480a4bfe8add9ba7fd4375055"),
+    "bn_en": ("1_9", "1fdc080e676a930bae436b82bf856077191b1497c086d3d3d15cf63a7ad476fe"),
+    "ca_en": ("1_7", "d1fd06e9f3d919440b05470b3268b8c9077f15519f2a375e19d78825020c8771"),
+    "cs_en": ("1_9_6", "f1683b1ac5e826c7e3db2b0ea5d73191cdd695d6523b112363d8a769203dcb62"),
+    "da_en": ("1_9", "c09e84a4d175a76775fa1611e6d6d224893d23b934e83b2252bde1cbe649db25"),
+    "de_en": ("1_3", "be18186c7a48965188587d5f854400d33a677df737873cbeb404541a1f32f3b5"),
+    "el_en": ("1_9", "51fa664c561a25d48150ab1d334e2f43e43c082c37bc82222b7c98804614563c"),
+    "en_ar": ("1_0", "e2a6e84337f7ebbb55f9dc61dcba3a861c0d786ae5a46fa198fd8d6473f5c775"),
+    "en_az": ("1_5", "04599eef1e4beda939a800735203e2b973cfe44d6452564617dfa1dbcde306fd"),
+    "en_bg": ("1_9", "28401fbb5f94e1ce8a54e3005beea9d5f08767d67e3e0900940e08722cfc275a"),
+    "en_bn": ("1_9", "2b70f590df0170315323442816391552519b6f0d3aa6c2d1184b562a682465a7"),
+    "en_ca": ("1_9", "67a1ef9e3bab7e1b39b7a75d30aa18beb251489a895b12d8be61c14eab6fca18"),
+    "en_cs": ("1_9_6", "f2f5b93fc5a5aa3aa6bece99e0fa9f80487bb9a2ea4e0c3def58d6a4af37c81f"),
+    "en_da": ("1_9", "58c22c1b2f78cdfcb1777cccd88c7959c9eef57647a00440148574d6626d6393"),
+    "en_de": ("1_3", "0e3446449aef7bcac9db685b86697bfcc27ecb3afd834583e8042f6125a42f53"),
+    "en_el": ("1_9", "ac5a359363b14490a2c6614e6c5ae4a58a8bbbc739b17a4cb3616fe46f2c329b"),
+    "en_eo": ("1_5", "b6c13a02fce1fe93fd4a79fdbd68418469e411ed3c82c93365aef6fd222cccc5"),
+    "en_es": ("1_0", "d698d0ef87ad70d5d184b7fa6965905bf4368f09a2bb9ffb165a79bac96af0c4"),
+    "en_et": ("1_9", "a9497b139efb09d59861e11219e7be4b2fc884b878d700945080a038889cda88"),
+    "en_eu": ("1_9", "f49b7a2586485072766961b75956d32b884099c231d64ae0775d29480080dabb"),
+    "en_fa": ("1_5", "9960466e7c3ea1732ef8a2260e8f25581498e9b4c3319b442ee1ea8ba0264466"),
+    "en_fi": ("1_9", "172c32485b89233983d1bd4d9e73fc22924ec0cb59bae4c97e299fdd4f083e0e"),
+    "en_fr": ("1_9", "3a65ed83364f4e7b06e30f9dd823db1934899ed3ce839e63f46dc7b09dc797b4"),
+    "en_ga": ("1_1", "32dbf8e9b02de42bdbd7c1b1ce550f1a819c28afcbae3ec523aff43cbbd25b37"),
+    "en_gl": ("1_9", "e920c7c8e9f7a810d08518c8741f871a5647a2a8a8f686957fdc255e27553083"),
+    "en_he": ("1_5", "f4b75e20bd51ccef54f2e09d684f40b7f70e3682a6f17ae42dc9d496bbce4d17"),
+    "en_hi": ("1_1", "60470a003a9c7339db8c060ed8eafc7cf999ba90dfa5dceebd8d0a4f75f1d3f0"),
+    "en_hu": ("1_9", "63cd48e94fce5041fb0b3ef6394900a5f4ea014f90f9509e57bf10d79d8bbb10"),
+    "en_id": ("1_9", "fe5773201222806cfc802a094c5758ada6c25e10dbdd306d0c46bf200aac25fd"),
+    "en_it": ("1_0", "dde2180001a47904ecbbd688a41e35db8a040e4fd5b52e4f29b4bb499516ab32"),
+    "en_ja": ("1_1", "16300cc4eaa85320520cabcf433b63d01be40ef6966251de72043a083408f716"),
+    "en_ko": ("1_1", "e03d8e65e6d44525ec5808c3409fcf8728c76c2c76925372b6d3dc3278de17fc"),
+    "en_ky": ("1_4", "0dfcd45f516e86799771a8f5998888b18f267cb18886682ef3e91036ea593d8d"),
+    "en_lt": ("1_9", "d15e1f3cc1042adcc7907234b3a9e6fd19fee20e9f3de6ff5515a31f0b59bedc"),
+    "en_lv": ("1_9", "c95a467af846f67531685c57ff42f10548fc2eaf5e7c59f50c05e95a6e00ce73"),
+    "en_ms": ("1_9", "c09e2aa67cb1067ca52f71665f38e16a4b4566154a7fe11b18bf77d9dc6d1c7d"),
+    "en_nb": ("1_9", "57968230195e64e07ed44f3becc9222b9c7f23e88b6cebaeba3d4b56d3d140fc"),
+    "en_nl": ("1_8", "91406f040619fb519e16af9c304709e9f3195297e626eec6924d62c7c981a33b"),
+    "en_pb": ("1_9", "1d1cd5e9540c6b38c258bed002a42d3b311b8a189acb74feaa311ef30d175c5b"),
+    "en_pl": ("1_9", "85d865369326b6d8220876fbd7bc552fa5ec8b99e81161fab4a26f78187cedbc"),
+    "en_pt": ("1_9", "0c5350a2fa5b923de1346edc0d42e08e38bab2e33cede3a0b9a48eb4281ad8a9"),
+    "en_ro": ("1_9", "bf8909d2b1e734f73ef4e892fd53c68fa4a96853b5b786b16da596a5ed258003"),
+    "en_ru": ("1_9", "591d743ae103752b88ffc38785c50421320f4eff93c8967e0d3d2e14d4e27811"),
+    "en_sk": ("1_9", "937a73ea56435772a60623959b4f3873dbe65c3de7446f3462919a32c62fd788"),
+    "en_sl": ("1_9", "19bd9c6188f5a36722aac4ed1601b4824b10081efa25fff39de50f1879c37f57"),
+    "en_sq": ("1_9", "4d58f26f3e223cc0d35e784e00d496a552c355ba74fe4bee45f7e337561ad312"),
+    "en_sv": ("1_5", "d697224b443d212a04d24eb2ea0b615cb663eb24d4d21b70979673507b4d1e49"),
+    "en_th": ("1_9", "b0fd94eceb04b967b91c2c7d8d1f7b5493c25362e43027a52649242385d0b2a3"),
+    "en_tl": ("1_9", "0915f9e7ae617b085c88bc3ac9213e4915008fd2dbb423fcfcd3724f77c5d86b"),
+    "en_tr": ("1_5", "2d553a00880a0c21dea5b1c375535659e6bf18c9bf2ce9847c2a2fd2ff50316a"),
+    "en_uk": ("1_4", "037ebc690c0f7287bff01b09006f76707d7089134205a91ef3d823a3c73811e3"),
+    "en_ur": ("1_9", "5ca67bf37de95941e0eb8b6ad07db197023d13290ab5bd61851d3edc31f0a859"),
+    "en_vi": ("1_9", "86957101aa4099aa9a1a7492e41987d938d3cf0fdaf4fb684c0797a9d567dd16"),
+    "en_zh": ("1_9", "433e7c4f034d87fbe2353161e05f18646d7999452f801a4e1f0378522b9850ab"),
+    "en_zt": ("1_9", "b97b6532196c4421240c0788cb711cc1fe5e5ecbde553c937193d13e5c67826c"),
+    "eo_en": ("1_5", "56cd5977acfc7626bc99f2d1d60c5016f5102d6118403fa2f87933778a188b5d"),
+    "es_en": ("1_9", "c54df2b62fceaf54a3ce5d97db6bf56efd7940063329f6778f4212d2acb370d4"),
+    "es_pt": ("1_0", "c772951dee3917f799b701bde0612331f54e1aa09d709dd057bee6b41bb04936"),
+    "et_en": ("1_9", "385c288fa814f60734a0668672f205b71e1e81c5a5d4862b96a41dba649618f0"),
+    "eu_en": ("1_9", "8660002a61a6fb23c67f4b454bf615ecc95557acdf93086b20b785734b374271"),
+    "fa_en": ("1_5", "ee79b584708fefff1cf61181fcb89b9c207b3bfeb2287c5610c3399dd034074c"),
+    "fi_en": ("1_9", "7be1ad3a02c160ac1a2a33697b59a20ae49cbfe92f4cb34fd6185841a7bd00fe"),
+    "fr_en": ("1_9", "3b3052fee6bb1e8e8e632a26a723eb2a2c7710dfe73ba61ffd9b83e85d4f14c1"),
+    "ga_en": ("1_1", "1c38c173a9e885fc4bd1fc9c683a2d213eba810b77dad46c3152f640fab7a7ee"),
+    "gl_en": ("1_9", "2bf8e715366e906260ba1ef77f1f935555e0dcc40f013add9a8801767f1aa34e"),
+    "he_en": ("1_5", "ff8ac0ce734a82f8508ff39eaa90c110f66a2df3a93f03cf6ca72c4a60093470"),
+    "hi_en": ("1_1", "f99eadf297073c0f5a320df5d634ebb73e9ab0b819404edf7bd0a0daf6b1ce43"),
+    "hu_en": ("1_9", "aa47290c64ba26a59dff60da464a4eb4466841241594b4dd023ab597b9f6faba"),
+    "id_en": ("1_9", "b494f6109dd7ceae32cb44cc721a14039abce938dc773a70087e73301ef4fed4"),
+    "it_en": ("1_0", "d2dd23b8b702f612b8127f07c7a0391f5f2a8b93344e6ddc9dd93c81824e85cb"),
+    "ja_en": ("1_1", "623e3477959a815eb0a5ef53e09079ae8f1f9d3bbcd230473baf28c03fb83335"),
+    "ko_en": ("1_1", "6da8f3db6ca40f42b1875570a1c06856f6e17c7ef62845d85de217ba548c1471"),
+    "ky_en": ("1_4", "3fd9eeb55989b000a5e75a8f2120140fa1f40cd2106b8fb247eab32506520e15"),
+    "lt_en": ("1_9", "8ae06df7e47a344c9e58edfd92156333d7e4e69ede9adb7a77c17bcfa498dac7"),
+    "lv_en": ("1_9", "a61c1b467ce51f5449496fc6a4e01fba098a1a3b1f1dafcafb12a512a3aef485"),
+    "ms_en": ("1_9", "4582268f79c733749a58566f5d796cf7749000633fddf406b3c23e808ebcb3b0"),
+    "nb_en": ("1_9", "ee2e3b3541abecb51566b095d3409d97c61b920c9e37956d211fb8b9e9e7d027"),
+    "nl_en": ("1_8", "f49ac90c5812e0cb86a2858f4cfa61accec8709612728e6f805f0771c9a91e0e"),
+    "pb_en": ("1_9", "578e9c504595ac85f8e8e0b31e4f53c84e38e7638db8c3c8df384d05eac2671b"),
+    "pl_en": ("1_9", "07eda9edbd6ae5121df7c1d7bd847030423269b8c5056f1c222495c4a81e1721"),
+    "pt_en": ("1_9", "ae76df6f650895c16f2b582065014fab496755ca846ecb19fae81d51f332a38e"),
+    "pt_es": ("1_0", "72bdf5ef169f4321a810a03fe8639b207c925434d2abc90dfa6adc9a42197180"),
+    "ro_en": ("1_9", "21dba44a9a2455d385264ff103e9eaa5bfc6c0b83eef69e6d1df4c497bcd00af"),
+    "ru_en": ("1_9", "e9ba8bf722d10a4a4c39f74289d5938fd47eac08dbe4ed0afd22d89445a5c3ac"),
+    "sk_en": ("1_9", "864f50eec15c0bb2978130cec3457d16ae5645a2737d58a3c290dcb63aa0eae5"),
+    "sl_en": ("1_9", "dc7d0b60329aaa941067bb14068f977e4cf10b86c336a36bb6b14e912d49371d"),
+    "sq_en": ("1_9", "3cdafddb8067bc056d7495639830d1551d2c2a892d27531a8aac789cd0b15884"),
+    "sv_en": ("1_5", "b4afa5e9ad1834e80bf3f87c74f497bab118d358dbf174320d3e5acdfcdae2f8"),
+    "th_en": ("1_9", "b6642c07389b156f568aa08c64140243bc1b1926f82df2559a2eae08316f84ce"),
+    "tl_en": ("1_9", "fa5638666100e86aaba09095b990ad5ab1209f6636efe00924aa14e06458dc7c"),
+    "tr_en": ("1_5", "15217905586561fac843efb5730aabff9a1534d5a9aa3f6ebcc0f9641394ac2d"),
+    "uk_en": ("1_9", "374fd797fd403875c241d018398c77f239b092c6ba5ed7488320838fa1532850"),
+    "ur_en": ("1_9", "0d722bb7c4686a58ad1361202b192294cb939518d6f851741e68b36bb2e56d73"),
+    "vi_en": ("1_9", "ebd51b7189b13eccb9238a5777de1d343008c4c05284a8b89610242364433953"),
+    "zh_en": ("1_9", "62e7af5a3a48b530e47b7b3e5c78c2de79073ecd815750d2bf3ab35b4a67da2d"),
+    "zt_en": ("1_9", "a9ea826d801f059dd47f1f47b6c1dc9d762519a80ea3afd2a982130a42a25486"),
+}
+
+
+def install_engine(root):
+    venv = root / "venv"
+    python = venv / "bin" / "python"
+    if not shutil.which("uv"):
+        raise SystemExit("Install uv, then run this command again.")
+    if not python.is_file():
+        subprocess.run(["uv", "--no-config", "venv", "--python", "3.12", venv], check=True)
+    subprocess.run([
+        "uv", "--no-config", "pip", "install", "--python", python,
+        "--only-binary=:all:", "--default-index", "https://pypi.org/simple", *WHEELS,
+    ], check=True)
+
+
+def download(name, expected, archive):
+    url = f"https://argos-net.com/v1/translate-{name}.argosmodel"
+    print(f"Downloading {url}", flush=True)
+    subprocess.run([
+        "curl", "--disable", "--fail", "--show-error", "--silent", "--proto", "=https",
+        "--connect-timeout", "15", "--max-time", "900", "--max-filesize", str(400 * 1024 * 1024),
+        "--output", archive, url,
+    ], check=True)
+    digest = hashlib.sha256()
+    with archive.open("rb") as package:
+        while chunk := package.read(1024 * 1024):
+            digest.update(chunk)
+    if digest.hexdigest() != expected:
+        raise SystemExit("Model checksum mismatch. No model was installed.")
+
+
+def unpack(archive, staging, source, target):
+    # Extract the data files needed for inference. No scripts or Stanza pickles.
+    with zipfile.ZipFile(archive) as package:
+        total = 0
+        for item in package.infolist():
+            parts = item.filename.split("/")
+            if item.is_dir() or len(parts) < 2:
+                continue
+            if any(part in ("", ".", "..") or "\\" in part for part in parts):
+                raise SystemExit("Invalid archive path.")
+            if stat.S_ISLNK(item.external_attr >> 16):
+                raise SystemExit("Unexpected symbolic link in model.")
+            if len(parts) == 2:
+                if parts[1] not in ("metadata.json", "bpe.model", "sentencepiece.model", "README.md", "LICENSE"):
+                    continue
+            elif len(parts) != 3 or parts[1] != "model" or not parts[2].endswith((".json", ".bin", ".txt")):
+                continue
+            total += item.file_size
+            if total > 768 * 1024 * 1024:
+                raise SystemExit("Model exceeds the extraction limit.")
+            output = staging.joinpath(*parts[1:])
+            output.parent.mkdir(exist_ok=True)
+            with package.open(item) as data, output.open("xb") as destination:
+                shutil.copyfileobj(data, destination)
+    metadata = json.loads((staging / "metadata.json").read_text(encoding="utf-8"))
+    if (metadata.get("from_code"), metadata.get("to_code")) != (source, target):
+        raise SystemExit("The downloaded language pair does not match your request.")
+    if not (staging / "model/model.bin").is_file() or not any(
+        (staging / file).is_file() for file in ("sentencepiece.model", "bpe.model")
+    ):
+        raise SystemExit("Incomplete model.")
+
+
+def install_model(root, pair):
+    source, target = pair.split("_")
+    models = root / "models"
+    models.mkdir(exist_ok=True)
+    destination = models / f"{source}-{target}"
+    if destination.exists():
+        print(f"Already installed in {destination}")
+        return
+    version, digest = MODELS[pair]
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        archive = Path(work) / "package.zip"
+        staging = Path(work) / "model"
+        staging.mkdir()
+        download(f"{pair}-{version}", digest, archive)
+        unpack(archive, staging, source, target)
+        staging.rename(destination)
+    print(f"Installed {destination}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Example: setup-translation es en")
+    parser.add_argument("source", nargs="?", help="language to translate from")
+    parser.add_argument("target", nargs="?", help="language to translate into")
+    parser.add_argument("--list", action="store_true", help="list direct models without installing")
+    args = parser.parse_args()
+    if args.list:
+        for pair in MODELS:
+            print(pair.replace("_", " "))
+        return
+    pairs = []
+    if args.source is not None or args.target is not None:
+        direct = f"{args.source}_{args.target}"
+        pairs = [direct] if direct in MODELS else [f"{args.source}_en", f"en_{args.target}"]
+        if args.source == args.target or any(pair not in MODELS for pair in pairs):
+            parser.error("No supported translation route. Use --list to see direct models.")
+        if not shutil.which("curl"):
+            raise SystemExit("Install curl, then run this command again.")
+    os.umask(0o077)
+    data = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share"
+    root = Path(data) / "feather-desktop/translation"
+    root.mkdir(parents=True, exist_ok=True)
+    install_engine(root)
+    if not pairs:
+        print("Offline engine ready. Use --list to choose language pairs.")
+    for pair in pairs:
+        install_model(root, pair)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
+        raise SystemExit(f"Could not set up translation: {error}") from None
