@@ -13,8 +13,7 @@ Item {
     property var queue: []
     property string ticket: ""
     property bool confirmCreate: false
-    signal notice(string message, bool warning, string details, var reverseEdit)
-    signal invalidateUndo(string target)
+    required property NoticeStack noticeStack
     property var contacts: null
     property var committed: []
     property string snapshot: ""
@@ -55,6 +54,7 @@ Item {
         // A locked keyring can prevent logout. Drop unsent edits and restore
         // optimistic account mutes even if the owner stays signed in.
         if (revert) for (const key of pendingMutes) backend.previewMute(key, -1)
+        for (const edit of queue) dismissPending(edit)
         ticket = ""
         queue = []
         committed = []
@@ -67,7 +67,7 @@ Item {
     function reverse(edit) {
         if (!edit || edit.owner !== owner || edit.kind !== 3 || edit.add) return
         if (following.includes(edit.target)) {
-            invalidateUndo(edit.target)
+            noticeStack.invalidate("undo", edit.target)
             return
         }
         enqueue(3, "p", edit.target, true, edit.label)
@@ -80,12 +80,19 @@ Item {
         const message = action.arg(edit.label) + ": " + reason
         // Keep private mute phrases out of clipboard diagnostics.
         const details = edit.tag === "word" ? "" : message + "\n\n" + qsTr("Target: %1").arg(edit.target)
-        notice(message, true, details, null)
+        noticeStack.push(message, true, details, null)
+    }
+    function showPending(edit) {
+        if (edit.kind === 3 && edit.tag === "p" && edit.add)
+            edit.pendingNotice = noticeStack.push(qsTr("Following %1…").arg(edit.label))
+    }
+    function dismissPending(edit) {
+        if (edit.pendingNotice) noticeStack.dismiss(edit.pendingNotice)
     }
     function enqueue(kind, tag, target, add, label) {
         if (!owner || !bridge || bridge.preview || !target || (tag === "p" && target === owner)) return false
         if (tag === "word" && add && (target.length > 256 || /nsec1/i.test(target))) {
-            notice(qsTr("Choose a shorter phrase without a private key."), true, "", null)
+            noticeStack.push(qsTr("Choose a shorter phrase without a private key."), true, "", null)
             return false
         }
         if (tag === "word" && words.includes(target) === add) return true
@@ -98,7 +105,8 @@ Item {
             return false
         }
         if (kind === 10000 && tag === "p") backend.previewMute(target, add ? 1 : 0)
-        if (kind === 3) invalidateUndo(target)
+        if (kind === 3) noticeStack.invalidate("undo", target)
+        showPending(edit)
         queue = queue.concat([edit])
         dispatch()
         return true
@@ -119,7 +127,11 @@ Item {
     function decide(create) {
         if (!confirmCreate || !head) return
         confirmCreate = false
-        queue = create ? [Object.assign({}, head, {allowCreate: true})].concat(queue.slice(1)) : queue.slice(1)
+        if (create) {
+            const retry = Object.assign({}, head, {allowCreate: true})
+            showPending(retry)
+            queue = [retry].concat(queue.slice(1))
+        } else queue = queue.slice(1)
         resume.restart()
     }
     function newer(a, b) {
@@ -166,6 +178,7 @@ Item {
         ticket = ""
         if (result.wait) { resume.restart(); return }
         const edit = head
+        dismissPending(edit)
         if (result.missing && edit.kind === 3 && edit.add) {
             confirmCreate = true
             return
@@ -182,8 +195,10 @@ Item {
             adopt(event)
             backend.published(event)
             if (result.privateTags) backend.unlock(event.id, result.privateTags)
-            if (edit.kind === 3 && !edit.add && !following.includes(edit.target))
-                notice(qsTr("Unfollowed %1").arg(edit.label), false, "", edit)
+            if (edit.kind === 3 && edit.tag === "p" && edit.add && following.includes(edit.target))
+                noticeStack.push(qsTr("Followed %1").arg(edit.label))
+            else if (edit.kind === 3 && !edit.add && !following.includes(edit.target))
+                noticeStack.push(qsTr("Unfollowed %1").arg(edit.label), false, "", edit)
         }
         if (edit.kind === 10000 && edit.tag === "p") backend.previewMute(edit.target, -1)
         queue = queue.slice(1)

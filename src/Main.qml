@@ -784,8 +784,7 @@ ApplicationWindow {
 
     ListEdits {
         id: listEdits
-        onNotice: (message, warning, details, edit) => notices.push(message, warning, details, edit)
-        onInvalidateUndo: target => notices.invalidate("undo", target)
+        noticeStack: notices
         owner: account.pubkey
         bridge: account.bridge
         paused: account.busy || account.active || issueForm.visible
