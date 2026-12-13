@@ -715,7 +715,6 @@
   "The identity endpoint returned HTTP %1.": "The identity endpoint returned HTTP %1.",
   "The identity record exceeds the 256 KiB limit.": "The identity record exceeds the 256 KiB limit.",
   "The issue is too long. Shorten the details and try again.": "The issue is too long. Shorten the details and try again.",
-  "The link will open when you return to the reader.": "The link will open when you return to the reader.",
   "The local timeline cache exceeds the size limit.": "The local timeline cache exceeds the size limit.",
   "The portal file picker failed: %1": "The portal file picker failed: %1",
   "The quote and draft exceed 8,000 characters. Select less text or shorten the draft.": "The quote and draft exceed 8,000 characters. Select less text or shorten the draft.",

@@ -56,7 +56,7 @@ ApplicationWindow {
         const hints = backend.profile.issueRepository === repository ? backend.profile.issueRelays || [] : []
         issueForm.show(feature, repository, "", hints)
     }
-    property bool pollOverlay: false
+    property Poll pollOverlay: null
     property var places: ({})
     readonly property bool profilePage: backend.mode !== "thread" && backend.mode !== "search"
         && /^[a-f0-9]{64}$/.test(backend.target)
@@ -498,6 +498,26 @@ ApplicationWindow {
         }
     }
 
+    function closeReaderOverlays() {
+        appPicker.close()
+        playback.close()
+        gallery.close()
+        search.close()
+        sources.close()
+        engagement.close()
+        settingsSheet.close()
+        lists.close()
+        passageMenu.close()
+        postMenu.close()
+        referenceMenu.close()
+        quotePicker.close()
+        translation.close()
+        verification.close()
+        help.close()
+        pollOverlay?.closeVoters()
+        if (alerts.editing) alerts.finishSearch()
+    }
+
     AccountSettings {
         id: sync
         bridge: account.bridge
@@ -525,23 +545,14 @@ ApplicationWindow {
             win.photoSelections = ({})
             win.history = []
             win.restore = null
-            gallery.close()
-            search.close()
+            win.closeReaderOverlays()
             quickSearch.clearSession()
             searchPage.clearSession()
-            sources.close()
             win.expandedId = ""
-            engagement.close()
-            settingsSheet.close()
-            lists.close()
-            passageMenu.close()
             passageMenu.clear()
-            postMenu.close()
             postMenu.row = ({})
             postMenu.passage = ""
-            translation.close()
             translations.reset()
-            verification.close()
             identities.reset()
             alerts.query = ""
             win.places = ({})
@@ -568,19 +579,21 @@ ApplicationWindow {
         anchors.fill: parent
         z: 100
         session: account
-        property int linkNotice: -1
         readonly property bool handoff: !!pendingLink || waiting.length > 0
         onHandoffChanged: if (handoff && backend.loggedIn) preferences.welcomed = true
-        onPendingLinkChanged: {
-            if (linkNotice !== -1) notices.dismiss(linkNotice)
-            linkNotice = pendingLink && account.pubkey && !win.quiet
-                ? notices.push(qsTr("The link will open when you return to the reader."), false) : -1
-        }
+        linkReady: !startup.active && !shareDrag.active && account.linkReady && !firstFollow.visible
+            && (!issueForm.visible || (!issueForm.busy && !issueForm.secret && !issueForm.tooLong && !issueForm.composing))
+            && !(readerStatus.visible && readerStatus.crash)
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
                 win.openExternalPointer(pointer.external)
                 return
             }
+            account.closeForLink()
+            issueForm.close()
+            readerStatus.close()
+            win.closeReaderOverlays()
+            win.actionsFor = ""
             const page = pointer.profile ? "profile" : "thread"
             if (backend.mode === page && backend.target === (pointer.key || raw)) {
                 if (pointer.profile) win.jump(0)
@@ -691,7 +704,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || (appPicker.visible && !appPicker.media) || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || (appPicker.visible && !appPicker.media) || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || !!win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -3646,8 +3659,11 @@ ApplicationWindow {
                                 current: win.picked && cell.host.ListView.isCurrentItem
                                 onVote: choices => account.sendPoll(cell.note, choices)
                                 onProfile: key => win.go("profile", key)
-                                onVotersOpenChanged: win.pollOverlay = votersOpen
-                                Component.onDestruction: if (votersOpen) win.pollOverlay = false
+                                id: pollCard
+                                onVotersOpenChanged: {
+                                    if (votersOpen) win.pollOverlay = pollCard
+                                    else if (win.pollOverlay === pollCard) win.pollOverlay = null
+                                }
                             }
                         }
                         Loader {

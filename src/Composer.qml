@@ -90,7 +90,9 @@ Item {
     property var draft: ({})
     readonly property string text: draft.text || ""
     readonly property bool sensitive: /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(text)
-    readonly property bool canSend: editable && text.length <= 8000 && !sensitive
+    readonly property bool canSave: ready && text.length <= 8000 && !sensitive
+    readonly property bool composing: field.inputMethodComposing
+    readonly property bool canSend: canSave && !busy
         && (media.length > 0 || (!picture && text.trim().length > 0))
     readonly property bool mining: busy && progress.stage === "mining"
     readonly property bool uploading: busy && !mining && attachments.length > 0 && progress.stage !== "signing"
@@ -115,7 +117,7 @@ Item {
     }
     function save() {
         delay.stop()
-        if (!ready || sensitive || text.length > 8000) return
+        if (!canSave) return
         attachmentPicker.save(account, target, text || media.length ? {text, attachments, gifs, mentions: draft.mentions || []} : {})
     }
     function finish(sent) {

@@ -434,6 +434,7 @@ Item {
         speeds: manager.speeds
     }
     function close() {
+        speedMenu.close()
         if (!pinned) return
         videoChoices.close()
         pinned.cancelTrack()

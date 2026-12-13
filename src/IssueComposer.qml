@@ -25,6 +25,7 @@ Popup {
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color red: theme.light ? "#a83838" : "#f1a4a4"
     readonly property bool secret: /(?:nsec|ncryptsec|nbunksec)1[0-9a-z]{20,}|(?:bunker|nostr\+?walletconnect|nostrconnect):\/\//i.test(subject.text + "\n" + details.text)
+    readonly property bool composing: subject.inputMethodComposing || details.inputMethodComposing
     readonly property bool tooLong: details.length > 40000
     readonly property bool ready: visible && !!owner && backend.loggedIn && !loading && !busy && !published
         && !secret && !tooLong && !!subject.text.trim() && !!details.text.trim()

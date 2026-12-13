@@ -10,6 +10,17 @@ Item {
     required property IdentityDetails identityDetails
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
     readonly property bool active: sheet.visible || reports.visible || reactions.visible
+    // Closing a normal editor saves its draft. Keep unsavable input and
+    // active approvals in place until the user finishes them.
+    readonly property bool linkReady: !reports.busy && (!sheet.visible || (!busy
+        && (!writing || (editor.canSave && !editor.composing))
+        && (mode !== "wallet" || (!secret.text && !qrScanner.scanning))
+        && mode !== "review" && mode !== "zap"))
+    function closeForLink() {
+        reactions.close()
+        reports.close()
+        sheet.close()
+    }
     property string pubkey: ""
     property bool wallet: false
     property string quickGrant: ""
@@ -714,7 +725,7 @@ Item {
             self.suggestions = []
             if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
-            if (self.writing && editor.ready && !editor.sensitive && editor.text.length <= 8000 && editor.account === self.pubkey
+            if (self.writing && editor.canSave && editor.account === self.pubkey
                 && (editor.text || editor.media.length)) {
                 const row = self.row
                 self.draftClosed({mode: self.mode, target: editor.target, row: {

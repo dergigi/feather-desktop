@@ -9,6 +9,7 @@ Column {
     property bool busy: false
     property bool current: false
     readonly property bool votersOpen: voters.visible
+    function closeVoters() { voters.close() }
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"

@@ -715,7 +715,6 @@
   "The identity endpoint returned HTTP %1.": "本人確認用のサーバーからHTTP %1が返されました。",
   "The identity record exceeds the 256 KiB limit.": "本人確認用のレコードが上限の256 KiBを超えています。",
   "The issue is too long. Shorten the details and try again.": "課題の本文が長すぎます。詳細を短くしてもう一度お試しください。",
-  "The link will open when you return to the reader.": "閲覧画面に戻るとリンクが開きます。",
   "The local timeline cache exceeds the size limit.": "端末のタイムラインキャッシュが容量の上限を超えています。",
   "The portal file picker failed: %1": "ファイル選択画面を開けませんでした（%1）",
   "The quote and draft exceed 8,000 characters. Select less text or shorten the draft.": "引用と下書きの合計が8,000文字を超えています。選択範囲を狭めるか、下書きを短くしてください。",
