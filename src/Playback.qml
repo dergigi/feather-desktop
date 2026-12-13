@@ -1,11 +1,14 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 Item {
     id: manager
     required property Item viewport
     required property bool suspended
     required property string identity
+    signal openSource(string id)
     property var clips: []
     property var pinned: null
     property var audible: null
@@ -14,7 +17,122 @@ Item {
     readonly property Item stage: screen.contentItem
     readonly property bool available: !!identity && !suspended && manager.Window.active
     readonly property var current: pinned || clips.find(c => c && c.selected && c.visible && distance(c) >= 0)
+        || (audio.token ? audio : null)
     property int oldVisibility: Window.Windowed
+    readonly property var audioStream: audio
+    property bool inlineAudio: false
+    readonly property var session: typeof mediaSession === "undefined" ? null : mediaSession
+    readonly property var sessionClip: !identity ? null : pinned?.token && !pinned.error ? pinned
+        : audible?.token && !audible.error ? audible : audio.token && !audio.error ? audio : null
+
+    // Keep a single audio decoder and lease outside the lifetime of list delegates.
+    Clip {
+        id: audio
+        persistent: true
+        controller: manager
+        sourceUrl: ""
+        audioOnly: true
+        selected: false
+        poster: ""
+        width: 360
+        visible: false
+    }
+    function toggleAudio(clip) {
+        if (!available || !clip.sourceUrl) return
+        if (audio.sourceUrl !== clip.sourceUrl) {
+            stopAudio()
+            audio.sourceUrl = clip.sourceUrl
+        }
+        audio.title = clip.title || qsTr("Audio")
+        audio.artist = clip.artist
+        audio.noteId = clip.noteId
+        audio.toggle()
+        plan()
+    }
+    function stopAudio() {
+        audio.stop()
+        audio.sourceUrl = ""
+        audio.noteId = ""
+        audio.title = ""
+        audio.artist = ""
+        audio.position = 0
+        plan()
+    }
+    function openTrack(clip) {
+        if (clip?.noteId && identity && !suspended) {
+            const id = clip.noteId
+            if (pinned) close()
+            openSource(id)
+        }
+    }
+
+    // MPRIS can be read by other local applications. Use a short-lived token,
+    // never a stream URL, cache filename, user key or private note body.
+    function caption(text, fallback) {
+        return !text || /:\/\/|nostr:|nsec1/i.test(text) ? fallback : text.replace(/\s+/g, " ").slice(0, 200)
+    }
+    function publish() {
+        if (!session) return
+        const clip = sessionClip
+        if (!clip) { session.clear(); return }
+        session.update(String(clip.token), caption(clip.title, clip.audioOnly ? qsTr("Audio") : qsTr("Video")),
+                       caption(clip.artist, "Feather"), clip.player?.duration || 0, clip.position,
+                       !!clip.player?.playing, !!clip.player?.seekable, clip.rate, clip.audible ? clip.level : 0)
+    }
+    onSessionClipChanged: publish()
+    Connections {
+        target: manager.sessionClip?.player || null
+        function onPlayingChanged() { Qt.callLater(manager.publish) }
+        function onDurationChanged() { Qt.callLater(manager.publish) }
+        function onSeekableChanged() { Qt.callLater(manager.publish) }
+    }
+    Connections {
+        target: manager.sessionClip
+        function onRateChanged() { Qt.callLater(manager.publish) }
+        function onLevelChanged() { Qt.callLater(manager.publish) }
+        function onAudibleChanged() { Qt.callLater(manager.publish) }
+    }
+    Timer {
+        running: !!manager.session && !!manager.sessionClip?.player?.playing
+        repeat: true
+        interval: 500
+        onTriggered: manager.publish()
+    }
+    Connections {
+        target: manager.session
+        function onPlayRequested() {
+            if (manager.sessionClip?.paused) manager.sessionClip.toggle()
+        }
+        function onPauseRequested() { manager.sessionClip?.pause() }
+        function onToggleRequested() { manager.sessionClip?.toggle() }
+        function onStopRequested() {
+            const clip = manager.sessionClip
+            if (!clip) return
+            if (clip === audio) manager.stopAudio()
+            else {
+                clip.pause()
+                if (clip.audible) manager.audible = null
+                if (manager.pinned) manager.close()
+            }
+        }
+        function onSeekRequested(positionMs) { manager.sessionClip?.seekTo(positionMs) }
+        function onRateRequested(rate) {
+            if (manager.sessionClip) manager.sessionClip.rate = Math.max(0.75, Math.min(3, rate))
+        }
+        function onVolumeRequested(volume) {
+            const clip = manager.sessionClip
+            if (!clip) return
+            clip.level = Math.max(0, Math.min(1, volume))
+            if (clip.level > 0) manager.listen(clip)
+            else if (clip.audible) manager.audible = null
+        }
+        function onRaiseRequested() {
+            const window = manager.Window.window
+            if (window.visibility === Window.Minimized) window.showNormal()
+            window.requestActivate()
+            manager.openTrack(manager.sessionClip)
+        }
+    }
 
     function remember(clip) {
         if (!clip.token || !identity || !clip.watched) return
@@ -46,7 +164,7 @@ Item {
     function start(clip) {
         if (!available || !clip.sourceUrl) return
         const others = clips.filter(c => c && c.token && c !== clip)
-        if (others.length >= 3) {
+        if (others.length + (audio.token && clip !== audio ? 1 : 0) >= 3) {
             others.sort((a, b) => distance(b) - distance(a))
             const last = others.find(c => c !== audible) || others[0]
             last.stop()
@@ -55,6 +173,8 @@ Item {
     }
     function plan() {
         settle.stop()
+        inlineAudio = !!audio?.token && clips.some(c => c && c.audioOnly
+            && c.sourceUrl === audio.sourceUrl && distance(c) >= 0)
         for (const clip of clips) {
             if (clip && clip.token && (!available || (pinned ? clip !== pinned : distance(clip) < 0)))
                 clip.stop()
@@ -66,9 +186,9 @@ Item {
         if (pinned) { start(pinned); return }
         const visible = clips.filter(c => c && c.sourceUrl && distance(c) >= 0)
         visible.sort((a, b) => distance(a) - distance(b))
-        let count = visible.filter(c => c.token).length
+        let count = visible.filter(c => c.token).length + (audio.token ? 1 : 0)
         for (const clip of visible) {
-            if (count === 3) break
+            if (count >= 3) break
             if (clip.token || clip.audioOnly) continue
             start(clip)
             ++count
@@ -93,6 +213,7 @@ Item {
     onPinnedChanged: plan()
     onAvailableChanged: plan()
     onIdentityChanged: {
+        if (audio?.sourceUrl) stopAudio()
         for (const clip of clips) if (clip) clip.stop()
         histories = []
         if (pinned) close()
@@ -106,6 +227,93 @@ Item {
         function onWidthChanged() { manager.plan() }
         function onVisibleChanged() { manager.plan() }
         function onContentHeightChanged() { manager.plan() }
+    }
+    Rectangle {
+        id: dock
+        parent: manager.Window.window?.contentItem || manager
+        z: 5
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 16
+        width: Math.min(444, parent.width - 144)
+        height: 56
+        radius: 28
+        color: theme.light ? "#e1f2fc" : "#203846"
+        readonly property color ink: theme.light ? "#293945" : "#e5edf2"
+        visible: !!audio.token && !manager.inlineAudio && !manager.suspended && !manager.fullscreen
+        component DockAction: ToolButton {
+            required property string glyph
+            required property string label
+            Layout.preferredWidth: 42
+            Layout.preferredHeight: 44
+            focusPolicy: Qt.NoFocus
+            icon.source: "qrc:/icons/" + glyph + ".svg"
+            icon.color: dock.ink
+            icon.width: 20
+            icon.height: 20
+            Accessible.name: label
+            ToolTip.visible: hovered
+            ToolTip.delay: 350
+            ToolTip.text: label
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            spacing: 0
+            DockAction {
+                glyph: !audio.paused && !audio.error ? "pause" : "play"
+                label: audio.error ? qsTr("Retry") : audio.paused ? qsTr("Play") : qsTr("Pause")
+                onClicked: audio.toggle()
+            }
+            ItemDelegate {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 48
+                padding: 4
+                focusPolicy: Qt.NoFocus
+                Accessible.name: audio.title
+                contentItem: Column {
+                    spacing: 3
+                    Text {
+                        width: parent.width
+                        text: audio.error || audio.title
+                        textFormat: Text.PlainText
+                        color: dock.ink
+                        elide: Text.ElideRight
+                        font.weight: Font.Medium
+                    }
+                    Text {
+                        width: parent.width
+                        text: audio.ready ? audio.time(audio.position) + " / " + audio.time(audio.player.duration)
+                            : audio.fraction ? Math.round(audio.fraction * 100) + "%" : audio.artist
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: dock.ink
+                        opacity: 0.8
+                        font.pixelSize: 12
+                    }
+                }
+                onClicked: manager.openTrack(audio)
+            }
+            DockAction {
+                glyph: "previous"
+                label: qsTr("Back 10 seconds")
+                enabled: audio.ready
+                onClicked: audio.seek(-10000)
+            }
+            DockAction {
+                glyph: "next"
+                label: qsTr("Forward 30 seconds")
+                enabled: audio.ready
+                onClicked: audio.seek(30000)
+            }
+            DockAction {
+                glyph: "close"
+                label: qsTr("Stop audio")
+                onClicked: manager.stopAudio()
+            }
+        }
     }
     Popup {
         id: screen

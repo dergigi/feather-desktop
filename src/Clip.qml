@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -10,6 +11,14 @@ Item {
     required property bool audioOnly
     required property bool selected
     required property string poster
+    property string noteId: ""
+    property string title: ""
+    property string artist: ""
+    property bool persistent: false
+    // Inline audio controls follow the window's player. The delegate can be
+    // recycled without owning or releasing that player's download or decoder.
+    readonly property var transport: audioOnly && !persistent && sourceUrl
+        && controller?.audioStream?.sourceUrl === sourceUrl ? controller.audioStream : self
     readonly property bool expanded: controller && controller.pinned === self
     readonly property bool audible: controller && controller.audible === self
     readonly property var player: movie.item
@@ -48,6 +57,7 @@ Item {
         if (audible) controller.audible = null
         const lease = token
         token = 0
+        player?.pause()
         movie.active = false
         file = ""
         error = ""
@@ -59,15 +69,17 @@ Item {
         reveal()
     }
     function toggle() {
+        if (audioOnly && !persistent) { controller.toggleAudio(self); return }
         if (error) stop()
         if (!token) {
             controller.start(self)
+            if (!token) return
             paused = false
             if (audioOnly) controller.listen(self)
         } else if (paused) {
             paused = false
             if (audioOnly) controller.listen(self)
-            if (ready) player.play()
+            if (player?.started) player.play()
         } else pause()
         watched = true
         reveal()
@@ -77,7 +89,8 @@ Item {
         fade.restart()
     }
     function sound() {
-        if (!token) toggle()
+        if (transport !== self) { transport.sound(); return }
+        if (!token) { toggle(); if (audioOnly || !token) return }
         if (audible) controller.audible = null
         else {
             if (level <= 0) level = 1
@@ -91,11 +104,17 @@ Item {
         if (level === 0) controller.audible = null
         feedback(Math.round(level * 100) + "%")
     }
+    function seekTo(ms) {
+        if (!player?.seekable) return
+        position = Math.round(Math.max(0, Math.min(ms, player.duration)))
+        player.seek(position)
+        if (controller.sessionClip === self) controller.session?.seeked(position)
+        reveal()
+    }
     function seek(ms) {
-        if (player?.seekable) {
-            player.seek(position + ms)
-            feedback(ms > 0 ? "+10 s" : "−10 s")
-        }
+        if (!player?.seekable) return
+        seekTo(position + ms)
+        feedback((ms > 0 ? "+" : "−") + Math.abs(ms) / 1000 + " s")
     }
     function nextRate() {
         const speeds = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
@@ -120,17 +139,17 @@ Item {
     }
     Component.onCompleted: {
         initialized = true
-        if (sourceUrl) controller.registerClip(self)
+        if (!persistent && sourceUrl) controller.registerClip(self)
     }
-    Component.onDestruction: if (controller && sourceUrl) controller.forget(self)
+    Component.onDestruction: if (!persistent && controller && sourceUrl) controller.forget(self)
     onSourceUrlChanged: {
-        if (!initialized) return
+        if (!initialized || persistent) return
         watched = false
         controller.forget(self)
         ratio = 16 / 9
         if (sourceUrl) controller.registerClip(self)
     }
-    onHeightChanged: if (initialized && controller && sourceUrl) controller.plan()
+    onHeightChanged: if (initialized && !persistent && controller && sourceUrl) controller.plan()
     Connections {
         target: streamCache
         enabled: !!self.token
@@ -144,8 +163,12 @@ Item {
         function onProgress(id, progress) {
             if (id === self.token) self.fraction = progress
         }
+    }
+    Connections {
+        target: streamCache
+        enabled: !!self.transport.token
         function onExported(id, path) {
-            if (id === self.token) self.feedback(path || qsTr("Could not save clip"))
+            if (id === self.transport.token) self.feedback(path || qsTr("Could not save clip"))
         }
     }
     Timer { id: fade; interval: 2600; onTriggered: self.controls = false }
@@ -252,65 +275,65 @@ Item {
             spacing: 4
             visible: surface.showTools
             Action {
-                symbol: !self.token || self.paused || self.error ? "play" : "pause"
-                hint: self.error ? qsTr("Retry") : self.paused || !self.token ? qsTr("Play") : qsTr("Pause")
+                symbol: !self.transport.token || self.transport.paused || self.transport.error ? "play" : "pause"
+                hint: self.transport.error ? qsTr("Retry") : self.transport.paused || !self.transport.token ? qsTr("Play") : qsTr("Pause")
                 onClicked: self.toggle()
             }
             Text {
                 Layout.fillWidth: true
-                visible: !!self.error
-                text: self.error
+                visible: !!self.transport.error
+                text: self.transport.error
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: surface.ink
             }
             ProgressBar {
                 Layout.fillWidth: true
-                visible: !self.error && !self.ready
-                indeterminate: !!self.token && !self.fraction
-                value: self.fraction
+                visible: !self.transport.error && !self.transport.ready
+                indeterminate: !!self.transport.token && !self.transport.fraction
+                value: self.transport.fraction
                 Material.accent: "#79c4f2"
             }
             Slider {
                 id: timeline
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
-                visible: self.ready && !self.error
-                enabled: !!self.player?.seekable
+                visible: self.transport.ready && !self.transport.error
+                enabled: !!self.transport.player?.seekable
                 Material.accent: "#79c4f2"
                 from: 0
-                to: self.player?.duration || 1
-                value: self.position
-                onMoved: { self.player.seek(value); self.reveal() }
+                to: self.transport.player?.duration || 1
+                value: self.transport.position
+                onMoved: self.transport.seekTo(value)
                 Accessible.name: qsTr("Seek")
             }
             Text {
                 color: surface.ink
-                visible: self.ready && !self.error && surface.width > 330
-                text: self.time(self.position) + " / " + self.time(self.player?.duration || 0)
+                visible: self.transport.ready && !self.transport.error && surface.width > 330
+                text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }
             ToolButton {
-                text: self.rate + "×"
-                visible: self.ready && !self.error && surface.width > 285
+                text: self.transport.rate + "×"
+                visible: self.transport.ready && !self.transport.error && surface.width > 285
                 Material.foreground: surface.ink
                 font.capitalization: Font.MixedCase
                 font.pixelSize: 13
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Playback speed")
-                onClicked: self.nextRate()
+                onClicked: self.transport.nextRate()
             }
             Action {
-                symbol: self.audible ? "volume" : "mute"
-                hint: self.audible ? qsTr("Mute") : qsTr("Unmute")
-                visible: !self.audioOnly || self.ready
+                symbol: self.transport.audible ? "volume" : "mute"
+                hint: self.transport.audible ? qsTr("Mute") : qsTr("Unmute")
+                visible: !self.audioOnly || self.transport.ready
                 onClicked: self.sound()
             }
             Action {
                 symbol: self.audioOnly ? "save" : "fullscreen"
                 hint: self.audioOnly ? qsTr("Save audio") : qsTr("Fullscreen")
-                visible: !self.expanded && (!self.audioOnly || self.ready)
-                onClicked: self.audioOnly ? self.save() : self.controller.expand(self)
+                visible: !self.expanded && (!self.audioOnly || self.transport.ready)
+                onClicked: self.audioOnly ? self.transport.save() : self.controller.expand(self)
             }
         }
         Label {

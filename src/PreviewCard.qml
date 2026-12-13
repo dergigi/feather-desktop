@@ -12,6 +12,7 @@ Item {
     required property var controller
     required property bool selected
     property string audioUrl: ""
+    property string noteId: ""
     signal thread()
     signal gallery(string url)
 
@@ -178,6 +179,9 @@ Item {
                         id: player
                         width: parent.width
                         sourceUrl: card.audioUrl
+                        noteId: card.noteId
+                        title: card.metadata.title || qsTr("Podcast episode")
+                        artist: card.metadata.site || card.host
                         controller: card.controller
                         selected: card.selected
                         audioOnly: true
@@ -192,8 +196,8 @@ Item {
                             text: card.metadata.site || card.host
                         }
                         Caption {
-                            readonly property string total: card.duration(player.player?.duration || card.metadata.duration)
-                            text: player.position ? card.duration(player.position) + (total ? " / " + total : "") : total
+                            readonly property string total: card.duration(player.transport.player?.duration || card.metadata.duration)
+                            text: player.transport.position ? card.duration(player.transport.position) + (total ? " / " + total : "") : total
                         }
                         TapHandler { onTapped: card.thread() }
                     }
@@ -321,6 +325,7 @@ Item {
                 id: movie
                 width: parent.width
                 sourceUrl: card.destination
+                noteId: card.noteId
                 controller: card.controller
                 selected: card.selected
                 audioOnly: false
