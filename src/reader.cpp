@@ -954,27 +954,55 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
         }
     }
     result.insert("hints", hints);
-    QString rootHint;
-    for (const auto &relay : sources.value(event.root)) {
-        rootHint = relayHint(QUrl(relay));
-        if (!rootHint.isEmpty()) break;
-    }
+    const bool comment = event.kind == 1111 || event.kind == 1244;
+    QString rootHint, rootType, external;
+    QString rootAuthor = event.rootAuthor, rootKind = event.rootKind;
+    QStringList participants;
     for (const auto &tag : event.raw["tags"].toArray()) {
         const auto parts = tag.toArray();
-        if (parts.at(0) == "client" && !result.contains("client")) {
-            const auto client = parts.at(1).toString().left(128).trimmed();
+        const auto type = parts.at(0).toString();
+        const auto value = parts.at(1).toString();
+        if (type == "client" && !result.contains("client")) {
+            const auto client = value.left(128).trimmed();
             if (!client.isEmpty()) result.insert("client", client);
         }
-        if (rootHint.isEmpty() && (((parts.at(0) == "e" || parts.at(0) == "E") &&
-            !event.root.isEmpty() && parts.at(1) == event.root) ||
-            (parts.at(0) == "A" && !event.rootAddress.isEmpty() && parts.at(1) == event.rootAddress)))
-            rootHint = relayHint(QUrl(parts.at(2).toString(), QUrl::StrictMode));
+        if (event.kind == 1) {
+            if (type == "p" && participants.size() < 63 && value != event.author
+                && Nostr::isId(value) && !participants.contains(value)) participants << value;
+            if (type == "e" && !event.root.isEmpty() && value == event.root) {
+                if (rootHint.isEmpty()) rootHint = relayHint(QUrl(parts.at(2).toString(), QUrl::StrictMode));
+                if (Nostr::isId(parts.at(4).toString())) rootAuthor = parts.at(4).toString();
+            }
+        }
+        if (comment && rootType.isEmpty() && (type == "E" || type == "A" || type == "I")
+            && !value.trimmed().isEmpty()) {
+            rootType = type;
+            if (type == "I") external = value;
+            else rootHint = relayHint(QUrl(parts.at(2).toString(), QUrl::StrictMode));
+            if (type == "E" && Nostr::isId(parts.at(3).toString())) rootAuthor = parts.at(3).toString();
+        }
+    }
+    if (!participants.isEmpty()) result.insert("participants", participants);
+    if (rootType == "E") {
+        const auto known = cache.constFind(event.root);
+        if (known != cache.cend()) {
+            rootKind = QString::number(known->kind);
+            rootAuthor = known->author;
+        }
+    }
+    if (rootHint.isEmpty() && rootType != "I") {
+        for (const auto &relay : sources.value(rootType == "A" ? event.rootAddress : event.root)) {
+            rootHint = relayHint(QUrl(relay));
+            if (!rootHint.isEmpty()) break;
+        }
     }
     if (rootHint.isEmpty() && event.rootAddress.startsWith("32267:")) rootHint = zapstore.toString();
+    if (comment) result.insert("rootType", rootType);
+    if (!external.isEmpty()) result.insert("rootIdentifier", external);
     result.insert("rootHint", rootHint);
     result.insert("rootAddress", event.rootAddress);
-    result.insert("rootKind", event.rootKind);
-    result.insert("rootAuthor", event.rootAuthor);
+    result.insert("rootKind", rootKind);
+    result.insert("rootAuthor", rootAuthor);
     return result;
 }
 

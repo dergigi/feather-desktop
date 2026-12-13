@@ -211,6 +211,39 @@ function social(action, row, value, pubkey, relay) {
   return { kind, created_at: now(), tags, content: content.length <= 64000 ? content : '' }
 }
 
+function externalKind(identifier) {
+  if (/^https?:\/\//.test(identifier)) return 'web'
+  if (identifier.startsWith('#') && identifier.length > 1) return '#'
+  return ['podcast:item:guid', 'podcast:publisher:guid', 'podcast:guid', 'isbn', 'geo', 'iso3166', 'isan', 'doi']
+    .find(prefix => identifier.startsWith(prefix + ':'))
+}
+
+// NIP-22 separates the original discussion from the immediate parent.
+// Older comments can omit K or P. Only infer values from known references.
+function commentRoot(row, hint) {
+  const parent = row.address ? ['A', row.address, hint] : ['E', row.id, hint, row.author]
+  const fallback = [parent, ['K', String(row.kind)], ['P', row.author, hint]]
+  if (row.kind !== 1111 && row.kind !== 1244) return fallback
+  const type = row.rootType ?? (row.rootAddress ? 'A' : 'E')
+  const relay = row.rootHint || ''
+  const author = hex.test(row.rootAuthor) ? row.rootAuthor : ''
+  const tags = []
+  if (type === 'A') {
+    const address = /^(3[0-9]{4}):([a-f0-9]{64}):/.exec(row.rootAddress)
+    if (!address) return fallback
+    return [['A', row.rootAddress, relay], ['K', address[1]], ['P', address[2], relay]]
+  }
+  if (type === 'E' && hex.test(row.root) && /^\d{1,5}$/.test(row.rootKind) && +row.rootKind <= 65535) {
+    tags.push(author ? ['E', row.root, relay, author] : ['E', row.root, relay], ['K', String(+row.rootKind)])
+  } else if (type === 'I' && row.rootIdentifier?.trim()) {
+    const kind = row.rootKind?.trim() || externalKind(row.rootIdentifier)
+    if (!kind) return fallback
+    tags.push(['I', row.rootIdentifier], ['K', kind])
+  } else return fallback
+  if (author) tags.push(['P', author, relay])
+  return tags
+}
+
 export function note(action, row, text, pubkey, relay) {
   if (['react', 'repost', 'undoReaction', 'undoRepost'].includes(action))
     return social(action, row, text, pubkey, relay)
@@ -221,28 +254,24 @@ export function note(action, row, text, pubkey, relay) {
   if (action !== 'compose') {
     if (!hex.test(row.id) || !hex.test(row.author)) throw Error('Invalid note reference')
     const hint = row.hint || ''
-    const rootHint = row.rootHint || (!row.root && !row.rootAddress ? hint : '')
+    if (!Number.isInteger(row.kind) || row.kind < 0 || row.kind > 65535) throw Error('Invalid parent kind')
     if (row.kind !== 1) {
-      const comment = row.kind === 1111 || row.kind === 1244
-      const root = comment ? row.root : row.id
-      const address = comment ? row.rootAddress : row.address
-      const author = comment ? (row.rootAuthor || address?.split(':')[1]) : row.author
-      const kind = comment ? row.rootKind : String(row.kind)
-      if (!hex.test(author) || !/^\d+$/.test(kind)) throw Error('Invalid comment scope')
-      if (address && address.startsWith(kind + ':' + author + ':')) tags.push(['A', address, rootHint])
-      else if (hex.test(root)) tags.push(['E', root, rootHint, author])
-      else throw Error('Missing root')
-      tags.push(['K', kind], ['P', author])
+      tags.push(...commentRoot(row, hint))
       if (row.address) tags.push(['a', row.address, hint])
-      tags.push(['e', row.id, hint, row.author], ['k', String(row.kind)], ['p', row.author])
+      tags.push(['e', row.id, hint, row.author], ['k', String(row.kind)], ['p', row.author, hint])
       return { kind: 1111, created_at: now(), tags, content }
-    } else {
-      const root = row.root && row.root !== row.id ? row.root : row.id
-      if (!hex.test(root)) throw Error('Invalid root')
-      tags.push(['e', root, rootHint, 'root'])
-      if (root !== row.id) tags.push(['e', row.id, hint, 'reply', row.author])
     }
-    tags.push(['p', row.author])
+    const root = row.root || row.id
+    if (!hex.test(root)) throw Error('Invalid root')
+    const author = root === row.id ? row.author : hex.test(row.rootAuthor) ? row.rootAuthor : ''
+    tags.push(['e', root, root === row.id ? hint : row.rootHint || '', 'root', author])
+    if (root !== row.id) tags.push(['e', row.id, hint, 'reply', row.author])
+    const people = new Set([row.author])
+    for (const key of row.participants || []) {
+      if (people.size >= 64) break
+      if (hex.test(key)) people.add(key)
+    }
+    for (const key of people) tags.push(['p', key])
   }
   return { kind: 1, created_at: now(), tags, content }
 }

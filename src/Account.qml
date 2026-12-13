@@ -286,6 +286,7 @@ Item {
             original: action === "reviewZap" ? row.original : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
+            rootType: row.rootType, rootIdentifier: row.rootIdentifier, participants: row.participants,
             author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}}
         if (action === "zap" || action === "vote") {
             if (tasks.submit(request, "", row, picker.sats)) {
@@ -758,6 +759,7 @@ Item {
                 const row = self.row
                 self.draftClosed({mode: self.mode, target: editor.target, row: {
                     id: row.id, name: row.name, root: row.root, address: row.address, rootAddress: row.rootAddress,
+                    rootType: row.rootType, rootIdentifier: row.rootIdentifier, participants: row.participants,
                     hints: row.hints, rootHint: row.rootHint, rootAuthor: row.rootAuthor, rootKind: row.rootKind,
                     replyIcon: row.replyIcon, replyExcerpt: NoticeContext.preview(row.replyExcerpt),
                     text: NoticeContext.preview(row.title || row.text), author: row.author, kind: row.kind}})
