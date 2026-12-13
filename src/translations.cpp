@@ -1,0 +1,173 @@
+#include "translations.h"
+#include "nostr.h"
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QLocale>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#ifdef FEATHER_HAS_ICU
+#include <unicode/uloc.h>
+#endif
+
+namespace {
+constexpr int maxCharacters = 200000;
+constexpr int maxResult = 80000;
+constexpr int maxBytes = maxResult * 6 + 1024; // JSON can escape each UTF-16 unit.
+
+QString languageName(const QString &code) {
+    if (code.isEmpty()) return {};
+#ifdef FEATHER_HAS_ICU
+    UErrorCode status = U_ZERO_ERROR;
+    UChar name[256];
+    const int size = uloc_getDisplayLanguage(code.toLatin1().constData(), QLocale().name().toLatin1().constData(),
+                                             name, 256, &status);
+    if (U_SUCCESS(status) && size > 0) return QString::fromUtf16(name, size);
+#endif
+    const auto language = QLocale::codeToLanguage(code);
+    return language == QLocale::AnyLanguage ? code : QLocale::languageToString(language);
+}
+}
+
+Translations::Translations(QObject *parent) : QObject(parent) {
+    timeout.setSingleShot(true);
+    connect(&timeout, &QTimer::timeout, this, [this] { fail("failed"); });
+}
+
+Translations::~Translations() { stop(); }
+
+qsizetype Translations::index(const QString &id) const {
+    for (qsizetype i = 0; i < cache.size(); ++i)
+        if (cache[i].id == id && cache[i].target == target) return i;
+    return -1;
+}
+
+bool Translations::has(const QString &id) const { return index(id) >= 0; }
+
+QString Translations::text(const QString &id) const {
+    const auto i = index(id);
+    return i >= 0 && cache[i].showing ? cache[i].text : QString();
+}
+
+void Translations::changed() {
+    ++generation;
+    emit revisionChanged();
+}
+
+void Translations::setLanguage(const QString &language) {
+    const auto code = language.section('-', 0, 0).section('_', 0, 0).toLower();
+    if (code == target || code.isEmpty()) return;
+    target = code;
+    unavailable.clear();
+    cancel();
+    changed();
+}
+
+void Translations::reset() {
+    cache.clear();
+    unavailable.clear();
+    cancel();
+    changed();
+}
+
+void Translations::stop() {
+    timeout.stop();
+    eventId.clear();
+    buffer.clear();
+    if (!worker) return;
+    worker->disconnect(this);
+    if (worker->state() != QProcess::NotRunning) {
+        connect(worker, &QProcess::finished, worker, &QObject::deleteLater);
+        worker->kill();
+    } else worker->deleteLater();
+    worker = nullptr;
+}
+
+void Translations::cancel() {
+    if (!worker) return;
+    stop();
+    emit pendingChanged();
+}
+
+void Translations::fail(const QString &reason, const QString &code) {
+    static const QRegularExpression language("\\A[a-z]{2,3}\\z");
+    unavailable = reason == "unavailable" && code != "und" && language.match(code).hasMatch() ? code : QString();
+    cancel();
+    changed();
+    emit failure(reason, languageName(unavailable));
+}
+
+void Translations::translate(const QString &id, const QString &source, bool selection) {
+    if (worker || !Nostr::isId(id)) return;
+    const auto i = index(id);
+    if (!selection && i >= 0) {
+        cache[i].showing = !cache[i].showing;
+        return changed();
+    }
+    if (source.size() > 20000) return fail("shorter");
+    const auto input = source.trimmed();
+    if (input.isEmpty()) return fail("failed");
+
+    const auto python = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + "/translation/venv/bin/python";
+    const auto dir = QCoreApplication::applicationDirPath();
+    auto script = dir + "/../share/feather-desktop/bridge/translate.py";
+    if (!QFileInfo::exists(script)) script = dir + "/bridge/translate.py";
+    if (!QFileInfo(python).isExecutable() || !QFileInfo::exists(script)) return fail("setup");
+
+    // One private, short-lived process per explicit request. No text in
+    // arguments, environment variables, logs or persistent caches.
+    auto *process = new QProcess(this);
+    worker = process;
+    process->setStandardErrorFile(QProcess::nullDevice());
+#ifdef Q_OS_UNIX
+    QProcess::UnixProcessFlags flags = QProcess::UnixProcessFlag::CloseFileDescriptors;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    flags |= QProcess::UnixProcessFlag::DisableCoreDumps;
+#endif
+    process->setUnixProcessParameters(flags);
+#endif
+    connect(process, &QProcess::started, this, [this] { timeout.start(90000); });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this] {
+        buffer.append(worker->readAllStandardOutput());
+        if (buffer.size() > maxBytes) fail("failed");
+    });
+    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        fail(error == QProcess::FailedToStart ? "setup" : "failed");
+    });
+    connect(process, &QProcess::finished, this, [this, selection](int code, QProcess::ExitStatus status) {
+        if (code || status != QProcess::NormalExit) return fail("failed");
+        complete(selection);
+    });
+    eventId = id;
+    emit pendingChanged();
+    if (worker != process) return;
+    timeout.start(10000);
+    process->start(python, {"-I", "-B", script});
+    if (worker != process) return;
+    const QJsonObject data{{"text", input}, {"target", target}};
+    process->write(QJsonDocument(data).toJson(QJsonDocument::Compact));
+    process->closeWriteChannel();
+}
+
+void Translations::complete(bool selection) {
+    buffer.append(worker->readAllStandardOutput());
+    if (buffer.size() > maxBytes) return fail("failed");
+    const auto result = QJsonDocument::fromJson(buffer).object();
+    const auto error = result["error"].toString();
+    if (error == "setup" || error == "unavailable") return fail(error, result["language"].toString());
+    const auto output = result["text"].toString();
+    if (!error.isEmpty() || output.size() > maxResult || output.trimmed().isEmpty()) return fail("failed");
+    if (selection) {
+        cancel();
+        return emit passage(output);
+    }
+    auto total = output.size();
+    for (const auto &entry : std::as_const(cache)) total += entry.text.size();
+    while (!cache.isEmpty() && (cache.size() >= 32 || total > maxCharacters))
+        total -= cache.takeFirst().text.size();
+    cache.append({eventId, target, output});
+    cancel();
+    changed();
+}
