@@ -224,12 +224,15 @@ Item {
             ["Ctrl+↓", qsTr("Load 100 more issues")],
         ]]
     ]
+    property int chosen: -1
     function start() {
+        chosen = -1
         search.clear()
         search.forceActiveFocus()
         rows.positionViewAtBeginning()
     }
     function scrollBy(distance) {
+        chosen = -1
         rows.contentY = rows.originY + Math.max(0, Math.min(rows.contentHeight - rows.height,
             rows.contentY - rows.originY + distance))
     }
@@ -255,7 +258,9 @@ Item {
     }
     function jump(heading) {
         const index = entries.findIndex(entry => entry.heading === heading)
-        if (index >= 0) rows.positionViewAtIndex(index, ListView.Beginning)
+        if (index < 0) return
+        chosen = groups.findIndex(group => group[0] === heading)
+        rows.positionViewAtIndex(index, ListView.Beginning)
         search.forceActiveFocus()
     }
 
@@ -326,7 +331,7 @@ Item {
                 color: guide.muted
                 Accessible.ignored: true
             }
-            onTextChanged: Qt.callLater(rows.positionViewAtBeginning)
+            onTextChanged: { guide.chosen = -1; Qt.callLater(rows.positionViewAtBeginning) }
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Down) guide.scrollBy(34)
                 else if (event.key === Qt.Key_Up) guide.scrollBy(-34)
@@ -359,7 +364,7 @@ Item {
         clip: true
         model: guide.groups
         boundsBehavior: Flickable.StopAtBounds
-        currentIndex: rows.atYBeginning ? 0 : rows.atYEnd ? count - 1 : guide.groups.findIndex(group =>
+        currentIndex: guide.chosen >= 0 ? guide.chosen : rows.atYBeginning ? 0 : rows.atYEnd ? count - 1 : guide.groups.findIndex(group =>
             group[0] === guide.entries[rows.indexAt(1, rows.contentY + 2)]?.heading)
         delegate: ItemDelegate {
             id: sectionButton
@@ -394,7 +399,13 @@ Item {
         anchors { top: filter.bottom; bottom: parent.bottom; right: parent.right; bottomMargin: 20; topMargin: 1 }
         width: guide.width - (sections.visible ? sections.width + 24 : 0)
         clip: true
+        onMovementStarted: guide.chosen = -1
         model: guide.visible ? guide.entries : []
+        // Let even the final topic scroll to the top when selected.
+        footer: Item {
+            height: search.text.trim() ? 0 : Math.max(0,
+                rows.height - 44 - 34 * guide.groups[guide.groups.length - 1][1].length)
+        }
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         Label {
