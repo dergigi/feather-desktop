@@ -16,7 +16,7 @@ QJsonArray RelayBook::save() const {
 
 bool RelayBook::knows(const QJsonObject &raw) const {
     const auto it = signedLists.constFind(raw["pubkey"].toString());
-    return it != signedLists.cend() && it->raw["id"] == raw["id"];
+    return it != signedLists.cend() && it->raw == raw;
 }
 
 void RelayBook::remove(const QString &author) {

@@ -11,6 +11,7 @@
 #include <QVariantMap>
 #include "relaypool.h"
 #include "relaybook.h"
+#include "eventrelays.h"
 #include "deletions.h"
 #include "threadhistory.h"
 #include "homefeed.h"
@@ -63,7 +64,9 @@ private:
     QVariantMap row(const Nostr::Event &event) const;
     void retain(Nostr::Event event);
     bool rememberRelay(const QString &id, const QUrl &url);
-    QHash<QString, QStringList> sources;
+    EventRelays sources;
+    QJsonObject legacySources;
+    QTimer *sourceFlush;
     void prune();
 
     QString directory, fileName, account, mode, target;

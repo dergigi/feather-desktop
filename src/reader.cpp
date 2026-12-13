@@ -145,6 +145,9 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(verifier, &ZapVerifier::changed, this, [this] {
         if (!batch->isActive()) batch->start(65);
     });
+    sourceFlush = new QTimer(this);
+    sourceFlush->setSingleShot(true);
+    connect(sourceFlush, &QTimer::timeout, this, [this] { sources.flush(); });
     flush = new QTimer(this);
     flush->setSingleShot(true);
     connect(flush, &QTimer::timeout, this, &Reader::save);
@@ -165,6 +168,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         fileName = directory + "/" + key + ".json";
         deletions.open(directory, account);
         activityStore.open(directory, account);
+        sources.open(directory, account);
         read();
         delivery->open(directory, account);
         for (const auto &event : delivery->records()) {
@@ -296,7 +300,9 @@ void Reader::stop() {
     relayBook = {};
     pointers.clear();
     pointerOrder.clear();
-    sources.clear();
+    sourceFlush->stop();
+    sources.close();
+    legacySources = {};
     ballots.clear();
     pollOrder.clear();
     bytesHeld = 0;
@@ -341,10 +347,21 @@ void Reader::read() {
             retain(event);
     }
     relayBook.read(o["relayLists"].toArray());
-    const auto seen = o["sources"].toObject();
-    for (auto it = seen.begin(); it != seen.end(); ++it)
-        for (const auto &value : it.value().toArray())
-            rememberRelay(it.key(), QUrl(value.toString(), QUrl::StrictMode));
+    // Before 0.23, the timeline stored up to five observed origins per
+    // event. Only import entries whose signed event survived verification.
+    legacySources = o["sources"].toObject();
+    bool migrated = true;
+    int count = 0;
+    for (auto it = legacySources.constBegin(); it != legacySources.constEnd(); ++it) {
+        if (!cache.contains(it.key())) continue;
+        const auto entries = it.value().toArray();
+        for (int i = qMin<int>(entries.size(), 12) - 1; i >= 0; --i) {
+            const auto url = QUrl(entries.at(i).toString(), QUrl::StrictMode);
+            if (relayHint(url).isEmpty() || !sources.record(it.key(), url)) continue;
+            if (++count % 128 == 0 && !sources.flush()) migrated = false;
+        }
+    }
+    if (sources.flush() && migrated) legacySources = {};
     for (const auto &item : o["ballots"].toArray()) {
         const auto event = Nostr::verify(item.toObject());
         if (event.kind == 1018 && !event.id.isEmpty()) retain(event);
@@ -360,6 +377,7 @@ void Reader::read() {
 void Reader::save() {
     if (account.isEmpty()) return;
     activityStore.flush();
+    sources.flush();
     deletions.save();
     if (cacheError)
         return;
@@ -382,10 +400,7 @@ void Reader::save() {
         for (const auto &response : group->events)
             votes.append(response.raw);
     }
-    QJsonObject seen;
-    for (auto it = sources.cbegin(); it != sources.cend(); ++it)
-        seen.insert(it.key(), QJsonArray::fromStringList(it.value()));
-    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"threads", threads.save()}, {"relayLists", relayBook.save()}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"threads", threads.save()}, {"relayLists", relayBook.save()}, {"sources", legacySources}, {"ballots", votes}, {"partialPolls", partial},
         {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
@@ -403,22 +418,28 @@ void Reader::refreshRoutes() {
 }
 
 bool Reader::rememberRelay(const QString &id, const QUrl &url) {
-    if (!cache.contains(id)) return false;
-    const auto relay = relayHint(url);
-    if (relay.isEmpty()) return false;
-    auto &list = sources[id];
-    if (list.size() >= 5 || list.contains(relay)) return false;
-    list.append(relay);
+    if (!sources.record(id, url)) return false;
+    if (!sourceFlush->isActive()) sourceFlush->start(1000);
     return true;
 }
 
 void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request) {
     if (raw["kind"].toInt() == 10063) {
-        if (sub.startsWith("blossom-")) blossom->observe(Nostr::verify(raw));
+        if (sub.startsWith("blossom-")) {
+            const auto event = Nostr::verify(raw);
+            if (!event.id.isEmpty()) rememberRelay(event.id, url);
+            blossom->observe(event);
+        }
         return;
     }
     if (raw["kind"].toInt() == 10002 && raw["pubkey"] != account) {
-        if (!relayBook.knows(raw) && relayBook.remember(Nostr::verify(raw))) {
+        if (relayBook.knows(raw)) {
+            rememberRelay(raw["id"].toString(), url);
+            return;
+        }
+        const auto list = Nostr::verify(raw);
+        if (!list.id.isEmpty()) rememberRelay(list.id, url);
+        if (relayBook.remember(list)) {
             if (!flush->isActive()) flush->start(1800);
             if (!batch->isActive()) batch->start(300);
         }
@@ -431,7 +452,13 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
         const auto filter = request.at(0).toObject();
         pollId = filter["#e"].toArray().at(0).toString();
         const auto group = ballots.constFind(pollId);
-        if (group != ballots.cend() && group->events.contains(raw["id"].toString())) return;
+        if (group != ballots.cend()) {
+            const auto known = group->events.constFind(raw["id"].toString());
+            if (known != group->events.cend()) {
+                if (signedFields(*known) == raw) rememberRelay(known->id, url);
+                return;
+            }
+        }
         const auto at = raw["created_at"].toInteger();
         if (at < filter["since"].toInteger() || (filter.contains("until") && at > filter["until"].toInteger())) return;
     }
@@ -445,7 +472,6 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
             delivery->acknowledge(id);
             if (!batch->isActive()) batch->start(40);
         } else if (observed) {
-            if (!flush->isActive()) flush->start(1800);
             if (!batch->isActive()) batch->start(180);
         }
         return;
@@ -572,7 +598,6 @@ void Reader::retain(Nostr::Event event) {
             decrypted.remove(it.key());
             order.removeOne(it.key());
             bytesHeld -= it->bytes;
-            sources.remove(it.key());
             cache.erase(it);
             break;
         }
@@ -618,7 +643,6 @@ void Reader::prune() {
                 bytesHeld -= size;
                 decrypted.remove(id);
                 mutedText.remove(id);
-                sources.remove(id);
                 cache.remove(id);
                 saved.remove(id);
                 order.removeAt(i);
@@ -653,8 +677,16 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
-    auto hints = sources.value(event.id);
-    result.insert("relays", hints);
+    const auto observed = sources.value(event.id);
+    result.insert("relays", observed);
+    // Paths can carry secrets. Keep them out of public hints even when a
+    // user can inspect and copy the full observed URL locally.
+    QStringList hints;
+    for (const auto &relay : observed) {
+        const auto hint = relayHint(QUrl(relay));
+        if (!hint.isEmpty()) hints << hint;
+        if (hints.size() == 2) break;
+    }
     // Keep actual provenance separate from advertised fallback hints.
     if (hints.isEmpty()) {
         for (const auto &url : relayBook.lists().value(event.author).write) {
@@ -664,7 +696,11 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
         }
     }
     result.insert("hints", hints);
-    QString rootHint = sources.value(event.root).value(0);
+    QString rootHint;
+    for (const auto &relay : sources.value(event.root)) {
+        rootHint = relayHint(QUrl(relay));
+        if (!rootHint.isEmpty()) break;
+    }
     for (const auto &tag : event.raw["tags"].toArray()) {
         const auto parts = tag.toArray();
         if (parts.at(0) == "client" && !result.contains("client"))

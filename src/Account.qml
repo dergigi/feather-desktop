@@ -136,7 +136,7 @@ Item {
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
-            hint: row.hints?.[0] || row.relays?.[0] || "", rootHint: row.rootHint || "",
+            hint: row.hints?.[0] || "", rootHint: row.rootHint || "",
             original: social || action === "reviewZap" ? row.original : undefined,
             ownReaction: matchingIds[0] || "", ownRepost: row.ownRepost || "",
             emojiImage: action === "react" ? emojiImage : undefined,
