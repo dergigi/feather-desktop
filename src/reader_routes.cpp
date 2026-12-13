@@ -59,7 +59,7 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
 
     QStringList writers = authors;
     if (mode == "thread") writers = threadAuthor.isEmpty() ? QStringList{} : QStringList{threadAuthor};
-    else if (mode == "notifications" || mode == "search" || mode == "saved") writers.clear();
+    else if (mode == "notifications" || mode == "search" || mode == "lookup" || mode == "saved") writers.clear();
     const auto plan = RelayPlan::choose(relays, seedOffset, unavailable, lists, account, writers,
                                         profile, threadAuthor, 12 - routes.size());
     base = plan.base;

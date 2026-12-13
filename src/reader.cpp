@@ -1190,6 +1190,12 @@ void Reader::update() {
     QHash<QUrl, QSet<QString>> special;
     if (mode == "thread") {
         threadId = projectThread(view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
+    } else if (mode == "lookup") {
+        // Vertex owns the profile results. Retain the account and discovered
+        // tabs here without subscribing to another timeline or routing a name.
+        authors.clear();
+        cachedPage = false;
+        visibleBoundary = 0;
     } else {
         if (profile) authors = {target};
         if (!topic.isEmpty()) {
@@ -1919,7 +1925,7 @@ void Reader::update() {
         static const QRegularExpression lightning(R"(\A[a-zA-Z0-9._+-]{1,128}@[a-zA-Z0-9.-]{1,253}\z)");
         if (lightning.match(address).hasMatch()) header["lightning"] = address;
     }
-    if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
+    if (!items.isEmpty() || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))
         || (active && !pool->loadingFeed() && !profileSweep->loadingFeed())) opening->stop();
     if (!repository.isEmpty()) {
         QStringList writes;
@@ -1992,7 +1998,7 @@ void Reader::more(qint64 oldest) {
     if (cachedPage && (!profile || !active || oldest == lastBoundary)) {
         limit = qMin(maximum, limit + 80);
     } else {
-        if (!active || oldest == lastBoundary || mode == "saved" || (mode == "search" && !target.startsWith('#'))) return;
+        if (!active || oldest == lastBoundary || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))) return;
         lastBoundary = oldest;
         until = oldest - 1;
         historyDeadline->start(12000);
