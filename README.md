@@ -422,7 +422,9 @@ After a crash on Linux, Feather can show the signal number and the versions of F
 
 ## Account actions
 
-Press `Shift+A` or right-click an avatar to show account actions. On a notification you can mute or report the sender. In a post you can follow or report the author. Press `Esc` to dismiss the controls.
+Press `Shift+A` or right-click an avatar to show account actions. On a post or quote you can follow or report the author. On a [notification](docs/notification-actions.png) or profile you can also mute the account.
+
+While the controls are open, `Shift+F` follows or unfollows that person, `Shift+R` opens the report form and `Shift+M` toggles mute. Press `Esc` or click elsewhere in the feed to dismiss the controls.
 
 A profile’s red mute icon shows that you’ve muted the account. Click it to reveal the controls, then click the mute button to unmute. In the Muted accounts list, select a row and hold `Space` or `Delete` for 800 ms. You can also hold the icon. If the signer or relays reject the change, Feather restores the previous state.
 

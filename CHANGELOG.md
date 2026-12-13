@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-13
+
+### Added
+
+- Follow or unfollow someone directly from a notification. Right-click the row or press `Shift+A` to show Follow, Report and Mute beside the avatar.
+
+### Fixed
+
+- When you open account actions on a quoted note, the keyboard shortcuts act on the quoted author. Clicking elsewhere in the feed dismisses the controls without opening the post or photo underneath.
+
 ## [0.101.0] - 2026-12-13
 
 ### Changed
@@ -1068,7 +1078,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.101.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.102.0...HEAD
+[0.102.0]: https://github.com/dergigi/feather-desktop/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/dergigi/feather-desktop/compare/v0.98.0...v0.99.0
