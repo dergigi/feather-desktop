@@ -367,6 +367,7 @@ export async function upload({ account, source, servers, picture, progress: repo
       .catch(() => fail('The signer did not approve this upload.'))
     const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
     let url
+    const failures = new Set()
     for (const server of servers) {
       signal?.throwIfAborted()
       progress(url ? 'Mirroring' : 'Connecting')
@@ -378,9 +379,11 @@ export async function upload({ account, source, servers, picture, progress: repo
         }
       } catch {
         signal?.throwIfAborted()
+        failures.add(new URL(server).host)
       }
     }
     if (!url) fail('No Blossom server confirmed the upload. Check your server list and try again.')
+    if (failures.size) report({ stage: 'Uploaded', percent: 100, failedServers: [...failures] })
     return { ...media, url }
   } finally {
     await rm(dir, { recursive: true, force: true })

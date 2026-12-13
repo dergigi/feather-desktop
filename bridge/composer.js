@@ -68,7 +68,7 @@ export async function uploadAttachments({ pool, account, outbox, attachments, pi
   let servers
   for (const [index, attachment] of attachments.entries()) {
     signal?.throwIfAborted()
-    const progress = info => output({ progress: { index, ...info } })
+    const progress = info => output({ progress: { index, source: attachment.source, ...info } })
     if (confirmed(attachment.upload, picture)) {
       uploads.set(attachment.upload.url, attachment.upload)
       continue
@@ -98,6 +98,7 @@ export async function compose({ pool, account, action, row, value, outbox, attac
   const uploads = await uploadAttachments({ pool, account, outbox, attachments, picture, output, signal })
   const urls = [...uploads.keys()].filter(url => !caption.includes(url))
   const content = [caption, urls.join('\n')].filter(Boolean).join('\n\n')
+  if (!picture && content.length > 8000) fail('Shorten the draft to make room for the uploaded links.')
   const template = picture ? { kind: 20, created_at: now(), content: caption, tags: [['title', '']] }
     : note(action, row, content)
   const { tags } = template
