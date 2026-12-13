@@ -6,24 +6,31 @@ import QtQuick.Controls.Material
 import QtMultimedia
 
 // Private drafts do not register a media session or feed playback history.
-// The decoder sees only a selected local file or a validated cache file.
+// Linked previews use the same validated media devices as feed playback.
 Item {
     id: view
     property int lease: 0
     property string failure: ""
     property real progress: 0
     property bool autoplay: false
+    property bool muted: false
     readonly property bool foreground: visible && Window.active
-    readonly property bool ready: !!player.source.toString() && !failure && player.duration > 0
+    property bool streaming: false
+    property bool segmented: false
+    readonly property MediaPlayer player: decoder.item as MediaPlayer
+    readonly property bool ready: !!player && !failure && player.duration > 0
     Material.theme: Material.Dark
     Material.accent: "#79c4f2"
 
     function release() {
         autoplay = false
-        player.stop()
-        player.source = ""
-        if (lease) streamCache.release(lease)
+        // Wake a blocked range read before tearing down the decoder.
+        const token = lease
         lease = 0
+        if (token) streamCache.release(token)
+        player?.stop()
+        decoder.active = false
+        streaming = segmented = false
     }
     function open(owner, file) {
         release()
@@ -32,11 +39,13 @@ Item {
         autoplay = true
         if (file.linked) {
             lease = streamCache.acquire(owner, file.source)
-        } else if (file.source?.startsWith("file:///")) player.source = file.source
-        else failure = qsTr("Video unavailable")
+        } else if (file.source?.startsWith("file:///")) {
+            decoder.active = true
+            player.source = file.source
+        } else failure = qsTr("Video unavailable")
     }
     function toggle() {
-        if (!foreground || failure) return
+        if (!foreground || !ready) return
         if (player.playing) player.pause()
         else {
             if (player.mediaStatus === MediaPlayer.EndOfMedia) player.position = 0
@@ -44,7 +53,7 @@ Item {
         }
     }
     function seek(position) {
-        if (player.seekable) player.position = Math.max(0, Math.min(position, player.duration))
+        if (ready && player.seekable) player.position = Math.max(0, Math.min(position, player.duration))
     }
     function time(ms) {
         const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -52,28 +61,59 @@ Item {
     }
     onForegroundChanged: if (!foreground) {
         autoplay = false
-        if (player.playing) player.pause()
+        if (player?.playing) player.pause()
     }
     Component.onDestruction: release()
     Connections {
         target: streamCache
+        function onSegmented(id, live, duration) {
+            if (id === view.lease) view.segmented = true
+        }
         function onAvailable(id, local, error) {
             if (id !== view.lease) return
-            if (error) view.failure = error
-            else if (local.toString()) player.source = local
-            else streamCache.waitForFile(id) // Scrubbing needs the complete file.
+            if (error) {
+                view.failure = error
+                view.release()
+            } else if (local.toString()) {
+                decoder.active = true
+                view.player.source = local
+            } else if (view.segmented) {
+                // A link with a video suffix can still return a playlist.
+                streamCache.waitForFile(id)
+            } else {
+                decoder.active = true
+                view.streaming = true
+                if (!streamCache.attach(id, view.player)) view.waitForFile(id)
+            }
         }
         function onProgress(id, fraction) { if (id === view.lease) view.progress = fraction }
     }
-    MediaPlayer {
-        id: player
-        videoOutput: output
-        audioOutput: AudioOutput { id: sound }
-        onErrorOccurred: view.failure = qsTr("Can't play this clip")
-        onMediaStatusChanged: {
-            if (mediaStatus === MediaPlayer.LoadedMedia && view.autoplay && view.foreground) {
-                view.autoplay = false
-                play()
+    function waitForFile(id) {
+        if (id !== lease || !streaming) return
+        streaming = false
+        streamCache.waitForFile(id)
+        decoder.active = false
+    }
+    // A fresh device per selection keeps late decoder callbacks from
+    // changing the next attachment when paging through a draft.
+    Loader {
+        id: decoder
+        active: false
+        sourceComponent: MediaPlayer {
+            id: media
+            videoOutput: output
+            audioOutput: AudioOutput { muted: view.muted }
+            onErrorOccurred: {
+                if (media !== view.player || !decoder.active) return
+                if (view.streaming) Qt.callLater(view.waitForFile, view.lease)
+                else view.failure = qsTr("Can't play this clip")
+            }
+            onMediaStatusChanged: {
+                if (media === view.player && mediaStatus === MediaPlayer.LoadedMedia
+                    && view.autoplay && view.foreground) {
+                    view.autoplay = false
+                    play()
+                }
             }
         }
     }
@@ -111,8 +151,8 @@ Item {
         width: parent.width
         spacing: 4
         Control {
-            icon.source: player.playing ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
-            hint: player.playing ? qsTr("Pause") : qsTr("Play")
+            icon.source: view.player?.playing ? "qrc:/icons/pause.svg" : "qrc:/icons/play.svg"
+            hint: view.player?.playing ? qsTr("Pause") : qsTr("Play")
             enabled: view.ready
             onClicked: view.toggle()
         }
@@ -120,27 +160,27 @@ Item {
             id: timeline
             Layout.fillWidth: true
             Layout.minimumWidth: 48
-            enabled: view.ready && player.seekable
+            enabled: view.ready && view.player.seekable
             focusPolicy: Qt.NoFocus
             Accessible.name: qsTr("Video position")
-            to: Math.max(1, player.duration)
-            value: player.position
+            to: Math.max(1, view.player?.duration || 0)
+            value: view.player?.position || 0
             live: false
             onMoved: view.seek(value)
         }
         Label {
             color: "white"
-            text: view.ready ? view.time(timeline.pressed ? timeline.position * timeline.to : player.position)
-                + " / " + view.time(player.duration) : view.progress > 0 ? Math.round(view.progress * 100) + "%" : ""
+            text: view.ready ? view.time(timeline.pressed ? timeline.position * timeline.to : view.player.position)
+                + " / " + view.time(view.player.duration) : view.progress > 0 ? Math.round(view.progress * 100) + "%" : ""
         }
         Control {
-            icon.source: sound.muted ? "qrc:/icons/mute.svg" : "qrc:/icons/volume.svg"
-            hint: sound.muted ? qsTr("Unmute") : qsTr("Mute")
-            onClicked: sound.muted = !sound.muted
+            icon.source: view.muted ? "qrc:/icons/mute.svg" : "qrc:/icons/volume.svg"
+            hint: view.muted ? qsTr("Unmute") : qsTr("Mute")
+            onClicked: view.muted = !view.muted
         }
     }
     Shortcut { sequence: "Space"; enabled: view.foreground && view.ready; onActivated: view.toggle() }
-    Shortcut { sequence: "U"; enabled: view.foreground; onActivated: sound.muted = !sound.muted }
-    Shortcut { sequence: "Shift+Left"; enabled: view.foreground; onActivated: view.seek(player.position - 5000) }
-    Shortcut { sequence: "Shift+Right"; enabled: view.foreground; onActivated: view.seek(player.position + 5000) }
+    Shortcut { sequence: "U"; enabled: view.foreground; onActivated: view.muted = !view.muted }
+    Shortcut { sequence: "Shift+Left"; enabled: view.foreground && view.ready; onActivated: view.seek(view.player.position - 5000) }
+    Shortcut { sequence: "Shift+Right"; enabled: view.foreground && view.ready; onActivated: view.seek(view.player.position + 5000) }
 }
