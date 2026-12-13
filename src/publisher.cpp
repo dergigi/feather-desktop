@@ -1,0 +1,180 @@
+#include "publisher.h"
+#include "content.h"
+#include "relayplan.h"
+#include <QHostInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
+#include <QTimer>
+#include <QWebSocket>
+#include <algorithm>
+
+namespace {
+bool publicAddress(const QHostAddress &ip) {
+    if (!ip.isGlobal() || ip.isPrivateUse() || ip.isLoopback() || ip.isMulticast()) return false;
+    bool ipv4 = false;
+    const auto address = ip.toIPv4Address(&ipv4);
+    if (!ipv4) return (ip.toIPv6Address()[0] & 0xe0) == 0x20;
+    // Exclude shared carrier space (100.64.0.0/10) and reserved blocks.
+    return (address >> 24) != 0 && (address >> 24) < 224 &&
+        (address & 0xffc00000U) != 0x64400000U;
+}
+
+bool publishable(int kind) {
+    return kind == 1 || kind == 20 || kind == 1111 || kind == 7 || kind == 5 || kind == 6 || kind == 16;
+}
+
+QString frame(const QJsonObject &event) {
+    return QString::fromUtf8(QJsonDocument(QJsonArray{"EVENT", event}).toJson(QJsonDocument::Compact));
+}
+
+QString repostOriginal(const Nostr::Event &post, const QJsonObject &raw) {
+    if ((post.kind != 6 && post.kind != 16) || raw.isEmpty()) return {};
+    // Nostr::verify rejects protected ("-") events. Never rely on the
+    // repost's signature to establish the authenticity of its original.
+    const auto target = Nostr::verify(raw);
+    if (target.id.isEmpty() || target.id != post.parent || !Content::readable(target.kind)
+        || (post.kind == 6 && target.kind != 1)) return {};
+    for (const auto &entry : post.raw["tags"].toArray()) {
+        const auto tag = entry.toArray();
+        if (tag.at(0) == "p" && tag.at(1) != target.author) return {};
+        if (tag.at(0) == "k" && tag.at(1) != QString::number(target.kind)) return {};
+    }
+    return frame(raw);
+}
+}
+
+struct Publisher::Job : QObject {
+    Job(QObject *parent, QString key) : QObject(parent), id(key) {}
+    QString id, message, original;
+    QHash<QWebSocket *, int> lookups;
+    QSet<QWebSocket *> sent;
+    bool done = false;
+
+    void close(QWebSocket *socket) {
+        const int lookup = lookups.take(socket);
+        if (lookup >= 0) QHostInfo::abortHostLookup(lookup);
+        sent.remove(socket);
+        socket->disconnect(this);
+        socket->abort();
+        socket->deleteLater();
+    }
+};
+
+Publisher::Publisher(QObject *parent) : QObject(parent) {}
+Publisher::~Publisher() { reset(); }
+
+void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const QJsonObject &original) {
+    if (auto *previous = jobs.value(event.id)) {
+        if (!previous->done) return;
+        cancel(event.id);
+    }
+    auto *job = new Job(this, event.id);
+    jobs.insert(event.id, job);
+    // Even an invalid or unroutable attempt completes outside the scheduler's
+    // dispatch loop. Cancellation can win before the first DNS request.
+    QTimer::singleShot(0, job, [this, job, raw = event.raw, urls, original] {
+        if (job->done) return;
+        const auto post = Nostr::verify(raw);
+        if (!publishable(post.kind) || post.id.isEmpty() || post.id != job->id) {
+            complete(job);
+            return;
+        }
+        QJsonArray routes;
+        for (const auto &url : urls)
+            routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
+        const auto writers = RelayPlan::parse(routes).write.mid(0, 4);
+        if (writers.isEmpty()) {
+            complete(job);
+            return;
+        }
+        job->message = frame(raw);
+        job->original = repostOriginal(post, original);
+        QTimer::singleShot(15000, job, [this, job] { complete(job); });
+        for (const auto &url : writers) open(job, url);
+    });
+}
+
+void Publisher::open(Job *job, const QUrl &url) {
+    auto *socket = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, job);
+    socket->setMaxAllowedIncomingFrameSize(16384);
+    socket->setMaxAllowedIncomingMessageSize(16384);
+    const auto fail = [this, job, socket] { failed(job, socket); };
+    connect(socket, &QWebSocket::errorOccurred, job, fail);
+    connect(socket, &QWebSocket::disconnected, job, fail);
+    connect(socket, &QWebSocket::connected, job, [job, socket, fail] {
+        // Qt resolves the name again when opening the socket. Check the
+        // actual peer as well before sending any signed data.
+        if (job->done) return;
+        if (!publicAddress(socket->peerAddress())) {
+            fail();
+            return;
+        }
+        job->sent.insert(socket);
+        if (socket->sendTextMessage(job->message) <= 0) fail();
+    });
+    connect(socket, &QWebSocket::textMessageReceived, job, [this, job, socket, url, fail](const QString &text) {
+        if (!job->sent.contains(socket)) return;
+        const auto reply = QJsonDocument::fromJson(text.toUtf8()).array();
+        if (reply.at(0) != "OK" || reply.at(1) != job->id || !reply.at(2).isBool()) return;
+        if (reply.at(2).toBool()) complete(job, url);
+        else fail();
+    });
+    const int lookup = QHostInfo::lookupHost(url.host(), socket, [job, socket, url, fail](const QHostInfo &host) {
+        if (job->done || !job->lookups.contains(socket)) return;
+        job->lookups[socket] = -1;
+        const auto addresses = host.addresses();
+        if (addresses.isEmpty() || !std::all_of(addresses.cbegin(), addresses.cend(), publicAddress)) {
+            fail();
+            return;
+        }
+        socket->open(url);
+    });
+    job->lookups.insert(socket, lookup);
+}
+
+void Publisher::failed(Job *job, QWebSocket *socket) {
+    if (job->done || !job->lookups.contains(socket)) return;
+    job->close(socket);
+    if (job->lookups.isEmpty()) complete(job);
+}
+
+void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
+    if (job->done) return;
+    job->done = true;
+    const bool confirmed = !acceptedUrl.isEmpty();
+    const auto id = job->id;
+    const bool propagate = confirmed && !job->original.isEmpty();
+    // A best-effort copy of the original uses open delivery connections only.
+    // Its outcome cannot affect confirmation or delay the next delivery.
+    if (propagate) {
+        for (auto *socket : job->lookups.keys()) {
+            if (!job->sent.contains(socket)) {
+                job->close(socket);
+                continue;
+            }
+            socket->disconnect(job);
+            socket->sendTextMessage(job->original);
+            socket->close();
+        }
+        QTimer::singleShot(2000, job, [this, job] {
+            if (jobs.value(job->id) == job) cancel(job->id);
+        });
+    } else {
+        cancel(id);
+    }
+    if (confirmed) emit accepted(id, acceptedUrl);
+    emit finished(id, confirmed);
+}
+
+void Publisher::cancel(const QString &id) {
+    auto *job = jobs.take(id);
+    if (!job) return;
+    job->done = true;
+    for (auto *socket : job->lookups.keys()) job->close(socket);
+    job->deleteLater();
+}
+
+void Publisher::reset() {
+    for (const auto &id : jobs.keys()) cancel(id);
+}
