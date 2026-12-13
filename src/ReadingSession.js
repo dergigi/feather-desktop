@@ -33,7 +33,12 @@ function position(entry, feeds, backend) {
                 typeof id === "string" && /^[a-f0-9]{64}$/.test(id)) : []
         }
     }
-    return {page, arg, expansion, id: anchor(entry.id), first: anchor(entry.first), pageStart: anchor(entry.pageStart), top: !!entry.top,
+    // Only keep the position within an immutable event, never the media URL.
+    const picture = entry.photo
+    const photo = page === "thread" && typeof picture?.id === "string" && /^[a-f0-9]{64}$/.test(picture.id)
+        && Number.isInteger(picture.index) && picture.index >= 0 && picture.index < 1024
+        ? {id: picture.id, index: picture.index} : undefined
+    return {page, arg, expansion, photo, id: anchor(entry.id), first: anchor(entry.first), pageStart: anchor(entry.pageStart), top: !!entry.top,
             offset: Number.isFinite(entry.offset) ? Math.max(-1000000, Math.min(1000000, entry.offset)) : 0,
             toolbar: Number.isFinite(entry.toolbar) ? Math.max(0, Math.min(1, entry.toolbar)) : 1,
             depth: Number.isInteger(entry.depth) ? Math.max(0, Math.min(1000, entry.depth)) : 0}

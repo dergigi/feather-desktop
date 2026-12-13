@@ -217,18 +217,6 @@ ApplicationWindow {
     readonly property bool readerAvailable: !startup.active && !playback.choosingSpeed && !firstFollow.visible && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
-    // A delegate may disappear while its gallery or thread stays open.
-    // URLs survive reordering when another attachment finishes loading.
-    property var photoSelections: ({})
-    function rememberPhoto(id, url) {
-        if (!id || !url || photoSelections[id] === url) return
-        const selections = Object.assign({}, photoSelections)
-        delete selections[id]
-        selections[id] = url
-        const keys = Object.keys(selections)
-        if (keys.length > 64) delete selections[keys[0]]
-        photoSelections = selections
-    }
     readonly property var tile: focusedCell?.note.grid?.[Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1)]
     readonly property var current: tile?.note || focusedCell?.note || ({})
     function stepPhoto(direction) {
@@ -319,7 +307,7 @@ ApplicationWindow {
         }
     }
     function openNote(row) {
-        if (tile && tile.note.id === row.id) rememberPhoto(row.id, tile.url)
+        if (tile && tile.note.id === row.id) win.pane.rememberPhoto(row.id, tile.url)
         if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
         if (row.project?.url) { Qt.openUrlExternally(row.project.url); return }
@@ -662,7 +650,6 @@ ApplicationWindow {
             playback.videoRatios = ({})
             issuePublisher.session(pubkey)
             win.actionsFor = ""
-            win.photoSelections = ({})
             win.closeReaderOverlays()
             quickSearch.clearSession()
             win.expandedId = ""
@@ -1612,10 +1599,11 @@ ApplicationWindow {
         id: quote
         required property ListView viewport
         carousel: !!entry.expandedQuote && preferences.carousel
-        rememberedUrl: win.photoSelections[entry.id] || ""
-        galleryNote: gallery.note.id || ""
+        required property var columnPane
+        rememberedUrl: columnPane.photoSelections[entry.id] || ""
+        galleryNote: columnPane.selected ? gallery.note.id || "" : ""
         galleryUrl: gallery.current
-        onPhotoSelected: url => win.rememberPhoto(entry.id, url)
+        onPhotoSelected: url => columnPane.rememberPhoto(entry.id, url)
         required property string ownerToken
         color: win.wash
         unit: win.unit
@@ -2055,6 +2043,36 @@ ApplicationWindow {
             width: Math.floor(Math.min(available - 16, 704))
             x: Math.round((win.rtl ? win.columnCount - offset - 1 : offset) * available + (available - width) / 2)
             height: win.height
+            // A delegate may disappear while its gallery or thread stays open.
+            // URLs survive reordering when another attachment finishes loading.
+            property var photoSelections: ({})
+            function rememberPhoto(id, url) {
+                if (!id || !url || photoSelections[id] === url) return
+                const selections = Object.assign({}, photoSelections)
+                delete selections[id]
+                selections[id] = url
+                const keys = Object.keys(selections)
+                if (keys.length > 64) delete selections[keys[0]]
+                photoSelections = selections
+            }
+            property var pendingPhoto
+            function threadPhoto() {
+                if (pendingPhoto) return pendingPhoto
+                const row = view.threadNote
+                if (!row.photos?.length) return undefined
+                const url = selected && gallery.visible && gallery.note.id === row.id
+                    ? gallery.current : photoSelections[row.id]
+                const index = url ? row.photos.indexOf(url) : 0
+                return index >= 0 ? {id: row.id, index} : undefined
+            }
+            function restorePhoto(saved) {
+                if (!saved.live) pendingPhoto = saved.photo
+                if (!pendingPhoto) return
+                const row = view.threadNote
+                if (!row.id) return
+                if (row.id === pendingPhoto.id) rememberPhoto(row.id, row.photos?.[pendingPhoto.index])
+                pendingPhoto = undefined
+            }
             property var history: []
             property var restore: null
             property var places: ({})
@@ -2097,6 +2115,8 @@ ApplicationWindow {
             function reset() {
                 list.requesting = false
                 history = []
+                photoSelections = ({})
+                pendingPhoto = undefined
                 restore = null
                 places = ({})
                 unfolded = []
@@ -2156,6 +2176,7 @@ ApplicationWindow {
                 const note = lane.view.get(list.currentIndex)
                 const saved = {page: lane.view.mode, arg: lane.view.target, depth: lane.view.profile.pageLimit || 0,
                                pageStart: lane.view.profile.pageStart || "",
+                               photo: !live && lane.view.mode === "thread" ? lane.threadPhoto() : undefined,
                                expansion: lane.view.profile.expansion ? {ancestors: lane.view.profile.expansion.ancestors,
                                           branches: Array.from(lane.view.profile.expansion.branches)} : undefined,
                                id: note.grid?.[lane.gridColumn]?.key || note.id || "",
@@ -2196,6 +2217,7 @@ ApplicationWindow {
                 function onUpdated() {
                     list.requesting = false
                     const saved = lane.restore || {}
+                    lane.restorePhoto(saved)
                     bar.fraction = saved.toolbar ?? 1
                     list.forceLayout()
                     const thread = lane.view.mode === "thread"
@@ -3116,6 +3138,7 @@ ApplicationWindow {
                                 Component {
                                     id: bioCard
                                     ReaderQuote {
+                                        columnPane: lane
                                         viewport: list
                                         ownerToken: section.bioKey
                                         entry: biography.cards[section.part.quote] || ({})
@@ -3278,6 +3301,7 @@ ApplicationWindow {
                                 people: threadDelegate.note.reposters || []
                             }
                             ReaderQuote {
+                                columnPane: lane
                                 viewport: list
                                 x: 24
                                 width: parent.width - 48
@@ -4067,6 +4091,7 @@ ApplicationWindow {
                         Component {
                             id: quoteFactory
                             ReaderQuote {
+                                columnPane: lane
                                 viewport: list
                                 delegateItem: cell.host
                                 ownerToken: cell.note.id
@@ -4153,9 +4178,9 @@ ApplicationWindow {
                                         photos: single ? [slot.block.key] : cell.note.photos || []
                                         noteId: cell.note.id
                                         carousel: preferences.carousel
-                                        rememberedUrl: win.photoSelections[noteId] || ""
-                                        onSelected: url => win.rememberPhoto(noteId, url)
-                                        galleryNote: gallery.note.id || gallery.note.receiptId || ""
+                                        rememberedUrl: lane.photoSelections[noteId] || ""
+                                        onSelected: url => lane.rememberPhoto(noteId, url)
+                                        galleryNote: lane.selected ? gallery.note.id || gallery.note.receiptId || "" : ""
                                         galleryUrl: gallery.current
                                         onOpen: at => win.showAlbum(cell.note, single ? slot.block.photoIndex : at)
                                     }
@@ -4693,7 +4718,7 @@ ApplicationWindow {
         covered: account.active || issueForm.visible || appPicker.visible
         onOpenFile: asShare => appPicker.show(asShare)
         onAboutToHide: if (account.pubkey)
-            win.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
+            win.pane.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {
             win.pane.gridColumn = photoIndex % 3
             win.jump(Math.floor(photoIndex / 3))
@@ -4705,7 +4730,7 @@ ApplicationWindow {
             else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
             else if (command === "profile") { close(); win.go("profile", row.author) }
             else {
-                win.rememberPhoto(row.id, gallery.current)
+                win.pane.rememberPhoto(row.id, gallery.current)
                 close()
                 win.go("thread", row.id)
             }
