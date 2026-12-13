@@ -99,7 +99,8 @@ QString Reader::projectThread(Column &pane, QStringList &members, const Activity
             placeholder.id = id;
             visible.append(placeholder);
             data["gap"] = row.gap;
-            if (row.gap == "missing" || row.gap == "earlier") pane.gapActions.insert(id, row.gap);
+            if (row.gap == "earlier" && state.depth >= 255) data["ancestorLimit"] = state.depth;
+            else if (row.gap == "missing" || row.gap == "earlier") pane.gapActions.insert(id, row.gap);
             if (row.gap == "missing") missing.append(id);
             if (row.gap == "unsupported") {
                 const auto pointer = Nostr::isId(id) ? Nostr::encode(id, false) : Nostr::encodeAddress(id, true);

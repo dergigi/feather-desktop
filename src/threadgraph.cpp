@@ -145,7 +145,6 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             const auto why = gap(id, cursor);
             if (!why.isEmpty() && !concealed(why) && why != "missing") return {id, why};
             if (chain.size() > ancestorLimit) {
-                if (ancestorLimit == 255) return {};
                 return {"earlier:" + cursor->id, "earlier"};
             }
             if (why == "missing") return {id, why};

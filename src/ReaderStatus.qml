@@ -33,6 +33,14 @@ Popup {
         retry = false
         open()
     }
+    function showLimit(count) {
+        if (!backend.loggedIn || visible) return
+        title = qsTr("Earlier conversation")
+        captured = qsTr("This view shows up to %1 earlier notes.").arg(count)
+        copied = false
+        retry = false
+        open()
+    }
     function show(details) {
         if (!backend.loggedIn || visible) return
         const { heading, local, hidden, problem, missing, loading, offline, rows, mode, profile, connected } = details

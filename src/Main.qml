@@ -3316,6 +3316,7 @@ ApplicationWindow {
                     function expand() {
                         if (note.loading) return
                         list.currentIndex = index
+                        if (note.ancestorLimit) return readerStatus.showLimit(note.ancestorLimit)
                         if (lane.view.mode === "thread") backend.expandThread(note.id)
                         else if (!note.gap) win.openNote(note)
                     }
@@ -3406,6 +3407,7 @@ ApplicationWindow {
                             : gap.spam ? "spam" : gap.wordMatch ? "muted-word"
                             : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
                         hint: gap.note.loading ? qsTr("Loading earlier conversation")
+                            : gap.note.ancestorLimit ? qsTr("Earlier conversation")
                             : gap.earlier ? qsTr("Load earlier conversation")
                             : gap.spam ? qsTr("Suspected duplicate spam")
                             : gap.wordMatch ? qsTr("Contains a muted word")
