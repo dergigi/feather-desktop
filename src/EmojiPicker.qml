@@ -10,7 +10,7 @@ Dialog {
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.min(524, parent ? parent.width - 24 : 524)
-    height: Math.min(548, parent ? parent.height - 24 : 548)
+    height: Math.min(528, parent ? parent.height - 24 : 528)
     modal: true
     focus: true
     padding: height < 300 ? 8 : 16
