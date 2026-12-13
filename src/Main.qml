@@ -740,6 +740,12 @@ ApplicationWindow {
     }
     readonly property var openDetails: focusedCell?.post?.detailsPanel || null
     component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
+    Shortcut {
+        sequence: "Alt+A"
+        autoRepeat: false
+        enabled: !!win.openDetails?.current && !!win.openDetails?.brand
+        onActivated: win.openDetails.openClient()
+    }
     RelayKey { sequence: "Alt+Left"; onActivated: win.openDetails.stepRelay(-1) }
     RelayKey { sequence: "Alt+Right"; onActivated: win.openDetails.stepRelay(1) }
     RelayKey { sequence: "Alt+Y"; autoRepeat: false; onActivated: win.openDetails.copySelectedRelay() }
@@ -2713,6 +2719,7 @@ ApplicationWindow {
                                     list.returnToBounds()
                                 }
                                 onProfile: key => win.go("profile", key)
+                                onOpenApp: address => win.openReference(address)
                                 onCopyRelay: relay => { backend.copyRelay(relay); win.notify(qsTr("Copied")) }
                             }
                         }
@@ -3075,6 +3082,7 @@ ApplicationWindow {
                         ["Ctrl+R / Ctrl+O", qsTr("In wallet setup, scan a QR code or open an image")],
                         ["D", qsTr("Show or hide note details")],
                         ["Alt+← / →", qsTr("Previous / next relay in details")],
+                        ["Alt+A", qsTr("Open the client shown in details")],
                         ["Alt+Y", qsTr("Copy selected relay address")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],

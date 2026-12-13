@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import "Clients.js" as Clients
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 
@@ -9,6 +10,13 @@ Column {
     required property var note
     required property bool current
     signal profile(string key)
+    signal openApp(string address)
+    readonly property var brand: Clients.lookup(client)
+    function openClient() {
+        if (!brand) return
+        if (brand.address) openApp(brand.address)
+        else Qt.openUrlExternally(brand.website)
+    }
     signal copyRelay(string relay)
     signal revealRelays()
     readonly property bool canSelectRelay: relayStrip.ready
@@ -301,21 +309,43 @@ Column {
                 }
             }
         }
-        Text {
+        ToolButton {
+            id: badge
             visible: !!panel.client
-            Layout.maximumWidth: panel.relays.length ? panel.width * 0.45 : panel.width - 28
-            text: panel.client
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font.pixelSize: 12
-            color: panel.muted
-        }
-        ControlsImpl.IconImage {
-            visible: !!panel.client
-            source: "qrc:/icons/apps.svg"
-            sourceSize: Qt.size(16, 16)
-            color: panel.muted
+            enabled: !!panel.brand
+            focusPolicy: enabled && panel.current ? Qt.TabFocus : Qt.NoFocus
+            Layout.maximumWidth: panel.width * 0.45
+            Layout.preferredHeight: 32
+            padding: 4
+            readonly property color ink: hovered || activeFocus ? panel.blue : panel.muted
             Accessible.name: qsTr("Posted from %1").arg(panel.client)
+            ToolTip.visible: hovered || activeFocus
+            ToolTip.delay: 350
+            ToolTip.text: (panel.brand?.address ? qsTr("Open app in Feather") : panel.brand?.website || "") + "  (Alt+A)"
+            onClicked: panel.openClient()
+            onActiveFocusChanged: if (activeFocus) panel.revealRelays()
+            contentItem: RowLayout {
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: panel.client
+                    textFormat: Text.PlainText
+                    maximumLineCount: 1
+                    elide: Text.ElideRight
+                    font.pixelSize: 12
+                    color: badge.ink
+                }
+                ControlsImpl.IconImage {
+                    Layout.preferredWidth: 16
+                    Layout.preferredHeight: 16
+                    source: panel.brand ? "qrc:/clients/" + panel.brand.icon : "qrc:/icons/apps.svg"
+                    sourceSize: Qt.size(32, 32)
+                    fillMode: Image.PreserveAspectFit
+                    color: panel.brand?.monochrome === false ? "transparent" : badge.ink
+                    opacity: panel.brand?.monochrome === false ? 0.65 : 1
+                }
+            }
         }
     }
     ControlsImpl.IconImage {

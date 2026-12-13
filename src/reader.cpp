@@ -754,8 +754,10 @@ QVariantMap Reader::replyContext(const Nostr::Event &event) const {
     }
     for (const auto &tag : event.raw["tags"].toArray()) {
         const auto parts = tag.toArray();
-        if (parts.at(0) == "client" && !result.contains("client"))
-            result.insert("client", parts.at(1).toString().simplified().left(128));
+        if (parts.at(0) == "client" && !result.contains("client")) {
+            const auto client = parts.at(1).toString().left(128).trimmed();
+            if (!client.isEmpty()) result.insert("client", client);
+        }
         if (rootHint.isEmpty() && (((parts.at(0) == "e" || parts.at(0) == "E") &&
             !event.root.isEmpty() && parts.at(1) == event.root) ||
             (parts.at(0) == "A" && !event.rootAddress.isEmpty() && parts.at(1) == event.rootAddress)))
