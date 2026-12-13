@@ -83,6 +83,9 @@ private:
         QString mode, target, notificationQuery, expanded;
         int generation = 0, focus = 0;
         qint64 until = 0, lastBoundary = 0, visibleBoundary = 0, tagSince = 0;
+        qint64 rawBoundary = 0;
+        int emptyPages = 0;
+        void requestHistory(qint64 boundary);
         bool cachedPage = false, refreshing = false, trackingPolls = false;
         static constexpr int pageSize = 80, timelineLimit = 600;
         int maximum() const { return mode == "notifications" ? 1000 : timelineLimit; }

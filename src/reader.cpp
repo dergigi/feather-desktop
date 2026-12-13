@@ -233,6 +233,12 @@ Reader::Column::Column(int id, Reader *reader) : id(id) {
     }
 }
 
+void Reader::Column::requestHistory(qint64 boundary) {
+    lastBoundary = boundary;
+    until = boundary - 1;
+    historyDeadline.start(12000);
+}
+
 void Reader::setColumns(QList<int> visible, int focused) {
     visible.removeIf([](int id) { return id < 0 || id >= MaxColumns; });
     std::sort(visible.begin(), visible.end());
@@ -304,6 +310,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     pane.historyDeadline.stop();
     pane.opening.start(12000);
     pane.lastBoundary = pane.visibleBoundary = 0;
+    pane.emptyPages = 0;
     pane.cachedPage = false;
     if (!refresh && page == "home") ++discoveryPage;
     if (!refresh) pane.expanded.clear();
@@ -1310,6 +1317,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     const Issues::Index issues(view, hidden);
     QList<Nostr::Event> issuePage;
     bool moreIssues = false;
+    pane.rawBoundary = 0;
     const auto selectedKinds = Content::kinds(mode == "profile" ? "home" : mode);
     QJsonObject filter{{"kinds", selectedKinds}, {"limit", 80}};
     // Only count filtered candidates from this view. A deletion, a different
@@ -1486,8 +1494,16 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         if (mode == "issues") {
             for (const auto &url : Issues::grasp()) special[url].unite({"feed", "older"});
         }
+        // A relay page can contain only text in Photos, or only replies
+        // in Posts. Keep the oldest in-scope event before display filters.
+        const bool scanHistory = mode != "notifications" && mode != "saved" && mode != "search"
+            && mode != "repository" && mode != "recipes";
         for (const auto &e : std::as_const(view)) {
             if (mode == "hashtags") break;
+            if (scanHistory && e.time > 1 && (!pane.rawBoundary || e.time < pane.rawBoundary)
+                && selectedKinds.contains(e.kind) && (belongs(e) || (mode == "home" && target.isEmpty()
+                    && e.kind == 1 && !Hashtags::followed(e, hashtags).isEmpty())))
+                pane.rawBoundary = e.time;
             if (hidden.contains(e.id) && (filtered || unavailableEvents.contains(e.id)
                 || mode == "search" || (mode == "notifications" && !pane.notificationQuery.isEmpty()) || !repository.isEmpty())) continue;
             if (!topic.isEmpty() && !belongs(e)) continue;
@@ -2319,9 +2335,20 @@ void Reader::present(Projection &result) {
                || (active && !pool->loadingFeed(id) && !sweeping)) {
         pane.opening.stop();
     }
+    // An empty list cannot trigger scroll pagination. Like Android,
+    // try up to three older pages, only while the selected feed advances.
+    if (!items.isEmpty()) pane.emptyPages = 0;
+    else if (active && id == focusedColumn && !pane.opening.isActive() && !sweeping
+             && !pane.until && pane.emptyPages < 3 && pane.rawBoundary
+             && (!pane.lastBoundary || pane.rawBoundary < pane.lastBoundary)
+             && pool->connectedCount() > 0) {
+        ++pane.emptyPages;
+        pane.requestHistory(pane.rawBoundary);
+        if (!batch->isActive()) batch->start(100);
+    }
     header["refreshing"] = pane.refreshing;
-    header["loadingFeed"] = pane.opening.isActive();
-    header["loadingHistory"] = pane.until > 0;
+    header["loadingFeed"] = pane.opening.isActive() || (items.isEmpty() && pane.until);
+    header["loadingHistory"] = !items.isEmpty() && pane.until > 0;
     header["connectedRelays"] = pool->connectedCount();
     emit snapshot(id, pane.generation, items, header, pool->online(base), cacheError(), hidden, people);
 }
@@ -2347,9 +2374,7 @@ void Reader::more(qint64 oldest) {
     const bool profile = Nostr::isId(pane.target) && pane.mode != "search";
     if (!pane.cachedPage || (profile && active && oldest != pane.lastBoundary)) {
         if (!active || oldest == pane.lastBoundary || pane.mode == "lookup" || pane.mode == "saved" || (pane.mode == "search" && !pane.target.startsWith('#'))) return;
-        pane.lastBoundary = oldest;
-        pane.until = oldest - 1;
-        pane.historyDeadline.start(12000);
+        pane.requestHistory(oldest);
     }
     // A negative boundary allows cached posts tied at the same second.
     pane.advanceBefore = pane.page.depth < maximum ? 0 : (pane.cachedPage ? -1 : oldest);
