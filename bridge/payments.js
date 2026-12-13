@@ -66,6 +66,7 @@ function latest(db, note) {
 export async function reviewZap(pool, account, wallet, row, { sats, comment }, routes) {
   if (typeof sats !== 'string' || !/^[1-9]\d{0,15}$/.test(sats) || BigInt(sats) > 2100000000000000n ||
       typeof comment !== 'string' || [...comment].length > 280) stop('Check the amount and message.')
+  comment = comment.trimEnd()
   const message = digest(comment)
   const db = open(account, wallet)
   let last
@@ -117,12 +118,16 @@ export async function sendZap(pool, account, wallet, plan) {
     }
     for (const [index, bill] of bills.entries()) {
       if (bill.expiresAt <= Math.floor(Date.now()/1000)) stop('Invoice expired. Review the remaining shares again.')
-      reserve(db, plan, plan.recipients[index], bill.paymentHash)
+      let reserved = false
       try {
-        await pay(pool, wallet, bill)
+        await pay(pool, wallet, bill, () => {
+          reserve(db, plan, plan.recipients[index], bill.paymentHash)
+          reserved = true
+        })
         db.prepare('UPDATE shares SET paid=1 WHERE hash=?').run(bill.paymentHash)
         plan.completed++
       } catch {
+        if (!reserved) stop('Could not start this payment. Review the zap again.')
         stop('Payment unconfirmed. Press W and check the payment in Wallet.')
       }
     }

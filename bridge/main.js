@@ -37,7 +37,13 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
       const restored = await Promise.race([resume(pool, session), cancelled])
       if (pairing !== controller) return
       account = restored
-      if (session.wallet) wallet = parseWallet(session.wallet)
+      if (session.wallet) {
+        try { wallet = parseWallet(session.wallet) }
+        catch {
+          return output({ pubkey: account.pubkey, wallet: false, remembered: true,
+            sent: 'Reconnect your wallet with W.' })
+        }
+      }
       return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true, history: history(account, wallet) })
     } catch {
       if (pairing !== controller) return

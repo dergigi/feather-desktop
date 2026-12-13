@@ -271,7 +271,7 @@ function connect(wallet, url, method, sockets) {
   })
 }
 
-function response(socket, wallet, request, method) {
+function response(socket, wallet, request, method, beforeSend) {
   const id = randomUUID()
   const filter = { kinds: [23195], authors: [wallet.pubkey], '#e': [request.id], '#p': [wallet.client] }
   const matches = (event, name, value) => {
@@ -300,12 +300,13 @@ function response(socket, wallet, request, method) {
       socket.send(JSON.stringify(['REQ', id, filter]))
       // This is the only request publication. Neither a disconnect nor a
       // missing acknowledgement is evidence that the payment failed.
+      beforeSend?.()
       socket.send(JSON.stringify(['EVENT', request]))
     } catch { fail() }
   })
 }
 
-async function rpc(wallet, method, params, expiresAt = Infinity) {
+async function rpc(wallet, method, params, expiresAt = Infinity, beforeSend) {
   const { key, pubkey, relays } = wallet
   const sockets = []
   let shared
@@ -320,7 +321,7 @@ async function rpc(wallet, method, params, expiresAt = Infinity) {
     requireValid(expiration > created_at)
     const tags = [['p', pubkey], ['expiration', String(expiration)], ['encryption', modern ? 'nip44_v2' : 'nip04']]
     const request = finalizeEvent({ kind: 23194, created_at, tags, content }, key)
-    const event = await response(socket, wallet, request, method)
+    const event = await response(socket, wallet, request, method, beforeSend)
     const reply = parse(modern ? nip44.decrypt(event.content, shared) : await legacy.decrypt(key, pubkey, event.content))
     requireValid(reply.result_type === method && reply.error == null && reply.result && typeof reply.result === 'object')
     return reply.result
@@ -334,10 +335,10 @@ function proof(result, paymentHash) {
   return hex32(result.preimage) && hash(Buffer.from(result.preimage, 'hex')) === paymentHash
 }
 
-export async function pay(_pool, wallet, { pr, paymentHash, requestHash, sats }) {
+export async function pay(_pool, wallet, { pr, paymentHash, requestHash, sats }, beforeSend) {
   const invoice = decodeInvoice(pr, requestHash, sats)
   requireValid(invoice.paymentHash === paymentHash)
-  const result = await rpc(wallet, 'pay_invoice', { invoice: pr }, invoice.expiresAt)
+  const result = await rpc(wallet, 'pay_invoice', { invoice: pr }, invoice.expiresAt, beforeSend)
   requireValid(proof(result, paymentHash))
   return true
 }
