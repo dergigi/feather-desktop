@@ -15,7 +15,10 @@ public:
     static QString source(QString key, QString url);
     void savePhoto(QString account, QString url);
     MediaDisk *disk() const;
+    void watchPreview(int token, QVariantMap reference);
+    void cancelPreview(int token);
 signals:
+    void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
 private:
     MediaLoader *loader;

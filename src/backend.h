@@ -44,6 +44,8 @@ public:
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
     Q_INVOKABLE void inspectNote(QString id);
+    Q_INVOKABLE int watchPreview(QVariantMap reference);
+    Q_INVOKABLE void cancelPreview(int token);
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
@@ -55,6 +57,7 @@ public:
     Q_INVOKABLE int locate(QString id) const;
 signals:
     void changed();
+    void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
     void beforeUpdate();
     void updated();
@@ -65,6 +68,7 @@ private:
     QVariantMap metadata;
     int generation = 0, displayedGeneration = -1;
     bool allowSensitive = false, connected = false, failed = false;
+    int nextPreview = 0;
     QPointer<MediaProvider> media;
     ProfileSearch search;
     Reader *reader;

@@ -235,6 +235,17 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
 
 void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
     media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path);
+    connect(media, &MediaProvider::previewReady, this, &Backend::previewReady);
     connect(media, &MediaProvider::photoSaved, this, &Backend::photoSaved);
     engine.addImageProvider("media", media);
+}
+
+int Backend::watchPreview(QVariantMap ref) {
+    if (!media || !loggedIn()) return 0;
+    media->watchPreview(++nextPreview, ref);
+    return nextPreview;
+}
+
+void Backend::cancelPreview(int token) {
+    if (media && token > 0) media->cancelPreview(token);
 }

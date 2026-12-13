@@ -1,4 +1,5 @@
 #include "media.h"
+#include "previewcache.h"
 #include "nostr.h"
 #include "mediastorage.h"
 
@@ -65,6 +66,7 @@ class MediaLoader : public QObject {
 public:
     explicit MediaLoader(const QString &path) : disk(this, path, 256) {}
     MediaDisk disk;
+    PreviewCache previews{this, disk};
     QString key;
     QQueue<Request *> queue;
     QHash<Request *, int> lookups;
@@ -72,6 +74,7 @@ public:
     QNetworkAccessManager *network = nullptr;
 
     void session(QString account) {
+        previews.session(account);
         key.clear();
         while (!queue.isEmpty())
             queue.dequeue()->finish();
@@ -182,6 +185,7 @@ public:
 };
 
 MediaProvider::MediaProvider(const QString &path) : loader(new MediaLoader(path)) {
+    connect(&loader->previews, &PreviewCache::ready, this, &MediaProvider::previewReady);
     connect(&thread, &QThread::finished, loader, &QObject::deleteLater);
     loader->moveToThread(&thread);
     thread.start();
@@ -225,4 +229,12 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
         loader->pump();
     });
     return request;
+}
+
+void MediaProvider::watchPreview(int token, QVariantMap ref) {
+    QMetaObject::invokeMethod(loader, [this, token, ref] { loader->previews.watch(token, ref); });
+}
+
+void MediaProvider::cancelPreview(int token) {
+    QMetaObject::invokeMethod(loader, [this, token] { loader->previews.cancel(token); });
 }
