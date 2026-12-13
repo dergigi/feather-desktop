@@ -11,7 +11,7 @@ bool newer(const Nostr::Event &a, const Nostr::Event &b) {
 }
 
 // Preserve fractional sats and avoid adding potentially large invoice values
-// together in millisatoshis. The reader retains at most 1,400 events.
+// together in millisatoshis. The retained evidence is bounded per target.
 struct Amount {
     quint64 whole = 0, fraction = 0;
     void add(quint64 msats) {
@@ -52,9 +52,13 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
     }
     QVariantList responses, reposts, reactions, zaps, ownChoices;
     QHash<QPair<QString, QString>, int> ownIndex;
-    std::sort(replies.begin(), replies.end(), newer);
-    for (const auto &reply : std::as_const(replies))
-        responses << entry(reply, reply.author, reply.text);
+    // Build actor rows only for the open detail view. A single loaded
+    // timeline can reference thousands of signed engagement events.
+    if (expanded) {
+        std::sort(replies.begin(), replies.end(), newer);
+        for (const auto &reply : std::as_const(replies))
+            responses << entry(reply, reply.author, reply.text);
+    }
 
     std::sort(events.begin(), events.end(), [](const auto *a, const auto *b) { return newer(*a, *b); });
     QStringList repostIds, reactionIds;
@@ -81,13 +85,15 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
             if (!proof.msats || hashes.contains(proof.hash)) continue;
             hashes.insert(proof.hash);
             const auto sender = event->zap.value("sender").toString();
-            auto activity = entry(*event, sender, event->zap.value("comment").toString());
-            Amount amount;
-            amount.add(proof.msats);
             total.add(proof.msats);
-            activity["amount"] = amount.text();
             if (sender == ctx.account) row["zapped"] = true;
-            zaps << activity;
+            if (expanded) {
+                auto activity = entry(*event, sender, event->zap.value("comment").toString());
+                Amount amount;
+                amount.add(proof.msats);
+                activity["amount"] = amount.text();
+                zaps << activity;
+            }
         } else if (event->kind == 7) {
             const auto choice = ReactionChoices::choice(*event);
             if (choice.isEmpty()) continue;
@@ -110,6 +116,7 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
             const auto key = qMakePair(author, text + QChar::Null + icon);
             if (choices.contains(key)) continue;
             choices.insert(key);
+            if (!expanded) continue;
             auto reaction = entry(*event, author, text);
             reaction["image"] = icon;
             reactions << reaction;
@@ -120,14 +127,14 @@ void Engagement::populate(QVariantMap &row, const Nostr::Event &post, const Cont
             }
             if (repostAuthors.contains(author)) continue;
             repostAuthors.insert(author);
-            reposts << entry(*event, author, {});
+            if (expanded) reposts << entry(*event, author, {});
         }
     }
-    row["details"] = QVariantMap{{"replies", responses}, {"reposts", reposts}, {"reactions", reactions}, {"zaps", zaps}};
-    row["replies"] = responses.size();
-    row["reactions"] = reactions.size();
-    row["reposts"] = reposts.size();
-    if (!zaps.isEmpty()) row["zapSats"] = total.text();
+    if (expanded) row["details"] = QVariantMap{{"replies", responses}, {"reposts", reposts}, {"reactions", reactions}, {"zaps", zaps}};
+    row["replies"] = replies.size();
+    row["reactions"] = choices.size();
+    row["reposts"] = repostAuthors.size();
+    if (!hashes.isEmpty()) row["zapSats"] = total.text();
     row["ownRepost"] = repostIds.value(0);
     row["ownRepostKind"] = repostKind;
     row["ownRepostIds"] = repostIds;

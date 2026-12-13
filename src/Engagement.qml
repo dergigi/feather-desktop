@@ -41,7 +41,7 @@ Popup {
         noteId = note.id
         details = note.details || {}
         const wanted = tabs.findIndex(t => t[0] === tab)
-        select(wanted >= 0 ? wanted : Math.max(0, tabs.findIndex(t => details[t[0]]?.length)))
+        select(wanted >= 0 ? wanted : Math.max(0, tabs.findIndex(t => t[0] === "zaps" ? !!note.zapSats : !!note[t[0]])))
         open()
     }
     function select(index) {
