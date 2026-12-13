@@ -69,10 +69,10 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
     const auto timestamp = QDateTime::currentSecsSinceEpoch();
     for (const auto &id : hidden) {
         const auto event = view.constFind(id);
-        if (event == view.cend() || deleted.contains(id) || !muted.contains(event->author)
+        if (event == view.cend() || deleted.contains(id)
             || (!sensitive && event->sensitive) || (event->expires && event->expires <= timestamp)
             || Content::collection(event->kind) || !Content::displayable(*event)) continue;
-        mutedRows.insert(id);
+        if (muted.contains(event->author) || matchesWord(*event, words)) mutedRows.insert(id);
     }
     const auto &state = visits[target];
     const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows,
@@ -110,10 +110,14 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
             }
             if (row.gap == "deleted" || row.gap == "muted") {
                 const auto original = view.constFind(id);
+                if (row.gap == "muted" && original != view.cend() && !muted.contains(original->author))
+                    data["wordMatch"] = true;
+                // Revealing a muted row bypasses both mute filters for that row
+                // only. A deleted copy still has to pass both filters.
                 if (original != view.cend() && Content::readable(original->kind) && !Content::collection(original->kind)
-                    && (row.gap == "muted" || !muted.contains(original->author)) && (sensitive || !original->sensitive)
+                    && (sensitive || !original->sensitive)
                     && (!original->expires || original->expires > timestamp) && !original->text.trimmed().isEmpty()
-                    && !matchesWord(*original, words)) {
+                    && (row.gap == "muted" || (!muted.contains(original->author) && !matchesWord(*original, words)))) {
                     if (original->expires) data["expires"] = original->expires;
                     if (row.gap == "deleted") data["deletedText"] = original->text;
                     else {
