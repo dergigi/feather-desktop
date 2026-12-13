@@ -6,13 +6,15 @@ import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, invite, note, resume } from './signer.js'
-import { parseWallet, invoice, pay } from './wallet.js'
+import { checkPayment, history, reviewZap, sendZap } from './payments.js'
+import { parseWallet, details } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
 const output = data => process.stdout.write(JSON.stringify(data) + '\n')
-let account, wallet, pool, pairing, upload, editing, working = false
+let plan, account, wallet, pool, pairing, upload, editing, working = false
 
 function reset() {
+  plan = null
   pairing?.abort()
   pairing = null
   pool?.destroy()
@@ -36,7 +38,7 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
       if (pairing !== controller) return
       account = restored
       if (session.wallet) wallet = parseWallet(session.wallet)
-      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true })
+      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true, history: history(account, wallet) })
     } catch {
       if (pairing !== controller) return
       reset()
@@ -106,22 +108,33 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
       account.session = session
     }
     wallet?.key.fill(0)
+    plan = null
     wallet = next
-    return output({ wallet: !!wallet })
-  }
-  if (action === 'zap') {
-    if (!wallet) throw Error()
-    const bill = await invoice(account, row)
-    try {
-      await pay(pool, wallet, bill)
-      output({ sent: 'Sent 21 sats' })
-    } catch {
-      output({ error: 'Payment unconfirmed. Check your wallet before trying again.' })
-    }
-    return
+    return output({ wallet: !!wallet, history: history(account, wallet) })
   }
   const preferred = signerRoutes(outbox || [])
   let routes = preferred.length ? preferred : defaults
+  if (action === 'details') {
+    return output({ details: await details(pool, wallet), history: history(account, wallet) })
+  }
+  if (action === 'checkPayment') {
+    const confirmed = await checkPayment(pool, account, wallet, value)
+    return output({ checked: confirmed, history: history(account, wallet) })
+  }
+  if (action === 'reviewZap') {
+    plan = null
+    if (!wallet) throw Error()
+    plan = await reviewZap(pool, account, wallet, row, value, routes)
+    const { token, recipients, completed } = plan
+    return output({ review: { token, recipients, completed } })
+  }
+  if (action === 'zap') {
+    if (!wallet || !plan || plan.token !== value || row.id !== plan.row.id) throw Error()
+    const approved = plan
+    plan = null
+    await sendZap(pool, account, wallet, approved)
+    return output({ sent: 'Zap confirmed · ' + approved.sats + ' sats', history: history(account, wallet) })
+  }
   let template
   if (action === 'compose' || action === 'reply') {
     upload = new AbortController()
@@ -171,8 +184,12 @@ input.on('line', async line => {
       : err.publicMessage || (request.action === 'editList' || request.action === 'unlockList'
       ? 'Could not confirm the list. Check your signer and relays.'
       : request.action === 'wallet' ? 'Check the NWC connection link.'
-      : request.action === 'zap' ? 'Could not verify the zap invoice. Nothing paid.'
+      : request.action === 'details' ? 'Could not read wallet details. Check your NWC permissions.'
+      : request.action === 'checkPayment' ? 'Payment unconfirmed. Check your wallet.'
+      : request.action === 'reviewZap' ? 'Could not verify the zap recipients.'
+      : request.action === 'zap' ? 'Could not confirm the zap. Check your wallet.'
       : 'Could not confirm publication. Check your signer and connection.')
-    output({ error })
+    output({ error, history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
+      ? history(account, wallet) : undefined })
   } finally { upload = null; working = false }
 })
