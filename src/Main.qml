@@ -443,7 +443,9 @@ ApplicationWindow {
         }
         win.pane.restore = win.pane.history[win.pane.history.length - 1]
         win.pane.history = win.pane.history.slice(0, -1)
-        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg, win.pane.restore.depth || 0, -1, win.pane.restore.pageStart || "")
+        const saved = win.pane.restore
+        backend.visit(saved.page, saved.page === "notifications" ? sync.filterArg : saved.arg,
+                      saved.depth || 0, -1, saved.pageStart || "", saved.expansion || {})
     }
     function focusThread() {
         const index = backend.locate(backend.profile.threadId || "")
@@ -2154,6 +2156,8 @@ ApplicationWindow {
                 const note = lane.view.get(list.currentIndex)
                 const saved = {page: lane.view.mode, arg: lane.view.target, depth: lane.view.profile.pageLimit || 0,
                                pageStart: lane.view.profile.pageStart || "",
+                               expansion: lane.view.profile.expansion ? {ancestors: lane.view.profile.expansion.ancestors,
+                                          branches: Array.from(lane.view.profile.expansion.branches)} : undefined,
                                id: note.grid?.[lane.gridColumn]?.key || note.id || "",
                                first: first ? lane.view.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
                                top: list.atYBeginning, toolbar: bar.fraction}

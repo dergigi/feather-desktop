@@ -251,7 +251,7 @@ void Reader::setColumns(QList<int> visible, int focused) {
     if (!account.isEmpty()) batch->start(30);
 }
 
-void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth, QString pageStart) {
+void Reader::visit(int serial, QString key, QString page, QString argument, Nostr::Reference ref, bool allowSensitive, int id, int depth, QString pageStart, QVariantMap expansion) {
     if (id < 0 || id >= MaxColumns || !Nostr::isId(key)) return;
     if (!account.isEmpty() && account != key) stop();
     if (id == focusedColumn) profileSweep->reset();
@@ -331,6 +331,15 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
             const auto event = cache.value(id);
             if (event.id.isEmpty() || event.parent == id) break;
             id = event.parent;
+        }
+        // Restore the graph before projecting rows so a saved selection
+        // inside a previously expanded branch can be located immediately.
+        if (!expansion.isEmpty() && !pane.visits.contains(argument)) {
+            auto &state = pane.visits[argument];
+            state.depth = qBound(31, expansion.value("ancestors").toInt(), 255);
+            const auto branches = expansion.value("branches").toStringList();
+            for (const auto &id : branches.last(qMin<qsizetype>(64, branches.size())))
+                if (Nostr::isId(id) && !state.branches.contains(id)) state.branches.append(id);
         }
         pane.visitOrder.removeOne(argument);
         pane.visitOrder.append(argument);
@@ -2284,6 +2293,11 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     header["recentReactions"] = options.recent;
     header["customReactions"] = options.custom;
     header["threadId"] = threadId;
+    if (mode == "thread") {
+        const auto &state = pane.visits[target];
+        if (state.depth > 31 || !state.branches.isEmpty())
+            header["expansion"] = QVariantMap{{"ancestors", state.depth}, {"branches", state.branches}};
+    }
     header["lists"] = lists;
     header["locked"] = locked;
     header["following"] = sorted(contacts);

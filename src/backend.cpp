@@ -364,7 +364,7 @@ QString Backend::savedTarget(QString page, QString target) const {
     return {};
 }
 
-void Backend::visit(QString view, QString target, int depth, int index, QString pageStart) {
+void Backend::visit(QString view, QString target, int depth, int index, QString pageStart, QVariantMap expansion) {
     if (account.isEmpty())
         return;
     Nostr::Reference ref;
@@ -400,7 +400,7 @@ void Backend::visit(QString view, QString target, int depth, int index, QString 
         if (ref.address.isEmpty()) return;
     }
     if (index == -1) index = focused;
-    if (column(index)) navigate(index, view, target, ref, depth, pageStart);
+    if (column(index)) navigate(index, view, target, ref, depth, pageStart, expansion);
 }
 
 void FeedColumn::beginVisit(const QString &view, const QString &target, int serial, const QJsonObject &cached) {
@@ -449,15 +449,15 @@ void FeedColumn::beginVisit(const QString &view, const QString &target, int seri
     endResetModel();
 }
 
-void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref, int depth, QString pageStart) {
+void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref, int depth, QString pageStart, QVariantMap expansion) {
     if (index == focused && media) media->prefetchImages(account);
     auto *model = column(index);
     const auto serial = ++nextGeneration;
     model->beginVisit(view, target, serial, mentions.profile(target));
     if (!ref.address.isEmpty()) target = ref.address;
     QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref,
-                                       sensitive = allowSensitive, index, depth, pageStart] {
-        worker->visit(serial, key, view, target, ref, sensitive, index, depth, pageStart);
+                                       sensitive = allowSensitive, index, depth, pageStart, expansion] {
+        worker->visit(serial, key, view, target, ref, sensitive, index, depth, pageStart, expansion);
     });
     emit model->changed();
 }

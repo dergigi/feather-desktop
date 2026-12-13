@@ -8,7 +8,7 @@ function privateText(value) {
 
 function anchor(value) {
     if (typeof value !== "string" || privateText(value)) return ""
-    return /^(?:[a-f0-9]{64}(?:\/[0-9]{1,3}|:[a-f0-9]{64})?|#[^\s]{1,128})$/.test(value) ? value : ""
+    return /^(?:[a-f0-9]{64}(?:\/[0-9]{1,3}|:[a-f0-9]{64})?|earlier:[a-f0-9]{64}|#[^\s]{1,128})$/.test(value) ? value : ""
 }
 
 function position(entry, feeds, backend) {
@@ -24,7 +24,16 @@ function position(entry, feeds, backend) {
     const arg = raw ? backend.savedTarget(page, raw) : ""
     if ((raw || scoped) && !arg) return null
     if (page === "profile" && !/^[a-f0-9]{64}$/.test(arg)) return null
-    return {page, arg, id: anchor(entry.id), first: anchor(entry.first), pageStart: anchor(entry.pageStart), top: !!entry.top,
+    let expansion
+    if (page === "thread" && entry.expansion) {
+        const {ancestors, branches} = entry.expansion
+        expansion = {
+            ancestors: Number.isInteger(ancestors) ? Math.max(31, Math.min(255, ancestors)) : 31,
+            branches: Array.isArray(branches) ? branches.slice(-64).filter(id =>
+                typeof id === "string" && /^[a-f0-9]{64}$/.test(id)) : []
+        }
+    }
+    return {page, arg, expansion, id: anchor(entry.id), first: anchor(entry.first), pageStart: anchor(entry.pageStart), top: !!entry.top,
             offset: Number.isFinite(entry.offset) ? Math.max(-1000000, Math.min(1000000, entry.offset)) : 0,
             toolbar: Number.isFinite(entry.toolbar) ? Math.max(0, Math.min(1, entry.toolbar)) : 1,
             depth: Number.isInteger(entry.depth) ? Math.max(0, Math.min(1000, entry.depth)) : 0}
@@ -49,7 +58,14 @@ function capture(win, owner, backend) {
         columns.push(Object.assign({feed: win.columnFeeds[i]}, column({current, history: lane.history,
                       places: Object.values(lane.places), keyboard: lane.keyboard}, feeds, backend)))
     }
-    const value = JSON.stringify({version: 2, owner, columns, selected: win.columnIndex, first: win.order[win.firstColumn]})
+    const session = {version: 2, owner, columns, selected: win.columnIndex, first: win.order[win.firstColumn]}
+    let value = JSON.stringify(session)
+    if (value.length > 524288) {
+        // Keep open columns and their positions ahead of old branch lists.
+        for (const lane of columns)
+            for (const entry of lane.history.concat(lane.places)) delete entry.expansion
+        value = JSON.stringify(session)
+    }
     return value.length <= 524288 ? value : ""
 }
 
@@ -85,7 +101,7 @@ function restore(win, owner, backend, value) {
         lane.history = state.history
         lane.keyboard = state.keyboard
         lane.restore = state.current
-        backend.visit(state.current.page, state.current.arg, state.current.depth || 0, i, state.current.pageStart || "")
+        backend.visit(state.current.page, state.current.arg, state.current.depth || 0, i, state.current.pageStart || "", state.current.expansion || {})
     }
     win.columnIndex = win.columnFeeds.indexOf(selected)
     win.firstColumn = Math.max(0, win.order.indexOf(saved.first || selected))

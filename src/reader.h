@@ -36,7 +36,7 @@ public:
     static QVariantMap profileIdentity(const QString &key, const QJsonObject &profile);
     Reader(QString directory, QList<QUrl> relays);
     Blossom::Directory *blossomDirectory() const { return blossom; }
-    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive, int column = 0, int depth = 0, QString pageStart = {});
+    void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive, int column = 0, int depth = 0, QString pageStart = {}, QVariantMap expansion = {});
     void setColumns(QList<int> visible, int focused);
     void unlock(QString eventId, QJsonArray privateTags);
     void previewWords(QString owner, QHash<QString, bool> changes);
