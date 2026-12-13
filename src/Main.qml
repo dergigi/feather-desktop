@@ -246,7 +246,17 @@ ApplicationWindow {
     property string expandedId: ""
     property string detailPage: backend.mode + "/" + backend.target
     onDetailPageChanged: expandedId = ""
-    onExpandedIdChanged: if (!engagement.visible) backend.inspectNote(expandedId)
+    readonly property string inspectedId: engagement.visible ? engagement.noteId
+        : gallery.visible ? gallery.note.id || "" : expandedId
+    onInspectedIdChanged: {
+        if (gallery.visible) galleryFocus.restart()
+        else {
+            galleryFocus.stop()
+            backend.inspectNote(inspectedId)
+        }
+    }
+    // Skip intermediate notes when an arrow key is held down.
+    Timer { id: galleryFocus; interval: 150; onTriggered: backend.inspectNote(win.inspectedId) }
     function toggleDetails(note) { expandedId = expandedId === note.id ? "" : note.id }
 
     readonly property var openCollection: focusedCell?.focusNote ? focusedCell?.directory : null
@@ -744,7 +754,6 @@ ApplicationWindow {
         id: engagement
         onProfile: key => win.go("profile", key)
         onThread: id => win.go("thread", id)
-        onVisibleChanged: backend.inspectNote(visible ? noteId : win.expandedId)
         Connections {
             target: backend
             function onChanged() {
@@ -2199,14 +2208,15 @@ ApplicationWindow {
                     }
                     // An idle column follows the latest posts. Its implicit
                     // keyboard target must follow too, including the first tile.
-                    const followTop = saved.live && saved.top && !thread && !lane.keyboard
-                    const selected = followTop ? -1 : lane.view.locate(saved.id || "")
+                    const slide = lane.selected && gallery.visible ? gallery.gridKeys[gallery.index] : ""
+                    const followTop = saved.live && saved.top && !thread && !lane.keyboard && !slide
+                    const selected = followTop ? -1 : lane.view.locate(slide || saved.id || "")
                     let i = selected >= 0 ? selected : Math.max(0, focus)
                     if (saved.live && !thread && !followTop && list.count) {
                         if (first < 0) first = Math.max(0, Math.min(saved.firstIndex, list.count - 1))
                         if (selected < 0) i = Math.max(0, Math.min(saved.index, list.count - 1))
                     }
-                    lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(saved.id) % 3 : 0
+                    lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(slide || saved.id) % 3 : 0
                     list.currentIndex = list.count ? i : -1
                     // Back establishes a new scroll limit at the saved reading
                     // position. Live snapshots retain it even as row indices change.

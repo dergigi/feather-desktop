@@ -23,6 +23,7 @@ Popup {
         gridKeys = grid.keys
         pictures = grid.photos
         index = at
+        current = pictures[index]
         note = backend.findNote(key)
         if (!visible) {
             canvas.reset()
@@ -31,8 +32,26 @@ Popup {
         }
     }
     function refreshGrid() {
+        // Keep the album we opened. New arrivals belong in the grid, and
+        // a removed or hidden tile must disappear from navigation and Save All.
         const key = gridKeys[index]
-        if (key) showGrid(key)
+        const grid = backend.gridAlbum()
+        const live = new Map()
+        for (let i = 0; i < grid.keys.length; ++i) live.set(grid.keys[i], grid.photos[i])
+        if (!key || live.get(key) !== current) { close(); return }
+        const keys = [], urls = []
+        for (let i = 0; i < gridKeys.length; ++i) {
+            if (live.get(gridKeys[i]) !== pictures[i]) continue
+            keys.push(gridKeys[i])
+            urls.push(pictures[i])
+        }
+        if (keys.length !== gridKeys.length) {
+            more.dismiss()
+            gridKeys = keys
+            pictures = urls
+            index = keys.indexOf(key)
+        }
+        note = backend.findNote(key)
     }
     property int index: 0
     property bool controls: false
@@ -51,7 +70,9 @@ Popup {
     readonly property bool paused: (showDescription && !!description) || covered || more.busy || backend.exporting || pending
     property bool covered: false
     readonly property bool ready: visible && !covered && !more.busy
-    readonly property string current: pictures[index] || ""
+    // Updating the album and index separately must never load an intermediate
+    // URL and reset the zoom on the photo currently being read.
+    property string current: ""
     signal action(string command, var note)
     signal moved(int photoIndex)
     function show(row, at, images = row.photos) {
@@ -60,6 +81,7 @@ Popup {
         pictures = images || []
         if (!pictures.length) return
         index = Math.max(0, Math.min(at, pictures.length - 1))
+        current = pictures[index]
         canvas.reset()
         controls = false
         open()
@@ -67,9 +89,12 @@ Popup {
     function step(delta) {
         if (index + delta < 0 || index + delta >= pictures.length) return
         index += delta
+        current = pictures[index]
         if (gridKeys.length) {
+            const position = backend.photoIndex(gridKeys[index])
+            if (position < 0) { close(); return }
             note = backend.findNote(gridKeys[index])
-            moved(index)
+            moved(position)
         }
         canvas.reset()
         reveal()
@@ -85,6 +110,7 @@ Popup {
         showDescription = false
         gridKeys = []
         pictures = []
+        current = ""
         note = ({})
         canvas.reset()
         canvas.brightness = 100
