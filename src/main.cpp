@@ -24,6 +24,8 @@
 #include "mpris.h"
 #include "accountbridge.h"
 #include "attachmentpicker.h"
+#include "incomingmedia.h"
+#include <QFileInfo>
 #include "streamcache.h"
 #include "mediastorage.h"
 #include "theme.h"
@@ -39,6 +41,17 @@ int main(int argc, char *argv[]) {
     // a run from build/, and needs qt6-svg's icon engine.
     app.setDesktopFileName("feather-desktop");
     app.setWindowIcon(QIcon::fromTheme("feather-desktop", QIcon(":/feather-desktop.svg")));
+
+    QStringList shared;
+    const auto arguments = app.arguments();
+    if (arguments.value(1) == "--share") {
+        for (const auto &file : arguments.sliced(2)) {
+            shared.append(QFileInfo(file).absoluteFilePath());
+            if (shared.size() > 32) break;
+        }
+    }
+    IncomingMedia incoming;
+    if (incoming.forward(shared)) return 0;
 
     QQuickStyle::setStyle("Material");
 
@@ -82,6 +95,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("crashNotice", &crashNotice);
     engine.rootContext()->setContextProperty("issuePublisher", &issuePublisher);
     engine.rootContext()->setContextProperty("featherRepository", Issues::feather());
+    engine.rootContext()->setContextProperty("incomingMedia", &incoming);
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
     engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
@@ -92,6 +106,8 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty())
         return 1;
     engine.rootObjects().constFirst()->installEventFilter(&deleteKey);
+
+    if (!shared.isEmpty()) incoming.OpenMedia(shared);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,
