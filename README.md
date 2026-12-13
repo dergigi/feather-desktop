@@ -29,7 +29,16 @@ The first time you sign in, use `[` and `]` to choose a feed. The feather change
 
 Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list. You have up to three minutes to approve a signing request.
 
-Press `W` to paste a Nostr Wallet Connect link. Choose **Refresh** to see the wallet name and balance if your connection allows it.
+## Wallet and zaps
+
+Press `W` and paste a Nostr Wallet Connect link, or use one of the two buttons below the field.
+
+- Press `Ctrl+R` to scan a QR code with your camera. Press `C` to switch cameras or `Esc` to close the scanner. The camera pauses when you switch windows.
+- Press `Ctrl+O` to open a PNG, JPEG or WebP image with a single QR code. The image can be up to 16 MiB and 16 megapixels.
+
+Feather reads the code locally and fills the masked field. Press `Enter` or choose **Connect** to use the link. Treat the QR image like a password. Feather doesn’t save a copy or delete your original.
+
+Choose **Refresh** to see the wallet name and balance if your connection allows it.
 
 Press `Z` on a note. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
 
@@ -338,6 +347,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
 | `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
+| `Ctrl+R` / `Ctrl+O` in wallet setup | Scan a QR code / open a QR image |
 | `A` | Sign in or open your account |
 | `Ctrl+,` | Open settings |
 | `?` / `Q` | Show shortcuts / quit |

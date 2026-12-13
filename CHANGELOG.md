@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-13
+
+### Added
+
+- Open wallet setup with `W`. Use `Ctrl+R` to scan a Nostr Wallet Connect QR code or `Ctrl+O` to open a QR image. Feather checks the link locally and waits for you to choose **Connect**.
+- Press `C` to switch cameras. The scanner pauses when you switch windows and closes when you press `Esc`.
+
+### Changed
+
+- Building Feather now requires ZXing-C++. On Omarchy, install `zxing-cpp`.
+
 ## [0.40.0] - 2026-12-13
 
 ### Added
@@ -485,7 +496,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/dergigi/feather-desktop/compare/v0.40.0...v0.41.0
 [0.40.0]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...v0.40.0
 [0.39.0]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...v0.38.0
