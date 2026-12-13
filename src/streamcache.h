@@ -1,0 +1,28 @@
+#pragma once
+
+#include <QObject>
+#include <QThread>
+#include <QUrl>
+
+class StreamWorker;
+
+// QML owns short-lived leases. The worker shares a download between all
+// visible instances of the same URL and cancels it when the last one goes.
+class StreamCache : public QObject {
+    Q_OBJECT
+public:
+    explicit StreamCache(QObject *parent = nullptr);
+    ~StreamCache() override;
+    Q_INVOKABLE int acquire(QString account, QString source);
+    Q_INVOKABLE void release(int token);
+    Q_INVOKABLE void save(int token, bool audio);
+    Q_INVOKABLE void copy(QString source);
+signals:
+    void available(int token, QUrl local, QString error);
+    void progress(int token, qreal fraction);
+    void exported(int token, QString path);
+private:
+    StreamWorker *worker;
+    QThread thread;
+    int serial = 0;
+};

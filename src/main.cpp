@@ -12,6 +12,8 @@
 
 #include "backend.h"
 #include "accountbridge.h"
+#include "attachmentpicker.h"
+#include "streamcache.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -36,10 +38,14 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
     AccountBridge accountBridge;
+    AttachmentPicker attachmentPicker;
+    StreamCache streamCache;
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
+    engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
+    engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
