@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.116.1] - 2026-12-13
+
+### Fixed
+
+- Opening a profile now shows the right person while their posts load. Switching feeds or threads also clears the previous column contents immediately.
+
 ## [0.116.0] - 2026-12-13
 
 ### Added
@@ -1316,7 +1322,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.116.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...HEAD
+[0.116.1]: https://github.com/dergigi/feather-desktop/compare/v0.116.0...v0.116.1
 [0.116.0]: https://github.com/dergigi/feather-desktop/compare/v0.115.0...v0.116.0
 [0.115.0]: https://github.com/dergigi/feather-desktop/compare/v0.114.0...v0.115.0
 [0.114.0]: https://github.com/dergigi/feather-desktop/compare/v0.113.0...v0.114.0
