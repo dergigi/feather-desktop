@@ -147,19 +147,13 @@ int notificationType(const Nostr::Event &event) {
 }
 
 QJsonArray zapFilters(const QStringList &authors, int limit, qint64 until = 0) {
-    QJsonArray requests;
-    for (int i = 0; i < authors.size(); i += 250) {
-        const auto batch = QJsonArray::fromStringList(authors.mid(i, 250));
-        for (const auto &field : {"#p", "#P", "authors"}) {
-            const QString key(field);
-            const auto kinds = key == "#p" ? QJsonArray{9735, 9321}
-                               : key == "#P" ? QJsonArray{9735} : QJsonArray{9321};
-            QJsonObject filter{{"kinds", kinds}, {key, batch}, {"limit", limit}};
-            if (until) filter["until"] = until;
-            requests.append(filter);
-        }
-    }
-    return requests;
+    const auto batch = QJsonArray::fromStringList(authors);
+    const auto request = [&](int kind, const QString &field) {
+        QJsonObject filter{{"kinds", QJsonArray{kind}}, {field, batch}, {"limit", limit}};
+        if (until) filter["until"] = until;
+        return filter;
+    };
+    return {request(9735, "#p"), request(9735, "#P"), request(9321, "authors"), request(9321, "#p")};
 }
 
 bool newer(const Nostr::Event &a, const Nostr::Event &b) {
@@ -1352,6 +1346,43 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         pane.visibleBoundary = 0;
     } else {
         if (profile) authors = {target};
+        if (profile || (mode == "home" && topic.isEmpty())) {
+            // Give less frequent kinds their own limits. Bound both the number of
+            // subscriptions and each REQ's wire size, even for large follow lists.
+            auto sample = authors;
+            if (!profile && authors.size() > 200) {
+                // Cycle the extra per-kind probes on the discovery timer as well
+                // as on visits. The main and dedicated feeds use every author.
+                sample.removeOne(account);
+                const int pages = (sample.size() + 198) / 199;
+                sample = sample.mid((discoveryPage % pages) * 199, 199);
+                sample << account;
+            }
+            const auto scope = QJsonArray::fromStringList(sample);
+            QJsonArray requests;
+            if (mode != "zaps") requests = zapFilters(sample, profile ? 1 : 8);
+            for (int kind : ProfileSweep::authorKinds) {
+                if (profile && selectedKinds.contains(kind) && mode != "recipes") continue;
+                const int limit = !profile || kind == 10003 || kind == 30003 || kind == 30000 ? 8
+                                  : kind == 1 ? 80 : 1;
+                requests.append(QJsonObject{{"kinds", QJsonArray{kind}}, {"authors", scope}, {"limit", limit}});
+            }
+            if (mode != "recipes")
+                requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
+                    {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", profile ? 1 : 8}});
+            if (mode != "podcasts") {
+                for (const auto &tag : {"#k", "#K"})
+                    requests.append(QJsonObject{{"kinds", QJsonArray{1, 1111, 17}}, {"authors", scope},
+                        {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}, {"limit", profile ? 1 : 8}});
+            }
+            // At most 800 public keys per message, even on a large home feed.
+            const int width = sample.size() <= 100 ? 8 : 4;
+            for (int i = 0; i < requests.size(); i += width) {
+                QJsonArray group;
+                for (int j = i; j < qMin(i + width, int(requests.size())); ++j) group.append(requests.at(j));
+                filters.insert("discover-" + QString::number(i / width), group);
+            }
+        }
         if (!topic.isEmpty()) {
             authors = topicAuthor.isEmpty() ? QStringList{} : QStringList{topicAuthor};
             TopicFilters::add(filters, mode, topic, topicAuthor, pane.until, !pane.topicDiscovery.isActive());
@@ -1370,43 +1401,6 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             }
             filters.insert("feed", {sample});
         } else {
-            if (mode == "home" || profile) {
-                // Give less frequent kinds their own limits. Bound both the number of
-                // subscriptions and each REQ's wire size, even for large follow lists.
-                auto sample = authors;
-                if (!profile && authors.size() > 200) {
-                    // Cycle the extra per-kind probes on the discovery timer as well
-                    // as on visits. The main and dedicated feeds use every author.
-                    sample.removeOne(account);
-                    const int pages = (sample.size() + 198) / 199;
-                    sample = sample.mid((discoveryPage % pages) * 199, 199);
-                    sample << account;
-                }
-                const auto scope = QJsonArray::fromStringList(sample);
-                QJsonArray requests;
-                if (mode != "zaps") requests = zapFilters(sample, profile ? 1 : 8);
-                for (int kind : ProfileSweep::authorKinds) {
-                    if (profile && selectedKinds.contains(kind) && mode != "recipes") continue;
-                    const int limit = !profile || kind == 10003 || kind == 30003 || kind == 30000 ? 8
-                                      : kind == 1 ? 80 : 1;
-                    requests.append(QJsonObject{{"kinds", QJsonArray{kind}}, {"authors", scope}, {"limit", limit}});
-                }
-                if (mode != "recipes")
-                    requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
-                        {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", profile ? 1 : 8}});
-                if (mode != "podcasts") {
-                    for (const auto &tag : {"#k", "#K"})
-                        requests.append(QJsonObject{{"kinds", QJsonArray{1, 1111, 17}}, {"authors", scope},
-                            {tag, QJsonArray{"podcast:item:guid", "podcast:guid"}}, {"limit", profile ? 1 : 8}});
-                }
-                // At most 800 public keys per message, even on a large home feed.
-                const int width = sample.size() <= 100 ? 8 : 4;
-                for (int i = 0; i < requests.size(); i += width) {
-                    QJsonArray group;
-                    for (int j = i; j < qMin(i + width, int(requests.size())); ++j) group.append(requests.at(j));
-                    filters.insert("discover-" + QString::number(i / width), group);
-                }
-            }
             if (mode == "podcasts") {
                 for (const auto kind : {1, 1111, 17}) {
                     for (const auto &tag : {"#k", "#K"}) {
@@ -1434,12 +1428,12 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                 if (pane.until) filters.insert("older-notifications", older);
             }
             if (mode == "zaps") {
-                const auto current = zapFilters(authors, 80);
-                const auto older = pane.until ? zapFilters(authors, 80, pane.until) : QJsonArray{};
-                for (int i = 0; i < current.size(); i += 3) {
-                    const auto sub = "zaps-" + QString::number(i / 3);
-                    filters.insert(sub, {current.at(i), current.at(i+1), current.at(i+2)});
-                    if (pane.until) filters.insert("older-" + sub, {older.at(i), older.at(i+1), older.at(i+2)});
+                // Four participant filters fit in one bounded subscription.
+                for (int i = 0; i < authors.size(); i += 200) {
+                    const auto batch = authors.mid(i, 200);
+                    const auto sub = "zaps-" + QString::number(i / 200);
+                    filters.insert(sub, zapFilters(batch, 80));
+                    if (pane.until) filters.insert("older-" + sub, zapFilters(batch, 80, pane.until));
                 }
             }
             if (!profile && mode == "home" && !hashtags.isEmpty()) {
