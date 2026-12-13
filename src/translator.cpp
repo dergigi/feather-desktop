@@ -9,10 +9,11 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QStandardPaths>
 
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
-      m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
+      m_languageFile(languageFile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/omarchy/language" : languageFile),
       m_catalogDirectory(catalogDirectory) {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
@@ -40,11 +41,14 @@ Translator::~Translator() {
         QCoreApplication::removeTranslator(this);
 }
 
-// One registry code on the first line; anything else, or no file, is English.
+// Omarchy's explicit language wins. On other desktops use the system
+// locale, which remains independent of the default set by reload().
 QString Translator::readLanguage(const QString &path) {
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return "en";
+    if (!file.open(QIODevice::ReadOnly)) {
+        const auto locale = QLocale::system();
+        return locale.language() == QLocale::C ? QStringLiteral("en") : locale.bcp47Name();
+    }
     const QString code = QString::fromUtf8(file.readLine()).trimmed();
     static const QRegularExpression valid("^[a-z]{2,3}(-[A-Za-z]{2})?$");
     return valid.match(code).hasMatch() ? code : "en";

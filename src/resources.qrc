@@ -3,6 +3,7 @@
         <file alias="feather-desktop.svg">../share/feather-desktop.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/da.json">i18n/da.json</file>
+        <file alias="i18n/ja.json">i18n/ja.json</file>
         <file>Account.qml</file>
         <file>AccountSettings.qml</file>
         <file>ActionTasks.qml</file>
