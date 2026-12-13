@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.6] - 2026-12-13
+
+### Fixed
+
+- Polls look up voter profiles as you scroll through the voter list. Names can now load beyond the first 24 votes without moving your selection.
+- A single spinner shows when a vote is pending.
+
 ## [0.111.5] - 2026-12-13
 
 ### Fixed
@@ -1208,7 +1215,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...HEAD
+[0.111.6]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...v0.111.6
 [0.111.5]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...v0.111.5
 [0.111.4]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...v0.111.4
 [0.111.3]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...v0.111.3
