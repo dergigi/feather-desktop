@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-13
+
+### Changed
+
+- Keep reading, reacting, reposting and voting while the wallet confirms a zap. Feather sends one request at a time to Amber.
+- An hourglass marks pending actions on each note. Press `W` to see how many zaps are in progress.
+- Feather now keeps up to 512 zaps per account and wallet. Only completed payments make way for new ones.
+
+### Fixed
+
+- Feather waits for a zap to finish before letting you check that payment, disconnect the wallet or sign out.
+
 ## [0.24.0] - 2026-12-13
 
 ### Added
@@ -310,7 +322,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/dergigi/feather-desktop/compare/v0.21.0...v0.22.0
