@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-13
+
+### Added
+
+- You can open missing quotes from a profile bio, article, issue or app description. They also appear in the keyboard picker.
+- A quoted article shows the author named in the link while Feather looks for it. After 12 seconds the spinner gives way to an article icon.
+
+### Fixed
+
+- Public links to unsupported Nostr event types now open on njump.to when you click them in a note, bio or article. They leave all quote slots available for posts Feather can display.
+
 ## [0.84.0] - 2026-12-13
 
 ### Added
@@ -906,7 +917,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...HEAD
+[0.85.0]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...v0.83.0
 [0.82.0]: https://github.com/dergigi/feather-desktop/compare/v0.81.0...v0.82.0

@@ -66,7 +66,7 @@ Choose Feather when your desktop asks which app should open a `nostr:` link. You
 
 Feather opens profiles, notes and addressable posts in the same window. Press `Esc` to go back. If you’re writing, finish or close the draft first. While signed out, Feather holds the most recent link in memory until you connect your signer, discard it or quit.
 
-Feather checks the link against your content filters. For a valid event or address with an unsupported kind, it opens the public pointer on [njump.to](https://njump.to/) in your browser.
+Feather checks the link against your content filters. For a valid event or address with an unsupported kind, it opens the public pointer on [njump.to](https://njump.to/) in your browser. This also applies when you click a Nostr link in a note, bio or article.
 
 ## Share a thread or profile
 
@@ -144,7 +144,7 @@ Photos, clips and quotes appear below the text in the order the author mentioned
 
 Press `6` for articles or `Ctrl+9` for recipes. Open one with `Enter`. Click a picture in the article to see it full size, or press `M` to open the gallery. Feather loads up to 32 inline images through the media cache as you scroll. If you copy a passage that includes an image, you get its description or, if the author left that blank, its link.
 
-A note can quote a post without a link in the text. Feather shows up to three quotes, with those extra posts last. If a post hasn’t arrived yet, click its short ID to open the thread.
+A note can quote a post without a link in the text. Feather shows up to three quotes, with those extra posts last. If a post hasn’t arrived yet, click its short ID to open the thread. [Missing articles](docs/pending-quotes.png) show the author named in the link when available. After 12 seconds the spinner turns into an article icon. You can open the reference at any time.
 
 Articles show [quoted posts](docs/article-quotes.png) where the author mentioned them. Press `O` to open the first quote, or `Shift+O` to choose one. Move with `J` and `K` or the arrow keys, then press `Enter`. The list follows the order of the text. Feather can show up to 16 quotes in an article and three in an issue or app description. Further references stay clickable.
 
