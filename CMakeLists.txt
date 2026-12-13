@@ -9,7 +9,9 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2 Test WebSockets)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SECP REQUIRED IMPORTED_TARGET libsecp256k1>=0.3)
 
 # Everything but main.cpp, shared by the app and the tests, so each source
 # compiles once and a new file in src/ needs no line here.
@@ -18,7 +20,7 @@ list(REMOVE_ITEM feather-desktop_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(feather-desktop_core STATIC ${feather-desktop_sources})
 target_include_directories(feather-desktop_core PUBLIC src)
 target_link_libraries(feather-desktop_core PUBLIC
-  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+  Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::WebSockets PkgConfig::SECP)
 target_compile_options(feather-desktop_core PUBLIC -Wall -Wextra)
 
 add_executable(feather-desktop src/main.cpp src/resources.qrc)

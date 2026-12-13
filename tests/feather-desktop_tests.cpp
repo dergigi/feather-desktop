@@ -14,6 +14,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "events.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -168,6 +169,31 @@ class FeatherTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+
+    void signaturesAndTags() {
+        const QString root(64, 'c'), parent(64, 'a'), mention(64, 'b');
+        auto note = Fixture::event(1, 123, "Plume 🪶", {QJsonArray{"e", root, "", "root"},
+            QJsonArray{"e", parent, "", "reply"}, QJsonArray{"e", mention, "", "mention"}});
+        const auto verified = Nostr::verify(note);
+        QCOMPARE(verified.parent, parent);
+        QCOMPARE(verified.root, root);
+        note["content"] = "Changed";
+        QVERIFY(Nostr::verify(note).id.isEmpty());
+        note["id"] = QString::fromLatin1(Nostr::digest(note).toHex());
+        QVERIFY(Nostr::verify(note).id.isEmpty());
+        QVERIFY(Nostr::verify(Fixture::event(1, 123, "", {QJsonArray{"expiration", "2"}})).id.isEmpty());
+    }
+
+    void pointersRoundTrip() {
+        const QString id(64, 'a');
+        for (bool profile : {false, true}) {
+            auto pointer = Nostr::encode(id, profile);
+            QCOMPARE(Nostr::decode("nostr:" + pointer).key, id);
+            QCOMPARE(Nostr::decode(pointer).profile, profile);
+            pointer[12] = pointer[12] == 's' ? 'r' : 's';
+            QVERIFY(Nostr::decode(pointer).key.isEmpty());
+        }
+    }
 
     void primaryActionCounts() {
         Backend backend;

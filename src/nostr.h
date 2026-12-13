@@ -1,0 +1,24 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QString>
+
+namespace Nostr {
+struct Event {
+    QJsonObject raw;
+    QString id, author, text, parent, root, photo;
+    qint64 time = 0, expires = 0;
+    int kind = -1;
+};
+
+bool isId(const QString &value);
+QByteArray digest(const QJsonObject &object);
+Event verify(const QJsonObject &object);
+
+struct Reference {
+    QString key;
+    bool profile = false;
+};
+QString encode(const QString &hex, bool profile);
+Reference decode(QString text);
+}

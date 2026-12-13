@@ -1,0 +1,195 @@
+#include "nostr.h"
+
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QRegularExpression>
+#include <secp256k1_schnorrsig.h>
+
+namespace Nostr {
+bool isId(const QString &value) {
+    return value.size() == 64 && std::all_of(value.begin(), value.end(), [](QChar c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+}
+
+QByteArray digest(const QJsonObject &o) {
+    const QJsonArray canonical{0, o["pubkey"], o["created_at"], o["kind"], o["tags"], o["content"]};
+    return QCryptographicHash::hash(QJsonDocument(canonical).toJson(QJsonDocument::Compact),
+                                    QCryptographicHash::Sha256);
+}
+
+Event verify(const QJsonObject &o) {
+    Event e;
+    e.author = o["pubkey"].toString();
+    e.id = o["id"].toString();
+    e.time = o["created_at"].toInteger(-1);
+    e.kind = o["kind"].toInt(-1);
+    const auto sig = o["sig"].toString();
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    if (!isId(e.author) || !isId(e.id) || !isId(sig.left(64)) || !isId(sig.mid(64))
+        || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
+        || (e.kind != 0 && e.kind != 1 && e.kind != 3 && e.kind != 20))
+        return {};
+    QString first, last;
+    for (const auto &tag : o["tags"].toArray()) {
+        const auto parts = tag.toArray();
+        if (parts.isEmpty())
+            return {};
+        for (const auto &part : parts)
+            if (!part.isString())
+                return {};
+        const auto k = parts.at(0).toString(), value = parts.at(1).toString();
+        if (k == "content-warning" || k == "-")
+            return {};
+        if (k == "expiration") {
+            e.expires = value.toLongLong();
+            if (e.expires <= now)
+                return {};
+        }
+        if (k == "imeta" && e.photo.isEmpty())
+            for (const auto &part : parts)
+                if (part.toString().startsWith("url https://"))
+                    e.photo = part.toString().mid(4);
+        if (k != "e" || !isId(value))
+            continue;
+        const auto marker = parts.at(3).toString();
+        if (marker == "reply")
+            e.parent = value;
+        else if (marker == "root")
+            e.root = value;
+        else if (marker.isEmpty()) {
+            if (first.isEmpty())
+                first = value;
+            last = value;
+        }
+    }
+    if (e.parent.isEmpty())
+        e.parent = e.root.isEmpty() ? last : e.root;
+    if (e.root.isEmpty())
+        e.root = first;
+
+    const auto hash = digest(o);
+    if (hash.toHex() != e.id.toLatin1())
+        return {};
+    const auto key = QByteArray::fromHex(e.author.toLatin1()), signature = QByteArray::fromHex(sig.toLatin1());
+    secp256k1_xonly_pubkey pub;
+    if (!secp256k1_xonly_pubkey_parse(secp256k1_context_static, &pub,
+                                      reinterpret_cast<const unsigned char *>(key.constData()))
+        || !secp256k1_schnorrsig_verify(secp256k1_context_static,
+                                       reinterpret_cast<const unsigned char *>(signature.constData()),
+                                       reinterpret_cast<const unsigned char *>(hash.constData()), 32, &pub))
+        return {};
+
+    e.raw = o;
+    e.text = o["content"].toString();
+    if (e.kind == 1) {
+        static const QRegularExpression image(R"(https://[^\s<>"']+?\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>"']*)?(?=\s|$))",
+                                              QRegularExpression::CaseInsensitiveOption);
+        if (const auto match = image.match(e.text); match.hasMatch())
+            e.photo = match.captured();
+    }
+    return e;
+}
+
+// NIP-19 uses the original Bech32 checksum, including for long TLV pointers.
+namespace {
+constexpr char alphabet[] = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+quint32 step(quint32 sum, quint8 value) {
+    constexpr quint32 generators[] = {0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3};
+    auto next = ((sum & 0x1ffffff) << 5) ^ value;
+    for (int i = 0; i < 5; ++i)
+        if ((sum >> (25 + i)) & 1)
+            next ^= generators[i];
+    return next;
+}
+quint32 prefix(const QByteArray &hrp) {
+    quint32 sum = 1;
+    for (char c : hrp)
+        sum = step(sum, c >> 5);
+    sum = step(sum, 0);
+    for (char c : hrp)
+        sum = step(sum, c & 31);
+    return sum;
+}
+}
+
+QString encode(const QString &hex, bool profile) {
+    if (!isId(hex))
+        return {};
+    QByteArray result = profile ? "npub" : "note";
+    quint32 sum = prefix(result), acc = 0;
+    int bits = 0;
+    result += '1';
+    auto push = [&](int v) {
+        result += alphabet[v];
+        sum = step(sum, v);
+    };
+    for (quint8 byte : QByteArray::fromHex(hex.toLatin1())) {
+        acc = (acc << 8) | byte;
+        bits += 8;
+        while (bits >= 5) {
+            bits -= 5;
+            push((acc >> bits) & 31);
+        }
+    }
+    if (bits)
+        push((acc << (5 - bits)) & 31);
+    for (int i = 0; i < 6; ++i)
+        sum = step(sum, 0);
+    sum ^= 1;
+    for (int i = 5; i >= 0; --i)
+        result += alphabet[(sum >> (5 * i)) & 31];
+    return QString::fromLatin1(result);
+}
+
+Reference decode(QString text) {
+    if (text.startsWith("nostr:", Qt::CaseInsensitive))
+        text.remove(0, 6);
+    if (text.size() > 2048 || (text != text.toLower() && text != text.toUpper()))
+        return {};
+    const auto raw = text.toLower().toLatin1();
+    const auto hrp = raw.left(raw.indexOf('1'));
+    const bool profile = hrp == "npub" || hrp == "nprofile";
+    if (!profile && hrp != "note" && hrp != "nevent")
+        return {};
+    quint32 sum = prefix(hrp), acc = 0;
+    int bits = 0;
+    QByteArray data;
+    for (int i = hrp.size() + 1; i < raw.size(); ++i) {
+        const int v = QByteArrayView(alphabet).indexOf(raw[i]);
+        if (v < 0 || v > 31)
+            return {};
+        sum = step(sum, v);
+        if (i >= raw.size() - 6)
+            continue;
+        acc = (acc << 5) | v;
+        bits += 5;
+        if (bits >= 8) {
+            bits -= 8;
+            data += char(acc >> bits);
+        }
+    }
+    if (sum != 1 || bits >= 5 || (acc & ((1u << bits) - 1)))
+        return {};
+    if (hrp.size() > 4) {
+        QByteArray key;
+        for (int i = 0; i < data.size();) {
+            if (i + 2 > data.size())
+                return {};
+            const int type = quint8(data[i++]), size = quint8(data[i++]);
+            if (i + size > data.size())
+                return {};
+            if (type == 0) {
+                if (!key.isEmpty() || size != 32)
+                    return {};
+                key = data.mid(i, size);
+            }
+            i += size;
+        }
+        data = key;
+    }
+    return data.size() == 32 ? Reference{QString::fromLatin1(data.toHex()), profile} : Reference{};
+}
+}
