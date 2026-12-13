@@ -2029,6 +2029,7 @@ ApplicationWindow {
         id: readerPane
         Item {
             id: lane
+            onXChanged: Qt.callLater(playback.plan)
             readonly property var host: parent
             readonly property int slot: host?.slot ?? 0
             readonly property var view: backend.column(slot)
@@ -2723,6 +2724,15 @@ ApplicationWindow {
             }
             ListView {
                 id: list
+                Connections {
+                    target: list
+                    function onContentYChanged() { Qt.callLater(playback.plan) }
+                    function onHeightChanged() { Qt.callLater(playback.plan) }
+                    function onWidthChanged() { Qt.callLater(playback.plan) }
+                    function onVisibleChanged() { Qt.callLater(playback.plan) }
+                    function onContentHeightChanged() { Qt.callLater(playback.plan) }
+                    function onCoverChanged() { Qt.callLater(playback.plan) }
+                }
                 // Keep outside clicks from opening a note, profile or photo.
                 // This child of the scrolling content lets ListView steal drags.
                 MouseArea {

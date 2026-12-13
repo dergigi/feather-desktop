@@ -101,7 +101,6 @@ Item {
         token = streamCache.acquire(controller.identity, leasedUrl)
         reveal()
     }
-    // Loading a paused neighbor must not claim sound or overwrite a resume point.
     function promote() {
         if (!token || promoted) return
         promoted = true
@@ -348,7 +347,14 @@ Item {
         toastTimer.restart()
         reveal()
     }
+    property ListView feedViewport: null
     Component.onCompleted: {
+        // Inline clips can be nested in quotes or link previews.
+        if (!persistent) {
+            let item = parent
+            while (item && !(item instanceof ListView)) item = item.parent
+            feedViewport = item
+        }
         initialized = true
         if (!persistent && sourceUrl) controller.registerClip(self)
     }
@@ -359,7 +365,12 @@ Item {
         if (sourceUrl) controller.registerClip(self)
     }
     onErrorChanged: if (error && initialized && controller) controller.failed(self)
-    onHeightChanged: if (initialized && !persistent && controller && sourceUrl) controller.plan()
+    function updateVisibility() {
+        if (initialized && !persistent && controller && sourceUrl) Qt.callLater(controller.plan)
+    }
+    onHeightChanged: updateVisibility()
+    onWidthChanged: updateVisibility()
+    onVisibleChanged: updateVisibility()
     Connections {
         target: streamCache
         enabled: !!self.token

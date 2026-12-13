@@ -296,12 +296,17 @@ Item {
         plan()
     }
     function distance(clip) {
-        if (!clip.visible || !clip.height || !viewport || !viewport.visible) return -1
-        const point = clip.mapToItem(viewport, 0, 0)
-        const edge = cover
-        if (point.x >= viewport.width || point.x + clip.width <= 0 ||
-            point.y >= viewport.height || point.y + clip.height <= edge) return -1
-        return Math.abs(point.y + (clip.height - viewport.height - edge) / 2)
+        const view = clip.feedViewport
+        const window = manager.Window.window
+        if (!clip.visible || !clip.width || !clip.height || !view?.visible || !window) return -1
+        const point = clip.mapToItem(view, 0, 0)
+        const edge = view.cover ?? 0
+        if (point.x >= view.width || point.x + clip.width <= 0 ||
+            point.y >= view.height || point.y + clip.height <= edge) return -1
+        // A column can be partly outside the window during a horizontal drag.
+        const x = clip.mapToItem(window.contentItem, 0, 0).x
+        if (x >= window.width || x + clip.width <= 0) return -1
+        return Math.abs(point.y + (clip.height - view.height - edge) / 2)
     }
     function listen(clip) {
         if (audible && audible.audioOnly && audible !== clip) audible.pause()
@@ -312,15 +317,7 @@ Item {
     }
     function start(clip) {
         if (!available || !clip.sourceUrl) return
-        if (!clip.token) {
-            const others = clips.filter(c => c && c.token && c !== clip)
-            if (others.length + (audio.token && clip !== audio ? 1 : 0) >= 3) {
-                others.sort((a, b) => distance(b) - distance(a))
-                const last = others.find(c => !c.promoted) || others.find(c => c !== audible) || others[0]
-                last.stop()
-            }
-            prepare(clip)
-        }
+        prepare(clip)
         clip.promote()
     }
     function failed(clip) {
@@ -390,18 +387,12 @@ Item {
             return
         }
         const now = Date.now()
-        const visible = clips.filter(c => c && !c.audioOnly && c.sourceUrl && distance(c) >= 0
+        const next = clips.filter(c => c && !c.audioOnly && c.sourceUrl && distance(c) >= 0
             && ((!c.error && c.token) || !failures.some(f => f.url === c.sourceUrl && f.until > now)))
-        visible.sort((a, b) => distance(a) - distance(b))
-        const keep = visible.filter(c => c.promoted)
-        const wanted = keep.concat(visible.filter(c => !c.promoted)).slice(0, audio.token ? 2 : 3)
-        const center = visible.find(c => wanted.includes(c))
-        const next = center ? [center].concat(wanted.filter(c => c !== center)) : []
         if (next.length === planned.length && next.every((c, i) => planned[i] === c)
             && (settle.running || next.every(c => c.token && !c.error))) return
         planned = next
-        // Scrolling one pixel with the same candidates should not delay startup.
-        settle.restart()
+        if (!settle.running) settle.start()
     }
     function activate() {
         if (!available || pinned) return
@@ -411,9 +402,8 @@ Item {
         for (const clip of planned) {
             if (!clip || distance(clip) < 0) continue
             if (clip.error) clip.stop()
-            prepare(clip)
+            start(clip)
         }
-        planned[0]?.promote()
         warm()
     }
     function expand(clip) {
@@ -461,14 +451,6 @@ Item {
         plan()
     }
     Timer { id: settle; interval: 120; onTriggered: manager.activate() }
-    Connections {
-        target: manager.viewport
-        function onContentYChanged() { manager.plan() }
-        function onHeightChanged() { manager.plan() }
-        function onWidthChanged() { manager.plan() }
-        function onVisibleChanged() { manager.plan() }
-        function onContentHeightChanged() { manager.plan() }
-    }
     Rectangle {
         id: dock
         parent: manager.Window.window?.contentItem || manager

@@ -299,7 +299,7 @@ public:
             }
             return;
         }
-        if (downloads.size() >= 3 || !disk.prepare(path)) {
+        if (!disk.prepare(path)) {
             emit available(id, {}, tr("Media unavailable"));
             return;
         }
