@@ -6,10 +6,11 @@ import QtQuick.Controls.impl as ControlsImpl
 // photos without rendering the whole surface into a second texture.
 Item {
     id: frame
-    property color surround: theme.light ? "#ffffff" : "#10171c"
+    required property color surround
+    property int radius: 12
     property color lowerSurround: surround
     anchors.fill: parent
-    readonly property real side: Math.max(0, Math.min(12, width / 2, height / 2))
+    readonly property real side: Math.max(0, Math.min(radius, width / 2, height / 2))
     Repeater {
         model: frame.visible && frame.side > 0 ? 4 : 0
         delegate: ControlsImpl.IconImage {
@@ -21,7 +22,7 @@ Item {
             rotation: index * 90
             color: index >= 2 ? frame.lowerSurround : frame.surround
             source: "qrc:/icons/media-corner.svg"
-            sourceSize: Qt.size(12, 12)
+            sourceSize: Qt.size(frame.radius, frame.radius)
         }
     }
 }

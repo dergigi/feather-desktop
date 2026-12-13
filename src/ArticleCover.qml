@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 
 Item {
     id: cover
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     required property var note
     required property real unit
     required property bool reader
@@ -61,21 +61,7 @@ Item {
             elide: Text.ElideRight
         }
 
-        // Only the compact recipe card needs rounded corners.
-        layer.enabled: visible && !cover.reader && GraphicsInfo.api !== GraphicsInfo.Software
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-    }
-    Rectangle {
-        id: corners
-        anchors.fill: parent
-        visible: false
-        radius: surface.radius
-        layer.enabled: surface.layer.enabled
+        MediaCorners { visible: !cover.reader; surround: cover.surround }
     }
     ToolButton {
         id: action

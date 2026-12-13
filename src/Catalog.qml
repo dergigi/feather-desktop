@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 
 Column {
     id: root
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     required property var catalog
     required property bool expanded
     required property bool current
@@ -13,20 +13,7 @@ Column {
         required property int radius
         fillMode: Image.PreserveAspectFit
         asynchronous: true
-        layer.enabled: visible && radius > 0 && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-        Rectangle {
-            id: corners
-            anchors.fill: parent
-            visible: false
-            radius: artwork.radius
-            layer.enabled: artwork.layer.enabled
-        }
+        MediaCorners { surround: root.surround; radius: artwork.radius }
     }
     readonly property bool app: !!catalog.app
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"

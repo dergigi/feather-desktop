@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 
 Column {
     id: voice
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     required property var note
     required property var controller
     required property bool selected
@@ -22,20 +22,7 @@ Column {
         sourceSize: Qt.size(1200, 900)
         fillMode: Image.PreserveAspectCrop
         clip: true
-        layer.enabled: visible && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-        Rectangle {
-            id: corners
-            visible: false
-            anchors.fill: parent
-            radius: 16
-            layer.enabled: artwork.layer.enabled
-        }
+        MediaCorners { surround: voice.surround; radius: 16 }
         Accessible.name: voice.note.title || qsTr("Voice note artwork")
         Accessible.role: Accessible.Button
         Accessible.onPressAction: voice.gallery(voice.note.poster)

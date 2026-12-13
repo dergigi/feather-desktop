@@ -84,10 +84,11 @@ Rectangle {
             active: !!card.entry.audio && (card.entry.kind === 1222 || card.entry.kind === 1244)
             visible: active
             sourceComponent: VoiceNote {
+                surround: card.color
                 note: card.translated ? Object.assign({}, card.entry, {title: card.translated}) : card.entry
                 controller: card.controller
                 selected: card.selected
-                compact: true
+                compact: !card.entry.expandedQuote
                 unit: card.unit
                 onGallery: url => card.openGallery(url)
             }
@@ -98,6 +99,7 @@ Rectangle {
             active: card.entry.kind === 30023
             visible: active
             sourceComponent: ArticleSummary {
+                surround: card.color
                 translated: card.translated
                 note: card.entry
                 unit: card.unit
@@ -109,6 +111,7 @@ Rectangle {
             active: !!card.entry.catalog
             visible: active
             sourceComponent: Catalog {
+                surround: card.color
                 catalog: card.entry.catalog || ({})
                 current: false
                 expanded: false

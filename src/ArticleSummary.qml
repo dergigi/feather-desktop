@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Layouts
 
 Column {
     id: summary
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     required property var note
     required property real unit
     property string translated: ""
@@ -14,7 +14,7 @@ Column {
         width: summary.width
         visible: active
         active: !!summary.note.recipe && !!summary.note.photo
-        sourceComponent: ArticleCover { note: summary.note; reader: false; unit: summary.unit }
+        sourceComponent: ArticleCover { surround: summary.surround; note: summary.note; reader: false; unit: summary.unit }
     }
     RowLayout {
         width: parent.width
@@ -57,20 +57,7 @@ Column {
             Layout.alignment: Qt.AlignTop
             clip: true
             fillMode: Image.PreserveAspectCrop
-            layer.enabled: visible && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: articleCorners
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1
-            }
-            Rectangle {
-                id: articleCorners
-                visible: false
-                anchors.fill: parent
-                radius: 12
-                layer.enabled: parent.layer.enabled
-            }
+            MediaCorners { surround: summary.surround }
         }
     }
     RecipeDetails {
