@@ -180,6 +180,10 @@ To request deletion of your own post, hold `Delete` for 800 ms. You can also rig
 
 Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
 
+## Interface language
+
+Feather follows Omarchy’s language setting. Switch to Japanese and the menus, keyboard help and post dates change while the app is open. If Omarchy hasn’t set a language, Feather uses your system locale. Missing translations fall back to English. Some signer and wallet errors still appear in English.
+
 ## Offline translation
 
 Press `Ctrl+T` on a note, reply, article or issue. You can also translate the written text of a voice note. Feather translates the text into your desktop language. Press it again or click the [language icon beside the timestamp](docs/translation.png) to see the original. To translate a passage, select it first. You can also right-click and choose **Translate offline**.
