@@ -20,6 +20,14 @@ Item {
         if (!wallet) history = ({})
     }
     property bool remembered: false
+    property var interests: null
+    function restoreInterests() {
+        const list = backend.profile.lists?.["10015"]
+        if (!pubkey || !interests || !list || list.pubkey !== pubkey) return
+        const saved = interests
+        interests = null
+        if (list.id === saved.id && list.content) backend.unlock(list.id, saved.tags)
+    }
     Component.onCompleted: {
         if (bridge && bridge.hasSession) {
             mode = "login"
@@ -66,7 +74,9 @@ Item {
     }
     function listExplanation() {
         if (mode === "unlockList") return row.kind === 10015
-            ? qsTr("Your signer decrypts the list for this session. Relays will see the hashtags Feather requests.")
+            ? (remembered
+                ? qsTr("Your signer decrypts the list. Feather saves the hashtag names in your desktop keyring until you sign out. Relays can see which tags you request.")
+                : qsTr("Your signer decrypts the list for this session. Relays will see the hashtags Feather requests."))
             : qsTr("Your signer decrypts the mute list. Feather keeps the private entries in memory until you sign out.")
         if (createList) return qsTr("No existing list was found. Create a new public list with %1 as its first entry?").arg(row.label)
         if (row.tag === "p") return row.kind === 10000 && row.add ? qsTr("Your signer encrypts this mute.\n%1").arg(row.target) : row.target
@@ -90,6 +100,7 @@ Item {
             sheet.close()
         }
         function onChanged() {
+            self.restoreInterests()
             if (self.busy && self.mode === "editList" && self.snapshot !== self.listVersion()) {
                 self.snapshot = self.listVersion()
                 self.bridge.send({action: "listSnapshot", value: backend.profile.lists || {}})
@@ -241,7 +252,11 @@ Item {
                 if (!sheet.visible) sheet.open()
                 return
             }
-            if (data.pubkey !== undefined) self.pubkey = data.pubkey
+            if (data.pubkey !== undefined) {
+                self.interests = data.interests || null
+                self.pubkey = data.pubkey
+                self.restoreInterests()
+            }
             if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
             if (self.mode === "wallet" && data.wallet) {

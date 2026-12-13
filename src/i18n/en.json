@@ -367,6 +367,7 @@
   "Whole sats": "Whole sats",
   "Write a note": "Write a note",
   "Your signer decrypts the list for this session. Relays will see the hashtags Feather requests.": "Your signer decrypts the list for this session. Relays will see the hashtags Feather requests.",
+  "Your signer decrypts the list. Feather saves the hashtag names in your desktop keyring until you sign out. Relays can see which tags you request.": "Your signer decrypts the list. Feather saves the hashtag names in your desktop keyring until you sign out. Relays can see which tags you request.",
   "Your signer decrypts the mute list. Feather keeps the private entries in memory until you sign out.": "Your signer decrypts the mute list. Feather keeps the private entries in memory until you sign out.",
   "Your signer encrypts this mute.\\n%1": "Your signer encrypts this mute.\\n%1",
   "Zap": "Zap",

@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
 import { vote, verifyOpen, voteRelays } from './polls.js'
-import { editList, unlockList } from './lists.js'
+import { editList, unlockList, privateInterests } from './lists.js'
 import { mine } from './pow.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readSettings, saveChanges, syncSettings } from './settings.js'
@@ -75,6 +75,15 @@ function reset() {
   wallet = null
 }
 
+async function rememberInterests(event, tags) {
+  if (event?.kind !== 10015 || event.pubkey !== account.pubkey) return false
+  const interests = event.content ? { id: event.id, tags: privateInterests(tags) } : null
+  const session = { ...account.session, interests }
+  if (!await keyring('store', session).catch(() => false)) return false
+  account.session = session
+  return true
+}
+
 async function handle({ action, durable = false, value, row, outbox, remember, choices, attachments = [], picture = false, proofOfWork = true }) {
   if (action === 'resume') {
     const controller = pairing = new AbortController()
@@ -88,14 +97,17 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
       const restored = await Promise.race([resume(pool, session), cancelled])
       if (pairing !== controller) return
       account = restored
+      const interests = session.interests?.id && {
+        id: session.interests.id, tags: privateInterests(session.interests.tags)
+      }
       if (session.wallet) {
         try { wallet = parseWallet(session.wallet) }
         catch {
-          return output({ pubkey: account.pubkey, wallet: false, remembered: true,
+          return output({ pubkey: account.pubkey, wallet: false, remembered: true, interests,
             sent: 'Reconnect your wallet with W.' })
         }
       }
-      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true, history: history(account, wallet) })
+      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true, interests, history: history(account, wallet) })
     } catch {
       if (pairing !== controller) return
       reset()
@@ -144,7 +156,9 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
   if (!account) throw Error()
   if (action === 'unlockList') {
     const privateTags = await unlockList({ account, event: value })
-    return output({ unlocked: value.id, privateTags, sent: 'List unlocked for this session' })
+    const saved = remember && await rememberInterests(value, privateTags)
+    return output({ unlocked: value.id, privateTags: value.kind === 10015 ? privateInterests(privateTags) : privateTags,
+      sent: saved ? 'Hashtags saved in your keyring' : 'List unlocked for this session' })
   }
   if (action === 'editList') {
     const { kind, tag, target, add, allowCreate, known } = value
@@ -153,7 +167,10 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
       const result = await editList({ pool, account, kind, tag, target, add, allowCreate, known })
       if (result.missing) return output({ missing: true })
       const { event, privateTags } = result
-      return output({ event, unlocked: event?.id, privateTags, sent: 'List updated' })
+      if (remember && kind === 10015 && account.session.interests && account.session.interests.id === known?.[10015]?.id)
+        await rememberInterests(event, privateTags)
+      return output({ event, unlocked: event?.id, privateTags: kind === 10015 && privateTags
+        ? privateInterests(privateTags) : privateTags, sent: 'List updated' })
     } finally { editing = null }
   }
   if (action === 'wallet' || action === 'remove') {

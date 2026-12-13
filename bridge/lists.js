@@ -129,6 +129,21 @@ function normalize(tag, value) {
   }
 }
 
+// Keep only the names used for Home. Never cache the unencrypted list or
+// carry other private NIP-51 fields into a desktop keyring session.
+export function privateInterests(tags) {
+  const names = new Set()
+  if (validTags(tags)) {
+    for (const [kind, value] of tags) {
+      if (kind !== 't') continue
+      const tag = normalize('t', value)
+      if (tag) names.add(tag)
+      if (names.size === 256) break
+    }
+  }
+  return [...names].map(name => ['t', name])
+}
+
 async function edit(account, base, kind, tag, target, add) {
   let content = base?.content || ''
   let tags = base?.tags || []
