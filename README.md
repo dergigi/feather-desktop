@@ -128,6 +128,8 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 The feed selector sits at the bottom of the window. Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad or touchscreen. A swipe inside a photo carousel stays there, even at the last photo.
 
+Press `Ctrl+R` or pull down from the top of a feed, profile or thread to refresh. Feeds jump to the newest notes. Threads keep your place and leave expanded replies open. You can pull down even when the feed is empty.
+
 Drag the selector to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top. In wide windows you can also click the feather at the upper left.
 
 Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
@@ -457,7 +459,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Alt+0` / `Alt+1` / `Alt+2` | In a tracker, show all / open / closed issues |
 | `Ctrl+Down` | Load 100 more issues |
 | `Alt+D` | Show reader status. Press `Y` to copy or `Esc` to close |
-| `Ctrl+R` | Refresh and jump to the newest notes |
+| `Ctrl+R` | Refresh the feed or check for replies without losing your place in a thread |
 | `N` / `R` | Write a note / reply |
 | `Shift+Q` | Quote a post in a new note |
 | `Shift+T` | Cycle timestamp format |

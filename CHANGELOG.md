@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.76.0] - 2026-12-13
+
+### Changed
+
+- Pull down to refresh any relay feed, profile or thread, even when there’s nothing to scroll. A blue arrow shows when to let go.
+- Refreshing a thread keeps your place and leaves expanded replies open. You can keep reading while Feather checks for new replies.
+- The refresh indicator clears when the relevant relays finish or after about 12 seconds. It no longer waits for unrelated lookups.
+
 ## [0.75.0] - 2026-12-13
 
 ### Changed
@@ -817,7 +825,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...HEAD
+[0.76.0]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...v0.73.0
