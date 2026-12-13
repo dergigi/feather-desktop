@@ -33,7 +33,9 @@ Item {
         return labels.map((name, i) => labels.indexOf(name) === i ? name : name + " (" + (i + 1) + ")")
     }
     property alias subtitleTrack: player.activeSubtitleTrack
-    readonly property bool loaded: player.mediaStatus === MediaPlayer.LoadedMedia
+    // A completed recording still has a duration, seek range and local file.
+    readonly property bool ended: player.mediaStatus === MediaPlayer.EndOfMedia && !!ownerClip?.audioOnly
+    readonly property bool loaded: ended || player.mediaStatus === MediaPlayer.LoadedMedia
         || player.mediaStatus === MediaPlayer.BufferedMedia || player.mediaStatus === MediaPlayer.BufferingMedia
     property bool started: false
     function open(owner, file) {
@@ -41,7 +43,13 @@ Item {
         if (file.toString()) player.source = file
         else if (!streamCache.attach(owner.token, player)) owner.playerFailed(view)
     }
-    function play() { player.play() }
+    function play() {
+        if (ended && player.seekable) {
+            ownerClip.position = 0
+            player.position = 0
+        }
+        player.play()
+    }
     function pause() { player.pause() }
     function seek(target) {
         if (player.seekable) player.position = Math.max(0, Math.min(target, player.duration))
@@ -70,7 +78,7 @@ Item {
                 if (view.ownerClip.promoted && !view.ownerClip.paused) play()
                 else pause()
             } else if (mediaStatus === MediaPlayer.EndOfMedia && view.ownerClip.audioOnly) {
-                view.ownerClip.position = 0
+                view.ownerClip.position = player.duration
                 view.ownerClip.paused = true
             }
         }

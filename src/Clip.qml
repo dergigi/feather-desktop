@@ -779,7 +779,8 @@ Item {
             BusyIndicator {
                 Layout.preferredWidth: 20
                 Layout.preferredHeight: 20
-                running: parent.visible && !!self.transport.token && !self.transport.ready
+                running: parent.visible && !!self.transport.token
+                    && (!self.transport.ready || !!self.transport.player?.buffering)
                     && !self.transport.error && !self.transport.paused
                 visible: running
             }
