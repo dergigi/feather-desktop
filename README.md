@@ -39,7 +39,7 @@ On Linux, **Remember in desktop keyring** stores the signer connection and walle
 
 ## Where notes come from
 
-Feather checks the signed relay lists of people you follow. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
+Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
 
 The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
@@ -90,6 +90,14 @@ Right-click a post for its actions. You can also use the Menu key.
 To request deletion of your own post, hold `Delete` for 800 ms. You can also right-click your name and hold the red trash icon. Release early to cancel. Feather asks your signer for approval and hides the post once a relay confirms the request. If delivery fails, hold again to resend the same signed request. Other people may still have copies.
 
 Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
+
+## Attestations
+
+Press `Ctrl+8` to see attestations from the people you follow and your own account. On a profile, the same shortcut shows claims issued by that person. Press `O` to open the note a claim refers to.
+
+The [card](docs/attestation.png) shows what the issuer said, including any dates they supplied. A “Valid” label reflects the issuer’s opinion. Feather checks the signature but can’t tell you whether the claim is true.
+
+An `naddr` or Attestr link follows the latest version Feather can find. An exact event link opens that version even if the issuer later revoked it.
 
 ## Links and podcasts
 
@@ -185,12 +193,13 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+1` / `Ctrl+2` | Reactions / podcasts |
 | `Ctrl+3` / `Ctrl+4` | Public bookmarks / people |
 | `Ctrl+5` / `Ctrl+6` / `Ctrl+7` | Apps / emoji packs / zap activity |
+| `Ctrl+8` / `Ctrl+9` | Attestations / recipes |
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
-| `O` | Open the first quoted note |
+| `O` | Open the attested note or the first quote |
 | `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |

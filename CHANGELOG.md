@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
+### Added
+
+- Attestation cards show the issuer’s status, dates and explanation alongside a preview of the note they refer to. Press `O` to read that note.
+- Press `Ctrl+8` for Attestations or `Ctrl+9` for Recipes.
+
+### Fixed
+
+- A note quoting the same attestation through an Attestr link and a Nostr address now shows one card. Feather opens both links without fetching the Attestr website.
+- Large follow lists now use separate requests of up to 500 authors for relay lists, feeds and older posts. App and issue discovery includes everyone you follow.
+
 ## [0.19.0] - 2026-12-13
 
 ### Added
@@ -252,7 +264,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/dergigi/feather-desktop/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/dergigi/feather-desktop/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/dergigi/feather-desktop/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...v0.17.0
