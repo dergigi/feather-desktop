@@ -240,6 +240,8 @@ You can queue up to 256 local files in a note or reply. The links count toward t
 
 If a file is already on Blossom and its link won’t fit, click the copy icon on the thumbnail. You can also press `Ctrl+M`, select the uploaded file and press `Y` to copy its link, even while viewing the local original.
 
+Video uploads include every audio and video track, even if your player only plays one. Remove any private microphone or camera tracks before dropping a recording into Feather. Feather drops subtitle tracks, chapters and container tags such as location.
+
 For screenshots and transparent pictures over 2 MiB, Feather tries lossless WebP at the original resolution. Higher bit depths stay in PNG when Feather re-encodes them. For large photos, including lossy WebP, Feather tries a JPEG up to 2,560 pixels on its longest side. If the original fits after metadata removal and is smaller, Feather uses that copy.
 
 Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.

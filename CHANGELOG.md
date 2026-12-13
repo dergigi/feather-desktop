@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.157.1] - 2026-12-13
+
+### Fixed
+
+- Video uploads keep additional audio and camera tracks. If you recorded a separate microphone track, it goes public with the video.
+- Feather shows how much of a large attachment it has read. If the file changes size during the read, Feather stops before asking your signer to approve it.
+
 ## [0.157.0] - 2026-12-13
 
 ### Added
@@ -1772,7 +1779,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.157.1...HEAD
+[0.157.1]: https://github.com/dergigi/feather-desktop/compare/v0.157.0...v0.157.1
 [0.157.0]: https://github.com/dergigi/feather-desktop/compare/v0.156.0...v0.157.0
 [0.156.0]: https://github.com/dergigi/feather-desktop/compare/v0.155.0...v0.156.0
 [0.155.0]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...v0.155.0
