@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-13
+
+### Changed
+
+- Queue up to 256 files in a note or reply. When the draft runs out of room for links, Feather stops the upload and keeps the remaining files local. Photo posts still hold up to 32 pictures.
+
 ## [0.130.0] - 2026-12-13
 
 ### Added
@@ -1465,7 +1471,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.131.0...HEAD
+[0.131.0]: https://github.com/dergigi/feather-desktop/compare/v0.130.0...v0.131.0
 [0.130.0]: https://github.com/dergigi/feather-desktop/compare/v0.129.0...v0.130.0
 [0.129.0]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...v0.129.0
 [0.128.1]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...v0.128.1

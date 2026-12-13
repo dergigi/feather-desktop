@@ -210,7 +210,9 @@ Press `Ctrl+W` to close the editor and keep your draft on this computer. To reop
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the reader or copy them and press `Ctrl+V`, even in Search. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
 
-Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
+You can queue up to 256 local files in a note or reply. The links count toward the 8,000-character limit. If Feather runs out of room, it stops uploading and keeps the remaining files in the draft. Photo posts still hold up to 32 pictures.
+
+Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
 Press `Ctrl+O` and choose **Upload publicly** to start uploading while you write. **The files become public on Blossom before you send the post.** Your signer approves uploads separately from the post. Pick more files during an upload and they go next.
 
