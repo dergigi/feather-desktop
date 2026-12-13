@@ -17,6 +17,7 @@ public:
     Q_INVOKABLE bool pasteShared();
     void offerFile(const QString &key, const QString &path);
     Q_INVOKABLE void dismissFile();
+    Q_INVOKABLE QString shareQr(const QString &url) const;
     Q_INVOKABLE void chooseApp(const QString &uri);
     Q_INVOKABLE void openApp(const QString &uri, const QString &id);
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
