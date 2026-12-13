@@ -5,6 +5,8 @@
 #include <QCryptographicHash>
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QRegularExpression>
@@ -17,6 +19,9 @@
 #include <cmath>
 
 namespace {
+constexpr auto instancePrefix = "org.mpris.MediaPlayer2.feather.instance";
+constexpr auto controlsInterface = "org.dergigi.Feather.Player";
+const QStringList controls{"show", "toggle", "back", "forward", "speed", "stop"};
 constexpr auto objectPath = "/org/mpris/MediaPlayer2";
 constexpr double minRate = 0.75, maxRate = 3.0;
 
@@ -128,8 +133,68 @@ signals:
     void Seeked(qlonglong position);
 };
 
+// Android exposes timed seeks separately from previous/next track.
+// Keep MPRIS playlist semantics intact and accept transport commands only.
+class PlayerControls final : public QDBusAbstractAdaptor {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.dergigi.Feather.Player")
+public:
+    explicit PlayerControls(MprisPlayer *target) : QDBusAbstractAdaptor(target->session), player(target) {}
+public slots:
+    bool Control(const QString &action) {
+        if (player->token.isEmpty() || !controls.contains(action)) return false;
+        if (action == "show") emit player->session->controlsRequested();
+        else if (action == "toggle") player->PlayPause();
+        else if (action == "stop") player->Stop();
+        else if (action == "speed") emit player->session->cycleSpeedRequested();
+        else {
+            if (!player->seekable()) return false;
+            emit player->session->skipRequested(action == "forward");
+        }
+        return true;
+    }
+private:
+    MprisPlayer *player;
+};
+
+int Mpris::command(const QString &action) {
+    if (!controls.contains(action)) {
+        qWarning("Usage: feather-desktop --player [show|toggle|back|forward|speed|stop]");
+        return 2;
+    }
+    const auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        qWarning("The desktop session bus is unavailable.");
+        return 1;
+    }
+    const auto services = bus.interface()->registeredServiceNames();
+    QString name;
+    for (const auto &candidate : services.value()) {
+        if (!candidate.startsWith(instancePrefix)) continue;
+        if (!name.isEmpty()) {
+            qWarning("More than one Feather player is active. Use Ctrl+Shift+M in the window you want.");
+            return 1;
+        }
+        name = candidate;
+    }
+    if (name.isEmpty()) {
+        qWarning("Start audio or fullscreen video in Feather first.");
+        return 1;
+    }
+    auto message = QDBusMessage::createMethodCall(name, objectPath, controlsInterface, "Control");
+    message.setAutoStartService(false);
+    message << action;
+    const QDBusReply<bool> reply = bus.call(message, QDBus::Block, 3000);
+    if (!reply.isValid() || !reply.value()) {
+        qWarning("That playback command is unavailable.");
+        return 1;
+    }
+    return 0;
+}
+
 Mpris::Mpris(QObject *parent) : QObject(parent), player(new MprisPlayer(this)) {
     new MprisRoot(this);
+    new PlayerControls(player);
 }
 
 Mpris::~Mpris() { clear(); }
@@ -146,6 +211,7 @@ void Mpris::setupMedia(QQmlEngine &engine) {
             return;
         }
         cover = url;
+        emit coverChanged();
         player->fields.insert("mpris:artUrl", url);
         notify({{"Metadata", player->fields}});
     });
@@ -184,7 +250,7 @@ void Mpris::resetArtwork() {
     owner.clear();
     thumbnail.clear();
     portrait.clear();
-    cover.clear();
+    if (!cover.isEmpty()) { cover.clear(); emit coverChanged(); }
     sink.clear();
 }
 
@@ -229,7 +295,7 @@ void Mpris::update(const QString &trackId, const QString &title, const QString &
     if (first) {
         auto bus = QDBusConnection::sessionBus();
         if (!bus.isConnected() || !bus.registerObject(objectPath, this, QDBusConnection::ExportAdaptors)) return;
-        const auto name = QStringLiteral("org.mpris.MediaPlayer2.feather.instance%1").arg(QCoreApplication::applicationPid());
+        const auto name = QString::fromLatin1(instancePrefix) + QString::number(QCoreApplication::applicationPid());
         if (bus.registerService(name)) service = name;
         else bus.unregisterObject(objectPath);
     } else notify(changed);

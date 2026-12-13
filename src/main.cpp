@@ -77,9 +77,14 @@ int main(int argc, char *argv[]) {
     // Keep all external activation arguments out of Qt's option parser.
     int qtArgc = 1;
     char *qtArgv[] = {argv[0], nullptr};
+    // A media shortcut never opens a reader or starts the signer bridge.
+    if (argc >= 2 && QByteArrayView(argv[1]) == "--player") {
+        QCoreApplication command(qtArgc, qtArgv);
+        return Mpris::command(argc == 2 ? QStringLiteral("show") : argc == 3 ? QString::fromLatin1(argv[2]) : QString());
+    }
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.91.0");
+    app.setApplicationVersion("0.92.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

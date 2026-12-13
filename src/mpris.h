@@ -10,7 +10,10 @@ class MprisPlayer;
 
 class Mpris final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString coverUrl READ coverUrl NOTIFY coverChanged)
 public:
+    QString coverUrl() const { return cover; }
+    static int command(const QString &action);
     explicit Mpris(QObject *parent = nullptr);
     ~Mpris() override;
     void setupMedia(QQmlEngine &engine);
@@ -24,6 +27,10 @@ public:
     Q_INVOKABLE void clear();
 
 signals:
+    void coverChanged();
+    void controlsRequested();
+    void skipRequested(bool forward);
+    void cycleSpeedRequested();
     void playRequested();
     void pauseRequested();
     void toggleRequested();
