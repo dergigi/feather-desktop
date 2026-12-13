@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-13
+
+### Changed
+
+- Feather starts loading images up to six posts ahead and two back. Visible images get priority. Image hosts can see your IP address before you scroll to a post.
+- Photos and poll options use recently decoded image dimensions to reserve space while they load.
+- Video preloading now includes clips in quoted posts.
+
 ## [0.53.0] - 2026-12-13
 
 ### Added
@@ -612,7 +620,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...HEAD
+[0.54.0]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...v0.53.0
 [0.52.0]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...v0.51.0

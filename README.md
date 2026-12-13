@@ -118,7 +118,7 @@ Proof of work is on by default. Feather uses one CPU worker to find a 21-bit pro
 
 Photo layout and cache size stay on this device. The default cache holds up to 1 GiB across accounts, with a quarter reserved for images. Click the storage icon to clear cached media. Clips in use stay available until playback releases them.
 
-Feather keeps a 256×256 thumbnail for each profile picture in the image cache. It checks for a new picture each week when you see that avatar. If the image server is slow or offline, Feather shows the last cached thumbnail. Opening the picture on a profile still loads the full image.
+Feather keeps a 256×256 thumbnail for each profile picture in the image cache. It checks for a new picture each week as you browse. If the image server is slow or offline, Feather shows the last cached thumbnail. Opening the picture on a profile still loads the full image.
 
 ## Reading and posting
 
@@ -202,7 +202,9 @@ Feather plays HLS recordings and [live streams](docs/live-video.png) in the feed
 
 On Linux, HLS recordings can start as soon as the first segments arrive. The seek bar appears when the download finishes. Live streams keep a rolling buffer in memory. In fullscreen, `Ctrl+C` copies the live stream URL.
 
-Feather looks twelve notes ahead and two behind. It queues up to three videos and reads up to 4 MiB from each, two at a time. Video hosts can see your IP address before you scroll to a post. These requests stop when another window takes focus, you open a dialog or you go fullscreen.
+For images, Feather looks six posts ahead and two back. It loads up to two images in the background. Image hosts can see your IP address before you reach a post. This includes YouTube thumbnails when link previews are on. Feather remembers the shape of recent photos and poll images so the text below them moves less as you scroll.
+
+For video, Feather looks twelve notes ahead and two behind, including clips in quoted posts. It queues up to three videos and reads up to 4 MiB from each, two at a time. Video hosts can see your IP address before you scroll to a post. These requests stop when another window takes focus, you open a dialog or you go fullscreen.
 
 Feather starts the clip nearest the middle of the feed and prepares up to two neighbors. A playing clip keeps going until it scrolls out of view. You can pause it with `Ctrl+Space`. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
