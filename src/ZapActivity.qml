@@ -7,6 +7,7 @@ import QtQuick.Effects
 Column {
     id: root
     required property var zap
+    required property string stamp
     signal profile(string key)
     signal thread(string id)
     signal address(string value)
@@ -81,6 +82,13 @@ Column {
         }
     }
 
+    Text {
+        width: root.width
+        horizontalAlignment: Text.AlignRight
+        color: root.muted
+        text: root.stamp
+        font.pixelSize: 13
+    }
     RowLayout {
         width: root.width
         spacing: 8
@@ -124,6 +132,16 @@ Column {
             }
         }
         Party { recipient: true }
+    }
+    Text {
+        width: root.width
+        text: root.zap.caption || ""
+        visible: !!text
+        color: root.ink
+        textFormat: Text.PlainText
+        maximumLineCount: 4
+        elide: Text.ElideRight
+        wrapMode: Text.Wrap
     }
     AbstractButton {
         id: target

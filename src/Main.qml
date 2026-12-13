@@ -37,7 +37,7 @@ ApplicationWindow {
     readonly property string hashtag: backend.mode === "search" && /^#[^\s#]{1,128}$/.test(backend.target)
                                       ? backend.target.slice(1).toLowerCase() : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
@@ -48,8 +48,19 @@ ApplicationWindow {
     property bool keyboard: false
 
     readonly property var openCollection: focusedCell?.focusNote ? focusedCell?.directory : null
+    function bookmarkId(row) {
+        if (row.zap) return row.zap.id || ""
+        return [6, 7, 16].includes(row.kind) ? row.parent : row.id
+    }
+    function canAct(row) {
+        return !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
+    }
     function openNote(row) {
-        if (row.id) go("thread", row.kind === 7 ? row.parent : row.id)
+        if (row.zap) {
+            if (row.zap.id) go("thread", row.zap.id)
+            else if (row.zap.address) go("search", backend.addressLink(row.zap.address))
+            else go("profile", row.zap.recipient)
+        } else if (row.id) go("thread", [6, 7, 16].includes(row.kind) ? row.parent : row.id)
     }
     function position() {
         let i = list.indexAt(10, list.contentY + 1)
@@ -100,7 +111,7 @@ ApplicationWindow {
         if (i >= 0) list.currentIndex = i
     }
     function showAlbum(row, at = 0) {
-        if (row && row.photos?.length) gallery.show(row, at)
+        if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos}, at)
     }
     function notify(value) {
         feedback = value
@@ -156,6 +167,7 @@ ApplicationWindow {
             lists.close()
             postMenu.close()
             postMenu.row = ({})
+            alerts.query = ""
             win.places = ({})
             if (pubkey) backend.login(pubkey)
             else backend.logout()
@@ -187,7 +199,7 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
     Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : jump(list.currentIndex+1) }
@@ -203,11 +215,19 @@ ApplicationWindow {
     Key { sequence: "Left"; onActivated: back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: search.show(true) }
-    Key { sequence: "Ctrl+F"; onActivated: search.show(false) }
+    Key { sequence: "Ctrl+F"; onActivated: alerts.visible ? alerts.focusSearch() : search.show(false) }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
     Key { sequence: "Shift+F"; onActivated: win.followHere() }
     Key { sequence: "Shift+M"; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: go("hashtags") }
+    Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
+    component FilterKey: Shortcut { enabled: win.reading && alerts.visible }
+    FilterKey { sequence: "Alt+1"; onActivated: alerts.toggle(1) }
+    FilterKey { sequence: "Alt+2"; onActivated: alerts.toggle(2) }
+    FilterKey { sequence: "Alt+3"; onActivated: alerts.toggle(4) }
+    FilterKey { sequence: "Alt+4"; onActivated: alerts.toggle(8) }
+    FilterKey { sequence: "Alt+5"; onActivated: alerts.toggle(16) }
+    FilterKey { sequence: "Alt+0"; onActivated: alerts.change(0) }
     Key { sequence: "Ctrl+1"; onActivated: selectFeed("reactions") }
     Key { sequence: "Ctrl+2"; onActivated: selectFeed("podcasts") }
     Key { sequence: "Ctrl+3"; onActivated: selectFeed("bookmarks") }
@@ -235,8 +255,8 @@ ApplicationWindow {
     NoteKey { sequence: "Right"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Return"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
-    NoteKey { sequence: "P"; onActivated: go("profile", current.author) }
-    component ActionKey: Shortcut { enabled: win.picked && !win.current.collection && win.current.kind !== 7 }
+    NoteKey { sequence: "P"; onActivated: if (current.author) go("profile", current.author) }
+    component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
     ActionKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
     ActionKey { sequence: "T"; onActivated: account.repost(current) }
     NoteKey { sequence: "Delete"; onActivated: if (canDelete(current)) account.removePost(current) }
@@ -249,7 +269,7 @@ ApplicationWindow {
             showAlbum({photos: images})
         } else showAlbum(current, focusedCell?.photoIndex || 0)
     } }
-    NoteKey { sequence: "B"; onActivated: backend.bookmark(current.id) }
+    NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
@@ -285,21 +305,22 @@ ApplicationWindow {
             if (centered) popup((win.width - width) / 2, (win.height - implicitHeight) / 2)
             else popup()
         }
-        MenuItem { enabled: !postMenu.row.collection && postMenu.row.kind !== 7; text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
-        MenuItem { enabled: !postMenu.row.collection && postMenu.row.kind !== 7; text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
+        MenuItem { enabled: win.canAct(postMenu.row); text: qsTr("Reply"); onTriggered: account.reply(postMenu.row) }
+        MenuItem { enabled: win.canAct(postMenu.row); text: postMenu.row.ownRepost ? qsTr("Undo repost") : qsTr("Repost"); onTriggered: account.repost(postMenu.row) }
         MenuItem { text: qsTr("Copy note link"); onTriggered: win.copy(postMenu.row.id, false) }
         MenuItem {
+            enabled: !!win.bookmarkId(postMenu.row)
             text: postMenu.row.saved ? qsTr("Remove bookmark") : qsTr("Save locally")
-            onTriggered: backend.bookmark(postMenu.row.id)
+            onTriggered: backend.bookmark(win.bookmarkId(postMenu.row))
         }
         MenuItem {
-            visible: postMenu.row.author !== account.pubkey
+            visible: !!postMenu.row.author && postMenu.row.author !== account.pubkey
             height: visible ? implicitHeight : 0
             text: win.following(postMenu.row.author) ? qsTr("Unfollow author") : qsTr("Follow author")
             onTriggered: win.editPerson(postMenu.row, false)
         }
         MenuItem {
-            visible: postMenu.row.author !== account.pubkey
+            visible: !!postMenu.row.author && postMenu.row.author !== account.pubkey
             height: visible ? implicitHeight : 0
             text: win.isMuted(postMenu.row.author) ? qsTr("Unmute author") : qsTr("Mute author")
             onTriggered: win.editPerson(postMenu.row, true)
@@ -451,12 +472,25 @@ ApplicationWindow {
                 }
             }
 
+            NotificationFilters {
+                id: alerts
+                visible: backend.mode === "notifications" && backend.loggedIn
+                width: parent.width
+                y: bar.height
+                mask: visible ? Number(backend.target) || 0 : 0
+                searchable: true
+                onChange: mask => {
+                    win.restore = {top: true}
+                    backend.visit("notifications", mask ? String(mask) : "")
+                }
+                onSearch: query => backend.searchNotifications(query)
+            }
             ListView {
                 id: list
                 anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
-                anchors.topMargin: bar.height
+                anchors.topMargin: bar.height + (alerts.visible ? alerts.height : 0)
                 clip: true
                 model: backend
                 cacheBuffer: 0
@@ -585,7 +619,20 @@ ApplicationWindow {
                     readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
                     width: list.width
-                    height: article ? tile.height + 32 : content.height + 32
+                    height: alertRow.active ? alertRow.height : article ? tile.height + 32 : content.height + 32
+                    Loader {
+                        id: alertRow
+                        z: 1
+                        width: parent.width
+                        active: !!cell.note.notification
+                        visible: active
+                        sourceComponent: Notification {
+                            note: cell.note
+                            stamp: win.stamp(cell.note.time)
+                            onActivate: win.openNote(cell.note)
+                            onProfile: key => win.go("profile", key)
+                        }
+                    }
                     Rectangle {
                         width: 3
                         height: parent.height - 44
@@ -676,7 +723,7 @@ ApplicationWindow {
                     }
                     Column {
                         id: content
-                        visible: !cell.article
+                        visible: !cell.article && !alertRow.active
                         x: 22
                         y: 16
                         width: parent.width - 44
@@ -702,7 +749,20 @@ ApplicationWindow {
                                 TapHandler { onTapped: win.go("profile", cell.note.reposterKey) }
                             }
                         }
+                        Loader {
+                            width: content.width
+                            active: !!cell.note.zap && !alertRow.active
+                            visible: active
+                            sourceComponent: ZapActivity {
+                                zap: cell.note.zap || ({})
+                                stamp: win.stamp(cell.note.time)
+                                onThread: id => win.go("thread", id)
+                                onProfile: key => win.go("profile", key)
+                                onAddress: value => win.go("search", backend.addressLink(value))
+                            }
+                        }
                         RowLayout {
+                            visible: !cell.note.zap
                             width: parent.width
                             spacing: 12
                             Avatar {
@@ -831,7 +891,7 @@ ApplicationWindow {
                             }
                             font.pixelSize: win.unit * (cell.focusNote ? 1.16 : 1)
                             text: {
-                                if (cell.article) return ""
+                                if (cell.article || alertRow.active || cell.note.zap) return ""
                                 if (cell.note.rich) return cell.note.rich
                                 let s = cell.note.text
                                 for (const url of (cell.note.photos || []).concat([cell.note.clip, cell.note.audio])) {
@@ -839,7 +899,7 @@ ApplicationWindow {
                                 }
                                 if (!cell.focusNote && s.length > 720) s = s.slice(0,720) + "…"
                                 for (const quote of cell.note.quotes || []) s = s.replace(quote.token, "").trim()
-                                return backend.format(s, win.blue, cell.note.mentions || {})
+                                return s ? backend.format(s, win.blue, cell.note.mentions || {}) : ""
                             }
                             visible: !!text
                         }
@@ -893,7 +953,7 @@ ApplicationWindow {
                         }
                         Loader {
                             width: content.width
-                            active: !!cell.note.podcast
+                            active: !alertRow.active && !!cell.note.podcast
                             visible: active
                             sourceComponent: Podcast {
                                 podcast: cell.note.podcast || ({})
@@ -905,7 +965,7 @@ ApplicationWindow {
                             id: pictures
                             x: body.x
                             width: body.width
-                            photos: cell.article ? [] : cell.note.photos || []
+                            photos: cell.article || alertRow.active ? [] : cell.note.photos || []
                             noteId: cell.note.id
                             carousel: preferences.carousel
                             galleryNote: gallery.note.id || ""
@@ -915,7 +975,7 @@ ApplicationWindow {
                         Loader {
                             x: body.x
                             width: body.width
-                            active: !!cell.note.clip || !!cell.note.audio
+                            active: !alertRow.active && (!!cell.note.clip || !!cell.note.audio)
                             visible: active
                             sourceComponent: Clip {
                                 sourceUrl: cell.note.clip || cell.note.audio || ""
@@ -941,7 +1001,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
-                            visible: !cell.note.collection && cell.note.kind !== 7
+                            visible: win.canAct(cell.note)
                             x: body.x - 12
                             width: body.width + 24
                             spacing: 2
@@ -1043,7 +1103,7 @@ ApplicationWindow {
                         ["H ← Esc ⌫", qsTr("Back")],
                         ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
-                        ["1  2  3  4", qsTr("Home, photos, mentions, saved")],
+                        ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["/  Ctrl+F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],
                         ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
@@ -1068,6 +1128,8 @@ ApplicationWindow {
                         ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
+                        ["Ctrl+7", qsTr("Zap activity")],
+                        ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
                         ["Shift+M", qsTr("Mute selected words or author")],

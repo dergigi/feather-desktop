@@ -11,9 +11,10 @@ Rectangle {
     required property color secondary
     signal navigate(string page)
     readonly property var all: [
-        ["search", "search", qsTr("Search")], ["notifications", "bell", qsTr("Mentions")],
+        ["search", "search", qsTr("Search")], ["notifications", "bell", qsTr("Notifications")],
         ["home", "birdhouse", qsTr("Posts")], ["photos", "photo", qsTr("Photos")],
-        ["videos", "video", qsTr("Videos")], ["highlights", "highlight", qsTr("Highlights")],
+        ["videos", "video", qsTr("Videos")], ["zaps", "bolt", qsTr("Zap activity")],
+        ["highlights", "highlight", qsTr("Highlights")],
         ["articles", "article", qsTr("Articles")], ["replies", "chat", qsTr("Replies")],
         ["reposts", "repost", qsTr("Reposts")], ["podcasts", "podcast", qsTr("Podcasts")],
         ["voice", "voice", qsTr("Voice")],

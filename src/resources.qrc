@@ -13,11 +13,14 @@
         <file>FeedSelector.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
+        <file>Notification.qml</file>
+        <file>NotificationFilters.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
         <file>Podcast.qml</file>
         <file>Poll.qml</file>
         <file>Search.qml</file>
+        <file>ZapActivity.qml</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>
