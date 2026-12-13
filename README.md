@@ -338,7 +338,7 @@ Press `Shift+A` or right-click an avatar to show account actions. On a notificat
 
 A profile’s red mute icon shows that you’ve muted the account. Click it to reveal the controls, then click the mute button to unmute. In the Muted accounts list, select a row and hold `Space` or `Delete` for 800 ms. You can also hold the icon. If the signer or relays reject the change, Feather restores the previous state.
 
-**Reports are public.** Press `Shift+R` to review the account and choose a reason. Add an explanation if you want to. Check which account will sign, then click Send or press `Ctrl+Enter`. The optional mute happens only after a relay accepts the report.
+**Reports are public.** Press `Shift+R` to review the account and choose a reason. Add an explanation if you want to. Check which account will sign, then click Send or press `Ctrl+Enter`. **Mute after reporting** starts checked. Clear it to leave your mute list alone. Feather requests the mute only after a relay accepts the report.
 
 Feather keeps the last 32 signed reports per account on this device. If a relay doesn’t confirm delivery, send the same report again to reuse its signature. Changing the reason or explanation can create a new report.
 

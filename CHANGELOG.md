@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-13
+
+### Changed
+
+- Press `Shift+R` to review a public account report. Each reason has the same icon as on Android, and **Mute after reporting** starts checked. Clear it before sending if you want to keep seeing the account’s posts.
+
+### Fixed
+
+- The report menu now has a solid background even when Qt uses software rendering.
+
 ## [0.62.0] - 2026-12-13
 
 ### Added
@@ -707,7 +717,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/dergigi/feather-desktop/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dergigi/feather-desktop/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/dergigi/feather-desktop/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/dergigi/feather-desktop/compare/v0.59.0...v0.60.0
