@@ -1761,7 +1761,9 @@ ApplicationWindow {
                     secondary: bar.floating ? win.blue : win.muted
                     page: win.lookup ? "search" : backend.mode
                     mainFeed: bar.floating
-                    swiping: feedSwipe.active
+                    animate: win.animate
+                    swiping: feedSwipe.active || touchSwipe.active
+                    swipeOffset: touchSwipe.offset
                     topic: !!win.hashtag
                     profile: win.profilePage
                     discovered: backend.profile.categories || []
@@ -1771,8 +1773,36 @@ ApplicationWindow {
                 }
             }
 
-            // A horizontal touchpad stroke changes one page. Leave diagonal
-            // scrolling and gestures over inline carousels to their list.
+            // Let the list keep vertical flicks, the mouse keep text
+            // selection and a photo carousel keep even its edge swipes.
+            Item {
+                anchors.fill: parent
+                z: 1.5
+                containmentMask: QtObject {
+                    function contains(point: point): bool {
+                        return feedSwipe.accepts(point.x, point.y)
+                    }
+                }
+                DragHandler {
+                    id: touchSwipe
+                    target: null
+                    acceptedDevices: PointerDevice.TouchScreen
+                    enabled: win.browsingTabs
+                    yAxis.enabled: false
+                    dragThreshold: 16
+                    readonly property real offset: !active ? 0
+                        : Math.max(-1, Math.min(1, (win.rtl ? 1 : -1) * activeTranslation.x / page.width))
+                    onGrabChanged: (transition, event) => {
+                        if (transition !== PointerDevice.UngrabExclusive || event.state !== EventPoint.Released) return
+                        const dx = event.scenePosition.x - event.scenePressPosition.x
+                        const dy = event.scenePosition.y - event.scenePressPosition.y
+                        if (Math.abs(dx) >= Math.min(96, page.width / 6) && Math.abs(dx) > 2 * Math.abs(dy))
+                            selector.move((dx < 0 ? 1 : -1) * (win.rtl ? -1 : 1))
+                    }
+                }
+            }
+
+            // A horizontal touchpad stroke changes one page.
             WheelHandler {
                 id: feedSwipe
                 enabled: win.browsingTabs
@@ -1784,14 +1814,16 @@ ApplicationWindow {
                     distance = 0
                     switched = false
                 }
-                function overCarousel(row, x, y) {
-                    return row?.post?.overCarousel(x, y)
+                function overCarousel(row, x, y) { return row?.post?.overCarousel(x, y) }
+                function accepts(x, y) {
+                    if (y < list.cover || (bar.floating && y >= categories.y)) return false
+                    if (win.lookup) return y > 72
+                    const row = list.itemAt(x, y + list.contentY)
+                    return !overCarousel(row, x, y)
                 }
                 onWheel: event => {
                     const d = event.pixelDelta.x ? event.pixelDelta : event.angleDelta
-                    const row = list.itemAt(event.x, event.y + list.contentY)
-                    if (Math.abs(d.x) < 2 * Math.abs(d.y) || !d.x || event.y < list.cover
-                            || overCarousel(row, event.x, event.y)) {
+                    if (Math.abs(d.x) < 2 * Math.abs(d.y) || !d.x || !accepts(event.x, event.y)) {
                         event.accepted = false
                         return
                     }

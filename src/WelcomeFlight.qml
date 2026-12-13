@@ -156,6 +156,7 @@ Rectangle {
         page: welcome.selected
         profile: false
         mainFeed: true
+        animate: welcome.animate
         discovered: welcome.discovered
         color: welcome.panel
         tint: welcome.tint

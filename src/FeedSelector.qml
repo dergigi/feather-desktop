@@ -12,6 +12,9 @@ Rectangle {
     required property color secondary
     property bool mainFeed: false
     property bool swiping: false
+    required property bool animate
+    property real swipeOffset: 0
+    readonly property int direction: LayoutMirroring.enabled ? -1 : 1
     signal navigate(string page)
     signal returnToPosts()
     readonly property var all: [
@@ -47,18 +50,29 @@ Rectangle {
     // the same button under the pointer until the gesture has settled.
     property var feeds: []
     property bool holding: false
-    readonly property bool interacting: holding || drag.active || wheel.active || swiping
+    readonly property bool interacting: holding || drag.active || wheel.active || swiping || settling.running
+    property bool updating: false
     function syncFeeds() {
         if (interacting) return
-        if (feeds.length !== availableFeeds.length || feeds.some((item, i) => item !== availableFeeds[i]))
-            feeds = availableFeeds
+        if (feeds.length === availableFeeds.length && feeds.every((item, i) => item === availableFeeds[i])) return
+        // New categories can shift a page's index without changing the page.
+        // Re-anchor immediately instead of animating through unrelated feeds.
+        updating = true
+        feeds = availableFeeds
+        updating = false
     }
     Component.onCompleted: syncFeeds()
     onAvailableFeedsChanged: syncFeeds()
     onInteractingChanged: if (!interacting) Qt.callLater(syncFeeds)
     readonly property int index: Math.max(0, feeds.findIndex(f => f[0] === selectedPage))
-    readonly property real progress: Math.max(0, Math.min(feeds.length - 1,
-        index - (drag.active ? drag.activeTranslation.x / step : 0)))
+    // Position, size and opacity follow the same fractional page throughout
+    // a drag, a keyboard jump, and the final snap to a page.
+    property real progress: Math.max(0, Math.min(feeds.length - 1, index +
+        (drag.active ? -direction * drag.activeTranslation.x / step : swipeOffset)))
+    Behavior on progress {
+        enabled: selector.animate && !selector.updating && !drag.active && !selector.swipeOffset
+        NumberAnimation { id: settling; duration: 170; easing.type: Easing.OutCubic }
+    }
     readonly property real start: Math.max(0, Math.min(feeds.length - 5, progress - 2))
     readonly property int step: mainFeed ? 48 : 44
     width: Math.min(5, feeds.length) * step + (mainFeed ? 0 : 10)
@@ -80,8 +94,8 @@ Rectangle {
         anchors.margins: selector.mainFeed ? 0 : 4
         clip: true
         Row {
-            x: (selector.mainFeed ? 0 : 1) - selector.start * selector.step
-            Behavior on x { enabled: !drag.active; NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
+            x: (selector.mainFeed ? 0 : 1) - selector.step * (selector.direction > 0
+                ? selector.start : Math.max(0, selector.feeds.length - 5) - selector.start)
             Repeater {
                 model: selector.feeds
                 delegate: ToolButton {
@@ -95,7 +109,7 @@ Rectangle {
                     opacity: hovered ? 1 : !selector.mainFeed ? Math.max(0.48, 1 - distance * 0.26)
                         : distance < 1 ? 1 - distance * 0.58 : Math.max(0.16, 0.42 - (distance - 1) * 0.26)
                     Accessible.name: modelData[2]
-                    Accessible.selected: index === selector.index
+                    Accessible.selected: index === Math.round(selector.progress)
                     Accessible.description: selector.mainFeed ? qsTr("Hold or press Home to return to Posts") : ""
                     // Qt exposes a secondary toggle action, but no long-press action.
                     Accessible.onToggleAction: if (selector.mainFeed) selector.returnToPosts()
@@ -103,9 +117,9 @@ Rectangle {
                     ToolTip.delay: 350
                     ToolTip.text: modelData[2]
                     icon.source: "qrc:/icons/" + modelData[1] + ".svg"
-                    readonly property int glyphSize: Math.max(20, Math.round(24 - distance * 4))
-                    icon.width: glyphSize
-                    icon.height: glyphSize
+                    icon.width: 24
+                    icon.height: 24
+                    Binding { target: tab.contentItem; property: "scale"; value: 1 - Math.min(1, tab.distance) / 6 }
                     icon.color: distance < 0.5 || hovered ? selector.tint : selector.secondary
                     background: Rectangle {
                         radius: height / 2
@@ -132,7 +146,7 @@ Rectangle {
             property real landing: 0
             onActiveTranslationChanged: if (active) {
                 const flick = Math.max(-3, Math.min(3, centroid.velocity.x * 0.12 / selector.step))
-                landing = selector.index - activeTranslation.x / selector.step - flick
+                landing = selector.index - selector.direction * (activeTranslation.x / selector.step + flick)
             }
             onActiveChanged: if (active) landing = selector.index
             onGrabChanged: (transition, point) => {
