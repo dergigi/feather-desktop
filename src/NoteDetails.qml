@@ -7,8 +7,10 @@ import QtQuick.Controls.impl as ControlsImpl
 Column {
     id: panel
     required property var note
+    required property bool current
     signal profile(string key)
     signal copyRelay(string relay)
+    signal revealRelays()
 
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -17,7 +19,7 @@ Column {
     readonly property int perPage: 6
     property int page: 0
     readonly property string noteId: note.id || ""
-    onNoteIdChanged: page = 0
+    onNoteIdChanged: { page = 0; if (relayStrip) relayStrip.chosen = "" }
     spacing: 2
 
     // Receipt amounts are decimal strings in sats. Sum the digits directly,
@@ -232,25 +234,84 @@ Column {
             Accessible.name: qsTr("Seen on relays")
         }
         Strip {
+            id: relayStrip
             Layout.fillWidth: true
             Layout.preferredHeight: 32
-            model: panel.relays
+            // A new observation can move existing addresses down the strip.
+            // Keep the address selected so copying still targets the same relay.
+            property string chosen: ""
+            readonly property int cursor: panel.relays.indexOf(chosen)
+            readonly property bool ready: panel.current && visible && count > 0
+            model: panel.relays.length
+            keyNavigationEnabled: false
+            function selectRelay(index) {
+                chosen = panel.relays[index]
+                currentIndex = index
+                positionViewAtIndex(index, ListView.Contain)
+                currentItem?.forceActiveFocus(Qt.ShortcutFocusReason)
+                panel.revealRelays()
+            }
+            function step(direction) {
+                const start = cursor < 0 && direction < 0 ? 0 : cursor
+                selectRelay((start + direction + count) % count)
+            }
+            function followChoice() {
+                if (ready && cursor >= 0 && cursor !== currentIndex) {
+                    currentIndex = cursor
+                    positionViewAtIndex(cursor, ListView.Contain)
+                }
+            }
+            onCursorChanged: Qt.callLater(followChoice)
+            Shortcut {
+                sequence: "Alt+Left"
+                enabled: relayStrip.ready
+                onActivated: relayStrip.step(-1)
+            }
+            Shortcut {
+                sequence: "Alt+Right"
+                enabled: relayStrip.ready
+                onActivated: relayStrip.step(1)
+            }
+            Shortcut {
+                sequence: "Alt+Y"
+                enabled: relayStrip.ready
+                autoRepeat: false
+                onActivated: {
+                    relayStrip.selectRelay(Math.max(0, relayStrip.cursor))
+                    panel.copyRelay(relayStrip.chosen)
+                }
+            }
             delegate: ToolButton {
                 id: relay
-                required property string modelData
+                required property int index
+                readonly property string address: panel.relays[index] || ""
+                readonly property bool selected: panel.current && relayStrip.cursor === index
                 height: 32
-                focusPolicy: Qt.NoFocus
+                focusPolicy: panel.current ? Qt.TabFocus : Qt.NoFocus
                 leftPadding: 4
                 rightPadding: 8
-                Accessible.name: qsTr("Copy %1").arg(modelData)
+                Accessible.name: qsTr("Copy %1").arg(address)
+                Accessible.selected: selected
+                ToolTip.visible: hovered || (activeFocus && selected)
+                ToolTip.text: address
+                ToolTip.delay: 400
+                ToolTip.timeout: 2500
+                onActiveFocusChanged: if (activeFocus && panel.current &&
+                    (focusReason === Qt.TabFocusReason || focusReason === Qt.BacktabFocusReason)) {
+                    relayStrip.chosen = address
+                    panel.revealRelays()
+                }
                 contentItem: Text {
-                    text: relay.modelData.replace(/^wss?:\/\//i, "").split(/[/?#]/)[0].split("@").pop()
+                    text: relay.address.replace(/^wss?:\/\//i, "").split(/[/?#]/)[0].split("@").pop()
                     textFormat: Text.PlainText
-                    color: panel.muted
+                    color: relay.selected || relay.hovered ? panel.blue : panel.muted
                     font.pixelSize: 12
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: panel.copyRelay(modelData)
+                onClicked: {
+                    relayStrip.chosen = address
+                    panel.copyRelay(address)
+                }
             }
         }
         Text {

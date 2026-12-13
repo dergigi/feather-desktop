@@ -2282,7 +2282,17 @@ ApplicationWindow {
                             active: win.expandedId === cell.note.id && win.canAct(cell.note)
                             visible: active
                             sourceComponent: NoteDetails {
+                                id: details
                                 note: cell.note
+                                current: win.picked && cell.host.ListView.isCurrentItem
+                                onRevealRelays: {
+                                    const bottom = details.mapToItem(list, 0, details.height).y
+                                    const shift = Math.max(list.cover + 32, Math.min(bottom, list.height - 8))
+                                    if (bottom === shift) return
+                                    list.pinHeader = false
+                                    list.contentY += bottom - shift
+                                    list.returnToBounds()
+                                }
                                 onProfile: key => win.go("profile", key)
                                 onCopyRelay: relay => { backend.copyRelay(relay); win.notify(qsTr("Copied")) }
                             }
@@ -2314,7 +2324,10 @@ ApplicationWindow {
                                 opacity: hovered ? 1 : 0.6
                                 rotation: win.expandedId === cell.note.id ? 180 : 0
                                 hint: win.expandedId === cell.note.id ? qsTr("Hide note details") : qsTr("Show note details")
-                                onClicked: win.toggleDetails(cell.note)
+                                onClicked: {
+                                    list.currentIndex = cell.index
+                                    win.toggleDetails(cell.note)
+                                }
                             }
                             Item { Layout.fillWidth: true }
                             SocialButton {
@@ -2617,6 +2630,8 @@ ApplicationWindow {
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],
                         ["D", qsTr("Show or hide note details")],
+                        ["Alt+← / →", qsTr("Previous / next relay in details")],
+                        ["Alt+Y", qsTr("Copy selected relay address")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
