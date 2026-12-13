@@ -66,6 +66,13 @@ Item {
     Component.onDestruction: release()
     Connections {
         target: streamCache
+        function onWithdrawn(id) {
+            if (id !== view.lease) return
+            view.autoplay = view.foreground && (view.autoplay || !!view.player?.playing)
+            view.streaming = false
+            decoder.active = false
+            view.progress = 0
+        }
         function onSegmented(id, live, duration) {
             if (id === view.lease) view.segmented = true
         }

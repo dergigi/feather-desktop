@@ -392,6 +392,13 @@ Item {
             self.recordingDuration = duration
             if (live) self.position = 0
         }
+        function onWithdrawn(id) {
+            if (id !== self.token) return
+            movie.active = false
+            self.position = 0
+            self.watched = false
+            self.fraction = 0
+        }
         function onIndependentPlayback(id) {
             if (id === self.token && self.recordingDuration && !self.recordingTail)
                 self.seekTo(self.position)

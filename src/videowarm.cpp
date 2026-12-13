@@ -39,7 +39,7 @@ QString partial(const QString &source) {
 bool usable(const VideoWarm::Prefix &p, const Blossom::Source &blob) {
     return p.data.size() >= 12 && p.data.size() <= limit && p.total > p.data.size() && p.total <= fileLimit
         && progressiveUrl(p.url) && !StreamFormat::extension(p.data).isEmpty()
-        && (!blob.size || p.total == blob.size) && (p.etag.isEmpty() ? blob.valid() : StreamFormat::strongETag(p.etag));
+        && (!blob.size || p.total == blob.size) && StreamFormat::strongETag(p.etag);
 }
 }
 
@@ -90,7 +90,7 @@ struct VideoWarm::Job final : QObject {
             if (!valid || total <= last || total > fileLimit) return false;
             end = last + 1;
             if (known && length != end - start) return false;
-            if (start && (total != prefix.total || (!blob.valid() && tag != prefix.etag))) return false;
+            if (start && (total != prefix.total || tag != prefix.etag)) return false;
         } else if (status == 200) {
             // If-Range may have selected a newer object. Never append a
             // complete response to the old representation.
@@ -229,10 +229,10 @@ void VideoWarm::fetch(Job *job, const QUrl &url) {
     query.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
     query.setRawHeader("Accept-Encoding", "identity");
     job->accepted = false;
-    job->start = job->prefix.url == url ? job->prefix.data.size() : 0;
+    job->start = job->prefix.url == url && usable(job->prefix, job->blob) ? job->prefix.data.size() : 0;
     const auto last = qMin(limit, job->start + job->remaining) - 1;
     query.setRawHeader("Range", "bytes=" + QByteArray::number(job->start) + "-" + QByteArray::number(last));
-    if (job->start && !job->prefix.etag.isEmpty()) query.setRawHeader("If-Range", job->prefix.etag);
+    if (job->start) query.setRawHeader("If-Range", job->prefix.etag);
     auto *reply = job->reply = network->get(query);
     reply->setReadBufferSize(64 * 1024);
     connect(reply, &QNetworkReply::readyRead, job, [this, job] { read(job); });

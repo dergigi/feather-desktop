@@ -102,6 +102,7 @@ struct Transfer : QObject {
     Hls::Playback &track() { return fetchingAudio ? *audio : *hls; }
     bool started = false;
     bool windowed = false;
+    bool verifyFirst = false;
 };
 
 // A cached filename identifies a request, not the contents of the file.
@@ -268,7 +269,7 @@ public:
             emit available(id, {}, tr("Invalid media URL"));
             return;
         }
-        if (blob.valid() && blob.size > fileLimit) {
+        if (blob.valid() && blob.size > (1LL << 40)) {
             emit available(id, {}, tr("Clip exceeds 512 MiB"));
             return;
         }
@@ -431,6 +432,7 @@ signals:
     void segmented(int token, bool live, int duration);
     void recordingIndex(int token, QList<int> starts);
     void independentPlayback(int token);
+    void withdrawn(int token);
     void playable(int token, std::shared_ptr<ProgressiveFile> file, int request = 0, int offset = 0);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
@@ -481,6 +483,8 @@ private:
     }
 
     void cancelRange(Transfer *job) {
+        job->rangeData.clear();
+        job->rangeQuery = QNetworkRequest();
         if (auto *reply = std::exchange(job->rangeReply, nullptr)) {
             reply->disconnect(job);
             reply->abort();
@@ -506,7 +510,16 @@ private:
             job->reply->deleteLater();
             job->reply = nullptr;
         }
-        if (job->growing && !job->complete) job->growing->cancel();
+        if (job->growing && !job->complete) {
+            job->growing->cancel();
+            if (job->blob.valid()) {
+                // A failed preview must not keep playing from decoder buffers.
+                // Verify any replacement in full before opening a fresh player.
+                job->growing.reset();
+                job->verifyFirst = true;
+                for (int id : std::as_const(job->tokens)) emit withdrawn(id);
+            }
+        }
         job->output.reset(); // Discard any uncommitted attempt.
     }
 
@@ -612,7 +625,7 @@ private:
         const auto tag = job->rangeQuery.rawHeader("If-Range");
         job->rangeBudget -= qMax(size, MiB / 2);
         QHostInfo::lookupHost(url.host(), job, [this, job, start, size, tag](const QHostInfo &host) {
-            if (job->failed || job->complete || job->tokens.isEmpty()) return;
+            if (job->failed || job->complete || !job->growing || job->tokens.isEmpty()) return;
             if (!publicHost(host)) return rangeFailed(job);
             // Inherit the same HTTPS URL, manual redirect, cookie and auth policies.
             auto query = job->rangeQuery;
@@ -672,9 +685,9 @@ private:
             return unavailable(job, tr("Unsupported media"));
         if (job->output->write(data) != data.size()) return fail(job, tr("Cannot write media cache"));
 
-        // A Blossom hash covers the complete object. Only ordinary HTTPS
-        // downloads of known length can be decoded before completion.
-        if (job->blob.valid() || job->expected <= 0 || job->bytes < 256 * 1024) return;
+        // Public Blossom clips follow the sequential hash calculation. Draft
+        // receipt checks and replacement copies must verify before playback.
+        if (job->blob.isUpload() || job->verifyFirst || job->expected <= 0 || job->bytes < 256 * 1024) return;
         const bool start = !job->growing && job->bytes < job->expected;
         if (!start && !job->growing) return;
         if (!job->output->flush()) return fail(job, tr("Cannot write media cache"));
@@ -702,7 +715,8 @@ private:
             reply->deleteLater();
             job->output.reset();
         }
-        job->growing->publish(job->bytes);
+        // Release the last bytes only after both length and digest match.
+        if (!job->blob.valid() || job->bytes < job->expected) job->growing->publish(job->bytes);
         if (start) for (int id : std::as_const(job->tokens)) emit playable(id, job->growing);
     }
 
@@ -711,11 +725,11 @@ private:
         QNetworkRequest query(url);
         query.setTransferTimeout(job->blob.valid() ? 8000 : 15000);
         query.setRawHeader("Accept-Encoding", "identity");
-        job->ranged = !job->hls && !job->prefix.data.isEmpty() && (job->blob.valid() ||
-            (job->prefix.url == url && !job->prefix.etag.isEmpty()));
+        job->ranged = !job->hls && !job->prefix.data.isEmpty()
+            && job->prefix.url == url && StreamFormat::strongETag(job->prefix.etag);
         if (job->ranged) {
             query.setRawHeader("Range", "bytes=" + QByteArray::number(job->prefix.data.size()) + "-");
-            if (!job->blob.valid()) query.setRawHeader("If-Range", job->prefix.etag);
+            query.setRawHeader("If-Range", job->prefix.etag);
         }
         query.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         query.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
@@ -742,7 +756,7 @@ private:
                     total <= offset || total > fileLimit || match.captured(2).toLongLong() != total - 1 ||
                     (job->prefix.total > 0 && total != job->prefix.total) ||
                     (job->blob.size && job->blob.size != total) ||
-                    (!job->blob.valid() && reply->rawHeader("ETag") != job->prefix.etag) ||
+                    reply->rawHeader("ETag") != job->prefix.etag ||
                     (length > 0 && length != total - offset))
                     return retryWhole(job, reply->url());
                 job->expected = total;
@@ -752,13 +766,14 @@ private:
             } else if (code == 200) {
                 job->prefix = {};
                 job->ranged = false;
-                if (length > fileLimit && (job->blob.valid() || length > (1LL << 40)
+                if ((job->blob.size > fileLimit && length <= 0)
+                    || (length > fileLimit && (job->verifyFirst || length > (1LL << 40)
                     || !StreamFormat::strongETag(reply->rawHeader("ETag"))
-                    || reply->rawHeader("Accept-Ranges").toLower() == "none"))
+                    || reply->rawHeader("Accept-Ranges").toLower() == "none")))
                     return unavailable(job, tr("Clip exceeds 512 MiB"));
                 if (job->blob.size && length > 0 && length != job->blob.size)
                     return unavailable(job, tr("Invalid media size"));
-                job->expected = length;
+                job->expected = length > 0 ? length : job->blob.size;
                 job->accepted = true;
             } else if (job->ranged) retryWhole(job, reply->url());
             else unavailable(job, tr("Media unavailable"));
@@ -794,7 +809,7 @@ private:
                 ((job->blob.size && job->bytes != job->blob.size) || job->digest.result() != job->blob.hash);
             if (reply->error() != QNetworkReply::NoError || job->suffix.isEmpty() || mismatch ||
                 !job->accepted || (job->expected > 0 && job->bytes != job->expected)) {
-                if (job->ranged && !job->growing) return retryWhole(job, reply->url());
+                if (job->ranged && (!job->growing || job->blob.valid())) return retryWhole(job, reply->url());
                 return unavailable(job, tr("Media unavailable"));
             }
             commit(job);
@@ -857,7 +872,10 @@ private:
         job->complete = true;
         job->inputs.reset();
         cancelRange(job);
-        if (!job->hls && job->growing) job->growing->finish();
+        if (!job->hls && job->growing) {
+            if (job->blob.valid()) job->growing->publish(job->bytes);
+            job->growing->finish();
+        }
         const auto starts = job->hls && job->suffix == "ts" ? job->hls->segmentStarts() : QList<int>{};
         for (int id : std::as_const(job->tokens)) {
             discardSeek(id);
@@ -1194,6 +1212,12 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(worker, &StreamWorker::soundtracks, this, &StreamCache::soundtracks);
     connect(worker, &StreamWorker::recordingIndex, this, [this](int id, const QList<int> &starts) {
         if (active.contains(id)) segmentStarts.insert(id, starts);
+    });
+    connect(worker, &StreamWorker::withdrawn, this, [this](int id) {
+        if (!active.contains(id)) return;
+        streams.remove(id);
+        if (auto device = devices.take(id)) device->cancel();
+        emit withdrawn(id);
     });
     connect(worker, &StreamWorker::independentPlayback, this, &StreamCache::independentPlayback);
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);

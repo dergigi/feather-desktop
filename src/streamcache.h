@@ -44,6 +44,7 @@ signals:
     void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live, int duration);
     void independentPlayback(int token);
+    void withdrawn(int token);
     void recordingStart(int token, int offset);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
