@@ -302,6 +302,8 @@ A warning triangle marks a problem. The copy button appears when there’s more 
 
 Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. An hourglass marks a pending change on a profile. Each unfollow gets its own undo arrow. Press `Ctrl+Z` to undo the most recent one still on screen. Feather checks your current list before adding them back.
 
+Click a hashtag like `#⭕` or `#山⛰️` to open its feed. When you write a post, Feather keeps the emoji as part of the tag.
+
 Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
 
 Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to keep browsing that author. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.

@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-13
+
+### Added
+
+- You can open and publish hashtags with emoji, including flags and joined characters. Feather also recognizes tags inside parentheses, such as `(#Madeira)`.
+
 ## [0.63.0] - 2026-12-13
 
 ### Changed
@@ -717,7 +723,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/dergigi/feather-desktop/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/dergigi/feather-desktop/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/dergigi/feather-desktop/compare/v0.60.0...v0.61.0
