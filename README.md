@@ -55,7 +55,7 @@ In Posts, you’ll see up to three notes together when someone continues their o
 
 Follow the [line between avatars](docs/conversation.png) to read one exchange. A break in the line marks another branch. Press `.` on three dots to see more replies or load earlier notes. Feather remembers the last eight conversations on this device so you can reopen them while the relays catch up. Some replies may still be missing.
 
-A crossed-out person marks a muted account. Direct replies from muted accounts appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. The account stays muted.
+A crossed-out person marks a muted account. A crossed-out speech bubble marks a muted phrase. Direct replies that match either filter appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. Revealing one reply leaves your filters in place.
 
 A gray trash icon means the author deleted a note. If you also see an eye, press `Enter` to read or hide the cached text. Feather won’t fetch a deleted note for this preview or load its media.
 
@@ -71,7 +71,7 @@ Photo layout and cache size stay on this device. The default cache holds up to 1
 
 ## Reading and posting
 
-Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person's posts.
+Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad. The feed selector reappears briefly, then returns to its previous position. Click the feather to scroll to the top.
 
 A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
 
@@ -121,15 +121,19 @@ Zap activity shows the amount on a public invoice or the face value of a nutzap 
 
 ## Follows and mutes
 
-Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
+Press `Shift+F` on a post, profile or hashtag to follow or unfollow it. An hourglass marks a pending change on a profile. After unfollowing someone, click **Undo** or press `Ctrl+Z` within six seconds. Feather checks your current list before adding them back.
+
+Home shows a badge next to the timestamp when a post matches a hashtag you follow. Click the badge or press `Shift+H` to open the tag or choose among matches.
 
 Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to keep browsing that author. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.
 
-Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Hashtags or Muted words, type a new entry and press `Ctrl+Enter` to review it. To mute a phrase from a post, select the text and press `Shift+M`.
+Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Muted words, type a phrase and press `Ctrl+Enter` to add it. Keep typing to add another while your signer handles the first. In Hashtags, the same shortcut opens a review sheet. To mute a phrase from a post, select the text and press `Shift+M`.
 
 Your signer encrypts new mutes. A blue dot on your avatar means a list has private entries. Press `A` to unlock them. Private mutes stay in memory until you sign out. If you remember your session, unlocking private hashtags saves up to 256 names and the list ID in your desktop keyring. Feather uses them only for the same signed list. Signing out clears the saved connection and its tags. Relays can see the hashtags Feather requests, including tags from an unlocked list.
 
-Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
+Feather queues up to 16 profile changes and 16 muted-word changes at a time. Muted words appear in the list immediately. If a change fails, Feather rolls it back and keeps later edits. Unsent changes stay in memory and disappear when you quit or sign out.
+
+Before changing a list, Feather checks the latest version on your relays. It checks again after signing. At least two relays must finish the refresh, and one must return the latest known list. Feather asks before creating your first public follow list. If another client changed the list, review the new version before trying again. Two simultaneous edits can still conflict.
 
 ## Repository issues
 
@@ -170,6 +174,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
 | `Shift+A` / `Shift+R` | Show account actions / review a public report |
+| `Ctrl+Z` | Undo a recent unfollow while reading |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
 | `0` | Recent, profile or related hashtags |
 | `Shift+H` / `Shift+P` | Matching followed tags / people who reposted |

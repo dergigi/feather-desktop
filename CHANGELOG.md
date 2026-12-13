@@ -4,6 +4,20 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-13
+
+### Added
+
+- Keep reading while Feather updates your follows and mutes. Press `Ctrl+Z` just after an unfollow to add that person back.
+- Add or remove several muted words without waiting for each signer request. If one fails, later changes stay in the queue.
+- Press `Enter` on a muted-word reply with an eye icon to read its cached text.
+- Swipe sideways on a touchpad to change feeds. Click the feather to return to the top.
+
+### Changed
+
+- The toolbar follows your scroll and remembers how much was visible when you left a feed.
+- List refreshes check four relays at a time. If Feather can’t confirm the latest version, it shows which relays answered.
+
 ## [0.18.0] - 2026-12-13
 
 ### Added
@@ -238,7 +252,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/dergigi/feather-desktop/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/dergigi/feather-desktop/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...v0.16.0
