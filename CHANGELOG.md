@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-13
+
+### Added
+
+- On Linux, you can play and seek through recordings larger than 512 MiB when the HTTPS server supports byte ranges and provides a file size and strong ETag. Feather fetches sections as you watch. The 512 MiB limit still applies to saved and shared files.
+
 ## [0.117.0] - 2026-12-13
 
 ### Added
@@ -1329,7 +1335,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...HEAD
+[0.118.0]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...v0.117.0
 [0.116.1]: https://github.com/dergigi/feather-desktop/compare/v0.116.0...v0.116.1
 [0.116.0]: https://github.com/dergigi/feather-desktop/compare/v0.115.0...v0.116.0
