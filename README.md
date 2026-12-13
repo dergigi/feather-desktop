@@ -4,7 +4,7 @@ Nostr with nothing in the way.
 
 ![Feather on a dark desktop, with a photograph selected in the home feed](docs/feed.png)
 
-[Feather](https://github.com/dergigi/feather) for the keyboard. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
+[Feather](https://github.com/dergigi/feather) for the keyboard. A [thin blue outline](docs/keyboard-focus.png) marks the selected note. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
 
 ## Build on Omarchy
 
@@ -172,7 +172,7 @@ After you approve a post, Feather saves the signed event on this computer before
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. Quitting or signing out pauses delivery until the same account signs in again. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
-The feed and photo viewer show your choice as soon as you confirm a reaction or undo. If your signer declines, the previous emoji returns. An hourglass marks pending reactions and reposts. Hover over the button to see whether Feather is waiting for approval or delivering the signed event. Amber gets one request at a time. Quitting discards requests that still need approval.
+The feed and photo viewer show your reaction or undo while your signer responds. If your signer declines, the previous emoji returns. An hourglass marks pending reactions and reposts. Hover over the button to see whether Feather is waiting for approval or delivering the signed event. Amber gets one request at a time. Quitting discards requests that still need approval.
 
 Right-click a post for its actions. You can also use the Menu key.
 
@@ -272,9 +272,13 @@ Press `E` or click a count to see the people behind it. Use `1` through `4` for 
 
 Counts reflect the events Feather has found. Feather keeps a separate cache of replies, reposts, reactions and zap receipts so a busy feed won’t push them out. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
 
-Press `V` or click the heart to review a reaction. Feather starts with 🧡 or your latest reaction on that note. Press `Alt+1` through `Alt+6` to choose a suggestion. A check mark means you’ve already sent that reaction. Confirming a checked choice asks your signer to remove it.
+Press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Hold the repost icon or press `Shift+Q` to quote the post instead.
 
-Press `Shift+V` in the feed or gallery to [browse all emoji](docs/emoji-picker.png). You can also hold the heart or click the plus in the review sheet. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Use the arrows and `Enter` to choose an emoji. Review your choice and press `Ctrl+Enter` to ask your signer.
+**Quick actions go straight to your signer.** If it approves automatically, the action can be public immediately. For a review first, press `Ctrl+Shift+V` for reactions or `Ctrl+Shift+T` for reposts. In the reaction sheet, `Alt+1` through `Alt+6` select a suggestion. Press `Ctrl+Enter` to confirm.
+
+Hold the heart or press `;` in the feed or gallery to see six choices. Click one or press `1` through `6` to send it. Choosing a checked emoji removes it. Click the plus or press `Ctrl+F` for the full picker.
+
+Press `Shift+V` to [browse all emoji](docs/emoji-picker.png) directly. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Use the arrows and `Enter` to choose an emoji. Review your choice and press `Ctrl+Enter` to ask your signer.
 
 Search runs on your computer using the [Unicode catalog](src/emoji/emoji-search.tsv) bundled with Feather for Android. Feather reads the public tags on your emoji list and up to 16 packs it names. Private entries stay encrypted. Custom images load through Feather’s media cache, so their hosts can see your IP address when Feather needs to download them.
 
@@ -440,9 +444,11 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `D` / `E` | Expand note details / browse activity |
 | `Alt+A` | Open the client shown in note details |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
-| `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
+| `V` / `Shift+V` / `Z` | React or undo / search emoji / zap |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
-| `T` / `Delete` | Review a repost or undo it / hold to request deletion |
+| `;` | Choose a reaction with `1`–`6` |
+| `Ctrl+Shift+V` / `Ctrl+Shift+T` | Review a reaction / repost |
+| `T` / `Delete` | Repost or undo / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
 | `Ctrl+R` in a connected wallet | Refresh wallet details |
 | `Ctrl+R` / `Ctrl+O` in wallet setup | Scan a QR code / open a QR image |

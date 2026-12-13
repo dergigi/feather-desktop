@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-13
+
+### Changed
+
+- A thin blue outline and a faint tint mark the note selected with the keyboard. The old left bar looked like a quote marker.
+- `V` sends 🧡 or removes your latest reaction. `T` reposts or undoes a repost. Both go straight to your signer. Use `Ctrl+Shift+V` or `Ctrl+Shift+T` to review first.
+- Hold the heart or press `;` to pick from six reactions. Hold the repost icon to quote a post.
+- The repost icon turns as the count updates. If your signer declines, the previous state returns.
+
 ## [0.66.0] - 2026-12-13
 
 ### Added
@@ -735,7 +744,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/dergigi/feather-desktop/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/dergigi/feather-desktop/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/dergigi/feather-desktop/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/dergigi/feather-desktop/compare/v0.63.0...v0.64.0
