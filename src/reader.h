@@ -14,6 +14,7 @@
 #include "deletions.h"
 #include "threadhistory.h"
 #include "homefeed.h"
+#include "activitystore.h"
 
 class Delivery;
 
@@ -66,6 +67,8 @@ private:
     Deletions deletions;
     ThreadHistory threads;
     HomeFeed homeFeed;
+    ActivityStore activityStore;
+    void restoreNote(const QString &id);
     void resolveReposts(const QList<Nostr::Event> &visible, int first, int count,
                         QHash<QString, QVariantMap> &attributes, RelayFilters::Filters &filters);
     struct ThreadVisit {
@@ -80,7 +83,7 @@ private:
     QSet<QString> exhausted;
     QElapsedTimer lookupClock;
     QTimer *lookupDeadline;
-    QString projectThread(const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+    QString projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                           const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted,
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);

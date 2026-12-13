@@ -36,14 +36,14 @@ void Reader::expandThread(QString id) {
     update();
 }
 
-QString Reader::projectThread(const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                               const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted,
                               QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                               RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) {
     const auto selected = versions.value(target, target);
     if (!Nostr::isId(target) && selected != target) filters.insert("address", addressRequest(target));
     const auto &state = visits[target];
-    const auto projection = ThreadGraph::build(selected, cache, parents, hidden, deleted,
+    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted,
                                                 state.depth, state.branches, focus);
     QStringList members, missing;
     gapActions.clear();
@@ -53,7 +53,7 @@ QString Reader::projectThread(const QHash<QString, QString> &versions, const QHa
                          {"moreBranch", row.moreBranch}};
         if (row.moreBranch) gapActions.insert(id, "branch");
         if (row.gap.isEmpty()) {
-            visible.append(cache.value(id));
+            visible.append(view.value(id));
             members << id;
         } else {
             // Gap delegates receive neither the event nor its media and action metadata.
@@ -68,8 +68,8 @@ QString Reader::projectThread(const QHash<QString, QString> &versions, const QHa
                 if (!pointer.isEmpty()) data["externalUrl"] = "https://njump.me/" + pointer;
             }
             if (row.gap == "deleted") {
-                const auto original = cache.constFind(id);
-                if (original != cache.cend() && Content::readable(original->kind) && !Content::collection(original->kind)
+                const auto original = view.constFind(id);
+                if (original != view.cend() && Content::readable(original->kind) && !Content::collection(original->kind)
                     && !muted.contains(original->author) && !mutedText.value(id) && (sensitive || !original->sensitive)
                     && (!original->expires || original->expires > QDateTime::currentSecsSinceEpoch()))
                     data["deletedText"] = original->text;
@@ -122,7 +122,7 @@ QString Reader::projectThread(const QHash<QString, QString> &versions, const QHa
 
     // Root scopes provide candidates, never a join. Only the resolved parent
     // map decides which branch receives each reply.
-    const auto scope = cache.value(selected);
+    const auto scope = view.value(selected);
     QJsonArray children;
     const auto ids = QJsonArray::fromStringList(projection.discover);
     if (!ids.isEmpty()) {
