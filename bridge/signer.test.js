@@ -27,3 +27,44 @@ test('distinguish the thread root from the direct parent', () => {
   assert.deepEqual(note('reply', row, 'hello').tags.map(t => t[3]), ['root', 'reply', undefined])
   assert.equal(note('react', row).kind, 7)
 })
+
+import * as nip44 from 'nostr-tools/nip44'
+
+for (const method of ['bunker', 'qr']) {
+  test('complete ' + method + ' pairing and sign with a distinct remote identity', async () => {
+    const remote = generateSecretKey()
+    const user = generateSecretKey()
+    const pair = method === 'qr' ? invite() : null
+    const input = 'bunker://' + getPublicKey(remote) + '?relay=wss://example.org&secret=abc'
+    const methods = []
+    let respond
+    const pool = {
+      subscribe(_, filter, handlers) {
+        const client = filter['#p'][0]
+        const shared = nip44.getConversationKey(remote, client)
+        respond = result => handlers.onevent(finalizeEvent({
+          kind: 24133, created_at: 123, tags: [['p', client]],
+          content: nip44.encrypt(JSON.stringify(result), shared)
+        }, remote))
+        if (!filter.authors) queueMicrotask(() => respond({ result: new URL(pair.uri).searchParams.get('secret') }))
+        return { close() {} }
+      },
+      publish(_, event) {
+        const key = nip44.getConversationKey(remote, event.pubkey)
+        const { method, id, params } = JSON.parse(nip44.decrypt(event.content, key))
+        methods.push(method)
+        const result = method === 'connect' ? 'ack' : method === 'get_public_key' ? getPublicKey(user)
+          : JSON.stringify(finalizeEvent(JSON.parse(params[0]), user))
+        queueMicrotask(() => respond({ id, result }))
+        return [Promise.resolve()]
+      }
+    }
+    const session = await connect(pool, input, pair, AbortSignal.timeout(3000))
+    assert.equal(session.pubkey, getPublicKey(user))
+    assert.ok(!methods.includes('sign_event'))
+    const event = await approve(session, note('compose', null, 'hello'))
+    assert.equal(event.pubkey, session.pubkey)
+    assert.equal(event.content, 'hello')
+    await session.signer.close()
+  })
+}
