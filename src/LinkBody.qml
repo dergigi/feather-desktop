@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 
 Column {
     id: body
@@ -10,6 +11,19 @@ Column {
     required property bool selected
     required property real unit
     property var mentions: ({})
+    property int previewLines: 0
+    property bool biography: false
+    property bool interactiveFold: true
+    property bool expanded: false
+    signal toggleRequested()
+    function toggleText() {
+        for (let i = 0; i < segments.count; ++i) {
+            if (segments.earlier(i)?.canToggle) {
+                toggleRequested()
+                return
+            }
+        }
+    }
     property var selection: null
     readonly property string selectedText: selection?.plainSelection || ""
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -45,6 +59,7 @@ Column {
             }
             width: body.width
             visible: !repeated
+            readonly property bool canToggle: prose.visible && prose.hasButton
             onKeyChanged: metadata = ({})
             TextEdit {
                 id: prose
@@ -61,10 +76,12 @@ Column {
                 readonly property int box: Math.round(body.unit * 1.5)
                 property var failed: []
                 readonly property var matches: (segment.part.emoji || []).filter(e => !failed.includes(e.url))
-                readonly property var positions: matches.length && text ? backend.emojiPositions(textDocument) : []
+                readonly property var positions: matches.length && text
+                    ? backend.emojiPositions(textDocument).slice(0, hasButton ? -1 : undefined) : []
                 readonly property string plainSelection: {
                     let result = String(selectedText)
                     if (!result) return ""
+                    if (hasButton && selectionEnd === length) result = result.slice(0, -1).trimEnd()
                     for (let i = positions.length - 1; i >= 0; --i) {
                         const at = positions[i] - selectionStart
                         if (at >= 0 && at < selectionEnd - selectionStart && matches[i])
@@ -73,14 +90,43 @@ Column {
                     return result
                 }
                 Keys.onPressed: event => {
-                    if (positions.length && plainSelection && event.matches(StandardKey.Copy)) {
-                        backend.copySelection(plainSelection)
+                    if ((hasButton || positions.length) && selectedText && event.matches(StandardKey.Copy)) {
+                        if (plainSelection) backend.copySelection(plainSelection)
                         event.accepted = true
                     }
                 }
-                text: segment.part.rich || (segment.part.text ?
+                readonly property string original: segment.part.rich || (segment.part.text ?
                     backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")
+                readonly property string folded: body.previewLines && !segment.part.rich && original
+                    ? backend.foldText(original, font, width, body.previewLines, body.expanded, body.interactiveFold) : ""
+                readonly property bool hasButton: body.interactiveFold && !!folded
+                text: folded || original
                 visible: !!text && !card.height
+                ToolButton {
+                    id: chevron
+                    visible: prose.hasButton
+                    width: 24
+                    height: 24
+                    padding: 2
+                    focusPolicy: Qt.NoFocus
+                    readonly property rect cursor: visible && prose.text && prose.width && prose.contentHeight && prose.length
+                        ? prose.positionToRectangle(prose.length - 1) : Qt.rect(0, 0, 0, 0)
+                    x: Math.max(0, Math.min(prose.width - width, cursor.x))
+                    y: cursor.y + (cursor.height - height) / 2
+                    icon.source: "qrc:/icons/expand.svg"
+                    icon.width: 20
+                    icon.height: 20
+                    icon.color: body.blue
+                    rotation: body.expanded ? 180 : 0
+                    background: Rectangle { radius: 12; color: chevron.hovered ? Qt.alpha(body.blue, 0.15) : "transparent" }
+                    Accessible.name: body.biography
+                        ? (body.expanded ? qsTr("Collapse biography") : qsTr("Expand biography"))
+                        : (body.expanded ? qsTr("Collapse note") : qsTr("Expand note"))
+                    ToolTip.text: Accessible.name
+                    ToolTip.delay: 450
+                    ToolTip.visible: hovered
+                    onClicked: body.toggleText()
+                }
                 onSelectedTextChanged: if (selectedText) body.selection = prose
                 onLinkActivated: link => body.navigate(link)
                 Repeater {
@@ -139,8 +185,11 @@ Column {
                 }
                 TapHandler {
                     onTapped: point => {
-                        if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText)
-                            body.activated()
+                        if (chevron.visible && chevron.contains(chevron.mapFromItem(prose, point.position))) return
+                        if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText) {
+                            if (body.biography) body.toggleText()
+                            else body.activated()
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 #include "backend.h"
 #include <QTextBlock>
+#include <QAbstractTextDocumentLayout>
 #include <QTextBoundaryFinder>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -13,6 +14,7 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
                           bool expanded, bool interactive) const {
     if (html.isEmpty() || width < 1 || lines < 1) return {};
     QTextDocument doc;
+    doc.setUndoRedoEnabled(false);
     doc.setDocumentMargin(0);
     doc.setDefaultFont(font);
     doc.setUseDesignMetrics(true);
@@ -21,17 +23,33 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
     doc.setDefaultTextOption(options);
     doc.setTextWidth(width);
     doc.setHtml(html);
-    doc.size();
-    if (doc.lineCount() <= lines) return {};
-
+    // QTextDocument::lineCount counts blocks with the rich-text layout.
+    // Count the wrapped lines in each block, including explicit breaks.
+    auto overflow = [&](int *end = nullptr) {
+        doc.documentLayout()->documentSize();
+        int remaining = lines;
+        for (auto block = doc.begin(); block.isValid(); block = block.next()) {
+            const auto *layout = block.layout();
+            if (end && remaining > 0 && remaining <= layout->lineCount()) {
+                const auto line = layout->lineAt(remaining - 1);
+                *end = block.position() + line.textStart() + line.textLength();
+            }
+            remaining -= layout->lineCount();
+            if (remaining < 0) return true;
+        }
+        return false;
+    };
+    int end = 0;
+    if (!overflow(&end)) return {};
+    if (expanded) {
+        auto result = html;
+        result.insert(result.lastIndexOf("</div>"), QStringLiteral(
+            " <img src='qrc:/icons/inline-box.svg' width='24' height='24' style='vertical-align:middle'>"));
+        return result;
+    }
     const auto text = doc.toPlainText();
-    const auto block = doc.findBlockByLineNumber(lines - 1);
-    if (!block.isValid()) return {};
-    const auto line = block.layout()->lineAt(lines - 1 - block.firstLineNumber());
-    if (!line.isValid()) return {};
-    const auto end = block.position() + line.textStart() + line.textLength();
     QTextCursor prefix(&doc);
-    prefix.setPosition(expanded ? int(text.size()) : qMin<int>(end, text.size()), QTextCursor::KeepAnchor);
+    prefix.setPosition(qMin<int>(end, text.size()), QTextCursor::KeepAnchor);
     const auto original = prefix.selection();
     QTextBoundaryFinder boundaries(QTextBoundaryFinder::Grapheme, text);
     auto layout = [&](int limit) {
@@ -45,7 +63,7 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
         cursor.insertFragment(original);
         cursor.setPosition(cut);
         cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
-        cursor.insertText(expanded ? QStringLiteral(" ") : QStringLiteral("…"), QTextCharFormat());
+        cursor.insertText(QStringLiteral("…"), QTextCharFormat());
         if (interactive) {
             QTextImageFormat spacer;
             spacer.setName("qrc:/icons/inline-box.svg");
@@ -54,11 +72,9 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
             spacer.setVerticalAlignment(QTextCharFormat::AlignMiddle);
             cursor.insertImage(spacer);
         }
-        doc.size();
-        return doc.lineCount() <= lines;
+        return !overflow();
     };
-    if (expanded) layout(text.size());
-    else if (!layout(end)) {
+    if (!layout(end)) {
         // Leave enough room for both the ellipsis and its inline button.
         int low = 0, high = end - 1;
         while (low < high) {
@@ -68,5 +84,6 @@ QString Backend::foldText(const QString &html, const QFont &font, qreal width, i
         }
         layout(low);
     }
-    return doc.toHtml();
+    // Qt drops the no-underline style on anchors when exporting HTML.
+    return doc.toHtml().replace("<a href=", "<a style='text-decoration:none' href=");
 }

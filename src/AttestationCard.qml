@@ -113,6 +113,8 @@ Rectangle {
         LinkBody {
             id: body
             width: prose.width
+            previewLines: prose.condensed ? 8 : 0
+            interactiveFold: false
             unit: card.unit
             previews: false
             // Keep link text, including standalone URLs, without starting a

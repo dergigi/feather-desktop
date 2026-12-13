@@ -84,6 +84,12 @@ ApplicationWindow {
     property var restore: null
     property string feedback: ""
     property bool keyboard: false
+    // ListView releases offscreen delegates and rebuilds them on a feed reset.
+    property var unfolded: []
+    function toggleProse(id) {
+        unfolded = unfolded.includes(id) ? unfolded.filter(key => key !== id)
+            : [...unfolded.slice(-63), id]
+    }
     property string expandedId: ""
     property string detailPage: backend.mode + "/" + backend.target
     onDetailPageChanged: expandedId = ""
@@ -106,6 +112,11 @@ ApplicationWindow {
         // Keep the original NIP-19 relay hints when a quoted card is opened.
         if (quote.token && backend.isAddress(quote.token)) go("search", quote.token)
         else openReference(quote.key || quote.id)
+    }
+    function openTextLink(link) {
+        if (/^https:\/\//i.test(link) && backend.isAddress(link)) win.go("search", link)
+        else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
+        else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
     }
     function openReference(key) {
         if (!key) return
@@ -301,6 +312,7 @@ ApplicationWindow {
         onPubkeyChanged: {
             issuePublisher.session(pubkey)
             win.actionsFor = ""
+            win.unfolded = []
             win.history = []
             win.restore = null
             gallery.close()
@@ -506,6 +518,7 @@ ApplicationWindow {
     TrackerKey { sequence: "Alt+2"; onActivated: win.browseIssues("closed", win.issueCount) }
     TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
     Key { sequence: "N"; onActivated: account.compose() }
+    NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Return"; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -1391,29 +1404,26 @@ ApplicationWindow {
                             onClicked: lists.show("following")
                         }
                     }
-                    Text {
-                        width: parent.width
-                        visible: win.profilePage && !!text
-                        color: win.ink
-                        font.pixelSize: win.unit
-                        wrapMode: Text.Wrap
-                        lineHeight: 1.18
-                        textFormat: Text.PlainText
-                        text: backend.profile.about || ""
+                    LinkBody {
                         id: biography
-                        property bool expanded: false
-                        onTextChanged: expanded = false
-                        maximumLineCount: expanded ? 100 : 3
-                        elide: Text.ElideRight
-                        TapHandler { onTapped: parent.expanded = !parent.expanded }
-                    }
-                    IconButton {
-                        visible: biography.visible && (biography.truncated || biography.expanded)
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        glyph: "expand"
-                        rotation: biography.expanded ? 180 : 0
-                        hint: biography.expanded ? qsTr("Collapse biography") : qsTr("Expand biography")
-                        onClicked: biography.expanded = !biography.expanded
+                        width: parent.width
+                        visible: win.profilePage && !!backend.profile.about
+                        unit: win.unit
+                        biography: true
+                        onNoteIdChanged: expanded = false
+                        onToggleRequested: expanded = !expanded
+                        previewLines: 3
+                        previews: false
+                        controller: playback
+                        selected: false
+                        noteId: backend.target
+                        parts: visible ? [{text: backend.profile.about}] : []
+                        onNavigate: link => win.openTextLink(link)
+                        Shortcut {
+                            sequence: "Shift+X"
+                            enabled: win.reading && biography.visible
+                            onActivated: biography.toggleText()
+                        }
                     }
                     Item { width: 1; height: win.profilePage ? categories.height : 18 }
                 }
@@ -1673,6 +1683,7 @@ ApplicationWindow {
                     readonly property string selection: (claim.item as AttestationCard)?.selection || body.selectedText
                     readonly property var directory: collectionView.item
                     readonly property int photoIndex: pictures.currentIndex
+                    function toggleText() { body.toggleText() }
                     function overCarousel(x, y) {
                         return pictures.paging && pictures.contains(pictures.mapFromItem(page, x, y))
                     }
@@ -2109,6 +2120,12 @@ ApplicationWindow {
                         }
                         LinkBody {
                             id: body
+                            previewLines: cell.focusNote ? 0 : 12
+                            expanded: win.unfolded.includes(noteId)
+                            onToggleRequested: {
+                                list.currentIndex = cell.index
+                                win.toggleProse(noteId)
+                            }
                             noteId: cell.note.id
                             x: cell.branch ? 50 : 0
                             width: parent.width - x
@@ -2124,11 +2141,7 @@ ApplicationWindow {
                                 win.openNote(cell.note)
                             }
                             onGallery: url => win.showAlbum({photos: [url]}, 0)
-                            onNavigate: link => {
-                                if (/^https:\/\//i.test(link) && backend.isAddress(link)) win.go("search", link)
-                                else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
-                                else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
-                            }
+                            onNavigate: link => win.openTextLink(link)
                         }
                         Repeater {
                             model: cell.note.quotes || []
@@ -2194,6 +2207,8 @@ ApplicationWindow {
                                         }
                                     }
                                     LinkBody {
+                                        previewLines: 8
+                                        interactiveFold: false
                                         visible: !quotedClaim.active
                                         width: parent.width
                                         unit: win.unit
@@ -2574,6 +2589,7 @@ ApplicationWindow {
                         ["Space / ⇧ Space", qsTr("Page down / up")],
                         ["G / ⇧ G", qsTr("First / last note")],
                         ["L → Enter", qsTr("Open thread")],
+                        ["X / ⇧ X", qsTr("Expand or collapse note / bio")],
                         [".", qsTr("Load earlier posts or more replies")],
                         ["Enter", qsTr("Toggle cached text of a deleted post")],
                         ["H ← Esc ⌫", qsTr("Back")],
