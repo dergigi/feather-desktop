@@ -2,7 +2,7 @@
 
 Nostr with nothing in the way.
 
-![Posts, notifications and an open article side by side in Feather Desktop](docs/columns.png)
+![Notifications, an open thread and Photos side by side in Feather Desktop](docs/columns.png)
 
 [Feather](https://github.com/dergigi/feather) for the keyboard. The [blue border](docs/keyboard-focus.png) marks the selected note or photo. Press `J` to move down a note, `Enter` to read the conversation and `Esc` to pick up where you left off.
 
@@ -140,17 +140,19 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 ## Reading and posting
 
-Feather starts with [one feed](docs/feed.png) and adds a column for every 460 pixels of window width, up to six. If you narrow the window, the active column stays in view. Widen it again to pick up where you left off in the others.
+In a narrow window, use the switcher at the bottom to choose [one feed](docs/feed.png). At 920 pixels wide, the switcher gives way to two columns. Every extra 460 pixels makes room for another feed. Narrow the window again and the feed you’re reading stays in view.
+
+The columns follow the same order as the switcher. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
 
 If you chose **Remember in desktop keyring**, quit with a thread open and Feather brings you back to it after your signer reconnects. Each column keeps its own history and reading position. Press `Esc` to return to the feed. If the post you were reading has dropped out of the cache, you may land at the top.
 
 Feather saves this layout locally in `reading-session.json` when you quit. It includes public post and profile references, hashtags and scroll positions. Search fields reopen empty. Signing out clears the layout.
 
-Each column has its own feed selector at the bottom. Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad or touchscreen. A swipe inside a photo carousel stays there, even at the last photo.
+Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. On a profile, these keys browse that person’s posts. New feeds appear as Feather finds articles, polls, voice notes and other posts from people you follow.
 
 Press `Ctrl+R` or pull down from the top of a feed, profile or thread to refresh. Feeds jump to the newest notes. Threads keep your place and leave expanded replies open. You can pull down even when the feed is empty.
 
-Drag the selector to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top.
+In a single column, drag the switcher to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top.
 
 Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
 
