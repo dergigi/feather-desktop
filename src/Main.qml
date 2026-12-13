@@ -334,12 +334,33 @@ ApplicationWindow {
         }
         if (i >= list.count-6) backend.more()
     }
+    function stepNote(direction) {
+        const row = list.currentItem
+        const next = list.currentIndex + direction
+        if (row?.focusNote && row.note.kind === 30023) {
+            // A whole article is one list item. Read through it before
+            // moving to the replies, even when it is the only item.
+            const top = row.y - list.fullCover
+            const bottom = row.y + row.height - list.height
+            const y = list.contentY
+            if (direction > 0 ? y < bottom - 1 : y > top + 1) {
+                const step = direction * Math.round(win.unit * 4)
+                scrollTo(direction > 0 ? Math.min(y + step, bottom) : Math.max(y + step, top))
+                return
+            }
+            if (next < 0 || next >= list.count) return
+        }
+        jump(next)
+    }
     function scroll(direction) {
+        scrollTo(list.contentY + direction * (list.height - list.cover) * 0.85)
+    }
+    function scrollTo(y) {
         actionsFor = ""
         if (feedHint.visible) preferences.feedHintSeen = true
+        list.cancelFlick()
         list.pinHeader = false
         const before = list.contentY
-        const y = before + direction * (list.height - list.cover) * 0.85
         list.contentY = Math.max(list.startY, Math.min(list.originY + list.contentHeight + list.bottomMargin - list.height, y))
         list.followScroll(list.contentY - before)
         list.forceLayout()
@@ -677,10 +698,10 @@ ApplicationWindow {
     Shortcut { sequence: "?"; enabled: !startup.active && !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
-    Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
-    Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
-    Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : jump(list.currentIndex+1) }
-    Key { sequence: "Up"; onActivated: openCollection ? openCollection.stepEntry(-1) : jump(list.currentIndex-1) }
+    Key { sequence: "J"; onActivated: stepNote(1) }
+    Key { sequence: "K"; onActivated: stepNote(-1) }
+    Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : stepNote(1) }
+    Key { sequence: "Up"; onActivated: openCollection ? openCollection.stepEntry(-1) : stepNote(-1) }
     Key { sequence: "G"; onActivated: jump(0) }
     Key { sequence: "Shift+G"; onActivated: jump(list.count-1) }
     Key { sequence: "Space"; onActivated: scroll(1) }
