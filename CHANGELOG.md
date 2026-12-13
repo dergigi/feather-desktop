@@ -4,8 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 
+- Press `[` and `]` to browse the feeds Feather finds on your home timeline or a profile.
+- Repost with `T` and choose an emoji with `V`. Press the same key again to review an undo request. Use `Delete` to request removal of your own note, reply or photo post.
 - Attach photos and videos to a post or reply. Feather saves drafts locally and asks your signer to approve uploads.
 - Vote in polls and see who voted. Feather loads votes for polls near the current post.
 - Play video and voice notes. Switch between stacked photos and a carousel with `C`, then open a photo with `M` and save it with `S`.
@@ -13,6 +17,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ### Changed
 
+- Show confirmed posts immediately. Keep poll selections and playback in place when counts change.
+- Keep up to 256 MiB of photos and 768 MiB of clips per account. Clips download before playback.
 - Choose up to three relays that answer a NIP-46 subscription before showing the sign-in code. Skip Damus for signing, reading and publishing.
 
 ### Fixed
@@ -38,5 +44,6 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/dergigi/feather-desktop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/dergigi/feather-desktop/tree/v0.1.0

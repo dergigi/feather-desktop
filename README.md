@@ -25,11 +25,19 @@ The reader uses C++ and Qt Quick. A local Node.js process handles signer and wal
 
 Press `Enter`, then `Ctrl+Enter` to show a QR code. Scan it with a [NIP-46 signer](https://github.com/nostr-protocol/nips/blob/master/46.md) such as Amber. You can also paste a `bunker://` link into the sign-in sheet. Your private key stays in the signer.
 
-Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. It finds your relays from your signed relay list.
+Feather waits for the signer to confirm your identity before loading your follows or showing cached notes. For QR pairing, Feather asks six relays for signer events addressed to random keys. It puts the first three that answer in the code and keeps it valid for ten minutes. Once you sign in, Feather looks up your signed relay list.
 
 Press `A` and choose **Wallet** to paste a Nostr Wallet Connect link. Press `Z` on a note to review the recipient and confirm a 21-sat zap. If the result is unclear, check your wallet before trying again. Feather never retries a payment automatically.
 
 On Linux, **Remember in desktop keyring** stores the signer connection and wallet link using Secret Service. Uncheck it to keep both in memory for this session. Logging out removes the saved connection. Public notes, local bookmarks and images stay on disk in separate caches for each account.
+
+## Reading and posting
+
+Press `[` or `]` to move through feeds. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person's posts.
+
+Press `N` to write a note. In Photos, `N` starts a photo post. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
+
+Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
 ## Keys
 
@@ -41,6 +49,11 @@ On Linux, **Remember in desktop keyring** stores the signer connection and walle
 | `Enter`, `L` or `→` | Open conversation |
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `1` / `2` / `3` / `4` | Home / photos / mentions / saved |
+| `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
+| `C` | Switch between stacked photos and a carousel |
+| `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
+| `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
+| `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `O` | Open the first quoted note |
 | `/` or `Ctrl+F` | Search cached notes, open a hashtag or paste a Nostr reference |
@@ -48,14 +61,16 @@ On Linux, **Remember in desktop keyring** stores the signer connection and walle
 | `Y` / `Shift+Y` | Copy the note / author link |
 | `Ctrl+R` | Refresh |
 | `N` / `R` | Write a note / reply |
+| `Ctrl+O` | Attach photos or video to a draft |
 | `Ctrl+Enter` | Ask the signer to sign and publish the draft |
-| `V` / `Z` | React with 🧡 / zap |
+| `V` / `Z` | Choose or undo a reaction / zap |
+| `T` / `Delete` | Review a repost or undo it / review deletion of your post |
 | `A` | Sign in, open your profile, manage your wallet or log out |
 | `?` / `Q` | Show shortcuts / quit |
 
 ## What still needs work
 
-The Android app has more feed types, video playback, media uploads, custom reactions and wallet controls. Desktop currently sends text posts and replies, shows one image per note and uses a fixed zap amount. The screenshot uses fictional accounts.
+Videos and voice notes download in full before playback. Clips are limited to 256 MiB each. Search covers cached notes, bookmarks stay local and zaps are fixed at 21 sats. The screenshot uses fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
