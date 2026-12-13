@@ -42,13 +42,16 @@ Item {
         lastId = noteId
         choose(index >= 0 ? index : 0, false)
     }
-    Component.onCompleted: Qt.callLater(sync)
-    onPhotosChanged: Qt.callLater(sync)
-    onNoteIdChanged: Qt.callLater(sync)
-    onRememberedUrlChanged: if (paging) Qt.callLater(sync)
-    onGalleryUrlChanged: if (galleryUrl && galleryNote === noteId) Qt.callLater(sync)
-    onGalleryNoteChanged: if (galleryNote && galleryNote === noteId) Qt.callLater(sync)
-    onPagingChanged: Qt.callLater(sync)
+    // Tie deferred work to this delegate. Switching feeds can discard the
+    // entire row before a pending photo list change reaches the next frame.
+    Timer { id: pendingSync; interval: 0; onTriggered: album.sync() }
+    Component.onCompleted: pendingSync.restart()
+    onPhotosChanged: pendingSync.restart()
+    onNoteIdChanged: pendingSync.restart()
+    onRememberedUrlChanged: if (paging) pendingSync.restart()
+    onGalleryUrlChanged: if (galleryUrl && galleryNote === noteId) pendingSync.restart()
+    onGalleryNoteChanged: if (galleryNote && galleryNote === noteId) pendingSync.restart()
+    onPagingChanged: pendingSync.restart()
 
     component Photo: Item {
         id: photo
