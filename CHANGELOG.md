@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.112.2] - 2026-12-13
+
+### Fixed
+
+- When you scroll through older notifications, Feather looks up the people and posts on screen first. Each column keeps its own place.
+- `Space` and `Page Down` load older posts as you reach the end of a feed.
+- If the same post or notification appears twice, right-clicking its avatar shows account actions only in the column you clicked.
+
 ## [0.112.1] - 2026-12-13
 
 ### Fixed
@@ -1269,7 +1277,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...HEAD
+[0.112.2]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...v0.112.2
 [0.112.1]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...v0.112.1
 [0.112.0]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...v0.112.0
 [0.111.12]: https://github.com/dergigi/feather-desktop/compare/v0.111.11...v0.111.12
