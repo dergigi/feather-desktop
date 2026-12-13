@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.154.0] - 2026-12-13
+
+### Added
+
+- Choose **All files** in the picker to find media your file manager doesn’t recognize.
+
+### Fixed
+
+- Feather checks the file header when you attach a picture or video. A missing or incorrect extension no longer hides a valid photo or puts a video into a photo post.
+
 ## [0.153.0] - 2026-12-13
 
 ### Added
@@ -1727,7 +1737,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.153.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.154.0...HEAD
+[0.154.0]: https://github.com/dergigi/feather-desktop/compare/v0.153.0...v0.154.0
 [0.153.0]: https://github.com/dergigi/feather-desktop/compare/v0.152.2...v0.153.0
 [0.152.2]: https://github.com/dergigi/feather-desktop/compare/v0.152.1...v0.152.2
 [0.152.1]: https://github.com/dergigi/feather-desktop/compare/v0.152.0...v0.152.1
