@@ -306,6 +306,22 @@ async function prepare(source, dir, picture, signal, report) {
   return { ...result, size, originalSize: result.compressed ? originalSize : undefined, hash: hash.digest('hex') }
 }
 
+// A server can echo an authorization token or a private URL in its error
+// text. Keep only the status and a local description in notices and drafts.
+const refusals = new Map([
+  [400, 'Invalid upload request'], [401, 'Authorization rejected'], [402, 'Payment required'],
+  [403, 'Upload forbidden'], [404, 'Upload endpoint missing'], [405, 'Uploads unsupported'],
+  [408, 'Request timed out'], [413, 'File too large'], [415, 'Unsupported file type'],
+  [429, 'Too many requests'], [503, 'Server unavailable'], [507, 'Server storage full']
+])
+
+function failureReason(error) {
+  if (error?.publicMessage) return error.publicMessage
+  if (error?.name === 'TimeoutError') return 'Timed out'
+  if (error?.cause?.code === 'ENOTFOUND') return 'Server not found'
+  return 'Connection failed'
+}
+
 async function put(server, file, authorization, mirror, progress, signal) {
   const timeout = AbortSignal.timeout(mirror ? 15000 : 300000)
   const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
@@ -329,19 +345,24 @@ async function put(server, file, authorization, mirror, progress, signal) {
   if (!response.ok) {
     await response.body?.cancel()
     if (mirror && [404, 405, 501].includes(response.status)) return put(server, file, authorization, null, progress, signal)
-    throw Error('Blossom server refused the request')
+    const reason = refusals.get(response.status) || 'Upload rejected'
+    fail(reason + ' (HTTP ' + response.status + ')')
   }
+  if (!response.body) fail('Missing upload receipt')
   let length = 0
   const chunks = []
   for await (const chunk of response.body) {
     length += chunk.length
-    requireMedia(length <= 32768)
+    if (length > 32768) fail('Oversized upload receipt')
     chunks.push(chunk)
   }
-  const descriptor = JSON.parse(Buffer.concat(chunks).toString())
+  let descriptor
+  try { descriptor = JSON.parse(Buffer.concat(chunks).toString()) }
+  catch { fail('Invalid upload receipt') }
+  if (descriptor?.sha256 !== file.hash || descriptor.size !== file.size)
+    fail('Upload receipt does not match the file')
   const url = secure(descriptor.url)
-  requireMedia(descriptor.sha256 === file.hash && descriptor.size === file.size &&
-    url?.pathname.split('/').pop()?.startsWith(file.hash))
+  if (!url?.pathname.split('/').pop()?.startsWith(file.hash)) fail('Invalid media URL')
   return url.href
 }
 
@@ -373,7 +394,12 @@ export async function upload({ account, source, servers, picture, progress: repo
     const token = 'Nostr ' + Buffer.from(JSON.stringify(auth)).toString('base64')
     let url
     // Keep an accurate list even if the user cancels during mirroring.
+    const failures = new Map()
     const pendingCopies = new Set(servers)
+    const outstanding = () => [...new Set([...pendingCopies].map(address => {
+      const host = new URL(address).host
+      return failures.has(address) ? host + ' · ' + failures.get(address) : host
+    }))]
     for (const server of servers) {
       signal?.throwIfAborted()
       progress(url ? 'Mirroring' : 'Connecting')
@@ -382,13 +408,18 @@ export async function upload({ account, source, servers, picture, progress: repo
         pendingCopies.delete(server)
         const first = !url
         url ||= result
-        const hosts = [...new Set([...pendingCopies].map(address => new URL(address).host))]
-        progress('Uploaded', 100, first ? { ...media, url } : undefined, hosts)
-      } catch {
+        progress('Uploaded', 100, first ? { ...media, url } : undefined, outstanding())
+      } catch (error) {
         signal?.throwIfAborted()
+        failures.set(server, failureReason(error))
+        if (url) progress('Uploaded', 100, undefined, outstanding())
       }
     }
-    if (!url) fail('No Blossom server confirmed the upload. Check your server list and try again.')
+    if (!url) {
+      const details = outstanding()
+      const extra = details.length > 2 ? ' (+' + (details.length - 2) + ')' : ''
+      fail('Upload failed. ' + details.slice(0, 2).join(' · ') + extra)
+    }
     return { ...media, url }
   } finally {
     await rm(dir, { recursive: true, force: true })
