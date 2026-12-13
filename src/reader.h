@@ -202,6 +202,7 @@ private:
     QHash<QString, bool> mutedText, pendingMutes, pendingWords;
     QTimer *feedDiscovery;
     bool feedDirty = false;
+    qint64 discoveryUntil = 0;
     QString activeHashtagList;
     QHash<QString, QStringList> categories;
     QStringList recentProfiles, visibleContacts, splitKeys;

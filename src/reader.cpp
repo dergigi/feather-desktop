@@ -286,6 +286,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     if (page == "home" || page == "profile") pane.homeFeed.begin(argument, refresh);
     if (refresh) {
         if (argument.isEmpty() || page == "notifications") feedDiscovery->stop();
+        if (argument.isEmpty() && page == "home") discoveryUntil = 0;
         const bool profile = page != "thread" && page != "search" && Nostr::isId(argument);
         pool->refreshFeed(pane.id, page == "thread" ? argument : QString(),
                           profile ? relayBook.lists().value(argument).write : QList<QUrl>{});
@@ -466,6 +467,7 @@ void Reader::stopReading() {
     mutedText.clear();
     sensitive = false;
     categories.clear();
+    discoveryUntil = 0;
     recentProfiles.clear();
     visibleContacts.clear();
     splitKeys.clear();
@@ -637,6 +639,7 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
     const auto event = Nostr::verify(raw);
     if (event.id.isEmpty())
         return;
+    if (sub == "discover-public" && !event.recipe && !(event.kind == 1 && Hashtags::matches(event))) return;
     if (vote && event.parent != pollId) return;
     retain(event);
     rememberRelay(event.id, url);

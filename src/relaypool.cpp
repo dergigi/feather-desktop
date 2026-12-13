@@ -231,6 +231,13 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     const auto filters = requests.value(url).value(key);
     if (filters.isEmpty()) return;
     if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
+        if (sub == "discover-public") {
+            // Keep the filters in requests so sync won't reopen this snapshot.
+            subscriptions[url].names.remove(wire.at(1).toString());
+            if (wire.at(0) == "EOSE")
+                if (auto *socket = sockets.value(url)) send(socket, {"CLOSE", wire.at(1)});
+            return;
+        }
         emit ended(url, sub);
         if (history.remove({url, key}) || initial.remove({url, key})) emit changed();
     }

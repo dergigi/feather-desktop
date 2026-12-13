@@ -1,5 +1,6 @@
 #include "reader.h"
 #include "blossom.h"
+#include <QDateTime>
 
 namespace {
 bool timeline(const QString &name) {
@@ -221,6 +222,31 @@ void Reader::reconcile(RelayPool::Routes &routes, const RelayPlan::List &persona
             }
         }
         if (!group.isEmpty()) routes[it.key()].insert("emoji-packs-" + QString::number(number), group);
+    }
+    // Share a fixed window across columns. Retire the optional route on
+    // the next planning pass even if the relay never finishes its snapshot.
+    const auto tabs = categories.value(QString{});
+    const bool needTopics = !tabs.contains("hashtags");
+    const bool needRecipes = !tabs.contains("recipes");
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    if (tabs.contains("home") && (needTopics || needRecipes)
+        && (!discoveryUntil || now < discoveryUntil + 30)) {
+        if (!discoveryUntil) discoveryUntil = now;
+        const QJsonObject topics{{"kinds", QJsonArray{1}}, {"since", discoveryUntil - 86400},
+                                 {"until", discoveryUntil}, {"limit", 80}};
+        const QJsonObject recipes{{"kinds", QJsonArray{30023}}, {"until", discoveryUntil},
+                                  {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", 8}};
+        const QUrl pantry("wss://pantry.zap.cooking");
+        auto destinations = base;
+        if (needRecipes && !destinations.contains(pantry) && !unavailable.contains(pantry)
+            && (routes.contains(pantry) || routes.size() < 12)) destinations.append(pantry);
+        for (const auto &url : std::as_const(destinations)) {
+            if (url != pantry && !routes.contains(url)) continue;
+            QJsonArray sample;
+            if (url != pantry && needTopics) sample.append(topics);
+            if (needRecipes && (url == pantry || base.indexOf(url) < 2)) sample.append(recipes);
+            if (!sample.isEmpty()) routes[url].insert("discover-public", sample);
+        }
     }
     pool->reconcile(routes);
 }

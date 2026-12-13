@@ -336,7 +336,7 @@ void parse(Nostr::Event &e) {
     }
     if (e.kind >= 30000) e.address = QString::number(e.kind) + ":" + e.author + ":" + e.tags.value("d");
     if (e.kind == 31871) parseAssertion(e);
-    e.recipe = e.kind == 30023 && !e.tags.value("d").isEmpty() && e.recipe;
+    e.recipe = e.kind == 30023 && !e.tags.value("d").trimmed().isEmpty() && e.recipe;
     if (e.kind == 30023) {
         e.photo = mediaSource(e.tags.value("image"));
         if (!e.photo.isEmpty()) e.photos << e.photo;
