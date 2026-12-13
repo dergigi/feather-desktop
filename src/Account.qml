@@ -315,7 +315,7 @@ Item {
     }
     function compose(pick = false, person = null) {
         if (!pubkey || busy || active) return
-        open("compose", {}, "", person ? "compose" : "", person)
+        open("compose", {}, "", "", person)
         if (pick) editor.pickWhenReady = true
     }
     function chooseReaction(choice) {

@@ -1199,6 +1199,29 @@ ApplicationWindow {
         }
     }
 
+    component ComposeButton: IconButton {
+        id: feather
+        required property bool picture
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: 56; height: 56
+        background: Rectangle {
+            radius: height / 2
+            color: feather.hovered ? win.wash : win.panel
+        }
+        glyph: picture ? "photo" : "compose"
+        hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
+        icon.source: picture ? "qrc:/icons/photo.svg" : "qrc:/feather-desktop.svg"
+        icon.color: picture ? win.blue : "transparent"
+        icon.width: 33; icon.height: 33
+        Image {
+            visible: feather.picture
+            x: 29; y: 25
+            source: "qrc:/feather-desktop.svg"
+            sourceSize: Qt.size(22, 22)
+        }
+    }
+
     component LanguageButton: Loader {
         id: control
         required property var row
@@ -3496,36 +3519,16 @@ ApplicationWindow {
                 anchors.rightMargin: composeFab.anchors.rightMargin
                 visible: !win.lookup && !!list.count && !!readerStatus.problem && !readerStatus.missing && !readerStatus.hidden
             }
-            IconButton {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
+            ComposeButton {
                 id: composeFab
                 anchors.rightMargin: page.gutters ? -62 : 12
-                // In a narrow window the action column sits directly under
-                // the button. Dock it beside the selector, clear of the bolt.
+                // Dock beside the selector in narrow windows, clear of the bolt.
                 anchors.bottomMargin: !bar.floating ? 16 : page.gutters ? 80 : 6
-                visible: !win.tracker && !(win.profilePage && backend.target === account.pubkey)
-                opacity: list.moving || selector.interacting ? (bar.floating ? 0.4 : 0) : 1
+                visible: !win.tracker
+                picture: backend.mode === "photos"
+                opacity: list.moving || selector.interacting ? (bar.floating || win.profilePage ? 0.4 : 0) : 1
                 enabled: opacity > 0
-                background: Rectangle {
-                    radius: height / 2
-                    color: composeFab.hovered ? win.wash : win.panel
-                }
                 Behavior on opacity { NumberAnimation { duration: win.animate ? 180 : 0 } }
-                readonly property bool picture: !win.profilePage && backend.mode === "photos"
-                glyph: picture ? "photo" : "compose"
-                hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
-                icon.source: picture ? "qrc:/icons/photo.svg" : "qrc:/feather-desktop.svg"
-                icon.color: picture ? win.blue : "transparent"
-                Image {
-                    visible: parent.picture
-                    x: 29; y: 25
-                    source: "qrc:/feather-desktop.svg"
-                    sourceSize: Qt.size(22, 22)
-                }
-                icon.width: 33; icon.height: 33
-                selected: true
-                width: 56; height: 56
                 onClicked: win.compose()
             }
         }

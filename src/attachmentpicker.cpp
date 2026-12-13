@@ -100,7 +100,7 @@ void prefill(QVariantMap &draft, const QString &target, QString selection,
         }
         prefix += '\n';
         if (text.startsWith(prefix)) return;
-    } else if (target == "compose") {
+    } else if (target == "compose" || target == "picture") {
         const auto author = person.value("author").toString();
         if (Nostr::isId(author) && !includesReference(text, author, true)) {
             const auto pointer = "nostr:" + Nostr::encode(author, true);
