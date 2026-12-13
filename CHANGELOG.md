@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-13
+
+### Added
+
+- Reposts, reactions, zap comments and attestations show a clickable card when the original post is missing. Press `O` to open it. On a repost, `Enter`, `L` and `→` also work.
+- Feather can use the relay named in a repost to look up that specific post. When several people repost it, Feather takes the hint from the newest repost.
+
 ## [0.85.0] - 2026-12-13
 
 ### Added
@@ -917,7 +924,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...HEAD
+[0.86.0]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/dergigi/feather-desktop/compare/v0.82.0...v0.83.0

@@ -154,6 +154,8 @@ Press `Shift+X` on a profile to [expand the bio](docs/biography.png). Up to thre
 
 A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
 
+When the original hasn’t arrived yet, a [small card](docs/activity-references.png) shows its short ID or the author named in an article link. Click the card or press `O` to open it. This works in reposts, reactions, zap activity and attestations.
+
 Press `2` to browse photos. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
 
 In carousel mode, use `Shift+←` and `Shift+→` to change photos in the feed. Press `M` to open the selected photo. The carousel keeps your place when you open the thread or go back.
