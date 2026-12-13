@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Feather
+Comment=Read Nostr notes and conversations
+Comment[da]=Læs noter og samtaler på Nostr
+Exec=feather-desktop
+Icon=feather-desktop
+Terminal=false
+Categories=Network;
+StartupWMClass=feather-desktop
