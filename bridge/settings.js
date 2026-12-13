@@ -171,10 +171,26 @@ function record(state, event) {
   delete state.signed
 }
 
-export async function syncSettings({ account, pool, routes, changes, local, active = () => true }) {
+// Save each edit before waiting for a relay, debounce timer or signer prompt.
+export function saveChanges(account, local, changes) {
+  const store = open(account.pubkey)
+  try {
+    const delta = preferences(changes)
+    const state = store.load()
+    state.values = { ...initial, ...preferences(local), ...preferences(state.values), ...delta }
+    state.pending = { ...preferences(state.pending), ...delta }
+    state.revision = Math.max(now(), (state.revision || 0) + 1)
+    state.edited ||= {}
+    for (const key of Object.keys(delta)) state.edited[key] = state.revision
+    delete state.signed
+    store.save(state)
+    return state.version
+  } finally { store.close() }
+}
+
+export async function syncSettings({ account, pool, routes, changes, local, active, savedVersion }) {
   const owner = account.pubkey
   const delta = preferences(changes)
-  const explicit = Object.keys(delta).length > 0
   let values = { ...initial, ...preferences(local) }
   if (!active()) return values
   let store, state
@@ -190,15 +206,8 @@ export async function syncSettings({ account, pool, routes, changes, local, acti
   try {
     store = open(owner)
     state = store.load()
-    values = state.values = { ...values, ...preferences(state.values), ...delta }
-    if (explicit) {
-      state.pending = { ...preferences(state.pending), ...delta }
-      state.revision = Math.max(now(), (state.revision || 0) + 1)
-      state.edited ||= {}
-      for (const key of Object.keys(delta)) state.edited[key] = state.revision
-      delete state.signed
-      save()
-    }
+    if (savedVersion && state.version !== savedVersion) stop(stale)
+    values = state.values = { ...values, ...preferences(state.values) }
 
     const relays = secure(routes)
     const remote = await latest(pool, relays, owner)

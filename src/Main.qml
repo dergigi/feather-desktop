@@ -164,7 +164,6 @@ ApplicationWindow {
         bridge: account.bridge
     }
     onActiveChanged: if (active && sync) sync.refresh()
-    onClosing: sync.flush()
 
     Account {
         id: account

@@ -3,7 +3,8 @@ import { pairingRelays, signerRoutes } from './relays.js'
 import { vote, verifyOpen, voteRelays } from './polls.js'
 import { editList, unlockList } from './lists.js'
 import { mine } from './pow.js'
-import { readSettings, syncSettings } from './settings.js'
+import { setTimeout as delay } from 'node:timers/promises'
+import { readSettings, saveChanges, syncSettings } from './settings.js'
 import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
@@ -26,8 +27,15 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
   }
   if (!changes && pendingSettings) return
   const edits = changes ? { ...pendingSettings?.changes, ...changes } : null
-  pendingSettings = { local, changes: edits, revision, outbox, session: account }
   settingsRevision++
+  let savedVersion
+  try {
+    if (changes) savedVersion = saveChanges(account, local, changes)
+  } catch {
+    pendingSettings = null
+    return output({ owner, revision, settings: { ...local, ...changes, warning: 'Could not save your settings on this device.' } })
+  }
+  pendingSettings = { local, changes: edits, revision, outbox, session: account, savedVersion }
   if (syncing) return
   syncing = true
   try {
@@ -35,6 +43,8 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
       const current = pendingSettings
       const version = settingsRevision
       const active = () => current.session === account && version === settingsRevision
+      if (current.changes) await delay(550)
+      if (!active()) continue
       let settings
       try {
         const preferred = signerRoutes(current.outbox || [])

@@ -37,7 +37,6 @@ Popup {
         mediaStorage.refresh()
         state.refresh(true)
     }
-    onClosed: state.flush()
     component ActionIcon: ToolButton {
         id: action
         required property string glyph
