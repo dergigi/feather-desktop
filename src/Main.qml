@@ -1939,6 +1939,7 @@ ApplicationWindow {
                     readonly property bool focusNote: host.focusNote
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
+                    readonly property bool articleDetail: note.kind === 30023 && focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     property var selectedEditor: null
                     property var selectedNote: null
@@ -1963,7 +1964,7 @@ ApplicationWindow {
                     function overCarousel(x, y) {
                         return pictures.paging && pictures.contains(pictures.mapFromItem(page, x, y))
                     }
-                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 32 : content.height + 32
+                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + 32
                     Loader {
                         id: alertRow
                         z: 1
@@ -2021,51 +2022,13 @@ ApplicationWindow {
                     }
                     Column {
                         id: tile
-                        x: 22; y: 16
-                        width: parent.width - 44
+                        x: 24; y: 20
+                        width: parent.width - 48
                         visible: cell.article
-                        spacing: 16
+                        spacing: 12
                         Attribution {
                             width: tile.width
                             people: cell.note.reposters || []
-                        }
-                        RowLayout {
-                            width: parent.width
-                            spacing: 18
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Text {
-                                    Layout.fillWidth: true
-                                    textFormat: Text.PlainText
-                                    text: cell.note.title || ""
-                                    font.pixelSize: win.unit * 1.13
-                                    font.weight: Font.DemiBold
-                                    color: win.ink
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: cell.article ? (cell.translated || cell.note.text) : ""
-                                    textFormat: Text.PlainText
-                                    font.pixelSize: win.unit
-                                    lineHeight: 1.18
-                                    color: win.muted
-                                    wrapMode: Text.Wrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            Image {
-                                visible: cell.article && !!cell.note.photo
-                                source: visible ? backend.imageSource(cell.note.photo) : ""
-                                asynchronous: true
-                                sourceSize: Qt.size(256,256)
-                                Layout.preferredWidth: 100; Layout.preferredHeight: 100
-                                fillMode: Image.PreserveAspectCrop
-                            }
                         }
                         RowLayout {
                             width: parent.width
@@ -2079,7 +2042,13 @@ ApplicationWindow {
                                 color: win.muted
                                 PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
-                            Text { color: win.muted; text: cell.note.minutes ? qsTr("%1m").arg(cell.note.minutes) : "" }
+                            Text {
+                                readonly property int minutes: cell.note.minutes || 0
+                                visible: minutes > 0
+                                color: win.muted
+                                text: minutes >= 60 ? qsTr("%1h %2m").arg(Math.floor(minutes / 60)).arg(minutes % 60)
+                                                   : qsTr("%1m").arg(minutes)
+                            }
                             LanguageButton { row: cell.note; showing: !!cell.translated }
                             NoteTimestamp {
                                 viewport: list
@@ -2089,14 +2058,69 @@ ApplicationWindow {
                                 eventId: cell.note.id
                             }
                         }
+                        Loader {
+                            width: tile.width
+                            visible: active
+                            active: cell.article && !!cell.note.recipe && !!cell.note.photo
+                            sourceComponent: ArticleCover { note: cell.note; reader: false; unit: win.unit }
+                        }
+                        RowLayout {
+                            width: parent.width
+                            visible: !cell.note.recipe || !cell.note.photo
+                            spacing: 16
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: cell.note.title || ""
+                                    font.pixelSize: win.unit * (cell.note.recipe ? 1.375 : 1.125)
+                                    font.weight: Font.Medium
+                                    color: win.ink
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    visible: !!text && !cell.note.recipe
+                                    text: cell.article ? (cell.translated || cell.note.text) : ""
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: win.unit
+                                    lineHeight: 1.18
+                                    color: win.muted
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Image {
+                                visible: cell.article && !!cell.note.photo
+                                source: visible ? backend.imageSource(cell.note.photo) : ""
+                                asynchronous: true
+                                sourceSize: Qt.size(256,256)
+                                Layout.preferredWidth: 88; Layout.preferredHeight: 88
+                                Layout.alignment: Qt.AlignTop
+                                clip: true
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                        }
+                        RecipeDetails {
+                            width: tile.width
+                            visible: hasDetails
+                            note: cell.article ? cell.note : ({})
+                            reader: false
+                            unit: win.unit
+                        }
                     }
                     Column {
                         id: content
                         visible: !cell.article && !alertRow.active
-                        x: 22
+                        x: cell.articleDetail ? 24 : 22
                         y: 16
-                        width: parent.width - 44
-                        spacing: win.tracker ? 8 : 11
+                        width: parent.width - 2 * x
+                        spacing: cell.articleDetail ? 20 : win.tracker ? 8 : 11
                         Attribution {
                             width: content.width
                             people: cell.note.reposters || []
@@ -2263,22 +2287,42 @@ ApplicationWindow {
                                 onBrowse: address => win.openTracker(address)
                             }
                         }
+                        Loader {
+                            x: -content.x
+                            width: cell.width
+                            visible: active
+                            active: cell.articleDetail && !!cell.note.photo
+                            sourceComponent: ArticleCover {
+                                note: cell.note
+                                reader: true
+                                unit: win.unit
+                                onOpen: win.showAlbum(cell.note)
+                            }
+                        }
                         Text {
                             width: parent.width
-                            visible: !!text
+                            visible: !!text && !(cell.articleDetail && cell.note.photo)
                             maximumLineCount: cell.note.issue && !cell.focusNote ? 2 : 2147483647
                             elide: Text.ElideRight
                             text: cell.note.title || ""
                             textFormat: Text.PlainText
-                            font.pixelSize: win.unit * (cell.focusNote ? 1.65 : 1.18)
-                            font.weight: Font.DemiBold
+                            font.pixelSize: win.unit * (cell.articleDetail ? 2 : cell.focusNote ? 1.65 : 1.18)
+                            font.weight: cell.articleDetail ? Font.Medium : Font.DemiBold
                             color: win.ink; wrapMode: Text.Wrap
+                        }
+                        RecipeDetails {
+                            x: -content.x
+                            width: cell.width
+                            visible: hasDetails
+                            note: cell.articleDetail ? cell.note : ({})
+                            reader: true
+                            unit: win.unit
                         }
                         Text {
                             width: parent.width
                             visible: !!text
                             textFormat: Text.PlainText
-                            text: [cell.note.comment, cell.note.status, cell.note.prep ? qsTr("Prep %1").arg(cell.note.prep) : "",
+                            text: cell.articleDetail ? "" : [cell.note.comment, cell.note.status, cell.note.prep ? qsTr("Prep %1").arg(cell.note.prep) : "",
                                 cell.note.cook ? qsTr("Cook %1").arg(cell.note.cook) : "",
                                 cell.note.servings ? qsTr("Serves %1").arg(cell.note.servings) : ""].filter(Boolean).join("  ·  ")
                             font.pixelSize: win.unit
@@ -2420,7 +2464,7 @@ ApplicationWindow {
                             x: cell.branch ? 50 : 0
                             width: parent.width - x
                             visible: parts.length > 0
-                            unit: win.unit * (cell.focusNote ? 1.16 : 1)
+                            unit: win.unit * (cell.focusNote && !cell.articleDetail ? 1.16 : 1)
                             previews: preferences.linkPreviews
                             parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? []
                                 : cell.translated ? backend.translatedParts(cell.note, cell.translated) : cell.note.parts || []
@@ -2435,7 +2479,11 @@ ApplicationWindow {
                                 list.currentIndex = cell.index
                                 win.openNote(cell.note)
                             }
-                            onGallery: url => win.showAlbum({photos: [url]}, 0)
+                            onGallery: url => {
+                                const at = cell.articleDetail ? cell.note.photos.indexOf(url) : -1
+                                if (at >= 0) win.showAlbum(cell.note, at)
+                                else win.showAlbum({photos: [url]})
+                            }
                             onNavigate: link => win.openTextLink(link)
                         }
                         Repeater {
@@ -2543,7 +2591,7 @@ ApplicationWindow {
                             foreground: win.reading
                             x: body.x
                             width: body.width
-                            photos: cell.article || alertRow.active ? [] : cell.note.photos || []
+                            photos: cell.article || cell.articleDetail || alertRow.active ? [] : cell.note.photos || []
                             noteId: cell.note.id
                             carousel: preferences.carousel
                             galleryNote: gallery.note.id || ""

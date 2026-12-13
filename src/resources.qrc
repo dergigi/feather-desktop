@@ -7,6 +7,7 @@
         <file>AccountSettings.qml</file>
         <file>ActionTasks.qml</file>
         <file>Album.qml</file>
+        <file>ArticleCover.qml</file>
         <file>AttestationCard.qml</file>
         <file>Avatar.qml</file>
         <file>Catalog.qml</file>
@@ -45,6 +46,7 @@
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
+        <file>RecipeDetails.qml</file>
         <file>ReportSheet.qml</file>
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>
