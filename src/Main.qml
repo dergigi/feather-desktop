@@ -489,7 +489,7 @@ ApplicationWindow {
             }
             list.followScroll(list.contentY - before)
         }
-        if (i >= list.count-6) backend.more()
+        if (!gallery.visible && i >= list.count-6) backend.more()
     }
     function stepNote(direction) {
         const row = win.focusedCell
@@ -2842,7 +2842,7 @@ ApplicationWindow {
                     previousY = contentY
                 }
                 function loadMoreIfNeeded() {
-                    if (!lane.selected || !count || requesting || releaseToRefresh || lane.view.profile.loadingHistory) return
+                    if (!lane.selected || gallery.visible || !count || requesting || releaseToRefresh || lane.view.profile.loadingHistory) return
                     if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
                 }
                 function followScroll(delta) {
