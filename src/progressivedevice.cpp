@@ -42,9 +42,11 @@ void ProgressiveFile::publish(qint64 bytes) {
     changed.wakeAll();
 }
 
-void ProgressiveFile::requestRanges(std::function<void(qint64)> request) {
+void ProgressiveFile::requestRanges(bool onDemand, std::function<void(qint64)> request) {
     QMutexLocker lock(&mutex);
-    if (!cancelled && !finished && length > 0) requestRange = std::move(request);
+    if (cancelled || finished || length <= 0) return;
+    rangeOnly = onDemand;
+    requestRange = std::move(request);
 }
 
 void ProgressiveFile::supplyRange(qint64 start, QByteArray bytes) {
@@ -175,7 +177,8 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
             }
         }
         if (QThread::isMainThread()) return 0;
-        if (file->requestRange && !file->requesting && offset - file->available >= 128 * 1024) {
+        if (file->requestRange && !file->requesting
+            && (file->rangeOnly || offset - file->available >= 128 * 1024)) {
             file->requesting = true;
             // Only post work here. Cancellation takes this same lock before
             // destroying the transfer that receives the queued request.

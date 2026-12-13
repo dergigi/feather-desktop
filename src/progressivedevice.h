@@ -22,7 +22,7 @@ public:
     void publish(qint64 bytes);
     // A decoder may need a distant keyframe or the MP4 index at EOF.
     // Ask the network worker for one bounded range at a time.
-    void requestRanges(std::function<void(qint64)> request);
+    void requestRanges(bool onDemand, std::function<void(qint64)> request);
     void supplyRange(qint64 start, QByteArray bytes);
     void setInit(const QByteArray &data);
     void append(const QByteArray &segment, bool joinable = true);
@@ -40,7 +40,7 @@ private:
     QList<Segment> segments;
     std::function<void(qint64)> requestRange;
     QList<Segment> ranges;
-    bool requesting = false;
+    bool requesting = false, rangeOnly = false;
     QByteArray init;
     qint64 available = 0;
     bool finished = false;

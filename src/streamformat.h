@@ -4,7 +4,7 @@
 #include <algorithm>
 
 namespace StreamFormat {
-// One bound for the prefetch probe, active transfer, cached file and export.
+// Bound whole files on disk. Larger HTTPS recordings can use in-memory ranges.
 // Live HLS uses a separate rolling buffer and never writes a complete clip.
 inline constexpr qint64 fileLimit = 512LL * 1024 * 1024;
 

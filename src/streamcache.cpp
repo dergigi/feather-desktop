@@ -62,7 +62,9 @@ struct Transfer : QObject {
     qint64 expected = 0;
     QString source;
     QNetworkReply *reply = nullptr;
+    QNetworkRequest rangeQuery;
     QNetworkReply *rangeReply = nullptr;
+    bool rangeOnly() const { return expected > fileLimit; }
     qint64 rangeBudget = 0;
     QByteArray rangeData;
     int redirects = 0;
@@ -306,7 +308,8 @@ public:
         }
         job->prefix = warm.prefix(account, source);
         QTimer::singleShot(180000, job, [this, job] {
-            if (!job->complete && !job->failed && !job->hls) fail(job, tr("Media download timed out"));
+            if (!job->complete && !job->failed && !job->hls && !(job->rangeOnly() && job->growing))
+                fail(job, tr("Media download timed out"));
         });
         if (job->blob.valid()) {
             job->connecting.setSingleShot(true);
@@ -319,6 +322,7 @@ public:
         auto *job = leases.value(id);
         if (!job || job->failed) return;
         if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
+        else if (job->rangeOnly()) emit available(id, {}, tr("Media unavailable"));
         else if (job->hls && job->hls->live) emit available(id, {}, tr("Cannot play this live stream"));
         else job->localOnly.insert(id);
     }
@@ -338,6 +342,8 @@ public:
 
     void enqueue(ExportRequest request) {
         const auto *job = leases.value(request.token);
+        if (job && job->rangeOnly())
+            return emit finishedExport(request.token, request.serial, request.sharing, {}, false, true);
         if (job && job->growing && !job->complete && !job->failed && !(job->hls && job->hls->live)) {
             waiting.insert(request.token, request);
             return;
@@ -374,7 +380,7 @@ signals:
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
     void copying(int token, quint64 serial, int percent);
-    void finishedExport(int token, quint64 serial, bool sharing, QString path, bool outOfSpace);
+    void finishedExport(int token, quint64 serial, bool sharing, QString path, bool outOfSpace, bool oversized = false);
 
 private:
     QHash<int, ExportRequest> waiting;
@@ -523,27 +529,30 @@ private:
         begin(job, url);
     }
 
-    // Keep speculative reads separate from the sequential writer. Only the
-    // original reply can reach the on-disk cache or an exported file.
+    void rangeFailed(Transfer *job) {
+        // Smaller files still have a sequential writer to fall back to.
+        if (job->rangeOnly()) fail(job, tr("Media unavailable"));
+        else job->growing->supplyRange(0, {});
+    }
+
+    // Only the original reply can reach the disk cache or an exported file.
     void seekRange(Transfer *job, qint64 start) {
-        if (!job->reply || job->failed || job->complete || !job->growing || job->tokens.isEmpty()) return;
+        if (job->failed || job->complete || !job->growing || job->tokens.isEmpty()) return;
         // Reuse nearby reads and bound the number of short requests at EOF.
         start -= start % (64 * 1024);
         const auto size = qMin(MiB, job->expected - start);
-        if (size <= 0 || size > job->rangeBudget) return job->growing->supplyRange(start, {});
-        const auto url = job->reply->url();
-        const auto tag = job->reply->rawHeader("ETag");
-        if (!StreamFormat::strongETag(tag)) return job->growing->supplyRange(start, {});
+        if (size <= 0 || size > job->rangeBudget) return rangeFailed(job);
+        const auto url = job->rangeQuery.url();
+        const auto tag = job->rangeQuery.rawHeader("If-Range");
         job->rangeBudget -= qMax(size, MiB / 2);
-        QHostInfo::lookupHost(url.host(), job, [this, job, start, size, url, tag](const QHostInfo &host) {
-            if (!job->reply || job->failed || job->complete || job->tokens.isEmpty()) return;
-            if (!publicHost(host)) return job->growing->supplyRange(start, {});
+        QHostInfo::lookupHost(url.host(), job, [this, job, start, size, tag](const QHostInfo &host) {
+            if (job->failed || job->complete || job->tokens.isEmpty()) return;
+            if (!publicHost(host)) return rangeFailed(job);
             // Inherit the same HTTPS URL, manual redirect, cookie and auth policies.
-            auto query = job->reply->request();
+            auto query = job->rangeQuery;
             const auto span = QByteArray::number(start) + "-" + QByteArray::number(start + size - 1);
             const auto expected = "bytes " + span + "/" + QByteArray::number(job->expected);
             query.setRawHeader("Range", "bytes=" + span);
-            query.setRawHeader("If-Range", tag);
             query.setTransferTimeout(10000);
             auto *reply = job->rangeReply = network->get(query);
             reply->setReadBufferSize(128 * 1024);
@@ -558,12 +567,13 @@ private:
                 if (!valid() || reply->bytesAvailable() > size - job->rangeData.size()) return reply->abort();
                 job->rangeData += reply->readAll();
             });
-            connect(reply, &QNetworkReply::finished, job, [job, reply, start, size, valid] {
+            connect(reply, &QNetworkReply::finished, job, [this, job, reply, start, size, valid] {
                 job->rangeReply = nullptr;
                 reply->deleteLater();
                 auto data = std::exchange(job->rangeData, {});
                 const bool ok = reply->error() == QNetworkReply::NoError && valid() && data.size() == size;
-                job->growing->supplyRange(start, ok ? std::move(data) : QByteArray{});
+                if (!ok) return rangeFailed(job);
+                job->growing->supplyRange(start, std::move(data));
             });
         });
     }
@@ -603,13 +613,28 @@ private:
         if (!start && !job->growing) return;
         if (!job->output->flush()) return fail(job, tr("Cannot write media cache"));
         if (start) job->growing = ProgressiveFile::create(*job->output, job->expected);
-        if (!job->growing) return;
+        if (!job->growing) {
+            if (job->rangeOnly()) fail(job, tr("Clip exceeds 512 MiB"));
+            return;
+        }
         if (start && job->reply && StreamFormat::strongETag(job->reply->rawHeader("ETag"))
             && job->reply->rawHeader("Accept-Ranges").toLower() != "none") {
-            job->rangeBudget = job->expected;
-            job->growing->requestRanges([this, job](qint64 offset) {
+            job->rangeQuery = job->reply->request();
+            job->rangeQuery.setRawHeader("If-Range", job->reply->rawHeader("ETag"));
+            job->rangeBudget = job->rangeOnly() ? 2 * job->expected : job->expected;
+            job->growing->requestRanges(job->rangeOnly(), [this, job](qint64 offset) {
                 QMetaObject::invokeMethod(job, [this, job, offset] { seekRange(job, offset); }, Qt::QueuedConnection);
             });
+        }
+        if (start && job->rangeOnly()) {
+            // Keep just the sniffed prefix via the decoder's duplicated fd.
+            // No partial file can be committed, shared or saved.
+            if (!job->rangeQuery.url().isValid()) return fail(job, tr("Clip exceeds 512 MiB"));
+            auto *reply = std::exchange(job->reply, nullptr);
+            reply->disconnect(job);
+            reply->abort();
+            reply->deleteLater();
+            job->output.reset();
         }
         job->growing->publish(job->bytes);
         if (start) for (int id : std::as_const(job->tokens)) emit playable(id, job->growing);
@@ -661,7 +686,10 @@ private:
             } else if (code == 200) {
                 job->prefix = {};
                 job->ranged = false;
-                if (length > fileLimit) return unavailable(job, tr("Clip exceeds 512 MiB"));
+                if (length > fileLimit && (job->blob.valid() || length > (1LL << 40)
+                    || !StreamFormat::strongETag(reply->rawHeader("ETag"))
+                    || reply->rawHeader("Accept-Ranges").toLower() == "none"))
+                    return unavailable(job, tr("Clip exceeds 512 MiB"));
                 if (job->blob.size && length > 0 && length != job->blob.size)
                     return unavailable(job, tr("Invalid media size"));
                 job->expected = length;
@@ -1026,14 +1054,15 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
         if (exports.value(id).serial == serial) emit exportProgress(id, percent);
     });
     connect(worker, &StreamWorker::finishedExport, this,
-            [this](int id, quint64 serial, bool sharing, QString path, bool outOfSpace) {
+            [this](int id, quint64 serial, bool sharing, QString path, bool outOfSpace, bool oversized) {
         // A queued result must never replace the clipboard after cancellation.
         const auto pending = exports.value(id);
         if (pending.serial != serial) return;
         exports.remove(id);
         if (path.isEmpty()) {
             if (pending.open) emit videoAborted("video:" + QString::number(id));
-            const auto message = outOfSpace ? tr("Temporary video storage is full. Press S to save directly.")
+            const auto message = oversized ? tr("Clip exceeds 512 MiB")
+                : outOfSpace ? tr("Temporary video storage is full. Press S to save directly.")
                 : pending.open ? tr("Could not prepare video file")
                 : sharing ? tr("Could not copy video file") : tr("Could not save clip");
             return emit exportEnded(id, message);
