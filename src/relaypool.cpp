@@ -148,13 +148,19 @@ void RelayPool::open(const QUrl &url) {
     connect(socket, &QWebSocket::pong, socket, [deadline] { deadline->stop(); });
     connect(socket, &QWebSocket::textMessageReceived, this,
             [this, url](const QString &message) { receive(url, message); });
-    QHostInfo::lookupHost(url.host(), socket, [this, socket, url](const QHostInfo &host) {
-        if (sockets.value(url) != socket) return;
+    openPublic(socket, url, [this, socket, url] { return sockets.value(url) == socket; },
+               [this, url] { fail(url); });
+}
+
+void RelayPool::openPublic(QWebSocket *socket, const QUrl &url, std::function<bool()> current,
+                           std::function<void()> reject) {
+    QHostInfo::lookupHost(url.host(), socket, [socket, url, current, reject](const QHostInfo &host) {
+        if (!current()) return;
         const auto addresses = host.addresses();
         if (addresses.isEmpty() || !std::all_of(addresses.begin(), addresses.end(), [](const auto &ip) {
             return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback();
         })) {
-            fail(url);
+            reject();
             return;
         }
         socket->open(url);

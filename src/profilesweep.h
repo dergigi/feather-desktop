@@ -1,0 +1,39 @@
+#pragma once
+
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QObject>
+#include <QUrl>
+
+class QWebSocket;
+
+// Finite profile reads share four slots across discovery and older pages.
+// Only the reader's normal relay pool keeps subscriptions after EOSE.
+class ProfileSweep final : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    void read(const QString &author, const QString &tab, const QList<QUrl> &writers, qint64 until);
+    void reset();
+    bool loadingHistory() const { return older.pending(); }
+    bool loadingFeed() const { return recent.pending(); }
+
+signals:
+    void received(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
+    void finished();
+
+private:
+    struct Page {
+        QList<QUrl> queue;
+        QJsonArray filters;
+        int running = 0;
+        bool pending() const { return running || !queue.isEmpty(); }
+    } recent, older;
+    QList<QUrl> destinations;
+    qint64 boundary = 0;
+    QHash<QWebSocket *, Page *> jobs;
+    void pump();
+    void finish(QWebSocket *socket);
+    void cancel(Page &page);
+};

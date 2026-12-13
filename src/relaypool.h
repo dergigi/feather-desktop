@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QSet>
 #include <QUrl>
+#include <functional>
 
 class QWebSocket;
 class RelayPool final : public QObject {
@@ -11,6 +12,8 @@ class RelayPool final : public QObject {
 public:
     using Routes = QHash<QUrl, RelayFilters::Filters>;
     explicit RelayPool(QObject *parent);
+    static void openPublic(QWebSocket *socket, const QUrl &url, std::function<bool()> current,
+                           std::function<void()> reject);
     void reconcile(const Routes &routes);
     void reset();
     void pauseDiscovery();
