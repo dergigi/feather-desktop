@@ -17,6 +17,7 @@
 #include "homefeed.h"
 #include "issuebrowser.h"
 #include "activitystore.h"
+#include "reactionchoices.h"
 
 namespace Blossom { class Directory; }
 class Delivery;
@@ -80,6 +81,7 @@ private:
     HomeFeed homeFeed;
     IssueBrowser issueBrowser;
     ActivityStore activityStore;
+    ReactionChoices::Collection emojiCollection;
     void restoreNote(const QString &id);
     void resolveReposts(const QList<Nostr::Event> &visible, int first, int count,
                         QHash<QString, QVariantMap> &attributes, RelayFilters::Filters &filters);

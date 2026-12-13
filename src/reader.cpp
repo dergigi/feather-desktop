@@ -9,7 +9,6 @@
 #include "linklayout.h"
 #include "embeds.h"
 #include "engagement.h"
-#include "reactionchoices.h"
 #include "content.h"
 #include "polls.h"
 
@@ -287,6 +286,7 @@ void Reader::stop() {
     reports->close();
     delivery->close();
     activityStore.close();
+    emojiCollection = {};
     deletions.close();
     threads = {};
     homeFeed.clear();
@@ -594,6 +594,17 @@ void Reader::retain(Nostr::Event event) {
     if (cache.contains(event.id)) return;
     if (Content::accountList(event) && event.kind != 3 && event.author != account) return;
     if (event.kind == 17 && !Content::displayable(event)) return;
+    if (event.kind == 30030) {
+        // Match the exact signed identifier, never a clipped prefix or a
+        // fabricated empty d when the pack has no identifier.
+        for (const auto &entry : event.raw["tags"].toArray()) {
+            const auto tag = entry.toArray();
+            if (tag.at(0) != "d") continue;
+            if (!tag.at(1).isString() || tag.at(1).toString() != event.tags.value("d")) return;
+            break;
+        }
+        if (!event.tags.contains("d")) return;
+    }
     if (event.kind == 0 || event.kind == 10003 || Content::accountList(event) || event.kind == 30000 || event.kind == 30003) {
         for (auto it = cache.begin(); it != cache.end(); ++it) {
             if (it->author != event.author || it->kind != event.kind || it->address != event.address)
@@ -628,7 +639,8 @@ void Reader::prune() {
     qint64 bytes = 0;
     int count = 0, podcastReactions = 0;
     QHash<int, int> boundedCounts;
-    const auto recent = threads.protectedIds(cache);
+    auto recent = threads.protectedIds(cache);
+    for (const auto &id : std::as_const(emojiCollection.sources)) recent.insert(id);
     // Preserve signed list versions even if saved notes fill the cache.
     for (int pass : {0, 1, 2, 3}) {
         for (int i = order.size() - 1; i >= 0; --i) {
@@ -776,6 +788,11 @@ void Reader::update() {
     for (const auto &e : std::as_const(view)) {
         if (!Content::accountList(e) || e.author != account || hidden.contains(e.id)) continue;
         own.insert(e.kind, &e);
+        // Keep read-only emoji lists out of both the editor and unlock flows.
+        if (e.kind == 10030) {
+            hidden.insert(e.id);
+            continue;
+        }
         lists.insert(QString::number(e.kind), signedFields(e));
     }
 
@@ -855,6 +872,9 @@ void Reader::update() {
         if (previous.isEmpty() || newer(event, view.value(previous)))
             latestVersion.insert(event.address, event.id);
     }
+    const auto *emojiList = own.value(10030);
+    if (emojiList && !sensitive && emojiList->sensitive) emojiList = nullptr;
+    emojiCollection.refresh(emojiList, view, latestVersion, muted);
     // Resolve addressable parents before joining replies. A hidden or deleted
     // version is a boundary only when no visible replacement exists.
     auto versions = latestVersion;
@@ -894,7 +914,7 @@ void Reader::update() {
     for (const auto &e : std::as_const(view)) {
         if (hidden.contains(e.id)) continue;
         if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
-        if (e.kind == 7 && e.author == account) myReactions << &e;
+        if (e.kind == 7 && e.author == account && !delivery->pending(e.id)) myReactions << &e;
         if (e.kind == 9735) engagement[e.zap.value("id").toString()].append(&e);
         if (e.kind == 0)
             profiles.insert(e.author, QJsonDocument::fromJson(e.text.toUtf8()).object());
@@ -903,9 +923,12 @@ void Reader::update() {
     QHash<QString, QJsonArray> filters;
 
     filters.insert("relays", {QJsonObject{{"kinds", QJsonArray{10002}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
-    filters.insert("my-reactions", {QJsonObject{{"kinds", QJsonArray{7}}, {"authors", QJsonArray{account}}, {"limit", 60}}});
+    filters.insert("my-reactions", {
+        QJsonObject{{"kinds", QJsonArray{7}}, {"authors", QJsonArray{account}}, {"limit", 200}},
+        QJsonObject{{"kinds", QJsonArray{5}}, {"authors", QJsonArray{account}}, {"limit", 256}}
+    });
     QJsonArray listFilters;
-    for (int kind : {3, 10000, 10015, 30000}) {
+    for (int kind : {3, 10000, 10015, 10030, 30000}) {
         QJsonObject request{{"kinds", QJsonArray{kind}}, {"authors", QJsonArray{account}}, {"limit", 1}};
         if (kind == 30000) request["#d"] = QJsonArray{"mute"};
         listFilters.append(request);
@@ -1299,6 +1322,7 @@ void Reader::update() {
         for (const auto &e : std::as_const(evidence)) {
             filterReference(e);
             if (hidden.contains(e.id)) continue;
+            if (e.kind == 7 && e.author == account && !delivery->pending(e.id)) myReactions << &e;
             if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
             else if (e.kind == 9735) engagement[e.zap.value("id").toString()].append(&e);
             else if (e.kind == 1 || e.kind == 1111 || e.kind == 1244) {
@@ -1534,8 +1558,10 @@ void Reader::update() {
     header["loadingFeed"] = opening->isActive();
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     header["loadingHistory"] = until > 0;
-    header["suggestions"] = ReactionChoices::suggestions(myReactions);
-    header["recentReactions"] = ReactionChoices::recent(myReactions);
+    const auto options = ReactionChoices::options(myReactions, emojiCollection.choices);
+    header["suggestions"] = options.suggestions;
+    header["recentReactions"] = options.recent;
+    header["customReactions"] = options.custom;
     header["threadId"] = threadId;
     header["lists"] = lists;
     header["locked"] = locked;

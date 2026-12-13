@@ -130,7 +130,7 @@ bool readable(int kind) {
 }
 
 bool accountList(int kind) {
-    return kind == 3 || kind == 10002 || kind == 10000 || kind == 10015 || kind == 30000;
+    return kind == 3 || kind == 10002 || kind == 10000 || kind == 10015 || kind == 10030 || kind == 30000;
 }
 
 bool accountList(const Nostr::Event &e) {
@@ -176,6 +176,9 @@ bool matches(const Nostr::Event &e, const QString &feed) {
 }
 
 void parse(Nostr::Event &e) {
+    // The signed envelope stays intact in the reader cache. This list has
+    // no displayable body and only its public tags are used by the picker.
+    if (e.kind == 10030) e.text.clear();
     if (!readable(e.kind)) return;
     QStringList urls;
     QHash<QString, QString> types, posters;

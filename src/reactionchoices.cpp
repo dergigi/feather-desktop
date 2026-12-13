@@ -1,5 +1,6 @@
 // Adapted from Feather's ReactionChoices.kt (MIT, Gigi).
 #include "reactionchoices.h"
+#include "relayplan.h"
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -8,6 +9,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace {
 QVariantMap reaction(const QString &content, const QString &image = {}) {
@@ -48,34 +50,25 @@ QList<Entry> history(QList<const Nostr::Event *> events) {
         // Legacy likes and dislikes can be displayed and undone, never suggested.
         if (item.isEmpty() || event->text.isEmpty() || event->text == "+" || event->text == "-") continue;
         result.append({event->text + QChar::Null + item.value("image").toString(), item, event->time});
+        if (result.size() == 256) break;
     }
     return result;
 }
+
+QVariantMap customTag(const QJsonArray &tag) {
+    static const QRegularExpression shortcode(R"(\A[a-zA-Z0-9_-]{1,62}\z)");
+    const auto code = tag.at(1).toString();
+    if (tag.at(0) != "emoji" || !shortcode.match(code).hasMatch()) return {};
+    const auto raw = tag.at(2).toString();
+    if (raw.size() > 2048) return {};
+    const QUrl url(raw, QUrl::StrictMode);
+    if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()
+        || url.authority().contains('@') || url.port(443) != 443) return {};
+    // The exact signed URL is part of the reaction identity.
+    return reaction(":" + code + ":", raw);
 }
 
-QVariantMap ReactionChoices::choice(const Nostr::Event &event) {
-    const auto &text = event.text;
-    if (event.kind != 7 || text.size() > 64) return {};
-    if (text.isEmpty() || text == "+") return reaction("+");
-    if (text == "-" || unicodeEmoji(text)) return reaction(text);
-
-    static const QRegularExpression shortcode(R"(^:([a-zA-Z0-9_-]+):\z)");
-    const auto match = shortcode.match(text);
-    if (!match.hasMatch()) return {};
-    for (const auto &entry : event.raw["tags"].toArray()) {
-        const auto tag = entry.toArray();
-        if (tag.at(0) != "emoji" || tag.at(1) != match.captured(1)) continue;
-        const auto raw = tag.at(2).toString();
-        if (raw.size() > 2048) continue;
-        const QUrl url(raw, QUrl::StrictMode);
-        if (url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
-            && url.userInfo().isEmpty() && url.port(443) == 443) return reaction(text, raw);
-    }
-    return {};
-}
-
-QVariantList ReactionChoices::suggestions(const QList<const Nostr::Event *> &events) {
-    const auto entries = history(events);
+QVariantList suggestions(const QList<Entry> &entries) {
     const auto now = QDateTime::currentSecsSinceEpoch();
     QHash<QString, double> scores;
     QHash<QString, QVariantMap> values;
@@ -103,14 +96,104 @@ QVariantList ReactionChoices::suggestions(const QList<const Nostr::Event *> &eve
     return result;
 }
 
-QVariantList ReactionChoices::recent(const QList<const Nostr::Event *> &events) {
+QString identity(const QVariantMap &choice) {
+    return choice.value("content").toString() + QChar::Null + choice.value("image").toString();
+}
+}
+
+QVariantMap ReactionChoices::choice(const Nostr::Event &event) {
+    const auto &text = event.text;
+    if (event.kind != 7 || text.size() > 64) return {};
+    if (text.isEmpty() || text == "+") return reaction("+");
+    if (text == "-" || unicodeEmoji(text)) return reaction(text);
+    if (!text.startsWith(':') || !text.endsWith(':')) return {};
+    const auto code = text.mid(1, text.size() - 2);
+    for (const auto &entry : event.raw["tags"].toArray()) {
+        const auto tag = entry.toArray();
+        if (tag.at(1) != code) continue;
+        const auto item = customTag(tag);
+        if (!item.isEmpty()) return item;
+    }
+    return {};
+}
+
+QJsonObject ReactionChoices::Pack::filter() const {
+    return {{"kinds", QJsonArray{30030}}, {"authors", QJsonArray{author}},
+            {"#d", QJsonArray{identifier}}, {"limit", 1}};
+}
+
+void ReactionChoices::Collection::refresh(const Nostr::Event *list,
+        const QHash<QString, Nostr::Event> &view, const QHash<QString, QString> &versions,
+        const QSet<QString> &muted) {
+    if (!list) {
+        *this = {};
+        return;
+    }
+    if (sources.value(0) != list->id) {
+        packs.clear();
+        QSet<QPair<QString, QString>> seen;
+        for (const auto &entry : list->raw["tags"].toArray()) {
+            const auto tag = entry.toArray();
+            if (tag.at(0) != "a") continue;
+            const auto address = tag.at(1).toString();
+            if (!address.startsWith("30030:") || address.count(':') < 2) continue;
+            const auto author = address.section(':', 1, 1).toLower();
+            const auto identifier = address.section(':', 2);
+            if (identifier.size() > 2048) continue;
+            if (!Nostr::isId(author) || seen.contains({author, identifier})) continue;
+            seen.insert({author, identifier});
+            packs.append({author, identifier, RelayPlan::canonical(QUrl(tag.at(2).toString(), QUrl::StrictMode))});
+            if (packs.size() == 16) break;
+        }
+    }
+
+    QStringList current{list->id};
+    for (const auto &pack : std::as_const(packs)) {
+        if (muted.contains(pack.author)) continue;
+        const auto id = versions.value("30030:" + pack.author + ":" + pack.identifier);
+        if (!id.isEmpty()) current.append(id);
+    }
+    if (current == sources) return;
+    sources = current;
+    choices.clear();
+    QSet<QString> combined;
+    for (const auto &id : std::as_const(sources)) {
+        const auto event = view.constFind(id);
+        if (event == view.cend()) continue;
+        QSet<QString> local;
+        for (const auto &entry : event->raw["tags"].toArray()) {
+            const auto item = customTag(entry.toArray());
+            if (item.isEmpty()) continue;
+            const auto key = identity(item);
+            local.insert(key);
+            if (!combined.contains(key)) {
+                combined.insert(key);
+                choices.append(item);
+                if (choices.size() == 1024) return;
+            }
+            if (local.size() == 256) break;
+        }
+    }
+}
+
+ReactionChoices::Options ReactionChoices::options(const QList<const Nostr::Event *> &events,
+                                                 const QVariantList &collection) {
+    const auto entries = history(events);
+    Options result;
+    result.suggestions = suggestions(entries);
     QSet<QString> seen;
-    QVariantList result;
-    for (const auto &entry : history(events)) {
+    for (const auto &entry : entries) {
         if (seen.contains(entry.key)) continue;
         seen.insert(entry.key);
-        result << entry.value;
-        if (result.size() == 60) break;
+        if (!entry.value.value("image").toString().isEmpty()) result.custom << entry.value;
+        else if (result.recent.size() < 60) result.recent << entry.value;
+    }
+    for (const auto &choice : collection) {
+        const auto key = identity(choice.toMap());
+        if (seen.contains(key)) continue;
+        seen.insert(key);
+        result.custom << choice;
+        if (result.custom.size() == 1024) break;
     }
     return result;
 }
