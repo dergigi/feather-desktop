@@ -15,6 +15,7 @@ public:
     void reset();
     void pauseDiscovery();
     void clearRequests();
+    bool awaiting(const QString &name) const;
     bool loadingFeed() const { return !initial.isEmpty(); }
     bool loadingHistory() const { return !history.isEmpty(); }
     QSet<QUrl> unavailable();

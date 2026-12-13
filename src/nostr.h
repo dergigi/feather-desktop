@@ -31,7 +31,7 @@ struct Reference {
     QStringList relays;
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
-QString encodeAddress(const QString &address);
+QString encodeAddress(const QString &address, bool allowUnsupported = false);
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);
 }

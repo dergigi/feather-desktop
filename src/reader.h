@@ -34,6 +34,7 @@ public:
     void bookmark(QString id);
     void stop();
     void inspectNote(QString id);
+    void expandThread(QString id);
     void foreground(bool active);
 
 signals:
@@ -63,6 +64,22 @@ private:
     RelayBook relayBook;
     Deletions deletions;
     ThreadHistory threads;
+    struct ThreadVisit {
+        int depth = 31;
+        QStringList branches;
+    };
+    QHash<QString, ThreadVisit> visits;
+    QStringList visitOrder;
+    QHash<QString, QString> gapActions;
+    QString requestedGap;
+    QHash<QString, qint64> missingSince;
+    QSet<QString> exhausted;
+    QElapsedTimer lookupClock;
+    QTimer *lookupDeadline;
+    QString projectThread(const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+                          const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted,
+                          QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
+                          RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);
     RelayPool *pool;
     Delivery *delivery;
     QTimer *discovery, *historyDeadline, *opening, *suspend;

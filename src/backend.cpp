@@ -179,6 +179,11 @@ void Backend::more() {
         });
 }
 
+void Backend::expandThread(QString id) {
+    if (loggedIn() && page == "thread")
+        QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->expandThread(id); });
+}
+
 void Backend::bookmark(QString id) {
     QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->bookmark(id); });
 }

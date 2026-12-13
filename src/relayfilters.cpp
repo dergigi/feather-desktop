@@ -62,7 +62,8 @@ RelayFilters::Filters RelayFilters::scoped(const Filters &all, const QStringList
             auto filter = entry.toObject();
             if (children) {
                 // A thread's replies may come from any author.
-                if (!filter["#e"].toArray().isEmpty() || !filter["#a"].toArray().isEmpty())
+                if (!filter["#e"].toArray().isEmpty() || !filter["#a"].toArray().isEmpty()
+                    || !filter["#E"].toArray().isEmpty() || !filter["#A"].toArray().isEmpty())
                     requests.append(entry);
                 continue;
             }

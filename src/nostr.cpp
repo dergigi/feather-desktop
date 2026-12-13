@@ -204,11 +204,11 @@ QString encode(const QString &hex, bool profile) {
     return encodeBech32(profile ? "npub" : "note", QByteArray::fromHex(hex.toLatin1()));
 }
 
-QString encodeAddress(const QString &address) {
+QString encodeAddress(const QString &address, bool allowUnsupported) {
     const auto kind = address.section(':', 0, 0).toUInt();
     const auto author = address.section(':', 1, 1);
     const auto identifier = address.section(':', 2).toUtf8();
-    if (kind < 30000 || kind > 39999 || !Content::readable(kind) || !isId(author)
+    if (kind < 30000 || kind > 39999 || (!allowUnsupported && !Content::readable(kind)) || !isId(author)
         || address.count(':') < 2 || identifier.size() > 255) return {};
     QByteArray data;
     data.append(char(0)).append(char(identifier.size())).append(identifier);

@@ -46,6 +46,10 @@ bool RelayPool::online(const QList<QUrl> &urls) const {
     return false;
 }
 
+bool RelayPool::awaiting(const QString &name) const {
+    return std::any_of(initial.cbegin(), initial.cend(), [&](const auto &entry) { return entry.second == name; });
+}
+
 void RelayPool::reconcile(const Routes &routes) {
     for (const auto &url : sockets.keys()) {
         if (!routes.contains(url)) close(url);
@@ -62,7 +66,7 @@ void RelayPool::reconcile(const Routes &routes) {
             if (name.startsWith("older")) {
                 if (fresh || history.contains(key)) pending.insert(key);
             } else if (name == "feed" || name == "contacts" || name == "address" ||
-                       name == "notifications" || name == "topics" || name.size() == 64 ||
+                       name == "notifications" || name == "topics" || name.size() == 64 || name.startsWith("parent-") ||
                        name.startsWith("podcast-") || name.startsWith("zaps-")) {
                 if (fresh || initial.contains(key)) loading.insert(key);
             }
@@ -135,7 +139,8 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     if (filters.isEmpty()) return;
     if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
         if (history.remove({url, sub}) && history.isEmpty()) emit changed();
-        if (initial.remove({url, sub}) && initial.isEmpty()) emit changed();
+        if (initial.remove({url, sub}) && (initial.isEmpty() || sub.size() == 64 || sub == "address"
+            || sub.startsWith("parent-"))) emit changed();
     }
     if (wire.at(0) == "CLOSED") {
         // A refusal of a required route can be worked around by the planner.

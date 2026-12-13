@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
+    Q_INVOKABLE void expandThread(QString id);
     Q_INVOKABLE void bookmark(QString id);
     Q_INVOKABLE void copy(QString id, bool profile);
     Q_INVOKABLE void copyRelay(QString relay);

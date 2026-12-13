@@ -119,6 +119,10 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     connect(pool, &RelayPool::changed, this, [this] {
         if (active && !batch->isActive()) batch->start(120);
     });
+    lookupClock.start();
+    lookupDeadline = new QTimer(this);
+    lookupDeadline->setSingleShot(true);
+    connect(lookupDeadline, &QTimer::timeout, this, &Reader::update);
     opening = new QTimer(this);
     opening->setSingleShot(true);
     connect(opening, &QTimer::timeout, this, &Reader::update);
@@ -182,6 +186,16 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     cachedPage = false;
     if (page == "home") ++discoveryPage;
     expanded.clear();
+    gapActions.clear();
+    requestedGap.clear();
+    lookupDeadline->stop();
+    missingSince.clear();
+    exhausted.clear();
+    if (page == "thread") {
+        visitOrder.removeOne(argument);
+        visitOrder.append(argument);
+        if (visitOrder.size() > 24) visits.remove(visitOrder.takeFirst());
+    }
     mode = page;
     target = argument;
     if (!ref.relays.isEmpty() || !ref.author.isEmpty()) {
@@ -239,6 +253,9 @@ void Reader::stop() {
     delivery->close();
     deletions.close();
     threads = {};
+    visits.clear();
+    visitOrder.clear();
+    lookupDeadline->stop();
     account.clear();
     cache.clear();
     relayBook = {};
@@ -716,9 +733,21 @@ void Reader::update() {
         if (previous.isEmpty() || newer(event, cache.value(previous)))
             latestVersion.insert(event.address, event.id);
     }
-    const auto parentId = [&](const Nostr::Event &e) {
-        return latestVersion.value(e.parentAddress, e.parent);
-    };
+    // Resolve addressable parents before joining replies. A hidden or deleted
+    // version is a boundary only when no visible replacement exists.
+    auto versions = latestVersion;
+    for (const auto &event : std::as_const(cache)) {
+        if (event.address.isEmpty() || latestVersion.contains(event.address)) continue;
+        const auto previous = versions.value(event.address);
+        if (previous.isEmpty() || newer(event, cache.value(previous))) versions.insert(event.address, event.id);
+    }
+    QHash<QString, QString> parents;
+    for (const auto &event : std::as_const(cache)) {
+        if (event.kind != 1 && event.kind != 1111 && event.kind != 1244) continue;
+        const auto parent = event.parentAddress.isEmpty() ? event.parent
+            : versions.value(event.parentAddress, event.parentAddress);
+        if (!parent.isEmpty()) parents.insert(event.id, parent);
+    }
     const bool profile = mode == "profile" || (mode != "thread" && mode != "search" && Nostr::isId(target));
     const auto belongs = [&](const Nostr::Event &e) {
         const auto includes = [&](const QString &key) { return profile ? key == target : following.contains(key); };
@@ -741,8 +770,7 @@ void Reader::update() {
         if (e.kind == 9735) engagement[e.zap.value("id").toString()].append(&e);
         if (e.kind == 0)
             profiles.insert(e.author, QJsonDocument::fromJson(e.text.toUtf8()).object());
-        if ((e.kind == 1 || e.kind == 1111 || e.kind == 1244) && !parentId(e).isEmpty())
-            replies[parentId(e)] << e;
+        if (parents.contains(e.id)) replies[parents.value(e.id)] << e;
     }
     QHash<QString, QJsonArray> filters;
 
@@ -794,52 +822,10 @@ void Reader::update() {
 
     QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
     QString threadId;
+    QHash<QString, QVariantMap> threadRows;
+    QHash<QUrl, QSet<QString>> special;
     if (mode == "thread") {
-        threadId = target;
-        if (!Nostr::isId(target)) {
-            threadId = latestVersion.value(target);
-            filters.insert("address", {QJsonObject{
-                {"kinds", QJsonArray{target.section(':', 0, 0).toInt()}},
-                {"authors", QJsonArray{target.section(':', 1, 1)}},
-                {"#d", QJsonArray{target.section(':', 2)}}, {"limit", 1}}});
-        }
-        QString id = threadId;
-        QSet<QString> visited;
-        while (!id.isEmpty() && !visited.contains(id) && visited.size() < 32) {
-            visited.insert(id);
-            if (!cache.contains(id)) {
-                if (!cacheError)
-                    filters.insert(id, {QJsonObject{{"ids", QJsonArray{id}}}});
-                break;
-            }
-            const auto e = cache.value(id);
-            if (hidden.contains(id) || !Content::displayable(e))
-                break;
-            visible.prepend(e);
-            id = parentId(e);
-        }
-        QJsonArray ids{threadId};
-        if (cache.contains(threadId) && !cache.value(threadId).root.isEmpty())
-            ids.append(cache.value(threadId).root);
-        QJsonArray children{QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", ids}, {"limit", 320}}};
-        const auto scope = cache.value(threadId);
-        const auto address = scope.address.isEmpty() ? scope.rootAddress : scope.address;
-        if (!address.isEmpty())
-            children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {"#a", QJsonArray{address}}, {"limit", 320}});
-        if (!threadId.isEmpty()) filters.insert("children", children);
-        auto appendChildren = [&](auto &&self, const QString &parent) -> void {
-            auto children = replies.value(parent);
-            std::sort(children.begin(), children.end(), [](const auto &a, const auto &b) { return newer(b, a); });
-            for (const auto &e : std::as_const(children)) {
-                if (visited.contains(e.id) || visible.size() >= 320)
-                    continue;
-                visited.insert(e.id);
-                visible.append(e);
-                self(self, e.id);
-            }
-        };
-        if (cache.contains(threadId) && !hidden.contains(threadId))
-            appendChildren(appendChildren, threadId);
+        threadId = projectThread(versions, parents, hidden, deleted, muted, visible, threadRows, filters, special);
     } else {
         if (profile) authors = {target};
         if (mode == "home" || mode == "profile") {
@@ -1024,7 +1010,6 @@ void Reader::update() {
     std::stable_sort(polls.begin(), polls.end(), [this](int a, int b) {
         return qAbs(a - focus) < qAbs(b - focus);
     });
-    QHash<QUrl, QSet<QString>> special;
     if (mode == "recipes") special[QUrl("wss://pantry.zap.cooking")] = {"feed", "older"};
     if (mode == "apps" || (mode == "thread" && target.startsWith("32267:")))
         special[QUrl("wss://relay.zapstore.dev")] = mode == "apps" ? QSet<QString>{"feed", "older"} : QSet<QString>{"address"};
@@ -1048,7 +1033,13 @@ void Reader::update() {
     QSet<QString> publicDirectory;
     QJsonArray reactionTargets, bookmarkTargets;
     for (const auto &e : std::as_const(visible)) {
+        const auto attributes = threadRows.value(e.id);
+        if (attributes.contains("gap")) {
+            items.append(attributes);
+            continue;
+        }
         auto item = row(e);
+        item.insert(attributes);
         if (!e.zap.isEmpty() || e.kind == 7 || e.kind == 6 || e.kind == 16)
             item["saved"] = saved.contains(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
         if (mode == "notifications") {
@@ -1289,7 +1280,7 @@ void Reader::focusIndex(int index) {
     if (index < 0 || index == focus) return;
     const bool newWindow = index / activityStep != focus / activityStep;
     focus = index;
-    if ((trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
+    if ((mode == "thread" || trackingPolls || newWindow) && !batch->isActive()) batch->start(100);
 }
 
 void Reader::more(qint64 oldest) {

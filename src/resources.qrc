@@ -48,6 +48,7 @@
         <file>icons/copy.svg</file>
         <file>icons/emoji.svg</file>
         <file>icons/expand.svg</file>
+        <file>icons/eye.svg</file>
         <file>icons/feature-request.svg</file>
         <file>icons/fullscreen.svg</file>
         <file>icons/hashtag.svg</file>
@@ -84,10 +85,13 @@
         <file>icons/settings.svg</file>
         <file>icons/storage.svg</file>
         <file>icons/sync.svg</file>
+        <file>icons/thread-more.svg</file>
+        <file>icons/trash.svg</file>
         <file>icons/unlock.svg</file>
         <file>icons/video.svg</file>
         <file>icons/voice.svg</file>
         <file>icons/volume.svg</file>
         <file>icons/wallet.svg</file>
+        <file>icons/warning.svg</file>
     </qresource>
 </RCC>

@@ -922,6 +922,12 @@ ApplicationWindow {
                         height: gap.revealed && gap.cached ? cachedText.implicitHeight + 16 : 0
                         visible: height > 0
                         clip: true
+                        onHeightChanged: if (gap.revealed && win.keyboard && list.currentIndex === gap.host.index)
+                            Qt.callLater(keepVisible)
+                        function keepVisible() {
+                            if (gap.revealed && list.currentIndex === gap.host.index)
+                                list.positionViewAtIndex(gap.host.index, ListView.Contain)
+                        }
                         Behavior on height { enabled: win.animate; NumberAnimation { duration: 180 } }
                         Column {
                             id: cachedText
@@ -974,7 +980,7 @@ ApplicationWindow {
                     }
                     Rectangle {
                         visible: !!cell.note.railBelow || more.visible
-                        x: 40; y: 58
+                        x: 40; y: cell.focusNote ? content.y + actions.y + actions.height : 58
                         width: 2
                         height: Math.max(0, (more.visible ? more.y : parent.height) - y)
                         color: win.rail
