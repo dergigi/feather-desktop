@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.8] - 2026-12-13
+
+### Changed
+
+- When you submit an issue or report an account, the send button shows a spinner. The issue author or your mute choice stays visible while you wait for approval.
+
 ## [0.111.7] - 2026-12-13
 
 ### Changed
@@ -1222,7 +1228,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.7...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.8...HEAD
+[0.111.8]: https://github.com/dergigi/feather-desktop/compare/v0.111.7...v0.111.8
 [0.111.7]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...v0.111.7
 [0.111.6]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...v0.111.6
 [0.111.5]: https://github.com/dergigi/feather-desktop/compare/v0.111.4...v0.111.5
