@@ -1377,6 +1377,7 @@ ApplicationWindow {
 
     component ArticleHeader: Item {
         id: byline
+        required property ListView viewport
         required property var note
         required property string token
         required property Item delegateItem
@@ -1398,7 +1399,7 @@ ApplicationWindow {
                 person: byline.note
                 PersonTap { token: byline.token; person: byline.note; onOpen: win.go("profile", byline.note.author) }
             }
-            PersonStrip { id: strip; token: byline.token; person: byline.note }
+            PersonStrip { id: strip; viewport: byline.viewport; token: byline.token; person: byline.note }
             Text {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -1419,7 +1420,7 @@ ApplicationWindow {
             LanguageButton { row: byline.note; showing: byline.translated; visible: active && !byline.embedded }
             ReadingTime { minutes: byline.note.minutes || 0; tint: win.muted }
             NoteTimestamp {
-                viewport: list
+                viewport: byline.viewport
                 delegateItem: byline.delegateItem
                 foreground: win.reading
                 seconds: byline.note.time || 0
@@ -1432,6 +1433,7 @@ ApplicationWindow {
     component ReaderQuote: QuoteCard {
         accent: win.blue
         id: quote
+        required property ListView viewport
         carousel: !!entry.expandedQuote && preferences.carousel
         rememberedUrl: win.photoSelections[entry.id] || ""
         galleryNote: gallery.note.id || ""
@@ -1450,6 +1452,7 @@ ApplicationWindow {
         onOpenGallery: url => win.quoteAlbum(entry, ownerToken, url)
         onCopied: win.notify(qsTr("Copied"))
         articleHeading: ArticleHeader {
+            viewport: quote.viewport
             note: quote.entry
             token: quote.ownerToken + "/" + quote.entry.id
             delegateItem: quote.delegateItem
@@ -1468,7 +1471,7 @@ ApplicationWindow {
                     onOpen: win.go("profile", quote.entry.author)
                 }
             }
-            PersonStrip { token: parent.token; person: quote.entry }
+            PersonStrip { viewport: quote.viewport; token: parent.token; person: quote.entry }
             Text {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
@@ -1484,7 +1487,7 @@ ApplicationWindow {
                 }
             }
             NoteTimestamp {
-                viewport: list
+                viewport: quote.viewport
                 delegateItem: quote.delegateItem
                 foreground: win.reading
                 seconds: quote.entry.time || 0
@@ -1531,6 +1534,7 @@ ApplicationWindow {
 
     component PersonStrip: Row {
         id: strip
+        required property ListView viewport
         required property var person
         required property string token
         property bool alert: false
@@ -1538,7 +1542,7 @@ ApplicationWindow {
         property int diameter: profile ? 56 : 36
         readonly property color subdued: theme.light ? "#ffdad6" : "#643033"
         readonly property bool own: win.canDelete(person)
-        visible: win.actionsFor === token && (own || win.eligible(person))
+        visible: viewport === win.list && win.actionsFor === token && (own || win.eligible(person))
         function registerControls() {
             if (visible) win.personControls = strip
             else if (win.personControls === strip) win.personControls = null
@@ -1601,6 +1605,7 @@ ApplicationWindow {
 
     component SocialButton: IconButton {
         id: social
+        required property ListView viewport
         required property Item row
         property string progress: ""
         required property bool pending
@@ -1617,7 +1622,7 @@ ApplicationWindow {
                 badge: true
                 progress: social.progress
                 row: social.row
-                viewport: list
+                viewport: social.viewport
                 publishing: social.publishing
                 foreground: win.reading
                 tint: win.muted
@@ -2603,6 +2608,7 @@ ApplicationWindow {
                             }
                         }
                         PersonStrip {
+                            viewport: list
                             profile: true
                             person: lane.view.profile
                             token: lane.profileToken
@@ -2657,7 +2663,7 @@ ApplicationWindow {
                             }
                         }
                         Row {
-                            visible: lane.profilePage && win.actionsFor !== lane.profileToken
+                            visible: lane.profilePage && (!lane.selected || win.actionsFor !== lane.profileToken)
                             ProfileAction {
                                 visible: win.isMuted(lane.view.target)
                                 hint: qsTr("Muted account")
@@ -2757,6 +2763,7 @@ ApplicationWindow {
                                 Component {
                                     id: bioCard
                                     ReaderQuote {
+                                        viewport: list
                                         ownerToken: section.bioKey
                                         entry: biography.cards[section.part.quote] || ({})
                                         delegateItem: list.headerItem
@@ -2801,7 +2808,7 @@ ApplicationWindow {
                         : note.person ? personDelegate : note.gap === "repost" || note.gap === "bookmarks" ? referenceDelegate
                         : note.gap && list.count === 1 && lane.view.mode === "thread" && ["missing", "hidden"].includes(note.gap)
                             ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && lane.expandedId !== note.id
-                            && win.actionsFor !== note.id ? projectDelegate : postDelegate
+                            && (!lane.selected || win.actionsFor !== note.id) ? projectDelegate : postDelegate
                     Component {
                         id: projectDelegate
                         Column {
@@ -2883,7 +2890,7 @@ ApplicationWindow {
                                 width: parent.width
                                 person: threadDelegate.note.directory || ({})
                                 identityDetails: verification
-                                current: threadDelegate.ListView.isCurrentItem
+                                current: lane.selected && threadDelegate.ListView.isCurrentItem
                                 readonly property real rowTop: threadDelegate.y + y - list.contentY
                                 exposed: win.reading && rowTop < list.height && rowTop + height > list.cover
                                 onClicked: {
@@ -2918,6 +2925,7 @@ ApplicationWindow {
                                 people: threadDelegate.note.reposters || []
                             }
                             ReaderQuote {
+                                viewport: list
                                 x: 24
                                 width: parent.width - 48
                                 delegateItem: threadDelegate
@@ -2925,7 +2933,7 @@ ApplicationWindow {
                                 id: referenceCard
                                 bookmark: threadDelegate.note.gap === "bookmarks"
                                 entry: threadDelegate.note.reference || threadDelegate.note.quotes?.[0] || ({})
-                                selected: threadDelegate.ListView.isCurrentItem
+                                selected: lane.selected && threadDelegate.ListView.isCurrentItem
                                 Accessible.description: entry.browser ? qsTr("Open in browser")
                                     : threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
                             }
@@ -3139,7 +3147,7 @@ ApplicationWindow {
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
                     readonly property bool appCard: !!note.catalog?.app && lane.view.mode !== "thread"
-                        && lane.expandedId !== note.id && win.actionsFor !== note.id
+                        && lane.expandedId !== note.id && (!lane.selected || win.actionsFor !== note.id)
                     readonly property bool articleDetail: note.kind === 30023 && focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     property var selectedEditor: null
@@ -3187,10 +3195,10 @@ ApplicationWindow {
                             viewport: list
                             delegateItem: cell.host
                             foreground: win.reading
-                            expanded: win.actionsFor === cell.note.id && win.eligible(cell.note)
+                            expanded: lane.selected && win.actionsFor === cell.note.id && win.eligible(cell.note)
                             onReveal: win.togglePerson(cell.note.id, cell.note)
                             controls: Component {
-                                PersonStrip { token: cell.note.id; person: cell.note; alert: true }
+                                PersonStrip { viewport: list; token: cell.note.id; person: cell.note; alert: true }
                             }
                             onActivate: {
                                 if (win.actionsFor) { win.actionsFor = ""; return }
@@ -3266,6 +3274,7 @@ ApplicationWindow {
                             width: tile.width - cell.avatarInset
                             active: cell.article
                             sourceComponent: ArticleHeader {
+                                viewport: list
                                 note: cell.note
                                 token: cell.note.id
                                 delegateItem: cell.host
@@ -3314,6 +3323,7 @@ ApplicationWindow {
                             active: cell.articleDetail
                             visible: active
                             sourceComponent: ArticleHeader {
+                                viewport: list
                                 note: cell.note
                                 token: cell.note.id
                                 delegateItem: cell.host
@@ -3332,7 +3342,7 @@ ApplicationWindow {
                                 person: cell.note
                                 PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
-                            PersonStrip { token: cell.note.id; person: cell.note }
+                            PersonStrip { viewport: list; token: cell.note.id; person: cell.note }
                             Text {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -3654,7 +3664,7 @@ ApplicationWindow {
                             onContextRequested: (editor, link) => cell.context(cell.note, editor, link)
                             onCopied: win.notify(qsTr("Copied"))
                             mentions: cell.note.mentions || ({})
-                            selected: cell.host.ListView.isCurrentItem
+                            selected: lane.selected && cell.host.ListView.isCurrentItem
                             controller: playback
                             onActivated: {
                                 list.currentIndex = cell.index
@@ -3701,13 +3711,14 @@ ApplicationWindow {
                         Component {
                             id: quoteFactory
                             ReaderQuote {
+                                viewport: list
                                 delegateItem: cell.host
                                 ownerToken: cell.note.id
                                 readonly property var hostLoader: parent
                                 entry: hostLoader?.entry || ({})
                                 translated: entry.zapTarget && translations.revision && entry.id ? translations.text(entry.id) : ""
                                 footer: entry.zapTarget && win.canAct(cell.actionPost) ? actionFactory : null
-                                selected: cell.host.ListView.isCurrentItem
+                                selected: lane.selected && cell.host.ListView.isCurrentItem
                                 onTextSelected: (row, editor) => cell.selectText(row, editor)
                                 onContextHandled: cell.contextHandled = true
                                 onContextRequested: (row, editor, link) => cell.context(row, editor, link)
@@ -3730,7 +3741,7 @@ ApplicationWindow {
                             sourceComponent: VoiceNote {
                                 note: cell.note
                                 controller: playback
-                                selected: cell.host.ListView.isCurrentItem
+                                selected: lane.selected && cell.host.ListView.isCurrentItem
                                 compact: !cell.focusNote
                                 unit: win.unit
                                 onGallery: url => body.gallery(url)
@@ -3806,7 +3817,7 @@ ApplicationWindow {
                                         avatar: cell.note.avatar ? backend.imageSource(cell.note.avatar) : ""
                                         poster: backend.imageSource(slot.block.poster || "")
                                         controller: playback
-                                        selected: cell.host.ListView.isCurrentItem
+                                        selected: lane.selected && cell.host.ListView.isCurrentItem
                                     }
                                 }
                             }
@@ -3892,6 +3903,7 @@ ApplicationWindow {
                                     ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
                                     Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
                                     SocialButton {
+                                        viewport: list
                                         row: cell.host
                                         progress: account.pending("repost", barActions.post.id) ? qsTr("Waiting for approval") : ""
                                         pending: !!progress || !!barActions.post.pendingRepost
@@ -3952,6 +3964,7 @@ ApplicationWindow {
                                     anchors.bottom: parent.bottom
                                     spacing: 2
                                     SocialButton {
+                                        viewport: list
                                         row: cell.host
                                         progress: account.pending("reaction", barActions.post.id) ? qsTr("Waiting for approval") : ""
                                         pending: !!progress || !!barActions.post.pendingReaction
