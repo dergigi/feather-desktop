@@ -3052,6 +3052,7 @@ ApplicationWindow {
                         ["Ctrl+Shift+N", qsTr("Reopen draft")],
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],
+                        ["Ctrl+R / Ctrl+O", qsTr("In wallet setup, scan a QR code or open an image")],
                         ["D", qsTr("Show or hide note details")],
                         ["Alt+← / →", qsTr("Previous / next relay in details")],
                         ["Alt+Y", qsTr("Copy selected relay address")],

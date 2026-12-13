@@ -61,6 +61,7 @@
         <file>VideoGestures.qml</file>
         <file>VoiceNote.qml</file>
         <file>WalletPanel.qml</file>
+        <file>WalletScanner.qml</file>
         <file>WelcomeFlight.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
@@ -125,6 +126,7 @@
         <file>icons/previous.svg</file>
         <file>icons/project.svg</file>
         <file>icons/proof-of-work.svg</file>
+        <file>icons/qr-scan.svg</file>
         <file>icons/recipe.svg</file>
         <file>icons/report-flag.svg</file>
         <file>icons/repost.svg</file>

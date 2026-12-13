@@ -44,7 +44,11 @@ Item {
     property bool awaitingBridge: false
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
-    onPubkeyChanged: postDeletion.session(pubkey)
+    onPubkeyChanged: {
+        qrScanner.stop()
+        if (mode === "wallet") secret.clear()
+        postDeletion.session(pubkey)
+    }
     signal actionNotice(string message, bool warning, string details)
     readonly property bool paying: tasks.zaps.length > 0
     function pending(lane, id) { return tasks.pending(lane, id) }
@@ -379,6 +383,21 @@ Item {
         onActivated: self.submit()
     }
 
+    WalletScanner {
+        id: qrScanner
+        available: sheet.visible && self.mode === "wallet" && !!self.pubkey && !self.busy
+        preview: !!self.bridge?.preview
+        onWarning: message => {
+            if (message) secret.clear()
+            self.message = message
+        }
+        onFilled: link => {
+            self.message = qsTr("Wallet link ready. Press Enter to connect.")
+            secret.text = link
+            secret.forceActiveFocus()
+        }
+    }
+
     readonly property bool pickingEmoji: !!fullPicker.picker?.visible
     Loader {
         id: fullPicker
@@ -470,9 +489,10 @@ Item {
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
         padding: compactReaction ? 12 : 22
-        closePolicy: self.pickingEmoji || editor.pickingGif ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        closePolicy: self.pickingEmoji || editor.pickingGif || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
+            qrScanner.stop()
             if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
                 self.bridge.send({action: "cancel"})
                 self.awaitingBridge = false
@@ -672,7 +692,9 @@ Item {
                 visible: !self.code && !self.preparingQr && (self.mode === "login" || self.mode === "wallet")
                 placeholderText: self.mode === "login" ? "bunker://" : "nostr+walletconnect://"
                 echoMode: TextInput.Password
-                enabled: !self.busy
+                onTextEdited: if (self.mode === "wallet") self.message = ""
+                inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                enabled: !self.busy && !qrScanner.scanning
                 onAccepted: self.submit()
             }
             CheckBox {
@@ -764,6 +786,26 @@ Item {
                     Accessible.name: qsTr("Settings")
                     onClicked: { sheet.close(); self.viewSettings() }
                 }
+                ToolButton {
+                    visible: self.mode === "wallet"
+                    enabled: qrScanner.ready
+                    icon.source: "qrc:/icons/qr-scan.svg"
+                    icon.color: self.blue
+                    Accessible.name: qsTr("Scan wallet QR code")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name + " (Ctrl+R)"
+                    onClicked: qrScanner.startCamera()
+                }
+                ToolButton {
+                    visible: self.mode === "wallet"
+                    enabled: qrScanner.ready
+                    icon.source: "qrc:/icons/photo.svg"
+                    icon.color: self.blue
+                    Accessible.name: qsTr("Open wallet QR image")
+                    ToolTip.visible: hovered
+                    ToolTip.text: Accessible.name + " (Ctrl+O)"
+                    onClicked: qrScanner.chooseImage()
+                }
                 Button {
                     visible: self.mode === "balance"
                     enabled: !self.paying
@@ -783,7 +825,7 @@ Item {
                 Item { Layout.fillWidth: true }
                 Button {
                     highlighted: true
-                    enabled: self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
+                    enabled: self.mode === "login" || self.mode === "wallet" ? !qrScanner.scanning && secret.text.trim().length > 0
                         : self.mode === "react" ? !!self.emoji
                         : self.mode === "review" ? !!self.review.token
                         : self.mode !== "zap" || picker.valid
