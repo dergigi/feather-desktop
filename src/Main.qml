@@ -4664,143 +4664,17 @@ ApplicationWindow {
     Sheet {
         id: help
         objectName: "help"
-        height: Math.min(win.height - 36, keys.implicitHeight + 44)
-        Flickable {
-            anchors.fill: parent
-            clip: true
-            contentHeight: keys.height
-            ScrollBar.vertical: ScrollBar {}
-            Column {
-                id: keys
-                width: parent.width
-                spacing: 10
-                Label { text: qsTr("Keyboard shortcuts"); font.bold: true; bottomPadding: 8 }
-                Repeater {
-                    model: [
-                        ["Ctrl+← / →", qsTr("Previous / next column")],
-                        ["J ↓  /  K ↑", qsTr("Next / previous note")],
-                        ["Space / ⇧ Space", qsTr("Page down / up")],
-                        ["G / ⇧ G", qsTr("First / last note")],
-                        ["L → Enter", qsTr("Open thread")],
-                        ["X / ⇧ X", qsTr("Expand or collapse note / bio")],
-                        ["Ctrl+Shift+O", qsTr("Quoted posts in biography")],
-                        ["Alt+↑", qsTr("Open the parent post or web page")],
-                        [".", qsTr("Load earlier posts or more replies")],
-                        ["Enter", qsTr("Toggle cached text of a deleted post")],
-                        ["H ← Esc ⌫", qsTr("Back")],
-                        ["⇧ T", qsTr("Cycle timestamp format")],
-                        ["Ctrl+T", qsTr("Translate a note or selection offline")],
-                        ["O", qsTr("Open attested note or first quote")],
-                        ["Shift+O", qsTr("Choose a quoted post")],
-                        ["P / M", qsTr("Author / photo")],
-                        ["⇧ I", qsTr("Profile verification details")],
-                        ["Alt+I", qsTr("Inspect a selected identity")],
-                        ["⇧ W / ⇧ Z", qsTr("Profile website / copy Lightning address")],
-                        ["Home", qsTr("Return to Posts at your reading position")],
-                        ["Shift+Home", qsTr("Return to the post that opened the thread")],
-                        ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
-                        ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
-                        ["[  /  ]", qsTr("Previous / next feed")],
-                        ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
-                        ["C", qsTr("Carousel / stacked photos")],
-                        ["Shift+← / →", qsTr("Previous / next carousel photo")],
-                        ["← → / Enter / L", qsTr("Select photo / gallery / thread")],
-                        ["← / →   + / −", qsTr("Gallery navigation / zoom")],
-                        ["H J K L / 0", qsTr("Pan photo / reset zoom")],
-                        ["S / Shift+S", qsTr("Save photo / save all photos")],
-                        ["Ctrl+C / Y / O", qsTr("Copy photo file / copy link / open in browser")],
-                        ["P / D / R", qsTr("Photo author / background / retry")],
-                        ["A", qsTr("Show image description in gallery")],
-                        ["Space / Alt+M", qsTr("Gallery controls / more actions")],
-                        ["Ctrl+Space", qsTr("Play or pause")],
-                        ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
-                        ["Ctrl+Shift+M", qsTr("Open compact player")],
-                        ["Alt+H", qsTr("React to the audio post with 🧡")],
-                        ["F / U", qsTr("Fullscreen / sound")],
-                        ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
-                        ["Shift+↑ ↓", qsTr("Video or gallery brightness")],
-                        ["C / X", qsTr("Subtitles / speed in fullscreen")],
-                        ["A / Shift+C / Shift+X", qsTr("Choose audio, subtitles or speed")],
-                        ["H", qsTr("Show or hide fullscreen controls")],
-                        ["S / Ctrl+C / Y", qsTr("Save video / copy file / copy URL")],
-                        ["Alt+O", qsTr("Open photo or fullscreen video in another app")],
-                        ["Alt+1…9", qsTr("Choose poll options")],
-                        ["Alt+Enter / Alt+V", qsTr("Vote / see voters")],
-                        ["B", qsTr("Toggle local bookmark")],
-                        ["Y / ⇧ Y", qsTr("Copy note / author link")],
-                        ["Ctrl+R", qsTr("Refresh")],
-                        ["Alt+D", qsTr("Reader status and connection details")],
-                        ["Alt+M", qsTr("Thread or profile actions")],
-                        ["Ctrl+Shift+S", qsTr("Share a note, profile, photo or video")],
-                        ["Alt+L", qsTr("Copy share link")],
-                        ["Ctrl+Shift+Y", qsTr("Copy thread reference or npub")],
-                        ["Alt+O", qsTr("Open in another Nostr app")],
-                        ["N / R", qsTr("New note / reply")],
-                        ["Ctrl+N", qsTr("Open regular note draft")],
-                        ["Shift+Q", qsTr("Quote post")],
-                        ["Ctrl+O", qsTr("Attach photos or video")],
-                        ["Ctrl+U", qsTr("Upload attachments while writing")],
-                        ["Ctrl+V", qsTr("Paste a Nostr link, image or files")],
-                        ["Ctrl+G", qsTr("Add a GIF while writing")],
-                        ["Ctrl+M", qsTr("Open profile pictures or preview draft attachments")],
-                        ["← → / Delete", qsTr("Change preview / remove from draft")],
-                        ["Space / U / Shift+← →", qsTr("Play or pause / mute / seek in preview")],
-                        ["Ctrl+Enter", qsTr("Send draft")],
-                        ["Ctrl+Shift+N", qsTr("Reopen draft")],
-                        ["T", qsTr("Repost / undo repost")],
-                        ["W", qsTr("Wallet")],
-                        ["Ctrl+R / Ctrl+O", qsTr("In wallet setup, scan a QR code or open an image")],
-                        ["D", qsTr("Show or hide note details")],
-                        ["Alt+← / →", qsTr("Previous / next relay in details")],
-                        ["Alt+A", qsTr("Open the client shown in details")],
-                        ["Alt+Y", qsTr("Copy selected relay address")],
-                        ["E", qsTr("Note activity · 1–4 to switch tabs")],
-                        ["V", qsTr("React with 🧡 / remove latest reaction")],
-                        ["Ctrl+⇧ V / T", qsTr("Review reaction / repost")],
-                        ["Z", account.quickGrant ? qsTr("Quick zap · 21 sats") : qsTr("Zap")],
-                        ["Ctrl+Shift+Z", qsTr("Choose zap amount")],
-                        ["Alt+S", qsTr("Select a zap recipient")],
-                        [";", qsTr("Choose reaction · 1–6")],
-                        ["⇧ V", qsTr("Search emoji")],
-                        ["Menu", qsTr("Post actions")],
-                        ["Delete", qsTr("Hold to request deletion of your post")],
-                        ["0", qsTr("Browse hashtags")],
-                        ["⇧ H / ⇧ P", qsTr("Matching hashtags / reposted by")],
-                        ["Ctrl+Tab / Ctrl+⇧ Tab", qsTr("Cycle feed tabs")],
-                        ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
-                        ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
-                        ["Alt+Z / W / G", qsTr("App listing / website / source")],
-                        ["Ctrl+0", qsTr("Projects")],
-                        ["O / Alt+P", qsTr("Highlight source / original author")],
-                        ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
-                        ["Ctrl+7", qsTr("Zap activity")],
-                        ["Ctrl+8  Ctrl+9", qsTr("Attestations and recipes")],
-                        ["Ctrl+F / Esc", qsTr("Search notifications / finish editing")],
-                        ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
-                        ["Ctrl+L", qsTr("Manage follows and mutes")],
-                        ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
-                        ["Ctrl+Z", qsTr("Undo a recent unfollow")],
-                        ["Alt+N", qsTr("Cycle notices")],
-                        ["Alt+Shift+N", qsTr("Pause or resume notice")],
-                        ["Alt+C", qsTr("Copy notice details")],
-                        ["Ctrl+I / I", qsTr("Feather tracker / current repository")],
-                        ["Ctrl+Shift+I", qsTr("Draft a bug report")],
-                        ["Alt+0 / 1 / 2", qsTr("All / open / closed issues")],
-                        ["Ctrl+↓", qsTr("Load 100 more issues")],
-                        ["Shift+A", qsTr("Show account actions")],
-                        ["Shift+R", qsTr("Report account")],
-                        ["Shift+M", qsTr("Mute selected words or author")],
-                        ["A / Ctrl+,", qsTr("Account / settings")],
-                        ["? / Q", qsTr("Shortcuts / quit")]
-                    ]
-                    delegate: RowLayout {
-                        required property var modelData
-                        width: keys.width
-                        Label { Layout.preferredWidth: 138; text: modelData[0]; color: win.blue; font.bold: true }
-                        Label { Layout.fillWidth: true; text: modelData[1]; wrapMode: Text.Wrap }
-                    }
-                }
-            }
+        width: Math.min(win.width - 28, 768)
+        height: Math.min(win.height - 36, 720)
+        padding: 0
+        onOpened: guide.start()
+        contentItem: ShortcutGuide {
+            id: guide
+            quickZap: !!account.quickGrant
+            ink: win.ink
+            muted: win.muted
+            accent: win.blue
+            onDismiss: help.close()
         }
     }
     Album {

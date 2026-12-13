@@ -80,6 +80,7 @@
         <file>RightClick.qml</file>
         <file>Search.qml</file>
         <file>ShareInbox.qml</file>
+        <file>ShortcutGuide.qml</file>
         <file>SignerFlight.qml</file>
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
