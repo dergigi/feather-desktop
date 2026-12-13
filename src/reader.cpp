@@ -272,12 +272,19 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
     if (refresh) {
         if (argument.isEmpty() || page == "notifications") feedDiscovery->stop();
-        if (page == "thread") pool->clearRequests();
-        else pool->refreshFeed();
+        const bool profile = page != "thread" && page != "search" && Nostr::isId(argument);
+        pool->refreshFeed(page == "thread" ? argument : QString(),
+                          profile ? relayBook.lists().value(argument).write : QList<QUrl>{});
     }
     topicDiscovery->stop();
     if (!refresh && argument.startsWith('#') && page != "search") topicDiscovery->start(250);
-    if (!mode.isEmpty() && limit > 80) {
+    refreshing = refresh && page != "lookup" && page != "saved" && page != "search";
+    if (refreshing) {
+        // Explicit refresh returns to the recent window. A normal Back
+        // navigation keeps the larger page that held the saved anchor.
+        pageLimits.remove(mode + "/" + target);
+        recentPages.removeOne(mode + "/" + target);
+    } else if (!mode.isEmpty() && limit > 80) {
         const auto key = mode + "/" + target;
         recentPages.removeOne(key);
         recentPages.append(key);
@@ -290,7 +297,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     lastBoundary = visibleBoundary = 0;
     cachedPage = false;
     if (!refresh && page == "home") ++discoveryPage;
-    expanded.clear();
+    if (!refresh) expanded.clear();
     gapActions.clear();
     requestedGap.clear();
     lookupDeadline->stop();
@@ -316,7 +323,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         pointers.insert(target, ref);
         if (pointerOrder.size() > 24) pointers.remove(pointerOrder.takeFirst());
     }
-    focus = 0;
+    if (!refresh || page != "thread") focus = 0;
     limit = pageLimits.value(mode + "/" + target, mode == "home" && target.isEmpty() ? HomeFeed::window : 80);
     if (mode == "repository") {
         limit = target.section('/', 1, 1).toInt();
@@ -1925,8 +1932,17 @@ void Reader::update() {
         static const QRegularExpression lightning(R"(\A[a-zA-Z0-9._+-]{1,128}@[a-zA-Z0-9.-]{1,253}\z)");
         if (lightning.match(address).hasMatch()) header["lightning"] = address;
     }
-    if (!items.isEmpty() || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))
-        || (active && !pool->loadingFeed() && !profileSweep->loadingFeed())) opening->stop();
+    if (refreshing) {
+        const auto thread = mode == "thread" ? target : QString();
+        if (!opening->isActive() || (active && !pool->loadingSelection(thread) && !profileSweep->loadingFeed())) {
+            opening->stop();
+            refreshing = false;
+        }
+    } else if (!items.isEmpty() || mode == "lookup" || mode == "saved" || (mode == "search" && !target.startsWith('#'))
+               || (active && !pool->loadingFeed() && !profileSweep->loadingFeed())) {
+        opening->stop();
+    }
+    header["refreshing"] = refreshing;
     if (!repository.isEmpty()) {
         QStringList writes;
         for (const auto &relay : issues.writeRelays(repository)) writes.append(relay.toString());

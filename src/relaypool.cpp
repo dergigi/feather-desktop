@@ -12,7 +12,7 @@ void send(QWebSocket *socket, const QJsonArray &message) {
 }
 
 bool isFeed(const QString &name) {
-    return name == "feed" || name.startsWith("feed/batch-") || name == "notifications" || name == "topics"
+    return name == "feed" || name == "children" || name.startsWith("feed/batch-") || name == "notifications" || name == "topics"
         || name.startsWith("podcast-") || name.startsWith("zaps-");
 }
 }
@@ -77,6 +77,13 @@ bool RelayPool::online(const QList<QUrl> &urls) const {
 bool RelayPool::awaiting(const QString &name) const {
     return std::any_of(initial.cbegin(), initial.cend(), [&](const auto &entry) {
         return entry.second == name || (name == "feed" && entry.second.startsWith("feed/batch-"));
+    });
+}
+
+bool RelayPool::loadingSelection(const QString &thread) const {
+    // Background identity and quote lookups can outlive a timeline refresh.
+    return std::any_of(initial.cbegin(), initial.cend(), [&](const auto &entry) {
+        return isFeed(entry.second) || (!thread.isEmpty() && (entry.second == thread || entry.second == "address"));
     });
 }
 
@@ -178,7 +185,7 @@ void RelayPool::receive(const QUrl &url, const QString &message) {
     if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
         emit ended(url, sub);
         if (history.remove({url, sub}) && history.isEmpty()) emit changed();
-        if (initial.remove({url, sub}) && (initial.isEmpty() || sub.size() == 64 || sub == "address"
+        if (initial.remove({url, sub}) && (initial.isEmpty() || (isFeed(sub) && !loadingSelection()) || sub.size() == 64 || sub == "address"
             || sub.startsWith("parent-"))) emit changed();
     }
     if (wire.at(0) == "CLOSED") {
@@ -204,22 +211,20 @@ void RelayPool::pauseDiscovery() {
     }
 }
 
-void RelayPool::refreshFeed() {
-    // Reader supplies the current filters on its next reconcile, including
-    // anything that changed while the user was reading. Keep exact lookups,
-    // metadata, engagement and other independent subscriptions alive.
+void RelayPool::refreshFeed(const QString &thread, const QList<QUrl> &profileWriters) {
+    // Retry only the viewed profile's advertised writers. Keep the normal
+    // cooldown on unrelated routes and the public-address check on every dial.
+    for (const auto &url : profileWriters) cooldown.remove(url);
+    // Reconcile will issue fresh wire IDs even if the filters did not change.
+    // Refreshing one thread should not restart all account and quote lookups.
+    const auto selected = [&](const QString &name) {
+        return isFeed(name) || (!thread.isEmpty() &&
+            (name == thread || name == "address" || name == "deletions"));
+    };
     for (auto it = requests.begin(); it != requests.end(); ++it) {
         const auto previous = it.value();
-        if (it->removeIf([](auto filter) { return isFeed(filter.key()); }))
+        if (it->removeIf([&](auto filter) { return selected(filter.key()); }))
             sync(it.key(), previous, it.value());
     }
-    initial.removeIf([](const auto &entry) { return isFeed(entry.second); });
-}
-
-void RelayPool::clearRequests() {
-    for (auto it = requests.cbegin(); it != requests.cend(); ++it)
-        sync(it.key(), it.value(), {});
-    requests.clear();
-    history.clear();
-    initial.clear();
+    initial.removeIf([&](const auto &entry) { return selected(entry.second); });
 }

@@ -17,8 +17,8 @@ public:
     void reconcile(const Routes &routes);
     void reset();
     void pauseDiscovery();
-    void refreshFeed();
-    void clearRequests();
+    void refreshFeed(const QString &thread, const QList<QUrl> &profileWriters);
+    bool loadingSelection(const QString &thread = {}) const;
     bool awaiting(const QString &name) const;
     bool loadingFeed() const { return !initial.isEmpty(); }
     bool loadingHistory() const { return !history.isEmpty(); }

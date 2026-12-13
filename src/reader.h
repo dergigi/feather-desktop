@@ -140,7 +140,7 @@ private:
     ReportDelivery *reports;
     QTimer *discovery, *topicDiscovery, *historyDeadline, *opening, *suspend;
     qint64 lastBoundary = 0, visibleBoundary = 0;
-    bool cachedPage = false;
+    bool cachedPage = false, refreshing = false;
     QList<QUrl> base;
     int seedOffset = 0;
     bool foundPersonal = false;
