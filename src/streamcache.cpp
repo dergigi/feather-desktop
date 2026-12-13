@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "streamcache.h"
 #include "streamformat.h"
 #include "hlsplayback.h"
@@ -423,6 +424,7 @@ signals:
     void captionChanged(int request, QString text, bool failed);
     void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live, int duration);
+    void recordingIndex(int token, QList<int> starts);
     void playable(int token, std::shared_ptr<ProgressiveFile> file, int request = 0, int offset = 0);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);
@@ -844,8 +846,10 @@ private:
         job->inputs.reset();
         cancelRange(job);
         if (!job->hls && job->growing) job->growing->finish();
+        const auto starts = job->hls && job->suffix == "ts" ? job->hls->segmentStarts() : QList<int>{};
         for (int id : std::as_const(job->tokens)) {
             discardSeek(id);
+            if (!starts.isEmpty()) emit recordingIndex(id, starts);
             if (job->hls || !job->growing || job->localOnly.contains(id))
                 emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             if (waiting.contains(id)) enqueue(waiting.take(id));
@@ -1141,6 +1145,9 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(worker, &StreamWorker::subtitleOptions, this, &StreamCache::subtitleOptions);
     connect(worker, &StreamWorker::captionChanged, this, &StreamCache::captionChanged);
     connect(worker, &StreamWorker::soundtracks, this, &StreamCache::soundtracks);
+    connect(worker, &StreamWorker::recordingIndex, this, [this](int id, const QList<int> &starts) {
+        if (active.contains(id)) segmentStarts.insert(id, starts);
+    });
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);
     connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file, int request, int offset) {
         if (!active.contains(id) || seeks.value(id) != request) return;
@@ -1237,6 +1244,15 @@ bool StreamCache::attach(int id, QObject *object) {
     return true;
 }
 
+// MPEG-TS has no seek index. Start just before the segment's first
+// keyframe so Qt can decode the picture as well as the sound on handoff.
+int StreamCache::decoderStart(int id, int position) const {
+    const auto starts = segmentStarts.value(id);
+    const auto next = std::upper_bound(starts.cbegin(), starts.cend(), position);
+    if (next == starts.cbegin()) return position;
+    return qMax(0, *(next - 1) - 500);
+}
+
 void StreamCache::seekRecording(int id, int position, bool nextBoundary) {
     if (!active.contains(id)) return;
     if (auto device = devices.take(id)) device->cancel();
@@ -1259,6 +1275,7 @@ void StreamCache::waitForFile(int id) {
 void StreamCache::release(int id) {
     seeks.remove(id);
     active.remove(id);
+    segmentStarts.remove(id);
     streams.remove(id);
     if (auto device = devices.take(id)) device->cancel();
     cancelExport(id);

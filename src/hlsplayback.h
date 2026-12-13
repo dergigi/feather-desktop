@@ -2,6 +2,7 @@
 
 #include "hls.h"
 #include <QDeadlineTimer>
+#include <climits>
 
 // Worker-local cursor. A playlist is control data only. The decoder sees
 // complete media segments, never a manifest or its network locations.
@@ -25,6 +26,17 @@ public:
     Soundtracks tracks;
     bool soundtrack = false, captions = false;
     qint64 edgeMs() const;
+    QList<int> segmentStarts() const {
+        QList<int> starts;
+        qint64 time = 0;
+        for (const auto &part : recording) {
+            if (part.init) continue;
+            if (time > INT_MAX) return {};
+            starts.append(int(time));
+            time += part.durationMs;
+        }
+        return starts;
+    }
     bool startAt(const Playback &source, qint64 position, bool nextBoundary = false);
     void seekCaptions(qint64 position);
     qint64 elapsedMs = 0;

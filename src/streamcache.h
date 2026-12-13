@@ -24,6 +24,7 @@ public:
     Q_INVOKABLE void prefetch(QString account, QStringList sources);
     Q_INVOKABLE bool attach(int token, QObject *player);
     Q_INVOKABLE void seekRecording(int token, int position, bool nextBoundary = false);
+    Q_INVOKABLE int decoderStart(int token, int position) const;
     Q_INVOKABLE void waitForFile(int token);
     Q_INVOKABLE int acquire(QString account, QString source);
     Q_INVOKABLE int selectCaption(int token, int index, int position);
@@ -58,6 +59,7 @@ private:
     int budgetMiB = 512;
     QSet<int> active;
     QHash<int, int> seeks;
+    QHash<int, QList<int>> segmentStarts;
     QHash<int, std::shared_ptr<ProgressiveFile>> streams;
     QHash<int, QPointer<ProgressiveDevice>> devices;
     StreamWorker *worker;

@@ -43,6 +43,7 @@ Item {
     property bool segmented: false
     property int recordingDuration: 0
     property int recordingBase: 0
+    property bool recordingTail: false
     property bool live: false
     property bool promoted: false
     property bool restoreSound: false
@@ -93,6 +94,7 @@ Item {
         error = ""
         fraction = 0
         live = segmented = false
+        recordingTail = false
         recordingBase = recordingDuration = 0
         restoreSound = !!history?.audible
         leasedUrl = sourceUrl
@@ -108,7 +110,8 @@ Item {
     function resume() {
         if (audioOnly || (restoreSound && !controller.audible)) controller.listen(self)
         restoreSound = false
-        if (player?.started) player.play()
+        if (completedRecording) openRecording()
+        else if (player?.started) player.play()
     }
     function stop(clearError = true) {
         if (!token) return
@@ -134,6 +137,7 @@ Item {
     }
     function playerFailed(view) {
         if (!token || error || view !== player) return
+        if (completedRecording) { openRecording(); return }
         if (file.toString() || live) { error = qsTr("Can't play this clip"); return }
         // Some containers need a trailer before they can open. Keep the
         // download and the resume point, then try the completed file once.
@@ -195,12 +199,23 @@ Item {
         if (level === 0) controller.audible = null
         indicator(level ? "volume" : "mute", Math.round(level * 100) + "%")
     }
+    // A paused frame can outlive its sequential device. Keep it on screen
+    // until the next seek or play instead of replacing it with a blank player.
+    readonly property bool completedRecording: segmented && !!file.toString()
+    function openRecording() {
+        movie.active = false
+        segmented = false
+        recordingTail = false
+        recordingBase = recordingDuration = 0
+        movie.active = true
+    }
     function seekTo(ms) {
         if (!token || (!recordingDuration && !player?.seekable)) return
         pendingOffset = -1
         position = Math.round(Math.max(0, Math.min(ms, recordingDuration || player.duration)))
         if (pendingDuration) prepareSegment()
-        if (recordingDuration) {
+        if (completedRecording || (file.toString() && streamCache.decoderStart(token, position) < position)) openRecording()
+        else if (recordingDuration) {
             streamCache.seekRecording(token, position)
             movie.active = false
         } else player.seek(position)
@@ -255,6 +270,7 @@ Item {
         live = pendingLive
         segmented = !local.toString()
         recordingDuration = segmented ? pendingDuration : 0
+        recordingTail = segmented
         recordingBase = recordingDuration ? pendingOffset : 0
         fraction = segmented ? trackPercent / 100 : 1
         cancelTrack()
@@ -383,8 +399,8 @@ Item {
             }
             if (id !== self.token) return
             self.recordingBase = offset
-            self.position = offset
-            if (self.controller.sessionClip === self) self.controller.session?.seeked(offset)
+            // The first segment also has a valid base of zero.
+            self.recordingTail = true
         }
         function onAvailable(id, local, message) {
             if (id === self.pendingToken) {
@@ -403,19 +419,14 @@ Item {
             if (message) return
             // A recycled delegate can rejoin a recording before the download
             // finishes. Resume from its saved segment instead of frame zero.
-            if (self.recordingDuration && !local.toString() && self.position > 0 && !self.recordingBase) {
+            if (self.recordingDuration && !local.toString() && self.position > 0 && !self.recordingTail) {
                 self.seekTo(self.position)
                 return
             }
-            // The final cache file is seekable. Reopen at the position we
-            // reached while playing the first segments over a sequential device.
-            if (self.segmented && local.toString()) {
-                movie.active = false
-                self.segmented = false
-                self.recordingBase = self.recordingDuration = 0
-            }
             self.file = local
-            movie.active = true
+            if (self.completedRecording) {
+                if (!self.paused || !self.ready) self.openRecording()
+            } else movie.active = true
         }
         function onProgress(id, progress) {
             if (id === self.pendingToken) self.trackPercent = Math.floor(progress * 100)
