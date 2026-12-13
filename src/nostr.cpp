@@ -1,5 +1,6 @@
 #include "nostr.h"
 #include "content.h"
+#include "issues.h"
 #include "zapactivity.h"
 
 #include <QCryptographicHash>
@@ -40,6 +41,9 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
     QString first, last, lastHint, rootHint, addressHint;
     QSet<QString> quoted;
     const auto tags = o["tags"].toArray();
+    if (Issues::isStatus(e.kind) || e.kind == 1621 || e.kind == 30617) {
+        if (tags.size() > 5000 || o["content"].toString().size() > (e.kind == 1621 ? 262144 : 32768)) return {};
+    }
     if (e.kind == 1) {
         for (const auto &tag : tags)
             if (tag.toArray().at(0) == "q") quoted.insert(tag.toArray().at(1).toString());
@@ -61,6 +65,9 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
                 return {};
         const auto k = parts.at(0).toString(), value = parts.at(1).toString();
         if (k == "-") return {};
+        if (e.kind == 30617 && k == "d" && value.size() > 2048) return {};
+        if (Issues::isStatus(e.kind) && k == "e" && parts.at(3) == "root" && e.root.isEmpty() && isId(value))
+            e.root = value;
         const auto label = k.toLower();
         if (label == "content-warning" || label == "nsfw"
             || (label == "t" && (value.toLower() == "nsfw" || value.toLower() == "porn" || value.toLower() == "pornography"))
@@ -137,6 +144,7 @@ static Event verifyEvent(const QJsonObject &o, bool report) {
         }
     }
 
+    if (Issues::isStatus(e.kind) && e.root.isEmpty()) return {};
     if ((e.kind == 1018 || e.kind == 6 || e.kind == 16 || e.kind == 7) && !isId(e.parent)) return {};
     const auto hash = digest(o);
     if (hash.toHex() != e.id.toLatin1())
@@ -269,6 +277,14 @@ QString encodeBech32(QByteArray result, const QByteArray &data) {
 }
 
 Reference decode(QString text) {
+    if (text.startsWith("https://gitworkshop.dev/", Qt::CaseInsensitive)) {
+        const QUrl url(text, QUrl::StrictMode);
+        if (!url.isValid() || url.host() != "gitworkshop.dev" || url.port(443) != 443 || !url.userInfo().isEmpty())
+            return {};
+        const auto pointer = url.path().mid(1);
+        if (!pointer.startsWith("nevent1") && !pointer.startsWith("note1")) return {};
+        return decode(pointer);
+    }
     if (text.startsWith("https://attestr.xyz", Qt::CaseInsensitive)) {
         const QUrl url(text, QUrl::StrictMode);
         if (!url.isValid() || url.host() != "attestr.xyz" || url.port(443) != 443 || !url.userInfo().isEmpty()

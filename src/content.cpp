@@ -1,6 +1,7 @@
 #include "content.h"
 #include "catalog.h"
 #include "collections.h"
+#include "issues.h"
 #include "podcasts.h"
 
 #include <QRegularExpression>
@@ -80,7 +81,7 @@ bool displayable(const Nostr::Event &e) {
 }
 
 bool supported(int kind) {
-    return readable(kind) || accountList(kind) || kind == 0 || kind == 5 || kind == 6
+    return readable(kind) || Issues::isStatus(kind) || accountList(kind) || kind == 0 || kind == 5 || kind == 6
         || kind == 7 || kind == 16 || kind == 1018 || kind == 9734 || kind == 9735 || kind == 9321;
 }
 
@@ -181,6 +182,13 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
         {"address", e.address}, {"recipe", e.recipe}, {"minutes", e.minutes}};
     const auto &tags = e.tags;
     auto title = tags.value("title", tags.value("name", tags.value("subject")));
+    if (e.kind == 1621) {
+        data["issue"] = Issues::presentation(e);
+        data["title"] = tags.value("subject").trimmed().left(500);
+        if (detail) data["rich"] = markdown(e.text);
+        else data["text"] = e.text.left(1200).remove(QChar::ObjectReplacementCharacter);
+        return data;
+    }
     if (collection(e.kind)) {
         data["collection"] = Collections::presentation(e);
         data["text"] = "";
