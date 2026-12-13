@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-13
+
+### Added
+
+- In Settings, you can give Feather up to two minutes after quitting to deliver signed posts, replies, reactions, reposts and their undos. The option starts off for each account. Signing out still pauses delivery.
+
 ## [0.71.0] - 2026-12-13
 
 ### Added
@@ -783,7 +789,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/dergigi/feather-desktop/compare/v0.68.0...v0.69.0
