@@ -8,7 +8,7 @@ import { readSettings, saveChanges, syncSettings } from './settings.js'
 import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
-import { approve, connect, defaults, invite, note, resume } from './signer.js'
+import { approve, connect, defaults, hex, invite, note, now, resume } from './signer.js'
 import { checkPayment, history, reviewZap, sendZap } from './payments.js'
 import { parseWallet, details } from './wallet.js'
 
@@ -240,6 +240,20 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
   output({ sent: sent[action] || 'Published', event })
 }
 
+// Only sign the reviewed NIP-56 account report. Qt stores the verified
+// event before publication and reuses it if a relay acknowledgement is lost.
+async function signReport({ owner, target, reason, content }) {
+  const session = account
+  const allowed = ['spam', 'impersonation', 'nudity', 'profanity', 'malware', 'illegal', 'other']
+  if (!session || owner !== session.pubkey || target === owner || typeof target !== 'string'
+      || !hex.test(target) || !allowed.includes(reason) || typeof content !== 'string'
+      || content.length > (reason === 'other' && content.startsWith('AI slop\n\n') ? 1009 : 1000)
+      || /nsec1[a-z0-9]{58}|(?:bunker|nostr\+walletconnect|nostrconnect):\/\//i.test(content))
+    throw Error('Invalid report')
+  const event = await approve(session, { kind: 1984, created_at: now(), tags: [['p', target, reason]], content })
+  if (account === session) output({ report: { owner, target, event } })
+}
+
 const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
@@ -259,6 +273,15 @@ input.on('line', async line => {
       if (!old || event.created_at > old.created_at || (event.created_at === old.created_at && event.id < old.id))
         editing[kind] = event
     }
+    return
+  }
+  if (request.action === 'signReport') {
+    const { owner, target } = request
+    if (working) return output({ report: { owner, target, error: 'Signer busy. Try again.' } })
+    working = true
+    try { await signReport(request) }
+    catch { output({ report: { owner, target, error: 'Could not verify the signed report. Check your signer and try again.' } }) }
+    finally { working = false }
     return
   }
   if (working) return
