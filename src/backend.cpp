@@ -216,6 +216,12 @@ QVariantMap Backend::incomingLink(const QString &raw) const {
             {"profile", ref.profile}, {"key", ref.key}};
 }
 
+bool Backend::isSearchHashtag(const QString &query) const {
+    // Match the complete reader token. Legacy #[n] mentions are not tags.
+    if (!query.startsWith('#') || query.startsWith("#[") || query.size() > 129) return false;
+    return LinkLayout::tokens().match(query).capturedLength() == query.size();
+}
+
 void Backend::visit(QString view, QString target) {
     if (account.isEmpty())
         return;

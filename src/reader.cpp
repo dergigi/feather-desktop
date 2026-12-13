@@ -1738,8 +1738,8 @@ void Reader::update() {
                         entry["nip05"] = identityClaim(profiles.value(key));
                     }
                     item["person"] = key;
-                    item["directory"] = QVariantMap{{"people", true}, {"entries", QVariantList{entry}},
-                                                    {"title", heading ? group.value("title") : QVariant()}};
+                    item["directory"] = entry;
+                    if (heading) item["title"] = group.value("title");
                     heading = false;
                 } else {
                     auto card = embeds.bookmark(entry, nearby);

@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
     Q_INVOKABLE QString bookmarkLink(QString key, QString hint) const { return Nostr::bookmarkPointer(key, hint); }
     Q_INVOKABLE QVariantMap incomingLink(const QString &raw) const;
+    Q_INVOKABLE bool isSearchHashtag(const QString &query) const;
     Q_INVOKABLE bool isAddress(QString link) const {
         const auto ref = Nostr::decode(link);
         return !ref.address.isEmpty() || !ref.key.isEmpty();

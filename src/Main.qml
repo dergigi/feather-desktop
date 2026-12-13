@@ -2162,7 +2162,7 @@ ApplicationWindow {
                 // Main feeds share a bottom selector. Only the notifications
                 // filters and full-width tiles need an inset above the list.
                 readonly property bool inset: bar.floating && !page.gutters && !alerts.visible
-                    && ["photos", "apps", "zaps", "hashtags"].includes(backend.mode)
+                    && ["photos", "apps", "zaps", "hashtags", "people"].includes(backend.mode)
                 topMargin: alerts.visible ? alerts.height : !bar.floating || inset ? bar.height : 0
                 readonly property real startY: (headerItem?.y ?? originY) - topMargin
                 readonly property real travel: bar.height + (win.profilePage ? categories.height : 0)
@@ -2517,7 +2517,7 @@ ApplicationWindow {
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
                     sourceComponent: note.grid ? gridDelegate : note.tag ? topicDelegate
-                        : note.directory ? personDelegate : note.gap === "repost" || note.gap === "bookmarks" ? referenceDelegate
+                        : note.person ? personDelegate : note.gap === "repost" || note.gap === "bookmarks" ? referenceDelegate
                         : note.gap && list.count === 1 && backend.mode === "thread" && ["missing", "hidden"].includes(note.gap)
                             ? unavailableDelegate : note.gap ? gapDelegate : note.project && !note.notification && win.expandedId !== note.id
                             && win.actionsFor !== note.id ? projectDelegate : postDelegate
@@ -2586,22 +2586,28 @@ ApplicationWindow {
                     Component {
                         id: personDelegate
                         Column {
-                            topPadding: 8
-                            bottomPadding: 8
                             function activate() { win.go("profile", threadDelegate.note.person) }
-                            Collection {
-                                x: 16
-                                width: parent.width - 32
-                                collection: threadDelegate.note.directory || ({})
+                            Text {
+                                x: 24
+                                width: parent.width - 48
+                                visible: !!text
+                                topPadding: 12
+                                text: threadDelegate.note.title || ""
+                                textFormat: Text.PlainText
+                                color: win.ink
+                                font.weight: Font.DemiBold
+                                wrapMode: Text.Wrap
+                            }
+                            ProfileListRow {
+                                width: parent.width
+                                person: threadDelegate.note.directory || ({})
                                 identityDetails: verification
-                                foreground: win.reading
-                                outerTop: threadDelegate.y + y - list.contentY
-                                outerHeight: list.height
-                                covered: list.cover
-                                expanded: false
-                                onProfile: key => {
+                                current: threadDelegate.ListView.isCurrentItem
+                                readonly property real rowTop: threadDelegate.y + y - list.contentY
+                                exposed: win.reading && rowTop < list.height && rowTop + height > list.cover
+                                onClicked: {
                                     list.currentIndex = threadDelegate.index
-                                    win.go("profile", key)
+                                    win.go("profile", author)
                                 }
                             }
                         }

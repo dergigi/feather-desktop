@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
-import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
 
 FocusScope {
@@ -78,7 +77,9 @@ FocusScope {
     }
     function schedule() {
         cancel()
-        if (running && online) delay.restart()
+        // queryChanged can precede the dependent online binding. Check the
+        // current destination in lookup() after the debounce, before sending.
+        if (running && people && query.length >= 2) delay.restart()
     }
     function lookup() {
         if (!running || !online || field.inputMethodComposing) return
@@ -100,7 +101,9 @@ FocusScope {
             // pointers must not silently open an empty cached search.
             problem = ""
             if (query.startsWith("#")) {
-                if (/^#\S{1,128}$/.test(query)) { submit(query); return }
+                if (backend.isSearchHashtag(query)) submit(query)
+                else problem = qsTr("Enter one hashtag, such as #Madeira or #⭕.")
+                return
             } else if (/^https:/i.test(query)) {
                 if (backend.isAddress(query)) { submit(query); return }
             } else {
@@ -267,6 +270,16 @@ FocusScope {
             maximumLineCount: 3
             elide: Text.ElideRight
         }
+        ToolButton {
+            visible: sheet.current && !!profileSearch.error
+            Layout.alignment: Qt.AlignHCenter
+            text: qsTr("Retry")
+            icon.source: "qrc:/icons/sync.svg"
+            onClicked: {
+                field.forceActiveFocus()
+                sheet.lookup()
+            }
+        }
         Item { visible: !sheet.people; Layout.fillHeight: true }
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
@@ -286,89 +299,18 @@ FocusScope {
             ScrollBar.vertical: ScrollBar {}
             bottomMargin: sheet.feed ? 76 : 0
             model: sheet.matches
-            readonly property var selectedRow: currentItem
-            Shortcut {
-                sequence: "Alt+I"
-                enabled: sheet.visible && !sheet.identityDetails.visible && !!rows.selectedRow?.identity?.visible && rows.selectedRow.identity.exposed
-                onActivated: rows.selectedRow.identity.click()
-            }
-            delegate: ItemDelegate {
-                readonly property IdentityBadge identity: claimBadge
-                id: row
+            delegate: ProfileListRow {
                 required property var modelData
                 required property int index
-                readonly property bool following: !!backend.profile.following?.includes(modelData.author)
-                readonly property bool muted: sheet.mutedAccounts.includes(modelData.author)
                 width: rows.width - 8
-                height: Math.max(64, title.implicitHeight + 20)
-                padding: 12
-                focusPolicy: Qt.NoFocus
-                highlighted: rows.currentIndex === index
-                Accessible.name: [modelData.name, modelData.nip05, muted ? qsTr("Muted") : "",
-                    following ? qsTr("Following") : ""].filter(Boolean).join(", ")
-                Accessible.selected: highlighted
-                onClicked: sheet.choose(modelData.author)
-                background: Rectangle {
-                    radius: 14
-                    color: sheet.blue
-                    opacity: row.highlighted ? 0.16 : row.hovered ? 0.08 : 0
-                }
-                contentItem: RowLayout {
-                    spacing: 12
-                    Rectangle {
-                        implicitWidth: 40
-                        implicitHeight: 40
-                        radius: 20
-                        color: theme.light ? "#e5f4fe" : "#172d3a"
-                        Text {
-                            anchors.centerIn: parent
-                            text: row.modelData.name.slice(0, 1).toUpperCase()
-                            color: sheet.blue
-                            font.pixelSize: 17
-                        }
-                        AvatarPicture { url: row.modelData.avatar || "" }
-                    }
-                    ColumnLayout {
-                        id: title
-                        Layout.fillWidth: true
-                        spacing: 2
-                        Label {
-                            Layout.fillWidth: true
-                            text: row.modelData.name
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                            font.weight: Font.Medium
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: !!text
-                            text: claimBadge.label || (row.modelData.handle ? "@" + row.modelData.handle : "")
-                            color: sheet.muted
-                            font.pixelSize: 12
-                            textFormat: Text.PlainText
-                            elide: Text.ElideRight
-                        }
-                    }
-                    ControlsImpl.IconImage {
-                        visible: row.muted
-                        source: "qrc:/icons/muted-person.svg"
-                        color: theme.light ? "#a83838" : "#f1a4a4"
-                        sourceSize: Qt.size(20, 20)
-                    }
-                    IdentityBadge {
-                        id: claimBadge
-                        compact: true
-                        details: sheet.identityDetails
-                        claim: row.modelData.nip05 || ""
-                        author: row.modelData.author
-                        exposed: sheet.running && row.y + row.height > rows.contentY && row.y < rows.contentY + rows.height
-                    }
-                    ControlsImpl.IconImage {
-                        source: row.following ? "qrc:/icons/person-check.svg" : "qrc:/icons/person.svg"
-                        color: row.following ? sheet.blue : sheet.muted
-                        sourceSize: Qt.size(22, 22)
-                    }
-                }
+                horizontalPadding: sheet.feed ? 8 : 12
+                current: rows.currentIndex === index
+                highlighted: current
+                person: modelData
+                mutedAccount: sheet.mutedAccounts.includes(author)
+                identityDetails: sheet.identityDetails
+                exposed: sheet.running && y + height > rows.contentY && y < rows.contentY + rows.height
+                onClicked: sheet.choose(author)
             }
         }
     }

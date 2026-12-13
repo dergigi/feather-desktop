@@ -97,14 +97,6 @@ Item {
         maximumLength: 256
         selectByMouse: true
         Accessible.name: qsTr("Search notifications")
-        Label {
-            x: field.leftPadding
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !field.text && !field.inputMethodComposing
-            color: bar.muted
-            font.pixelSize: 13
-            text: qsTr("Search notifications")
-        }
         background: Rectangle {
             radius: 16
             color: theme.light ? "#f5fafd" : "#18232b"
