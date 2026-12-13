@@ -100,7 +100,7 @@ Feather asks for each post type separately so a busy timeline won’t bury a rar
 
 ## Return to Posts
 
-Photos and Videos always sit next to Posts. Other tabs appear as Feather finds matching notes. For example, Hashtags appears when the cache contains a visible tagged note from the past day. You can also press `0` to open Hashtags directly.
+Photos and Videos always sit next to Posts. Other tabs appear as Feather finds matching notes. Feather looks for hashtags from the past day and recipes from anyone, even if you follow nobody. It checks your reading relays and, for recipes, `pantry.zap.cooking` when a connection is free. Press `0` for Hashtags or `Ctrl+9` for Recipes.
 
 From a main feed, press `Home` or right-click a feed icon to pick up where you left off in Posts. This also works if you left a thread open in the Posts column. Press `G` to jump to the top. Click the Posts icon at the top of the feed to refresh.
 

@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.142.0] - 2026-12-13
+
+### Added
+
+- Hashtags and Recipes can now appear even when nobody you follow has posted either. All columns share the lookup. Your Posts feed stays the same.
+
 ## [0.141.2] - 2026-12-13
 
 ### Fixed
@@ -1610,7 +1616,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.141.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.142.0...HEAD
+[0.142.0]: https://github.com/dergigi/feather-desktop/compare/v0.141.2...v0.142.0
 [0.141.2]: https://github.com/dergigi/feather-desktop/compare/v0.141.1...v0.141.2
 [0.141.1]: https://github.com/dergigi/feather-desktop/compare/v0.141.0...v0.141.1
 [0.141.0]: https://github.com/dergigi/feather-desktop/compare/v0.140.0...v0.141.0
