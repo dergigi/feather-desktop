@@ -127,6 +127,16 @@ Your signer encrypts new mutes. A blue dot on your avatar means a list has priva
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. If another client changed the list, review the new version before trying again.
 
+## Account actions
+
+Press `Shift+A` or right-click an avatar to show account actions. On a notification you can mute or report the sender. In a post you can follow or report the author. Press `Esc` to dismiss the controls.
+
+A profile’s red mute icon shows that you’ve muted the account. Click it to reveal the controls, then click the mute button to unmute. In the Muted accounts list, select a row and hold `Space` or `Delete` for 800 ms. You can also hold the icon. If the signer or relays reject the change, Feather restores the previous state.
+
+**Reports are public.** Press `Shift+R` to review the account and choose a reason. Add an explanation if you want to. Check which account will sign, then click Send or press `Ctrl+Enter`. The optional mute happens only after a relay accepts the report.
+
+Feather keeps the last 32 signed reports per account on this device. If a relay doesn’t confirm delivery, send the same report again to reuse its signature. Changing the reason or explanation can create a new report.
+
 ## Search
 
 Press `/` or `Ctrl+F` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
@@ -145,6 +155,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Enter` on the eye | Show or hide cached text |
 | `Esc`, `H`, `←` or `Backspace` | Go back |
 | `Ctrl+L` | Manage follows, hashtags, mutes and sensitive content |
+| `Shift+A` / `Shift+R` | Show account actions / review a public report |
 | `Shift+F` / `Shift+M` | Follow or unfollow / mute selected text or an author |
 | `0` | Recent, profile or related hashtags |
 | `Shift+H` / `Shift+P` | Matching followed tags / people who reposted |

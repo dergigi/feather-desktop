@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-13
+
+### Added
+
+- Press `Shift+A` or right-click an avatar to show account actions. On a zap notification, the controls act on the sender.
+- Press `Shift+R` to review a public NIP-56 account report. Feather asks your signer only when you send it. You can retry an unconfirmed report with the same signed event.
+- Profiles now have shortcuts to copy the npub, open another Nostr app or copy a share link.
+
+### Changed
+
+- Muted accounts have a red indicator in search and on profiles. In the muted accounts list, hold the icon, `Space` or `Delete` for 800 ms to unmute.
+- Account mutes take effect while your signer and relays process the change. Feather rolls them back if the update fails.
+
 ## [0.15.0] - 2026-12-13
 
 ### Added
@@ -204,7 +217,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/dergigi/feather-desktop/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/dergigi/feather-desktop/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/dergigi/feather-desktop/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/dergigi/feather-desktop/compare/v0.12.0...v0.13.0
