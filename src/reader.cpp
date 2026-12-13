@@ -395,7 +395,7 @@ void Reader::stop() {
     delivery->close();
 }
 
-void Reader::shutdown(const QString &owner) {
+void Reader::shutdown(const QString &owner, bool retry) {
     if (owner.isEmpty() || owner != account) return stop();
     // The UI, signer and wallet are gone. Only the publisher and its
     // acknowledgement log should be active during the last window.
@@ -405,7 +405,7 @@ void Reader::shutdown(const QString &owner) {
     connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
         if (delivery->pending(id) && sources.record(id, url)) sources.flush();
     });
-    delivery->finishAfterClose();
+    if (!retry || !delivery->handOff(directory)) delivery->finishAfterClose();
     sources.close();
     delivery->close();
 }

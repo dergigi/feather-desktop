@@ -22,6 +22,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "delivery.h"
 #include "blocktime.h"
 #include "emojiindex.h"
 #include "media.h"
@@ -76,6 +77,11 @@ int main(int argc, char *argv[]) {
     // Keep all external activation arguments out of Qt's option parser.
     int qtArgc = 1;
     char *qtArgv[] = {argv[0], nullptr};
+    if (argc == 4 && QByteArrayView(argv[1]) == "--deliver") {
+        QCoreApplication worker(qtArgc, qtArgv);
+        worker.setApplicationName("feather-desktop");
+        return Delivery::runWorker(QString::fromLatin1(argv[2]), QString::fromLatin1(argv[3]));
+    }
     // A media shortcut never opens a reader or starts the signer bridge.
     if (argc >= 2 && QByteArrayView(argv[1]) == "--player") {
         QCoreApplication command(qtArgc, qtArgv);
@@ -83,7 +89,7 @@ int main(int argc, char *argv[]) {
     }
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.113.0");
+    app.setApplicationVersion("0.114.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

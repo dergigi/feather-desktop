@@ -59,7 +59,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(int albumTotal READ albumTotal NOTIFY exportingChanged)
     Q_PROPERTY(int albumPosition READ albumPosition NOTIFY exportingChanged)
-    Q_PROPERTY(bool finishDelivery READ finishDelivery WRITE setFinishDelivery NOTIFY changed)
+    Q_PROPERTY(int deliveryMode READ deliveryMode WRITE setDeliveryMode NOTIFY changed)
     Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
     Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
@@ -81,9 +81,9 @@ public:
     QString mode() const { return currentColumn()->mode(); }
     QString target() const { return currentColumn()->target(); }
     bool loggedIn() const { return !account.isEmpty(); }
-    bool finishDelivery() const { return finishOnClose; }
-    void setFinishDelivery(bool enabled);
-    void windowClosed() { if (finishOnClose) closingOwner = account; }
+    int deliveryMode() const { return afterQuit; }
+    void setDeliveryMode(int mode);
+    void windowClosed() { if (afterQuit) closingOwner = account; }
     bool sensitive() const { return allowSensitive; }
     void setSensitive(bool enabled);
     Q_INVOKABLE void previewWords(QString owner, QStringList additions, QStringList removals);
@@ -183,7 +183,7 @@ private:
     QString notificationFilter;
     QString account;
     QString closingOwner;
-    bool finishOnClose = false;
+    int afterQuit = 0;
     bool allowSensitive = false, connected = false, failed = false;
     quint64 reportSession = 0;
     int nextPreview = 0;

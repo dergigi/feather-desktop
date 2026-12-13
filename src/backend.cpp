@@ -65,7 +65,7 @@ Backend::Backend(QString path, QList<QUrl> urls)
 
 Backend::~Backend() {
     QMetaObject::invokeMethod(reader, [this] {
-        reader->shutdown(closingOwner == account ? closingOwner : QString{});
+        reader->shutdown(closingOwner == account ? closingOwner : QString{}, afterQuit == 2);
     }, Qt::BlockingQueuedConnection);
     thread.quit();
     thread.wait();
@@ -207,7 +207,10 @@ QString Backend::login(QString key, bool resume) {
         account = key;
         search.session(key);
         if (media) media->session(key);
-        finishOnClose = QSettings("dergigi", "feather-desktop").value("finishDelivery/" + key, false).toBool();
+        QSettings settings("dergigi", "feather-desktop");
+        const int previous = settings.value("finishDelivery/" + key, false).toBool() ? 1 : 0;
+        afterQuit = settings.value("deliveryMode/" + key, previous).toInt();
+        if (afterQuit < 0 || afterQuit > 2) afterQuit = 0;
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
         if (!resume) QFile::remove(sessionPath);
         else {
@@ -228,10 +231,13 @@ void Backend::saveReader(QString value) const {
         && file.write(bytes) == bytes.size()) file.commit();
 }
 
-void Backend::setFinishDelivery(bool enabled) {
-    if (!loggedIn() || finishOnClose == enabled) return;
-    finishOnClose = enabled;
-    QSettings("dergigi", "feather-desktop").setValue("finishDelivery/" + account, enabled);
+void Backend::setDeliveryMode(int mode) {
+    if (!loggedIn() || mode == afterQuit || mode < 0 || mode > 2) return;
+    afterQuit = mode;
+    QSettings settings("dergigi", "feather-desktop");
+    settings.setValue("deliveryMode/" + account, mode);
+    settings.remove("finishDelivery/" + account);
+    settings.sync();
     emit changed();
 }
 
@@ -243,7 +249,7 @@ void Backend::logout() {
     QMetaObject::invokeMethod(reader, &Reader::stop);
     account.clear();
     closingOwner.clear();
-    finishOnClose = false;
+    afterQuit = 0;
     const bool interrupted = exporting();
     photoExport = {};
     mentions.setProfiles({});

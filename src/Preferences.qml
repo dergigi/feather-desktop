@@ -145,12 +145,30 @@ Popup {
                 selected: sheet.state.proofOfWork
                 onChange: value => sheet.state.edit({proofOfWork: value})
             }
-            Toggle {
+            RowLayout {
                 visible: backend.loggedIn
-                glyph: "hourglass"
-                label: qsTr("Background delivery after quit (2 min)")
-                selected: backend.finishDelivery
-                onChange: value => backend.finishDelivery = value
+                Layout.fillWidth: true
+                spacing: 12
+                ActionIcon {
+                    glyph: "hourglass"
+                    label: deliveryLabel.text
+                    onClicked: deliveryChoice.popup.open()
+                }
+                Label {
+                    id: deliveryLabel
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("Delivery after quit")
+                    TapHandler { onTapped: deliveryChoice.popup.open() }
+                }
+                ComboBox {
+                    id: deliveryChoice
+                    Accessible.name: deliveryLabel.text
+                    model: [qsTr("Off"), qsTr("2 minutes"), qsTr("Until sent")]
+                    currentIndex: backend.deliveryMode
+                    onActivated: index => backend.deliveryMode = index
+                    implicitContentWidthPolicy: ComboBox.WidestText
+                }
             }
             Toggle {
                 glyph: "photo"

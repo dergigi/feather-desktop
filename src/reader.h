@@ -56,7 +56,7 @@ public:
     void focusIndex(int column, int serial, int index);
     void bookmark(QString id);
     void stop();
-    void shutdown(const QString &owner);
+    void shutdown(const QString &owner, bool retry);
     void watchAudio(const QString &owner, const QString &id);
     void inspectNote(QString id);
     void expandThread(QString id);
