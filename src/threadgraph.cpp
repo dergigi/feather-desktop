@@ -1,0 +1,183 @@
+#include "threadgraph.h"
+#include "content.h"
+#include <algorithm>
+
+namespace ThreadGraph {
+namespace {
+using Event = Nostr::Event;
+constexpr int MaxRows = 320;
+
+bool chronological(const Event *a, const Event *b) {
+    return a->time != b->time ? a->time < b->time : a->id < b->id;
+}
+
+bool openGap(const QString &reason) {
+    return reason == "earlier" || reason == "missing";
+}
+}
+
+Projection build(const QString &selected, const QHash<QString, Event> &cache,
+                 const QHash<QString, QString> &parents, const QSet<QString> &hidden,
+                 const QSet<QString> &deleted, int ancestorLimit,
+                 const QStringList &expanded, int focus) {
+    Projection out;
+    auto &rows = out.rows;
+    if (selected.isEmpty()) return out;
+    const auto lookup = [&](const QString &id) -> const Event * {
+        auto i = cache.constFind(id);
+        return i == cache.cend() ? nullptr : &i.value();
+    };
+    const auto gap = [&](const QString &id, const Event *child = nullptr) -> QString {
+        if (deleted.contains(id)) return "deleted";
+        if (hidden.contains(id)) return "hidden";
+        if (const auto *event = lookup(id))
+            return Content::displayable(*event) ? QString{} : QStringLiteral("unsupported");
+        bool known = false;
+        int kind = -1;
+        if (id.contains(':')) kind = id.section(':', 0, 0).toInt(&known);
+        else if (child) kind = child->parentKind.toInt(&known);
+        return known && !Content::readable(kind) ? "unsupported" : "missing";
+    };
+    const auto discover = [&](const QString &id) {
+        if (out.discover.size() < 12 && Nostr::isId(id) && !out.discover.contains(id))
+            out.discover.append(id);
+    };
+    const auto *note = lookup(selected);
+    const auto reason = gap(selected);
+    if (!reason.isEmpty()) {
+        rows.append(Row{selected, reason});
+        if (reason == "missing") discover(selected);
+        return out;
+    }
+    discover(selected);
+    QSet<QString> used;
+    ancestorLimit = std::clamp(ancestorLimit, 31, 255);
+    // Only the immediate-parent map can extend a chain. A root tag supplies
+    // context for an orphan, never an edge across its missing parent.
+    auto ancestry = [&](const Event *first, QList<const Event *> &chain) -> Row {
+        QSet<QString> seen;
+        for (auto *cursor = first; ; ) {
+            seen.insert(cursor->id);
+            chain.append(cursor);
+            const auto id = parents.value(cursor->id);
+            if (id.isEmpty() || used.contains(id)) return {};
+            if (seen.contains(id)) return {"cycle:" + cursor->id, "cycle"};
+            if (chain.size() > ancestorLimit && !deleted.contains(id) && !hidden.contains(id))
+                return {"earlier:" + cursor->id, "earlier"};
+            const auto why = gap(id, cursor);
+            if (!why.isEmpty()) return {id, why};
+            cursor = lookup(id);
+        }
+    };
+    auto append = [&](Row row, bool connect) {
+        if (connect && !rows.isEmpty()) {
+            rows.last().railBelow = true;
+            row.railAbove = true;
+        }
+        used.insert(row.id);
+        rows.append(row);
+    };
+    QList<const Event *> chain;
+    const auto boundary = ancestry(note, chain);
+    if (!boundary.id.isEmpty()) append(boundary, false);
+    bool connect = openGap(boundary.gap);
+    for (auto i = chain.crbegin(); i != chain.crend(); ++i) {
+        append({(*i)->id, {}}, connect);
+        connect = true;
+    }
+    const int firstReply = rows.size();
+    QHash<QString, QList<const Event *>> children;
+    QList<const Event *> orphans;
+    for (const auto &event : cache) {
+        if (used.contains(event.id) || (event.kind != 1 && event.kind != 1111 && event.kind != 1244)) continue;
+        const auto parent = parents.value(event.id);
+        if (parent.isEmpty()) continue;
+        children[parent].append(&event);
+        if (event.root == selected || (!note->address.isEmpty() && event.rootAddress == note->address))
+            orphans.append(&event);
+    }
+    for (auto i = children.begin(); i != children.end(); ++i) {
+        const auto *parent = lookup(i.key());
+        if (!parent) continue;
+        std::sort(i->begin(), i->end(), [&](const Event *a, const Event *b) {
+            const bool selfA = a->author == parent->author, selfB = b->author == parent->author;
+            return selfA != selfB ? selfA : chronological(a, b);
+        });
+    }
+    const auto recent = expanded.mid(std::max<qsizetype>(0, expanded.size() - 64));
+    const QSet<QString> opened(recent.cbegin(), recent.cend());
+    auto unshown = [&](const QString &id) -> const Event * {
+        for (auto child : children.value(id))
+            if (!used.contains(child->id)) return child;
+        return nullptr;
+    };
+    // Finish the connected preview before appending any expanded side branches.
+    // Row indices remain stable even when recursive appends reallocate the list.
+    auto branch = [&](auto &&self, const Event *next, bool join, int depth) -> void {
+        const int start = rows.size();
+        bool continuation = true;
+        int extended = 0;
+        while (next && rows.size() < MaxRows && !used.contains(next->id)) {
+            continuation &= next->author == note->author;
+            if (rows.size() - start >= std::max(extended, continuation ? 24 : 3)) break;
+            const auto why = gap(next->id);
+            append({next->id, why}, join && why.isEmpty());
+            if (!why.isEmpty()) break;
+            if (opened.contains(next->id)) extended = rows.size() - start + 3;
+            next = unshown(next->id);
+            join = true;
+        }
+        const int end = rows.size();
+        for (int i = start; i < end; ++i) {
+            if (!rows.at(i).gap.isEmpty()) continue;
+            const auto id = rows.at(i).id;
+            if (opened.contains(id) && depth < 31) {
+                for (auto child : children.value(id)) {
+                    if (rows.size() >= MaxRows) break;
+                    if (!used.contains(child->id)) self(self, child, false, depth + 1);
+                }
+            }
+            rows[i].moreBranch = unshown(id) != nullptr;
+        }
+    };
+    const bool root = parents.value(selected).isEmpty() && (note->kind == 1 || note->kind == 1222);
+    const auto direct = children.value(selected);
+    for (auto child : direct) {
+        if (rows.size() >= MaxRows) break;
+        if (!hidden.contains(child->id) && !deleted.contains(child->id))
+            branch(branch, child, root && rows.size() == firstReply, 0);
+    }
+    std::sort(orphans.begin(), orphans.end(), chronological);
+    int remaining = 12;
+    for (auto orphan : orphans) {
+        if (!remaining || rows.size() + 2 > MaxRows) break;
+        if (used.contains(orphan->id) || !gap(orphan->id).isEmpty()) continue;
+        --remaining;
+        chain.clear();
+        const auto broken = ancestry(orphan, chain);
+        if (broken.id.isEmpty() || used.contains(broken.id)) continue;
+        append(broken, false);
+        branch(branch, chain.last(), openGap(broken.gap), 0);
+    }
+    for (auto child : direct) {
+        if (rows.size() >= MaxRows) break;
+        if (!used.contains(child->id)) branch(branch, child, false, 0);
+    }
+
+    QSet<QString> replies;
+    for (int i = firstReply; i < rows.size(); ++i)
+        if (rows.at(i).gap.isEmpty()) replies.insert(rows.at(i).id);
+    for (int i = recent.size() - 1; i >= 0 && i >= recent.size() - 4; --i)
+        if (replies.contains(recent.at(i))) discover(recent.at(i));
+    focus = std::clamp(focus, 0, int(rows.size()) - 1);
+    for (int i = std::max(firstReply, focus - 3); i <= focus + 3 && i < rows.size(); ++i)
+        if (rows.at(i).gap.isEmpty()) discover(rows.at(i).id);
+    int initial = 6;
+    for (int i = firstReply; initial && i < rows.size(); ++i) {
+        if (!rows.at(i).gap.isEmpty()) continue;
+        discover(rows.at(i).id);
+        --initial;
+    }
+    return out;
+}
+}
