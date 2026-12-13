@@ -62,7 +62,56 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
 
 let plan, account, wallet, pool, pairing, upload, editing, working = false
 
+// One active list operation. Carry verified versions across consecutive edits
+// until the reader thread catches up. Never keep decrypted tags here.
+let listJob, winners = {}
+function mergeList(known, event) {
+  if (!event || !account || event.pubkey !== account.pubkey ||
+      ![3, 10000, 10002, 10015, 30000].includes(event.kind)) return
+  const old = known[event.kind]
+  if (!old || event.created_at > old.created_at || (event.created_at === old.created_at && event.id < old.id))
+    known[event.kind] = event
+}
+
+function cancelList() {
+  listJob?.abort()
+  listJob = null
+  editing = null
+}
+
+async function changeEntry({ owner, ticket, value }) {
+  const reply = data => output({ listEdit: { owner, ticket, ...data } })
+  if (!account || owner !== account.pubkey || !ticket) return reply({ error: 'Account changed.' })
+  if (editing) return reply({ wait: true })
+  const { kind, tag, target, add, allowCreate, known } = value
+  if (kind !== 3 && kind !== 10000) return reply({ error: 'Invalid list.' })
+  const controller = listJob = new AbortController()
+  editing = known
+  for (const event of Object.values(winners)) mergeList(known, event)
+  try {
+    const result = await editList({ pool, account, kind, tag, target, add, allowCreate, known,
+      signal: controller.signal,
+      onDiscovered(event) {
+        if (listJob !== controller || !event) return
+        mergeList(winners, event)
+        if (known[event.kind]?.id !== event.id) reply({ discovered: event })
+        mergeList(known, event)
+      }
+    })
+    if (listJob !== controller) return
+    mergeList(winners, result.event)
+    reply(result)
+  } catch (error) {
+    if (listJob === controller)
+      reply({ error: error.publicMessage || 'Could not confirm the change. Check your signer and relays.' })
+  } finally {
+    if (listJob === controller) cancelList()
+  }
+}
+
 function reset() {
+  cancelList()
+  winners = {}
   pendingSettings = null
   settingsRevision++
   plan = null
@@ -115,6 +164,7 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
     }
   }
   if (action === 'logout') {
+    cancelList()
     if (remember) {
       try { await keyring('clear') }
       catch { return output({ error: 'Unlock your keyring to remove the saved connection.' }) }
@@ -161,12 +211,15 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
       sent: saved ? 'Hashtags saved in your keyring' : 'List unlocked for this session' })
   }
   if (action === 'editList') {
+    if (editing) return output({ error: 'Another list is syncing. Try again shortly.' })
     const { kind, tag, target, add, allowCreate, known } = value
     editing = known
+    for (const event of Object.values(winners)) mergeList(known, event)
     try {
       const result = await editList({ pool, account, kind, tag, target, add, allowCreate, known })
       if (result.missing) return output({ missing: true })
       const { event, privateTags } = result
+      mergeList(winners, event)
       if (remember && kind === 10015 && account.session.interests && account.session.interests.id === known?.[10015]?.id)
         await rememberInterests(event, privateTags)
       return output({ event, unlocked: event?.id, privateTags: kind === 10015 && privateTags
@@ -294,15 +347,10 @@ input.on('line', async line => {
     return
   }
   if (request.action === 'cancelUpload') { upload?.abort(); return }
+  if (request.action === 'changeEntry') return changeEntry(request)
   // A relay may deliver a newer list while the signer is showing its approval prompt.
   if (request.action === 'listSnapshot') {
-    if (!editing) return
-    for (const [kind, event] of Object.entries(request.value)) {
-      if (!['3', '10000', '10002', '10015', '30000'].includes(kind) || event.pubkey !== account.pubkey) continue
-      const old = editing[kind]
-      if (!old || event.created_at > old.created_at || (event.created_at === old.created_at && event.id < old.id))
-        editing[kind] = event
-    }
+    if (editing) for (const event of Object.values(request.value)) mergeList(editing, event)
     return
   }
   if (request.action === 'cancelIssue' || request.action === 'cancelDeletion') {
