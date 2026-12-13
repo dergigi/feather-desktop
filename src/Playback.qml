@@ -8,6 +8,7 @@ Item {
     id: manager
     required property ListView viewport
     required property real cover
+    required property real bottomInset
     onCoverChanged: if (viewport) plan()
     required property bool suspended
     required property bool pickingApp
@@ -421,7 +422,7 @@ Item {
         z: 5
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 16
+        anchors.bottomMargin: manager.bottomInset + 16
         width: Math.min(444, parent.width - 144)
         height: 56
         radius: 28

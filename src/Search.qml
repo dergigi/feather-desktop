@@ -16,6 +16,7 @@ FocusScope {
     property string problem: ""
 
     property bool feed: false
+    property real accountSpace: 0
     required property bool foreground
     readonly property bool running: visible && foreground
     implicitHeight: people ? 530 : body.implicitHeight
@@ -187,6 +188,7 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             visible: !sheet.feed || !sheet.people
+            Layout.rightMargin: sheet.accountSpace
             SearchTab { onlineMode: true }
             Label { text: "Tab"; color: sheet.muted; font.pixelSize: 12 }
             SearchTab { onlineMode: false }
@@ -194,6 +196,7 @@ FocusScope {
         TextField {
             id: field
             objectName: "query"
+            Layout.rightMargin: sheet.accountSpace
             Layout.fillWidth: true
             implicitHeight: Math.max(52, contentHeight + 24)
             leftPadding: 48
@@ -281,6 +284,7 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             ScrollBar.vertical: ScrollBar {}
+            bottomMargin: sheet.feed ? 76 : 0
             model: sheet.matches
             readonly property var selectedRow: currentItem
             Shortcut {

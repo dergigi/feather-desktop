@@ -289,6 +289,14 @@ ApplicationWindow {
             // the selected row even if it was previously offscreen.
             if (list.currentItem && list.currentItem.y < Math.max(before, list.contentY) + list.cover)
                 list.contentY = Math.max(list.startY, list.currentItem.y - list.fullCover)
+            // Keep the entire selection frame above the floating controls
+            // whenever the selected row fits in the remaining viewport.
+            if (bar.floating && list.currentItem) {
+                const end = list.currentItem.y + list.currentItem.height
+                const needed = end - list.height + list.bottomMargin
+                const start = list.currentItem.y - list.cover
+                list.contentY = Math.max(list.contentY, Math.min(needed, start))
+            }
             list.followScroll(list.contentY - before)
         }
         if (i >= list.count-6) backend.more()
@@ -588,6 +596,7 @@ ApplicationWindow {
             videoRatios = next
         }
         cover: list.cover
+        bottomInset: bar.floating ? categories.height : 0
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
@@ -812,7 +821,7 @@ ApplicationWindow {
         id: keyboardTrash
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
+        anchors.bottomMargin: bar.floating ? 84 : 24
         z: 20
         actionKey: ""
         activeFocusOnTab: false
@@ -1454,6 +1463,7 @@ ApplicationWindow {
         }
         Item {
             id: page
+            readonly property bool gutters: win.width >= width + 140
             visible: backend.loggedIn
             width: Math.min(parent.width - 16, 704)
             anchors.horizontalCenter: parent.horizontalCenter
@@ -1473,7 +1483,7 @@ ApplicationWindow {
                     win.actionsFor = ""
                 }
                 width: parent.width
-                height: win.hashtag || win.tracker ? 120 : 76
+                height: win.hashtag || win.tracker ? 120 : floating ? 64 : 76
                 RowLayout {
                     visible: win.tracker
                     width: parent.width - 66
@@ -1562,11 +1572,11 @@ ApplicationWindow {
                     }
                 }
                 Image {
-                    visible: !win.history.length && !win.profilePage && backend.mode !== "thread"
+                    visible: !win.history.length && !win.profilePage && backend.mode !== "thread" && (!bar.floating || page.gutters)
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     anchors.left: parent.left
-                    anchors.leftMargin: 8
+                    anchors.leftMargin: bar.floating ? -54 : 8
                     source: "qrc:/feather-desktop.svg"
                     sourceSize: Qt.size(42,42)
                     Rectangle {
@@ -1583,7 +1593,9 @@ ApplicationWindow {
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
-                    visible: !!win.history.length || win.profilePage || backend.mode === "thread"
+                    anchors.left: parent.left
+                    anchors.leftMargin: bar.floating ? -54 : 0
+                    visible: (!bar.floating || page.gutters) && (!!win.history.length || win.profilePage || backend.mode === "thread")
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
@@ -1607,7 +1619,7 @@ ApplicationWindow {
                     id: toolbarActions
                     visible: !win.tracker
                     anchors.right: parent.right
-                    anchors.rightMargin: bar.floating ? 18 : 8
+                    anchors.rightMargin: bar.floating && page.gutters ? -58 : 8
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     spacing: 6
@@ -1624,7 +1636,7 @@ ApplicationWindow {
                         hint: qsTr("More reference actions (Alt+M)")
                         onClicked: win.referenceActions()
                     }
-                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > (bar.floating ? 510 : 488); onClicked: help.open() }
+                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: !bar.floating && page.width > 488; onClicked: help.open() }
                     IconButton {
                         visible: win.profilePage
                         glyph: "settings"
@@ -1684,7 +1696,7 @@ ApplicationWindow {
                 id: feedHint
                 z: 6
                 anchors.horizontalCenter: parent.horizontalCenter
-                y: categories.y + categories.height - 6
+                y: categories.y + 8 - height
                 readonly property bool eligible: !preferences.feedHintSeen && win.reading && bar.floating && bar.fraction === 1
                 visible: eligible && !hintDelay.running
                 Timer { id: hintDelay; interval: 700; running: feedHint.eligible }
@@ -1692,14 +1704,14 @@ ApplicationWindow {
                 Timer { interval: 5000; running: feedHint.visible; onTriggered: preferences.feedHintSeen = true }
                 surface: win.panel
                 ink: win.ink
-                pointsUp: true
+                pointsUp: false
                 centered: true
                 onClicked: preferences.feedHintSeen = true
             }
             Rectangle {
                 id: categories
                 width: parent.width
-                height: win.profilePage ? 64 : 76
+                height: win.profilePage || bar.floating ? 64 : 76
                 z: 4
                 visible: backend.mode !== "thread" && !win.tracker
                 property real lift: 0
@@ -1731,13 +1743,22 @@ ApplicationWindow {
                 readonly property real natural: list.headerItem
                     ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
                 y: win.profilePage ? Math.max(list.cover - height, natural)
-                    : bar.floating ? (Math.max(bar.fraction, lift) - 1) * height : bar.y
+                    : bar.floating ? page.height - Math.max(bar.fraction, lift) * height : bar.y
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    visible: bar.floating && !page.gutters && !!win.history.length
+                    glyph: "back"; hint: qsTr("Back"); tint: win.blue
+                    background: Rectangle { radius: height / 2; color: win.panel }
+                    onClicked: win.back()
+                }
                 FeedSelector {
                     id: selector
                     anchors.centerIn: parent
-                    color: Qt.alpha(win.panel, 0.96)
+                    color: Qt.alpha(win.panel, bar.floating ? 0.82 : 0.96)
                     tint: win.blue
-                    secondary: bar.floating ? win.ink : win.muted
+                    secondary: bar.floating ? win.blue : win.muted
                     page: win.lookup ? "search" : backend.mode
                     mainFeed: bar.floating
                     swiping: feedSwipe.active
@@ -1802,7 +1823,8 @@ ApplicationWindow {
                 id: alerts
                 visible: backend.mode === "notifications" && backend.loggedIn
                 width: parent.width
-                y: bar.fraction * bar.height
+                y: 0
+                accountSpace: page.gutters ? 0 : 60
                 z: 2
                 Rectangle { anchors.fill: parent; color: win.color; z: -1 }
                 mask: visible ? Number(backend.target) || 0 : 0
@@ -1817,17 +1839,21 @@ ApplicationWindow {
             ListView {
                 id: list
                 visible: !win.lookup
-                anchors.bottomMargin: win.width >= page.width + 140 ? 0 : 68
+                anchors.bottomMargin: page.gutters || bar.floating ? 0 : 68
                 objectName: "feed"
                 anchors.fill: parent
                 // Keep the viewport fixed. The scrollable inset lets a reader
                 // bar and the first row travel together, without charging the
                 // scroll distance twice or interrupting a flick on resize.
-                topMargin: bar.height + (alerts.visible ? alerts.height : 0)
+                // Main feeds share a bottom selector. Only the notifications
+                // filters and full-width tiles need an inset above the list.
+                readonly property bool inset: bar.floating && !page.gutters && !alerts.visible
+                    && ["photos", "apps", "zaps", "hashtags"].includes(backend.mode)
+                topMargin: alerts.visible ? alerts.height : !bar.floating || inset ? bar.height : 0
                 readonly property real startY: (headerItem?.y ?? originY) - topMargin
                 readonly property real travel: bar.height + (win.profilePage ? categories.height : 0)
-                readonly property real fullCover: travel + (alerts.visible ? alerts.height : 0)
-                readonly property real cover: travel * bar.fraction + (alerts.visible ? alerts.height : 0)
+                readonly property real fullCover: bar.floating ? (alerts.visible ? alerts.height : 0) : travel
+                readonly property real cover: bar.floating ? fullCover : travel * bar.fraction
                 clip: true
                 model: backend
                 cacheBuffer: 0
@@ -1865,7 +1891,7 @@ ApplicationWindow {
                 property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
-                bottomMargin: tailSpace
+                bottomMargin: bar.floating ? (page.gutters ? 76 : 144) : tailSpace
                 function setEntry(index, offset) {
                     entryIndex = index
                     entryId = index >= 0 ? backend.get(index).id : ""
@@ -2529,6 +2555,7 @@ ApplicationWindow {
                             win.openNote(cell.note)
                         }
                     }
+                    readonly property real avatarInset: bar.floating && !page.gutters && !list.inset && index === 0 ? 48 : 0
                     Column {
                         id: tile
                         x: 24; y: 20
@@ -2540,7 +2567,7 @@ ApplicationWindow {
                             people: cell.note.reposters || []
                         }
                         RowLayout {
-                            width: parent.width
+                            width: parent.width - cell.avatarInset
                             spacing: 10
                             Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) } }
                             PersonStrip { token: cell.note.id; person: cell.note }
@@ -2604,7 +2631,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             visible: !cell.note.zap && !win.tracker && !cell.appCard
-                            width: parent.width
+                            width: parent.width - cell.avatarInset
                             spacing: 12
                             Avatar {
                                 person: cell.note
@@ -3290,10 +3317,11 @@ ApplicationWindow {
                 foreground: win.active && win.clearReader && !win.introducing
                 identityDetails: verification
                 anchors.fill: parent
-                anchors.topMargin: bar.height + 8
+                anchors.topMargin: 8
+                accountSpace: page.gutters ? 0 : 48
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
-                anchors.bottomMargin: 12
+                anchors.bottomMargin: categories.height
                 onExternal: pointer => win.openExternalPointer(pointer)
                 onSubmit: query => win.go("search", query)
                 onProfile: key => win.go("profile", key)
@@ -3340,12 +3368,16 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 id: composeFab
-                anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
-                anchors.bottomMargin: 16
-                visible: !win.lookup && !win.tracker && !(win.profilePage && backend.target === account.pubkey)
-                opacity: list.moving ? 0 : 1
-                enabled: opacity > 0.5
-                Behavior on opacity { NumberAnimation { duration: win.animate ? 160 : 0 } }
+                anchors.rightMargin: page.gutters ? -62 : 12
+                anchors.bottomMargin: bar.floating ? 80 : 16
+                visible: !win.tracker && !(win.profilePage && backend.target === account.pubkey)
+                opacity: list.moving || selector.interacting ? (bar.floating ? 0.4 : 0) : 1
+                enabled: opacity > 0
+                background: Rectangle {
+                    radius: height / 2
+                    color: composeFab.hovered ? win.wash : win.panel
+                }
+                Behavior on opacity { NumberAnimation { duration: win.animate ? 180 : 0 } }
                 readonly property bool picture: !win.profilePage && backend.mode === "photos"
                 glyph: picture ? "photo" : "compose"
                 hint: picture ? qsTr("Post a photo") : qsTr("Write a note")
@@ -3378,7 +3410,7 @@ ApplicationWindow {
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: bar.floating ? 84 : 12
         width: Math.min(win.width - 148, 420)
         height: listStatus.implicitHeight + 16
         color: win.panel

@@ -7,6 +7,7 @@ import QtQuick.Controls.impl as ControlsImpl
 Item {
     id: bar
     required property int mask
+    required property real accountSpace
     required property Item searchHost
     readonly property real searchHeight: field.height + 8
     property alias query: field.text
@@ -40,8 +41,9 @@ Item {
 
     Row {
         anchors.horizontalCenter: parent.horizontalCenter
+        anchors.horizontalCenterOffset: -bar.accountSpace / 2
         y: 8
-        spacing: Math.max(0, Math.min(20, (bar.width - 304) / 5))
+        spacing: Math.max(0, Math.min(20, (bar.width - bar.accountSpace - 304) / 5))
         Repeater {
             model: bar.filters
             ToolButton {
