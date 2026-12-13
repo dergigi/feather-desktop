@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-13
+
+### Changed
+
+- Public bookmarks and people lists now show one entry per row. Use `J` and `K` to move through them. Press `Enter` to open a post or profile and `Shift+Enter` to see the source list.
+- Bookmarks show a preview of the post. If a post is missing, Feather can ask the relay listed alongside that bookmark.
+
+### Fixed
+
+- Embedded articles showed the cover twice.
+
 ## [0.86.0] - 2026-12-13
 
 ### Added
@@ -924,7 +935,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...HEAD
+[0.87.0]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/dergigi/feather-desktop/compare/v0.84.0...v0.85.0
 [0.84.0]: https://github.com/dergigi/feather-desktop/compare/v0.83.0...v0.84.0

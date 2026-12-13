@@ -330,7 +330,9 @@ Press `3` for notifications. These rows always show relative time, even if you u
 
 Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
 
-Open a profile and press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Feather reads the public references in each list. Press `Enter` to expand a list, then use the arrow keys and `Enter` to open an entry. Your own local saves are under `4`.
+Press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
+
+Feather reads up to 5,000 public entries per tab. Your local saves are under `4`.
 
 ## Zap activity
 
