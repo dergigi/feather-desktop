@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.9] - 2026-12-13
+
+### Fixed
+
+- Opening a `nostr:` link from another app takes you straight to the note, article or profile. You can leave Search, Settings or the gallery open when you click the link.
+- Feather saves your post or reply before opening the link. Press `Ctrl+Shift+N` to reopen the draft.
+
 ## [0.111.8] - 2026-12-13
 
 ### Changed
@@ -1228,7 +1235,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.8...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.9...HEAD
+[0.111.9]: https://github.com/dergigi/feather-desktop/compare/v0.111.8...v0.111.9
 [0.111.8]: https://github.com/dergigi/feather-desktop/compare/v0.111.7...v0.111.8
 [0.111.7]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...v0.111.7
 [0.111.6]: https://github.com/dergigi/feather-desktop/compare/v0.111.5...v0.111.6
