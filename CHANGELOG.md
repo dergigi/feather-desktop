@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.134.1] - 2026-12-13
+
+### Fixed
+
+- If a file can’t be prepared or all Blossom servers reject it, Feather still uploads files you added while you waited. The failed batch stays in your draft. Cancelling or declining the signer request stops the queue, including screenshots still being saved.
+
 ## [0.134.0] - 2026-12-13
 
 ### Added
@@ -1519,7 +1525,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.134.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.134.1...HEAD
+[0.134.1]: https://github.com/dergigi/feather-desktop/compare/v0.134.0...v0.134.1
 [0.134.0]: https://github.com/dergigi/feather-desktop/compare/v0.133.0...v0.134.0
 [0.133.0]: https://github.com/dergigi/feather-desktop/compare/v0.132.2...v0.133.0
 [0.132.2]: https://github.com/dergigi/feather-desktop/compare/v0.132.1...v0.132.2
