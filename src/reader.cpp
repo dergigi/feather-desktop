@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "documentlinks.h"
 #include "blossom.h"
 #include "photogrid.h"
 #include "hashtags.h"
@@ -1460,14 +1461,24 @@ void Reader::update() {
                 }
             }
         }
+        DocumentLinks links;
+        Nostr::Event document;
+        const bool markdown = item.value("markdown").toBool();
+        if (markdown) {
+            document = e;
+            links.scan(item, document);
+        }
+        const auto &source = markdown ? document : e;
         QVariantMap mentions;
-        for (auto it = e.mentions.cbegin(); it != e.mentions.cend(); ++it) {
+        for (auto it = source.mentions.cbegin(); it != source.mentions.cend(); ++it) {
             if (muted.contains(it.value())) continue;
             if (people.size() < 160 && !people.contains(it.value())) people.append(it.value());
             if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
         }
         item.insert("mentions", mentions);
-        item.insert("quotes", embeds.project(item, e, reactionTargets));
+        auto quotes = embeds.project(item, source, reactionTargets);
+        if (markdown) links.render(item, mentions, quotes);
+        item.insert("quotes", quotes);
         if (e.zap.isEmpty() && mode != "notifications")
             LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId
                 ? LinkLayout::View::Thread : LinkLayout::View::Feed);

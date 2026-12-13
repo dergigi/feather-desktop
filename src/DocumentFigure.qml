@@ -6,6 +6,8 @@ Item {
     required property var editor
     required property var controller
     required property int index
+    required property var card
+    required property Component builder
     readonly property var entry: editor.figures[index] || ({})
     readonly property rect cursor: {
         if (!editor.contentHeight || !editor.width || index >= editor.positions.length)
@@ -22,11 +24,25 @@ Item {
         const top = mapToItem(view.contentItem, 0, 0).y - view.contentY
         return top < view.height * 2 && top + height > -view.height
     }
-    Accessible.role: Accessible.Graphic
+    Loader {
+        id: quote
+        width: figure.width
+        y: 8
+        readonly property var entry: figure.card
+        active: !!entry && !!figure.builder
+        sourceComponent: figure.builder
+        function measure() {
+            if (entry && item) figure.editor.measureCard(entry.id, height)
+        }
+        onHeightChanged: Qt.callLater(measure)
+        onEntryChanged: Qt.callLater(measure)
+        onLoaded: Qt.callLater(measure)
+    }
+    Accessible.role: card ? Accessible.Grouping : Accessible.Graphic
     Accessible.name: entry.alt || entry.url || ""
     Rectangle {
         anchors.fill: parent
-        visible: picture.status !== Image.Ready || picture.implicitWidth <= 1
+        visible: !quote.active && (picture.status !== Image.Ready || picture.implicitWidth <= 1)
         color: theme.light ? "#e1f2fc" : "#203846"
         radius: 8
         Text {

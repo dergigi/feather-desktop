@@ -60,6 +60,11 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     if (event.kind == 31871) {
         result.insert(Content::presentation(event, false));
         attach(result, event, nested);
+    } else if (event.kind == 30023) {
+        const auto article = Content::presentation(event, false);
+        const auto title = article.value("title").toString();
+        const auto summary = article.value("text").toString();
+        result["text"] = title.isEmpty() ? summary : summary.isEmpty() ? title : title + "\n\n" + summary;
     } else if (Content::voice(event.kind) && !nested && !event.audio.isEmpty()) {
         result.insert(Content::presentation(event, false));
         result["text"] = result.value("title");
@@ -92,7 +97,9 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             continue;
         }
         const bool voice = Content::voice(cited->kind) && !cited->audio.isEmpty();
-        if (cited->kind != 1 && cited->kind != 31871 && !voice) continue;
+        const bool document = item.value("markdown").toBool() && Content::readable(cited->kind)
+            && !Content::collection(cited->kind);
+        if (cited->kind != 1 && cited->kind != 31871 && !voice && !document) continue;
         auto card = preview(*cited, key, false);
         card["token"] = it.key();
         previews.append(card);

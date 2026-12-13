@@ -126,7 +126,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
                 auto photos = note.value("photos").toStringList();
                 for (const auto &entry : note.value("figures").toList()) {
                     const auto url = entry.toMap().value("url").toString();
-                    if (!photos.contains(url)) photos.append(url);
+                    if (!url.isEmpty() && !photos.contains(url)) photos.append(url);
                 }
                 note["photos"] = photos;
             }

@@ -48,6 +48,7 @@
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
+        <file>QuoteCard.qml</file>
         <file>RecipeDetails.qml</file>
         <file>ReportSheet.qml</file>
         <file>Search.qml</file>

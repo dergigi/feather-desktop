@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "documentlinks.h"
 #include "hashtags.h"
 #include "content.h"
 #include "issues.h"
@@ -336,7 +337,17 @@ QVariantList Backend::translatedParts(const QVariantMap &row, const QString &tex
     if (text.isEmpty()) return row.value("parts").toList();
     if (row.contains("rich")) {
         const auto figures = row.value("figures").toList();
-        return {Content::markdown(text, &figures)};
+        auto part = Content::markdown(text, &figures);
+        if (row.value("markdown").toBool()) {
+            DocumentLinks links;
+            Nostr::Event translated;
+            translated.kind = row.value("kind").toInt();
+            translated.id = row.value("id").toString();
+            links.scan(part, translated);
+            auto cards = row.value("quotes").toList();
+            links.render(part, row.value("mentions").toMap(), cards, true);
+        }
+        return {part};
     }
 
     // Reuse signed emoji definitions, quotes and media. The translated copy

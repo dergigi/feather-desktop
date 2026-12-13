@@ -12,6 +12,8 @@ Column {
     required property bool selected
     required property real unit
     property var mentions: ({})
+    property var quotes: []
+    property Component quoteBuilder
     property int previewLines: 0
     property bool biography: false
     property bool interactiveFold: true
@@ -94,13 +96,21 @@ Column {
                 readonly property var matches: (segment.part.emoji || []).filter(e => !failed.includes(e.url))
                 readonly property var figures: segment.part.figures || []
                 property var ratios: ({})
-                onOwnerIdChanged: ratios = ({})
+                property var cardHeights: ({})
+                onOwnerIdChanged: { ratios = ({}); cardHeights = ({}) }
+                function measureCard(key, pixels) {
+                    const h = Math.ceil(pixels)
+                    if (!key || h <= 0 || cardHeights[key] === h || !body.quotes.some(q => q.id === key)) return
+                    cardHeights = Object.assign({}, cardHeights, {[key]: h})
+                }
                 function measure(url, ratio) {
                     if (url && ratios[url] !== ratio && figures.some(f => f.url === url))
                         ratios = Object.assign({}, ratios, {[url]: ratio})
                 }
                 readonly property int figureWidth: Math.max(1, Math.floor(width) - 2)
-                readonly property var heights: figures.map(f => Math.max(56,
+                readonly property var heights: figures.map(f => f.quote !== undefined
+                    ? (cardHeights[body.quotes[f.quote]?.id] || 112) + 16
+                    : Math.max(56,
                     Math.round(figureWidth * Math.min(1.6, ratios[f.url] ?? 0.625))))
                 readonly property var positions: (matches.length || figures.length) && text
                     ? backend.emojiPositions(textDocument).slice(0, hasButton ? -1 : undefined) : []
@@ -186,6 +196,8 @@ Column {
                     delegate: DocumentFigure {
                         editor: prose
                         controller: body.controller
+                        card: body.quotes[entry.quote] || null
+                        builder: body.quoteBuilder
                     }
                 }
                 Repeater {
@@ -242,9 +254,17 @@ Column {
                         }
                     }
                 }
+                function figureAt(point) {
+                    for (let i = 0; i < illustrations.count; ++i) {
+                        const figure = illustrations.itemAt(i)
+                        if (figure && figure.contains(figure.mapFromItem(prose, point))) return figures[i]
+                    }
+                    return null
+                }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: point => {
+                        if (prose.figureAt(point.position)?.quote !== undefined) return
                         body.contextHandled()
                         body.contextRequested(prose, prose.linkAt(point.position.x, point.position.y))
                     }
@@ -257,8 +277,8 @@ Column {
                     property string initial: ""
                     property bool suppressed: false
                     onPressedChanged: if (pressed) {
-                        suppressed = false
-                        initial = prose.linkAt(point.position.x, point.position.y)
+                        suppressed = prose.figureAt(point.position)?.quote !== undefined
+                        initial = suppressed ? "" : prose.linkAt(point.position.x, point.position.y)
                     }
                     onCanceled: suppressed = true
                     onLongPressed: {
@@ -269,12 +289,10 @@ Column {
                     onTapped: point => {
                         if (suppressed || initial) return
                         if (chevron.visible && chevron.contains(chevron.mapFromItem(prose, point.position))) return
-                        for (let i = 0; i < illustrations.count; ++i) {
-                            const figure = illustrations.itemAt(i)
-                            if (figure && figure.contains(figure.mapFromItem(prose, point.position))) {
-                                body.gallery(prose.figures[i].url)
-                                return
-                            }
+                        const entry = prose.figureAt(point.position)
+                        if (entry) {
+                            if (entry.url) body.gallery(entry.url)
+                            return
                         }
                         if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText) {
                             if (body.biography) body.toggleText()
