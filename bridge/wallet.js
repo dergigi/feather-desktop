@@ -228,8 +228,13 @@ export async function invoice(account, row, sats, comment = '', relays = []) {
     integer(info.minSendable) <= amount && integer(info.maxSendable) >= amount)
   const callback = endpoint(info.callback)
   const lnurl = bech32.encode('lnurl', bech32.toWords(Buffer.from(provider.href)), 8192)
+  // Only the public receipt hints change. Recipient lookup and NWC use
+  // separate routes. Review verified the original event before invoicing.
+  const app = row.kind === 32267 || (row.kind === 1111 &&
+    row.original.tags.find(tag => tag[0] === 'K')?.[1] === '32267')
+  const receiptRelays = routes([...(app ? ['wss://relay.zapstore.dev'] : []), ...relays, ...defaults])
   const tags = [['p', recipient], ['e', row.id], ['k', String(row.kind)], ['amount', String(amount)],
-    ['lnurl', lnurl], ['relays', ...routes([...relays, ...defaults]).slice(0, 6)]]
+    ['lnurl', lnurl], ['relays', ...receiptRelays.slice(0, 6)]]
   if (row.address && row.kind >= 30000 && row.kind < 40000) {
     requireValid(row.address.startsWith(row.kind + ':' + row.author + ':') && row.address.length <= 2200)
     tags.push(['a', row.address])
