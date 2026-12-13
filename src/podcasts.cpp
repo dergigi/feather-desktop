@@ -72,7 +72,7 @@ QList<Reference> tagged(const Nostr::Event &event) {
 
 QStringList links(const QString &text) {
     if (!text.contains("fountain.fm", Qt::CaseInsensitive)) return {};
-    static const QRegularExpression link(R"(https?://[^\s<>]+)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression link(R"((?:https?://|blossom:)[^\s<>]+)", QRegularExpression::CaseInsensitiveOption);
     QStringList urls;
     for (auto it = link.globalMatch(text); it.hasNext() && urls.size() < 2;) {
         auto raw = it.next().captured();

@@ -237,7 +237,7 @@ void parse(Nostr::Event &e) {
     static const QRegularExpression link(R"((?:https?://|blossom:)[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
     for (auto it = link.globalMatch(e.text); it.hasNext() && urls.size() < 64;) {
         auto url = it.next().captured();
-        while (!url.isEmpty() && QString(".,)]!?").contains(url.back())) url.chop(1);
+        while (!url.isEmpty() && QStringLiteral(".,)]!?…").contains(url.back())) url.chop(1);
         urls << url;
     }
     urls.removeDuplicates();

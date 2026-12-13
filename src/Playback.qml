@@ -69,7 +69,7 @@ Item {
     // MPRIS can be read by other local applications. Use a short-lived token,
     // never a stream URL, cache filename, user key or private note body.
     function caption(text, fallback) {
-        return !text || /:\/\/|nostr:|nsec1/i.test(text) ? fallback : text.replace(/\s+/g, " ").slice(0, 200)
+        return !text || /:\/\/|nostr:|blossom:|nsec1/i.test(text) ? fallback : text.replace(/\s+/g, " ").slice(0, 200)
     }
     function publish() {
         if (!session) return

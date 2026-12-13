@@ -8,22 +8,28 @@
 
 const QRegularExpression &LinkLayout::tokens() {
     static const QRegularExpression link(
-        R"(https?://[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+)",
+        R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+)",
         QRegularExpression::CaseInsensitiveOption);
     return link;
 }
 
 QString LinkLayout::tokenText(QString raw) {
-    if (raw.startsWith("http", Qt::CaseInsensitive))
+    if (raw.startsWith("http", Qt::CaseInsensitive) || raw.startsWith("blossom:", Qt::CaseInsensitive))
         while (QStringLiteral(".,)]!?…").contains(raw.back())) raw.chop(1);
     return raw;
 }
 
 namespace {
-// A bare naddr can also appear inside another token. Remove only entire
-// references backed by a rendered card, preserving surrounding punctuation.
-QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVariantList &cards) {
-    if (cards.isEmpty() || event.quotes.isEmpty()) return text;
+// A server hint can itself be a media URL. Remove only entire references
+// backed by a rendered attachment or card, preserving surrounding punctuation.
+QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVariantMap &note) {
+    const auto photos = note.value("photos").toStringList();
+    QSet<QString> media(photos.cbegin(), photos.cend());
+    media.insert(note.value("clip").toString());
+    media.insert(note.value("audio").toString());
+    media.remove(QString());
+    const auto cards = note.value("quotes").toList();
+    if (media.isEmpty() && (cards.isEmpty() || event.quotes.isEmpty())) return text;
     QSet<QString> keys;
     for (const auto &card : cards) keys.insert(card.toMap().value("key").toString());
     QString result;
@@ -32,7 +38,7 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
         const auto match = it.next();
         const auto token = LinkLayout::tokenText(match.captured());
         const auto key = event.quotes.value(token);
-        if (key.isEmpty() || !keys.contains(key)) continue;
+        if (!media.contains(token) && (key.isEmpty() || !keys.contains(key))) continue;
         result += QStringView(text).sliced(start, match.capturedStart() - start);
         start = match.capturedStart() + token.size();
     }
@@ -86,7 +92,7 @@ QList<Emoji> inlineEmoji(const QString &text, const Nostr::Event &event) {
 
     // Consume links and literal code as whole spans, even across a card boundary.
     static const QRegularExpression tokens(
-        R"((?i:https?://[^\s<>"']+)|```[\s\S]*?(?:```|\z)|`[^`\n]*`|:([A-Za-z0-9_-]{1,64}):)");
+        R"((?i:(?:https?://|blossom:)[^\s<>"']+)|```[\s\S]*?(?:```|\z)|`[^`\n]*`|:([A-Za-z0-9_-]{1,64}):)");
     QList<Emoji> found;
     for (auto it = tokens.globalMatch(text); it.hasNext() && found.size() < 64;) {
         const auto match = it.next();
@@ -108,13 +114,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     auto text = note.value("text").toString();
     const auto podcasts = note.value("podcast").toMap().value("items").toList();
     const auto direct = note.value("podcast").toMap().value("audio").toString();
-    auto remove = [&text](const QString &url) {
-        if (!url.isEmpty()) text.remove(url);
-    };
-    for (const auto &photo : note.value("photos").toStringList()) remove(photo);
-    remove(note.value("clip").toString());
-    remove(note.value("audio").toString());
-    text = withoutEmbeds(text, event, note.value("quotes").toList()).trimmed();
+    text = withoutEmbeds(text, event, note).trimmed();
 
     QHash<QString, QVariantMap> references;
     for (const auto &podcast : podcasts) {
@@ -125,7 +125,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
 
     // Work backwards through the gaps between links. A paragraph suffix may
     // contain several URLs, but a single word of prose keeps them inline.
-    static const QRegularExpression links(R"(https?://[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression links(R"((?:https?://|blossom:)[^\s<>"']+)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression paragraph(R"(\r?\n[ \t\r]*\n)");
     struct Link { int start, end; QString url; bool eligible = false; };
     QList<Link> matches;

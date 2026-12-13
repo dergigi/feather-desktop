@@ -2232,16 +2232,16 @@ ApplicationWindow {
                             galleryUrl: gallery.current
                             onOpen: index => win.showAlbum(cell.note, index)
                         }
-                        Loader {
-                            x: body.x
-                            width: body.width
-                            active: !alertRow.active && (!!cell.note.clip || !!cell.note.audio)
-                            visible: active
-                            sourceComponent: Clip {
+                        Repeater {
+                            model: alertRow.active ? 0 : Number(!!cell.note.clip) + Number(!!cell.note.audio)
+                            delegate: Clip {
+                                required property int index
+                                x: body.x
+                                width: body.width
                                 noteId: cell.note.id
-                                sourceUrl: cell.note.clip || cell.note.audio || ""
-                                audioOnly: !cell.note.clip
-                                poster: backend.imageSource(cell.note.poster || "")
+                                audioOnly: !cell.note.clip || index === 1
+                                sourceUrl: (audioOnly ? cell.note.audio : cell.note.clip) || ""
+                                poster: index === 0 ? backend.imageSource(cell.note.poster || "") : ""
                                 controller: playback
                                 selected: cell.host.ListView.isCurrentItem
                             }
