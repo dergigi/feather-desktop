@@ -266,6 +266,7 @@ QJsonArray kinds(const QString &feed) { return feeds.value(feed, QJsonArray{1, 2
 
 bool matches(const Nostr::Event &e, const QString &feed) {
     if (!feeds.value(feed).contains(e.kind)) return false;
+    if (feed == "projects") return !e.tags.value("d").trimmed().isEmpty();
     if (feed == "podcasts") return Podcasts::matches(e);
     if (feed == "apps" || feed == "emoji") return Catalog::matches(e);
     if (feed == "people" || feed == "bookmarks") return Collections::matches(e);
