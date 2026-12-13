@@ -14,6 +14,7 @@ public:
     void reconcile(const Routes &routes);
     void reset();
     void pauseDiscovery();
+    void refreshFeed();
     void clearRequests();
     bool awaiting(const QString &name) const;
     bool loadingFeed() const { return !initial.isEmpty(); }
@@ -30,8 +31,14 @@ private:
     void close(const QUrl &url);
     void fail(const QUrl &url);
     void receive(const QUrl &url, const QString &message);
+    void sync(const QUrl &url, const RelayFilters::Filters &previous, const RelayFilters::Filters &next);
     QSet<QPair<QUrl, QString>> history, initial;
     Routes requests;
+    struct WireState {
+        QHash<QString, QString> names;
+        quint64 nextId = 0;
+    };
+    QHash<QUrl, WireState> subscriptions;
     QHash<QUrl, QWebSocket *> sockets;
     QHash<QUrl, qint64> cooldown;
     QElapsedTimer clock;

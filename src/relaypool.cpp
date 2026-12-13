@@ -11,19 +11,41 @@ void send(QWebSocket *socket, const QJsonArray &message) {
     socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
 
-void sync(QWebSocket *socket, const RelayFilters::Filters &previous, const RelayFilters::Filters &next) {
-    for (auto it = previous.cbegin(); it != previous.cend(); ++it)
-        if (next.value(it.key()) != it.value()) send(socket, {"CLOSE", it.key()});
-    for (auto it = next.cbegin(); it != next.cend(); ++it) {
-        if (previous.value(it.key()) == it.value()) continue;
-        QJsonArray request{"REQ", it.key()};
-        for (const auto &filter : it.value()) request.append(filter);
-        send(socket, request);
-    }
+bool isFeed(const QString &name) {
+    return name == "feed" || name == "notifications" || name == "topics"
+        || name.startsWith("podcast-") || name.startsWith("zaps-");
 }
 }
 
 RelayPool::RelayPool(QObject *parent) : QObject(parent) { clock.start(); }
+
+void RelayPool::sync(const QUrl &url, const RelayFilters::Filters &previous, const RelayFilters::Filters &next) {
+    auto *socket = sockets.value(url);
+    if (!socket || socket->state() != QAbstractSocket::ConnectedState) return;
+    // Every REQ gets a fresh wire ID. A late EOSE, CLOSED or EVENT for an
+    // earlier incarnation of the same logical feed can no longer match it.
+    auto &state = subscriptions[url];
+    auto &names = state.names;
+    for (auto it = names.begin(); it != names.end();) {
+        if (next.value(it.value()) == previous.value(it.value())) {
+            ++it;
+            continue;
+        }
+        send(socket, {"CLOSE", it.key()});
+        it = names.erase(it);
+    }
+    // Start the selected feed before optional discovery and metadata.
+    for (bool primary : {true, false}) {
+        for (auto it = next.cbegin(); it != next.cend(); ++it) {
+            if (isFeed(it.key()) != primary || previous.value(it.key()) == it.value()) continue;
+            const auto id = QString::number(++state.nextId);
+            names.insert(id, it.key());
+            QJsonArray request{"REQ", id};
+            for (const auto &filter : it.value()) request.append(filter);
+            send(socket, request);
+        }
+    }
+}
 
 void RelayPool::reset() {
     for (const auto &url : sockets.keys()) close(url);
@@ -53,8 +75,7 @@ bool RelayPool::awaiting(const QString &name) const {
 void RelayPool::reconcile(const Routes &routes) {
     for (const auto &url : sockets.keys()) {
         if (!routes.contains(url)) close(url);
-        else if (auto *socket = sockets.value(url); socket->state() == QAbstractSocket::ConnectedState)
-            sync(socket, requests.value(url), routes.value(url));
+        else sync(url, requests.value(url), routes.value(url));
     }
     QSet<QPair<QUrl, QString>> pending, loading;
     for (auto it = routes.cbegin(); it != routes.cend(); ++it) {
@@ -65,9 +86,8 @@ void RelayPool::reconcile(const Routes &routes) {
             const bool fresh = previous.value(name) != filter.value();
             if (name.startsWith("older")) {
                 if (fresh || history.contains(key)) pending.insert(key);
-            } else if (name == "feed" || name == "contacts" || name == "address" ||
-                       name == "notifications" || name == "topics" || name.size() == 64 || name.startsWith("parent-") ||
-                       name.startsWith("podcast-") || name.startsWith("zaps-")) {
+            } else if (isFeed(name) || name == "contacts" || name == "address" ||
+                       name.size() == 64 || name.startsWith("parent-")) {
                 if (fresh || initial.contains(key)) loading.insert(key);
             }
         }
@@ -80,6 +100,7 @@ void RelayPool::reconcile(const Routes &routes) {
 }
 
 void RelayPool::close(const QUrl &url) {
+    subscriptions.remove(url);
     if (auto *socket = sockets.take(url)) {
         socket->disconnect();
         socket->abort();
@@ -109,7 +130,7 @@ void RelayPool::open(const QUrl &url) {
     connect(socket, &QWebSocket::connected, this, [this, socket, url, deadline, heartbeat] {
         deadline->stop();
         heartbeat->start(30000);
-        sync(socket, {}, requests.value(url));
+        sync(url, {}, requests.value(url));
         emit changed();
     });
     connect(heartbeat, &QTimer::timeout, socket, [socket, deadline] {
@@ -134,7 +155,10 @@ void RelayPool::open(const QUrl &url) {
 
 void RelayPool::receive(const QUrl &url, const QString &message) {
     const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
-    const auto sub = wire.at(1).toString();
+    const auto state = subscriptions.constFind(url);
+    if (state == subscriptions.cend()) return;
+    const auto sub = state->names.value(wire.at(1).toString());
+    if (sub.isEmpty()) return;
     const auto filters = requests.value(url).value(sub);
     if (filters.isEmpty()) return;
     if (wire.at(0) == "EOSE" || wire.at(0) == "CLOSED") {
@@ -161,18 +185,25 @@ void RelayPool::pauseDiscovery() {
         const auto previous = it.value();
         it->remove("relay-lists");
         it->remove("relays");
-        if (auto *socket = sockets.value(it.key()); socket && socket->state() == QAbstractSocket::ConnectedState)
-            sync(socket, previous, it.value());
+        sync(it.key(), previous, it.value());
     }
 }
 
+void RelayPool::refreshFeed() {
+    // Reader supplies the current filters on its next reconcile, including
+    // anything that changed while the user was reading. Keep exact lookups,
+    // metadata, engagement and other independent subscriptions alive.
+    for (auto it = requests.begin(); it != requests.end(); ++it) {
+        const auto previous = it.value();
+        if (it->removeIf([](auto filter) { return isFeed(filter.key()); }))
+            sync(it.key(), previous, it.value());
+    }
+    initial.removeIf([](const auto &entry) { return isFeed(entry.second); });
+}
 
-// An explicit refresh should repeat even an identical REQ without tearing
-// down the authenticated TLS connection.
 void RelayPool::clearRequests() {
     for (auto it = requests.cbegin(); it != requests.cend(); ++it)
-        if (auto *socket = sockets.value(it.key()); socket && socket->state() == QAbstractSocket::ConnectedState)
-            sync(socket, it.value(), {});
+        sync(it.key(), it.value(), {});
     requests.clear();
     history.clear();
     initial.clear();
