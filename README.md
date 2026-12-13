@@ -59,6 +59,10 @@ Press `[` or `]` to move through feeds. The icons change as Feather finds articl
 
 Press `N` to write a note. In Photos, `N` starts a photo post. Select text before pressing `R` to quote it in a reply. Drafts stay on this computer. To attach files, you'll need an HTTPS Blossom server in your Nostr profile's server list. Feather asks your signer to approve uploads before you publish.
 
+After you approve a post, Feather saves the signed event on this computer before closing the editor. A [small hourglass](docs/delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
+
+The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. Quitting or signing out pauses delivery until the same account signs in again. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
+
 Right-click a post for its actions. You can also use the Menu key. Deleting your own post sends a request to relays. Other people may still have copies.
 
 ## Links and podcasts
@@ -132,7 +136,7 @@ Press `Ctrl+F` to search cached notes. `Tab` switches between the two search fie
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
 | `Ctrl+O` | Attach photos or video to a draft |
-| `Ctrl+Enter` | Ask the signer to sign and publish the draft |
+| `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `D` / `E` | Expand note details / browse activity |
 | `V` / `Z` | Choose or undo a reaction / zap |
 | `T` / `Delete` | Review a repost or undo it / review deletion of your post |

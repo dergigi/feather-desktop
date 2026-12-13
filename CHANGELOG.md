@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
+### Added
+
+- Signed posts, photo posts and replies appear locally while Feather waits for a relay. An hourglass beside the timestamp shows whether Feather is sending or waiting to retry.
+- The delivery queue survives restarts. It sends a parent post before its replies and resumes when you sign back in to the same account.
+- Reactions and reposts show up as soon as Feather saves them. Undoing one replaces the queued action with its signed deletion request.
+
+### Changed
+
+- The editor stays open if Feather can’t save a signed post. A retry reuses the original signature, timestamp and proof of work.
+- Feed connections close after 15 seconds in the background. Delivery can continue in two-minute windows while Feather is open. Wallet payments never enter the delivery queue.
+
 ## [0.10.0] - 2026-12-13
 
 ### Added
@@ -142,7 +155,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/dergigi/feather-desktop/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/dergigi/feather-desktop/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/dergigi/feather-desktop/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/dergigi/feather-desktop/compare/v0.7.0...v0.8.0
