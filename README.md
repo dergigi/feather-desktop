@@ -196,9 +196,9 @@ Select pictures or videos in your file manager and choose **Open With → Feathe
 
 Each draft holds up to 32 attachments. Feather saves local file paths with the draft. Keep each file in place until its upload finishes. You’ll need an HTTPS Blossom server in your Nostr profile’s server list.
 
-Press `Ctrl+U` or choose **Upload now** to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel and keep editing. After **Upload now** finishes, the last file’s size stays visible for four seconds. Feather saves confirmed uploads with the draft and reuses them when you send.
+Press `Ctrl+U` or click the upload arrow to upload files while you write. Otherwise Feather waits until you choose **Send**. Your signer approves the uploads separately from the post. The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel and keep editing. After the upload finishes, the last file’s size stays visible for four seconds. Feather saves confirmed uploads with the draft and reuses them when you send.
 
-While an upload runs, you can drop or paste more files, press `Ctrl+O`, or share files from your file manager. They stay in the open draft until you choose **Upload now** again or **Send**. Cancelling the upload keeps them in the draft.
+While an upload runs, you can drop or paste more files, press `Ctrl+O`, or share files from your file manager. They stay in the open draft until you click the upload arrow again or choose **Send**. Cancelling the upload keeps them in the draft.
 
 In notes and replies, `Ctrl+U` puts each uploaded link on its own line. Move the link to place the photo or video where you want it. Delete the link to drop the attachment. Photo posts keep the links out of the caption.
 
@@ -224,7 +224,7 @@ After you approve a post, Feather saves the signed event on this computer before
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
-By default, quitting pauses delivery. To give queued posts more time, press `Ctrl+,` and enable **Keep sending signed posts for up to 2 minutes after quitting**. This setting applies to the current account on this computer.
+By default, quitting pauses delivery. To give queued posts more time, press `Ctrl+,` and enable **Background delivery after quit (2 min)**. This setting applies to the current account on this computer.
 
 The window closes immediately. Feather closes the signer and wallet connections and keeps trying the signed events until the queue empties or two minutes pass. If you reopen Feather with the same account, the new window takes over. Signing out always pauses delivery. Any remaining events stay on disk until you sign in again.
 

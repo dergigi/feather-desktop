@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.3] - 2026-12-13
+
+### Changed
+
+- The send button spins orange during proof of work. Uploads show file sizes and percentages. Screen readers still announce each step.
+- Reposts show the repost icon and names. Search, settings and the wallet use shorter labels.
+
+### Fixed
+
+- New posts, photo posts, replies and reposts identify the client as `Feather Desktop`. The client icon opens the desktop repository.
+
 ## [0.111.2] - 2026-12-13
 
 ### Changed
@@ -1185,7 +1196,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.3...HEAD
+[0.111.3]: https://github.com/dergigi/feather-desktop/compare/v0.111.2...v0.111.3
 [0.111.2]: https://github.com/dergigi/feather-desktop/compare/v0.111.1...v0.111.2
 [0.111.1]: https://github.com/dergigi/feather-desktop/compare/v0.111.0...v0.111.1
 [0.111.0]: https://github.com/dergigi/feather-desktop/compare/v0.110.0...v0.111.0
