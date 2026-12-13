@@ -1201,7 +1201,7 @@ ApplicationWindow {
         }
         visible: !!value && !(category === "reactions" && value === "1" && account.reactionPreview(note).ownReaction)
         text: value
-        Layout.preferredWidth: Math.min(implicitWidth, category === "zaps" ? 90 : 42)
+        Layout.preferredWidth: Math.min(contentItem.implicitWidth + 4, category === "zaps" ? 90 : 42)
         Layout.minimumWidth: 14
         padding: 2
         focusPolicy: Qt.NoFocus
@@ -1211,6 +1211,7 @@ ApplicationWindow {
         ToolTip.delay: 350
         contentItem: Text {
             text: counter.value
+            font.pixelSize: win.unit * 0.8
             color: counter.hovered ? win.blue : win.muted
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
@@ -2051,6 +2052,7 @@ ApplicationWindow {
                 id: list
                 // The rail runs through the center of the 36 px author picture.
                 readonly property int railX: 24 + 18
+                readonly property int actionHeight: 48
                 visible: !win.lookup
                 anchors.bottomMargin: page.gutters ? 0 : 68
                 objectName: "feed"
@@ -2810,7 +2812,7 @@ ApplicationWindow {
                         x: list.railX - width / 2
                         // A root uses the entire column. Start its rail at the
                         // reply bubble's tail so it never crosses the post.
-                        y: cell.rootPost ? content.y + actions.y + (more.visible ? 0 : actions.height / 2 + 8)
+                        y: cell.rootPost ? content.y + actions.y + (more.visible ? 0 : list.actionHeight / 2 + 8)
                             : cell.avatarTop + authorPicture.height
                         width: 2
                         height: Math.max(0, (more.visible ? more.y : parent.height) - y)
@@ -3456,59 +3458,74 @@ ApplicationWindow {
                         }
                         Component {
                             id: actionFactory
-                            RowLayout {
+                            Item {
                                 id: barActions
                                 readonly property var post: cell.actionPost || ({})
                                 enabled: win.canAct(cell.actionPost)
-                                spacing: 2
-                                IconButton {
-                                    glyph: "chat"
-                                    icon.width: 20
-                                    icon.height: 20
-                                    Layout.minimumWidth: 44
-                                    Layout.preferredHeight: 48
-                                    hint: qsTr("Reply")
-                                    onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection)
-                                }
-                                ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
-                                Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
-                                SocialButton {
-                                    row: cell.host
-                                    progress: account.pending("repost", barActions.post.id) ? qsTr("Waiting for approval") : ""
-                                    pending: !!progress || !!barActions.post.pendingRepost
-                                    publishing: !!barActions.post.publishingRepost
-                                    glyph: "repost"
-                                    id: repostButton
-                                    readonly property string targetId: barActions.post.id || ""
-                                    selected: account.repostPreview(barActions.post)
-                                    hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Hold to quote")
-                                    onClicked: account.quickRepost(barActions.post)
-                                    onPressAndHold: account.quote(barActions.post)
-                                    onTargetIdChanged: { turn.stop(); contentItem.rotation = 0 }
-                                    Connections {
-                                        target: account
-                                        function onRepostChanged(id) {
-                                            if (win.animate && id === repostButton.targetId) turn.restart()
+                                // Keep counts with their actions when a narrow thread
+                                // or a large total needs a second row.
+                                readonly property real middleWidth: post.zapTarget ? 0 : detailsButton.width
+                                readonly property bool wrap: leftActions.implicitWidth + middleWidth
+                                    + rightActions.implicitWidth > width
+                                readonly property int rowHeight: list.actionHeight
+                                implicitHeight: rowHeight * (wrap ? 2 : 1)
+                                RowLayout {
+                                    id: leftActions
+                                    width: Math.min(implicitWidth, Math.max(0, barActions.width - barActions.middleWidth))
+                                    height: barActions.rowHeight
+                                    spacing: 2
+                                    IconButton {
+                                        glyph: "chat"
+                                        icon.width: 20
+                                        icon.height: 20
+                                        Layout.minimumWidth: 44
+                                        Layout.preferredHeight: list.actionHeight
+                                        hint: qsTr("Reply")
+                                        onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection)
+                                    }
+                                    ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
+                                    Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                    SocialButton {
+                                        row: cell.host
+                                        progress: account.pending("repost", barActions.post.id) ? qsTr("Waiting for approval") : ""
+                                        pending: !!progress || !!barActions.post.pendingRepost
+                                        publishing: !!barActions.post.publishingRepost
+                                        glyph: "repost"
+                                        id: repostButton
+                                        readonly property string targetId: barActions.post.id || ""
+                                        selected: account.repostPreview(barActions.post)
+                                        hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Hold to quote")
+                                        onClicked: account.quickRepost(barActions.post)
+                                        onPressAndHold: account.quote(barActions.post)
+                                        onTargetIdChanged: { turn.stop(); contentItem.rotation = 0 }
+                                        Connections {
+                                            target: account
+                                            function onRepostChanged(id) {
+                                                if (win.animate && id === repostButton.targetId) turn.restart()
+                                            }
+                                        }
+                                        SequentialAnimation {
+                                            id: turn
+                                            NumberAnimation {
+                                                target: repostButton.contentItem; property: "rotation"
+                                                from: 0; to: 378; duration: 280
+                                                easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
+                                            }
+                                            NumberAnimation {
+                                                target: repostButton.contentItem; property: "rotation"
+                                                to: 360; duration: 100
+                                                easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
+                                            }
                                         }
                                     }
-                                    SequentialAnimation {
-                                        id: turn
-                                        NumberAnimation {
-                                            target: repostButton.contentItem; property: "rotation"
-                                            from: 0; to: 378; duration: 280
-                                            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
-                                        }
-                                        NumberAnimation {
-                                            target: repostButton.contentItem; property: "rotation"
-                                            to: 360; duration: 100
-                                            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
-                                        }
-                                    }
+                                    ActivityCount { note: barActions.post; category: "reposts"; label: qsTr("Reposts") }
                                 }
-                                ActivityCount { note: barActions.post; category: "reposts"; label: qsTr("Reposts") }
-                                Item { Layout.fillWidth: true }
                                 IconButton {
+                                    id: detailsButton
                                     visible: !barActions.post.zapTarget
+                                    x: barActions.wrap ? parent.width - width
+                                        : Math.max(leftActions.width, Math.min((parent.width - width) / 2, rightActions.x - width))
+                                    y: (barActions.rowHeight - height) / 2
                                     glyph: "expand"
                                     icon.width: 17
                                     icon.height: 17
@@ -3520,51 +3537,58 @@ ApplicationWindow {
                                         win.toggleDetails(barActions.post)
                                     }
                                 }
-                                Item { Layout.fillWidth: true }
-                                SocialButton {
-                                    row: cell.host
-                                    progress: account.pending("reaction", barActions.post.id) ? qsTr("Waiting for approval") : ""
-                                    pending: !!progress || !!barActions.post.pendingReaction
-                                    publishing: !!barActions.post.publishingReaction
-                                    id: heartButton
-                                    glyph: "heart"
-                                    selected: !!feedReaction.note.ownReaction
-                                    hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
-                                    icon.source: selected ? "" : "qrc:/icons/heart.svg"
-                                    onClicked: account.quickReaction(barActions.post)
-                                    onPressAndHold: account.reactionMenu(barActions.post, heartButton)
-                                    OwnReaction {
-                                        id: feedReaction
-                                        anchors.centerIn: parent
-                                        session: account
-                                        targetId: barActions.post.id || ""
-                                        note: account.reactionPreview(barActions.post)
-                                    }
-                                }
-                                ActivityCount { note: barActions.post; category: "reactions"; label: qsTr("Reactions") }
-                                Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
-                                IconButton {
-                                    id: zapButton
-                                    glyph: "bolt"
-                                    icon.source: ""
-                                    hint: noteBolt.label
-                                    property string pressedNote: ""
-                                    onPressed: pressedNote = barActions.post.id
-                                    onClicked: if (pressedNote === barActions.post.id) account.tapZap(barActions.post)
-                                    onPressAndHold: if (pressedNote === barActions.post.id) account.zap(barActions.post)
-                                    ZapBolt {
-                                        id: noteBolt
-                                        visible: !gallery.visible
-                                        anchors.centerIn: parent
-                                        session: account
-                                        note: barActions.post
-                                        tint: zapButton.tint
-                                        foreground: win.reading
-                                        viewport: list
+                                RowLayout {
+                                    id: rightActions
+                                    width: Math.min(implicitWidth, barActions.width)
+                                    height: barActions.rowHeight
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    spacing: 2
+                                    SocialButton {
                                         row: cell.host
+                                        progress: account.pending("reaction", barActions.post.id) ? qsTr("Waiting for approval") : ""
+                                        pending: !!progress || !!barActions.post.pendingReaction
+                                        publishing: !!barActions.post.publishingReaction
+                                        id: heartButton
+                                        glyph: "heart"
+                                        selected: !!feedReaction.note.ownReaction
+                                        hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
+                                        icon.source: selected ? "" : "qrc:/icons/heart.svg"
+                                        onClicked: account.quickReaction(barActions.post)
+                                        onPressAndHold: account.reactionMenu(barActions.post, heartButton)
+                                        OwnReaction {
+                                            id: feedReaction
+                                            anchors.centerIn: parent
+                                            session: account
+                                            targetId: barActions.post.id || ""
+                                            note: account.reactionPreview(barActions.post)
+                                        }
                                     }
+                                    ActivityCount { note: barActions.post; category: "reactions"; label: qsTr("Reactions") }
+                                    Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                    IconButton {
+                                        id: zapButton
+                                        glyph: "bolt"
+                                        icon.source: ""
+                                        hint: noteBolt.label
+                                        property string pressedNote: ""
+                                        onPressed: pressedNote = barActions.post.id
+                                        onClicked: if (pressedNote === barActions.post.id) account.tapZap(barActions.post)
+                                        onPressAndHold: if (pressedNote === barActions.post.id) account.zap(barActions.post)
+                                        ZapBolt {
+                                            id: noteBolt
+                                            visible: !gallery.visible
+                                            anchors.centerIn: parent
+                                            session: account
+                                            note: barActions.post
+                                            tint: zapButton.tint
+                                            foreground: win.reading
+                                            viewport: list
+                                            row: cell.host
+                                        }
+                                    }
+                                    ActivityCount { note: barActions.post; category: "zaps"; label: qsTr("sats in verified receipts") }
                                 }
-                                ActivityCount { note: barActions.post; category: "zaps"; label: qsTr("sats in verified receipts") }
                             }
                         }
                     }
