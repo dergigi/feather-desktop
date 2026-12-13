@@ -60,13 +60,35 @@ ApplicationWindow {
         const loader = index ? neighbors.itemAt(index - 1) : primary
         return (loader as Loader)?.item
     }
+    // Keep the deck and scrollbar geometry fixed through a horizontal
+    // gesture. Explicit navigation can still open an undiscovered feed.
+    property var pendingFeeds: []
+    readonly property bool movingDeck: deckBar.pressed || snap.running || settle.running
+        || slide !== 0 || !!pane?.draggingDeck
+    onMovingDeckChanged: if (!movingDeck && pendingFeeds.length) Qt.callLater(applyDiscovery)
+    function queueDiscovery(names) {
+        if (!backend.loggedIn || !names?.length) return
+        const fresh = names.filter(name => !discoveredFeeds.includes(name) && !pendingFeeds.includes(name))
+        if (!fresh.length) return
+        pendingFeeds = pendingFeeds.concat(fresh)
+        if (!movingDeck) Qt.callLater(applyDiscovery)
+    }
+    function applyDiscovery() {
+        if (movingDeck || !pendingFeeds.length) return
+        const names = pendingFeeds
+        pendingFeeds = []
+        discover(names)
+    }
     function discover(names) {
         if (!backend.loggedIn || !names?.length) return
         const fresh = names.filter(name => !discoveredFeeds.includes(name))
         if (!fresh.length) return
-        const left = order[firstColumn]
+        // New categories can appear between two visible columns. Keep the
+        // feed being read in its screen slot, even if its index changes.
+        const selected = columnFeeds[columnIndex]
+        const slot = order.indexOf(selected) - firstColumn
         discoveredFeeds = discoveredFeeds.concat(fresh)
-        firstColumn = Math.max(0, order.indexOf(left))
+        firstColumn = Math.max(0, Math.min(lastStart, order.indexOf(selected) - slot))
         Qt.callLater(layoutColumns)
     }
     function ensureColumn(name) {
@@ -618,6 +640,7 @@ ApplicationWindow {
             win.firstColumn = 0
             win.pane.reset()
             win.columnFeeds = ["home"]
+            win.pendingFeeds = []
             win.discoveredFeeds = []
             if (pubkey && !win.introducing) preferences.welcomed = true
             if (pubkey) {
@@ -1964,6 +1987,7 @@ ApplicationWindow {
             readonly property var view: backend.column(slot)
             readonly property bool selected: win.columnIndex === slot
             readonly property bool multiple: win.columnCount > 1
+            readonly property bool draggingDeck: multiple && touchSwipe.active
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
             readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
@@ -2095,7 +2119,7 @@ ApplicationWindow {
             }
             Connections {
                 target: lane.view
-                function onChanged() { win.discover(lane.view.profile.mainCategories) }
+                function onChanged() { win.queueDiscovery(lane.view.profile.mainCategories) }
                 function onBeforeUpdate() {
                     if (!lane.restore) {
                         lane.restore = lane.position(true)
