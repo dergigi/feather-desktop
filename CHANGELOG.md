@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-13
+
+### Added
+
+- Press `Alt+D` to check the reader’s relay connections and see why a view is empty. Press `Enter` on an unavailable post to see what Feather checked.
+- You can select text or press `Y` to copy reader details and Linux crash notices.
+
+### Changed
+
+- Cache warnings now say whether Feather couldn’t open, read or save the timeline, or the file exceeded the size limit.
+
 ## [0.48.0] - 2026-12-13
 
 ### Added
@@ -559,7 +570,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...HEAD
+[0.49.0]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...v0.49.0
 [0.48.0]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...v0.48.0
 [0.47.0]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...v0.46.0

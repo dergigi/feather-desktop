@@ -278,6 +278,10 @@ Use the bug or light bulb in the tracker to file an issue or suggest a feature. 
 
 Feather keeps up to 32 drafts and 16 signed issues per account on this device. If a relay doesn’t confirm delivery, reopen the same draft and send it again. Feather can reuse the signed event while it’s still on disk.
 
+Press `Alt+D` to see why a feed is empty or a post is unavailable. The details show how many reader relays are connected. If Feather can refresh the view, press `Ctrl+R` to try again.
+
+Press `Y` to copy the details. Review them before sharing. They can identify the profile, thread, repository or hashtag you’re reading. Feather leaves out search text, mute terms and relay addresses.
+
 After a crash on Linux, Feather can show the signal number and the versions of Feather and Qt. You can copy these details, dismiss them or open an editable report. Nothing goes to a relay until you send it.
 
 ## Account actions
@@ -359,6 +363,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+Shift+I` | Draft a bug report |
 | `Alt+0` / `Alt+1` / `Alt+2` | In a tracker, show all / open / closed issues |
 | `Ctrl+Down` | Load 100 more issues |
+| `Alt+D` | Show reader status. Press `Y` to copy or `Esc` to close |
 | `Ctrl+R` | Refresh and jump to the newest notes |
 | `N` / `R` | Write a note / reply |
 | `Shift+Q` | Quote a post in a new note |
