@@ -208,15 +208,28 @@ Popup {
                 clip: true
                 TextArea {
                     id: details
+                    topInset: 0
+                    bottomInset: 0
+                    leftInset: 0
+                    rightInset: 0
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
                     readOnly: sheet.busy
                     selectByMouse: true
-                    placeholderText: sheet.kind === "feature" ? qsTr("Your idea") : qsTr("What happened?")
-                    Accessible.name: placeholderText
+                    Accessible.name: sheet.kind === "feature" ? qsTr("Your idea") : qsTr("What happened?")
+                    Label {
+                        x: details.leftPadding
+                        y: details.topPadding
+                        visible: !details.length && !details.inputMethodComposing
+                        text: details.Accessible.name
+                        color: sheet.muted
+                    }
                     onTextChanged: sheet.edited()
                     KeyNavigation.tab: submitButton
-                    padding: 16
+                    topPadding: 16
+                    bottomPadding: 16
+                    leftPadding: 16
+                    rightPadding: 16
                     background: Rectangle {
                         radius: 18
                         color: theme.light ? "#e6f1f8" : "#10171c"
@@ -265,8 +278,12 @@ Popup {
                     implicitWidth: 52
                     implicitHeight: 52
                     icon.source: "qrc:/icons/send.svg"
-                    icon.color: theme.light ? "#ffffff" : "#10171c"
-                    Material.background: sheet.blue
+                    icon.color: !enabled ? sheet.muted : theme.light ? "#ffffff" : "#10171c"
+                    background: Rectangle {
+                        radius: height / 2
+                        color: submitButton.enabled ? sheet.blue : theme.light ? "#e6f1f8" : "#263844"
+                        opacity: submitButton.down ? 0.75 : 1
+                    }
                     Accessible.name: qsTr("Publish public issue")
                     ToolTip.visible: hovered || visualFocus
                     ToolTip.text: Accessible.name + "  Ctrl+Enter"
