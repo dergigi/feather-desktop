@@ -1090,7 +1090,10 @@ void Reader::update() {
     QHash<QString, QString> latestVersion;
     for (const auto &event : std::as_const(view)) {
         // A hidden revocation must not resurrect an earlier "valid" claim.
-        if (event.address.isEmpty() || (event.kind != 31871 && hidden.contains(event.id))) continue;
+        // Notifications also refer to the current revision. Resolve it
+        // before filtering so a mute cannot reveal a superseded preview.
+        if (event.address.isEmpty()
+            || (mode != "notifications" && event.kind != 31871 && hidden.contains(event.id))) continue;
         const auto previous = latestVersion.value(event.address);
         if (previous.isEmpty() || newer(event, view.value(previous)))
             latestVersion.insert(event.address, event.id);
@@ -1391,7 +1394,7 @@ void Reader::update() {
                 }
                 if (!addressed || (!e.zap.isEmpty() && e.zap.value("recipient") != account)) continue;
                 const auto address = e.zap.value("address").toString();
-                if (!address.isEmpty() && !embeds.allowed(address, {})) continue;
+                if (!address.isEmpty() && (missingDeleted.contains(address) || !embeds.allowed(address, {}))) continue;
                 if (!notificationQuery.isEmpty()) {
                     const auto actor = e.zap.isEmpty() ? e.author : e.zap.value("sender").toString();
                     const auto matches = [&](const QString &field) {

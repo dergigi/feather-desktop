@@ -197,6 +197,9 @@ bool ActivityStore::writeBatch(qint64 now) {
     query.addBindValue(now);
     if (!query.exec()) return false;
 
+    // An expired or evicted revision must not outrank a newly received copy.
+    if (!query.exec("DELETE FROM alert_versions WHERE NOT EXISTS "
+                    "(SELECT 1 FROM activity a WHERE a.id=alert_versions.id)")) return false;
     QSqlQuery mark(db), put(db), version(db);
     // Keep at most one replaceable preview per address. Equal timestamps
     // use the same event-ID tie break as the live reader.
@@ -254,8 +257,7 @@ bool ActivityStore::writeBatch(qint64 now) {
     for (const auto *sql : {
         "UPDATE activity SET alert=0,source=NULL WHERE id IN (SELECT id FROM activity "
         "WHERE alert=1 ORDER BY created DESC,id LIMIT -1 OFFSET 1000)",
-        "DELETE FROM alert_versions WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.source=alert_versions.address) "
-        "OR NOT EXISTS (SELECT 1 FROM activity b WHERE b.id=alert_versions.id)",
+        "DELETE FROM alert_versions WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.source=alert_versions.address)",
         "UPDATE activity SET target=NULL WHERE target IN (SELECT target FROM targets "
         "ORDER BY seen DESC,target LIMIT -1 OFFSET 800)",
         "DELETE FROM targets WHERE target IN (SELECT target FROM targets ORDER BY seen DESC,target LIMIT -1 OFFSET 800)"
