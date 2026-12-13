@@ -210,7 +210,7 @@ ApplicationWindow {
             list.currentIndex = list.count ? i : -1
             list.entryIndex = focus
             list.tailSpace = focus >= 0 ? list.height : 0
-            list.pinHeader = (!thread && !!saved.top) || !list.count
+            list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
             if (list.pinHeader) list.positionViewAtBeginning()
             else {
                 const anchor = first >= 0 ? first : focus >= 0 ? focus : i
@@ -772,13 +772,28 @@ ApplicationWindow {
                 }
             }
 
+            // The ListView moves focus to its current delegate when results
+            // change. Scroll the editor with the header outside that focus scope.
+            Item {
+                id: notificationSearch
+                visible: alerts.visible
+                anchors.fill: list
+                clip: true
+                z: 1
+                Item {
+                    id: searchSlot
+                    width: parent.width
+                    height: alerts.searchHeight
+                    y: (list.headerItem?.y ?? 0) - list.contentY
+                }
+            }
             NotificationFilters {
                 id: alerts
                 visible: backend.mode === "notifications" && backend.loggedIn
                 width: parent.width
                 y: bar.height
                 mask: visible ? Number(backend.target) || 0 : 0
-                searchHost: list.headerItem
+                searchHost: searchSlot
                 onChange: mask => {
                     win.restore = {top: true}
                     sync.edit({filters: mask})
