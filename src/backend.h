@@ -38,6 +38,7 @@ public:
     Q_INVOKABLE void copyNpub(QString key, bool webLink);
     Q_INVOKABLE void searchNotifications(QString query);
     Q_INVOKABLE void requestContacts(QStringList keys);
+    Q_INVOKABLE void requestSplitProfiles(QStringList keys);
     Q_INVOKABLE void unlock(QString eventId, QVariantList tags);
     bool online() const { return connected; }
     bool cacheError() const { return failed; }

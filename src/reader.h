@@ -34,6 +34,7 @@ public:
     void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
+    void requestSplitProfiles(const QString &owner, QStringList keys);
     void showSensitive(bool enabled);
     void cacheProfile(const QJsonObject &raw);
     void profileObserved(const QString &owner, const QString &id, const QUrl &relay);
@@ -155,7 +156,7 @@ private:
     bool feedDirty = false;
     QString activeHashtagList;
     QHash<QString, QStringList> categories;
-    QStringList recentProfiles, visibleContacts;
+    QStringList recentProfiles, visibleContacts, splitKeys;
     qint64 tagSince = 0;
     QHash<QString, int> pageLimits;
     QStringList recentPages;

@@ -8,7 +8,7 @@ bool publicSubscription(const QString &name) {
     // Match Reader's public subscription names explicitly. Several private
     // account queries also contain authors and must stay on the base relays.
     static const QSet<QString> names{
-        "timeline", "feed", "older", "profiles", "directory", "address",
+        "timeline", "feed", "older", "profiles", "directory", "split-profiles", "address",
         "topics", "older-topics", "podcasts", "older-podcasts"
     };
     static const QRegularExpression grouped(

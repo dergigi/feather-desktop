@@ -354,6 +354,7 @@ void Reader::stop() {
     mode.clear();
     target.clear();
     visibleContacts.clear();
+    splitKeys.clear();
     discoveryPage = 0;
     saved.clear();
     order.clear();
@@ -554,6 +555,15 @@ void Reader::requestContacts(QStringList keys) {
     if (account.isEmpty() || visibleContacts == keys) return;
     visibleContacts = keys.mid(0, 48);
     if (!batch->isActive()) batch->start(100);
+}
+
+void Reader::requestSplitProfiles(const QString &owner, QStringList keys) {
+    if (owner.isEmpty() || owner != account) return;
+    keys.removeIf([](const QString &key) { return !Nostr::isId(key); });
+    keys.removeDuplicates();
+    if (keys == splitKeys) return;
+    splitKeys = std::move(keys);
+    if (!batch->isActive()) batch->start(40);
 }
 
 void Reader::showSensitive(bool enabled) {
@@ -1611,6 +1621,22 @@ void Reader::update() {
     }
     if (!reactionTargets.isEmpty()) filters.insert("reactions", {QJsonObject{{"ids", reactionTargets}}});
     if (!bookmarkTargets.isEmpty()) filters.insert("bookmarks", {QJsonObject{{"ids", bookmarkTargets}}});
+    // A verified zap split has its own short-lived subscription. Use the
+    // normal profile routes and leave payment relay hints for final review.
+    QStringList missingSplits;
+    QVariantMap splitPeople;
+    for (const auto &key : std::as_const(splitKeys)) {
+        if (muted.contains(key)) continue;
+        if (profiles.contains(key)) {
+            const auto person = identity(key);
+            splitPeople.insert(key, QVariantMap{{"name", person["name"]}, {"avatar", person["avatar"]}});
+        } else if (!people.contains(key)) {
+            missingSplits.append(key);
+        }
+    }
+    if (!missingSplits.isEmpty())
+        filters.insert("split-profiles", authorsFilter(missingSplits,
+            {{"kinds", QJsonArray{0}}, {"limit", missingSplits.size()}}));
     // Only public contacts are eligible for directory lookups. A private mute
     // must never turn into a profile request when the user opens the sheet.
     QStringList directoryKeys;
@@ -1670,6 +1696,7 @@ void Reader::update() {
     for (const auto &key : sorted(contacts | muted))
         if (profiles.contains(key)) directoryEntries << identity(key);
     header["people"] = directoryEntries;
+    if (!splitPeople.isEmpty()) header["splitPeople"] = splitPeople;
     header["categories"] = discovered;
     header["isProfile"] = profile;
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);

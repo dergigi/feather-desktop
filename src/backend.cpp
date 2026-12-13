@@ -151,6 +151,13 @@ void Backend::requestContacts(QStringList keys) {
         QMetaObject::invokeMethod(reader, [worker = reader, keys] { worker->requestContacts(keys); });
 }
 
+void Backend::requestSplitProfiles(QStringList keys) {
+    if (!loggedIn() || keys.size() > 64) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, owner = account, keys] {
+        worker->requestSplitProfiles(owner, keys);
+    });
+}
+
 void Backend::unlock(QString eventId, QVariantList tags) {
     if (!loggedIn() || !Nostr::isId(eventId)) return;
     QMetaObject::invokeMethod(reader, [worker = reader, eventId, data = QJsonArray::fromVariantList(tags)] {
