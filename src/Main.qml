@@ -104,7 +104,11 @@ ApplicationWindow {
         const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
             : profilePage || hashtag ? backend.target : ""
         const pageId = profilePage && name === "home" ? "profile" : name
-        if (pageId === backend.mode && key === backend.target) { jump(0); return }
+        if (pageId === backend.mode && key === backend.target) {
+            if (pageId === "home" && !key && list.atYBeginning) refreshFeed()
+            else jump(0)
+            return
+        }
         const here = restore ? Object.assign({}, restore, {page: backend.mode, arg: backend.target}) : position()
         const previous = here.page + "/" + here.arg
         const saved = Object.assign({}, places)
@@ -793,7 +797,15 @@ ApplicationWindow {
                 cacheBuffer: 0
                 displayMarginBeginning: 160
                 displayMarginEnd: 200
-                boundsBehavior: Flickable.StopAtBounds
+                readonly property bool canPull: alerts.visible || (backend.mode === "home" && !win.hashtag)
+                property bool releaseToRefresh: false
+                boundsBehavior: canPull ? Flickable.DragOverBounds : Flickable.StopAtBounds
+                boundsMovement: Flickable.StopAtBounds
+                onVerticalOvershootChanged: if (dragging) releaseToRefresh = verticalOvershoot <= -64
+                onDragEnded: {
+                    if (canPull && releaseToRefresh) win.refreshFeed()
+                    releaseToRefresh = false
+                }
                 ScrollBar.vertical: ScrollBar {}
                 onCurrentIndexChanged: if (currentIndex >= 0) backend.focusIndex(currentIndex)
                 // Keep a newly opened profile at its banner while image sizes settle.
@@ -1757,6 +1769,18 @@ ApplicationWindow {
                         Accessible.name: qsTr("Loading older notes")
                     }
                 }
+            }
+            Label {
+                anchors.horizontalCenter: list.horizontalCenter
+                anchors.top: list.top
+                anchors.topMargin: 8
+                visible: list.canPull && list.dragging && list.verticalOvershoot < -12
+                text: list.releaseToRefresh ? qsTr("Release to refresh") : qsTr("Pull to refresh")
+                color: list.releaseToRefresh ? win.blue : win.muted
+                padding: 8
+                leftPadding: 16
+                rightPadding: 16
+                background: Rectangle { radius: height / 2; color: win.panel }
             }
             BusyIndicator {
                 id: loading
