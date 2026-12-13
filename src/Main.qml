@@ -547,6 +547,10 @@ ApplicationWindow {
     TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
     Key { sequence: "N"; onActivated: account.compose() }
     Key { sequence: "Ctrl+O"; onActivated: account.compose(true) }
+    Key {
+        sequence: "Ctrl+V"
+        onActivated: if (!incomingMedia.pasteFiles()) win.notify(qsTr("Copy files from your file manager first."))
+    }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -2683,6 +2687,7 @@ ApplicationWindow {
                         ["Ctrl+R", qsTr("Refresh")],
                         ["N / R", qsTr("New note / reply")],
                         ["Ctrl+O", qsTr("Attach photos or video")],
+                        ["Ctrl+V", qsTr("Paste copied files")],
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["T", qsTr("Repost / undo repost")],
                         ["W", qsTr("Wallet")],

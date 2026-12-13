@@ -352,7 +352,11 @@ Item {
                         color: self.ink
                         font.pixelSize: 17
                         background: Item {}
-                        Keys.onPressed: event => mentions.handle(event)
+                        Keys.onPressed: event => {
+                            if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
+                                event.accepted = true
+                            else mentions.handle(event)
+                        }
                         onTextChanged: {
                             if (!self.ready) return
                             self.draft = draftMentions.snapshot(textDocument)

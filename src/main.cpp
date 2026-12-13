@@ -107,7 +107,7 @@ int main(int argc, char *argv[]) {
         return 1;
     engine.rootObjects().constFirst()->installEventFilter(&deleteKey);
 
-    if (!shared.isEmpty()) incoming.OpenMedia(shared);
+    incoming.start(shared);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

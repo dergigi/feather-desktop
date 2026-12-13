@@ -11,6 +11,8 @@ class IncomingMedia final : public QObject {
 public:
     using QObject::QObject;
     bool forward(const QStringList &files);
+    void start(const QStringList &files);
+    Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
 
 public slots:
@@ -19,4 +21,7 @@ public slots:
 signals:
     void received(const QList<QUrl> &urls);
     void rejected(const QString &message);
+private:
+    bool ready = false;
+    QStringList waiting;
 };

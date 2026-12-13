@@ -2,6 +2,10 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDir>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
+#include <algorithm>
 #include <QFileInfo>
 #include <QSet>
 
@@ -29,7 +33,31 @@ bool IncomingMedia::forward(const QStringList &files) {
     return true;
 }
 
+bool IncomingMedia::pasteFiles() {
+    const auto *data = QGuiApplication::clipboard()->mimeData();
+    if (!data || !data->hasUrls()) return false;
+    const auto urls = data->urls();
+    if (std::none_of(urls.cbegin(), urls.cend(), [](const auto &url) { return url.isLocalFile(); }))
+        return false;
+    receive(urls);
+    return true;
+}
+
+void IncomingMedia::start(const QStringList &files) {
+    // Desktop activation may reach the bus while Qt is still loading QML.
+    ready = true;
+    if (!files.isEmpty() || !waiting.isEmpty()) OpenMedia(files + waiting);
+    waiting.clear();
+}
+
 void IncomingMedia::OpenMedia(const QStringList &paths) {
+    if (!ready) {
+        for (const auto &file : paths) {
+            if (waiting.size() > 32) break;
+            waiting.append(file);
+        }
+        return;
+    }
     QList<QUrl> urls;
     for (const auto &file : paths) {
         urls.append(QUrl::fromLocalFile(file));
