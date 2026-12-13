@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.152.1] - 2026-12-13
+
+### Fixed
+
+- The photo grid could stop at 600 pictures, sometimes halfway through a post. It now keeps each post’s photos together and loads older posts as you scroll.
+- Moving through an open gallery no longer loads another page behind it and drops earlier photos.
+
 ## [0.152.0] - 2026-12-13
 
 ### Changed
@@ -1707,7 +1714,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.152.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.152.1...HEAD
+[0.152.1]: https://github.com/dergigi/feather-desktop/compare/v0.152.0...v0.152.1
 [0.152.0]: https://github.com/dergigi/feather-desktop/compare/v0.151.0...v0.152.0
 [0.151.0]: https://github.com/dergigi/feather-desktop/compare/v0.150.0...v0.151.0
 [0.150.0]: https://github.com/dergigi/feather-desktop/compare/v0.149.0...v0.150.0

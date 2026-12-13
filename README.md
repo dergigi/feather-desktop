@@ -178,7 +178,9 @@ A repost shares a card with the original note. Click the names above the card or
 
 When the original hasn’t arrived yet, a [small card](docs/activity-references.png) shows its short ID or the author named in an article link. Click the card or press `O` to open it. This works in reposts, reactions, zap activity and attestations.
 
-Press `2` to browse photos. New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
+Press `2` to browse photos. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
+
+New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
 
 In carousel mode, use `Shift+←` and `Shift+→` to change photos in the feed. Press `M` to open the selected photo. The carousel keeps your place when you open the thread or go back.
 
