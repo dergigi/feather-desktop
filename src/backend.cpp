@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "hashtags.h"
+#include "issues.h"
 #include <QClipboard>
 #include <QTextBlock>
 #include <QNetworkInformation>
@@ -176,6 +177,12 @@ void Backend::visit(QString view, QString target) {
             view = "thread";
         }
     }
+    if (view == "repository") {
+        const auto filter = target.section('/', 0, 0);
+        const int count = target.section('/', 1, 1).toInt();
+        if ((filter != "all" && filter != "open" && filter != "closed")
+            || count < 100 || count > 600 || count % 100 || !Issues::valid(target.section('/', 2))) return;
+    }
     if (view == "profile" && !Nostr::isId(target)) return;
     if (view == "thread" && !Nostr::isId(target)) {
         // Keep the original NIP-19 link in history for Back and refresh.
@@ -252,6 +259,10 @@ void Backend::bookmark(QString id) {
 void Backend::copy(QString id, bool profile) {
     if (!loggedIn() || !Nostr::isId(id)) return;
     const auto note = findNote(id);
+    if (!profile && note.value("kind").toInt() == 1621) {
+        const auto link = note.value("issue").toMap().value("link").toString();
+        if (!link.isEmpty()) return copySelection(link);
+    }
     const auto hints = note.value("hints").toStringList();
     QString pointer = Nostr::encode(id, profile);
     if (!profile && !hints.isEmpty()) {

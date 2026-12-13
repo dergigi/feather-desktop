@@ -69,6 +69,10 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
     for (auto it = filters.cbegin(); it != filters.cend(); ++it)
         if (timeline(it.key()) && it.value().at(0).toObject().contains("authors"))
             shared.remove(it.key());
+    // Scoped issue requests are already routed to repository-specific relays.
+    shared.removeIf([](auto it) {
+        return it.key().startsWith("issue-scope-") || it.key() == "issue-discovery";
+    });
     shared.remove("notifications");
     shared.remove("older-notifications");
 

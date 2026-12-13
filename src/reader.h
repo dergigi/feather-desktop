@@ -14,6 +14,7 @@
 #include "deletions.h"
 #include "threadhistory.h"
 #include "homefeed.h"
+#include "issuebrowser.h"
 #include "activitystore.h"
 
 class Delivery;
@@ -71,6 +72,7 @@ private:
     Deletions deletions;
     ThreadHistory threads;
     HomeFeed homeFeed;
+    IssueBrowser issueBrowser;
     ActivityStore activityStore;
     void restoreNote(const QString &id);
     void resolveReposts(const QList<Nostr::Event> &visible, int first, int count,

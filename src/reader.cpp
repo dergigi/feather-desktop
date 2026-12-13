@@ -2,6 +2,7 @@
 #include "photogrid.h"
 #include "hashtags.h"
 #include "topicfilters.h"
+#include "issues.h"
 #include "delivery.h"
 #include "reportdelivery.h"
 #include "linklayout.h"
@@ -222,6 +223,10 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     }
     focus = 0;
     limit = pageLimits.value(mode + "/" + target, 80);
+    if (mode == "repository") {
+        limit = target.section('/', 1, 1).toInt();
+        issueBrowser.open(target.section('/', 2), cache);
+    }
     until = 0;
     update();
 }
@@ -273,6 +278,7 @@ void Reader::stop() {
     deletions.close();
     threads = {};
     homeFeed.clear();
+    issueBrowser = {};
     visits.clear();
     visitOrder.clear();
     lookupDeadline->stop();
@@ -565,6 +571,7 @@ void Reader::retain(Nostr::Event event) {
             if (Content::readable(inner.kind) && inner.id == event.parent && (event.kind == 16 || inner.kind == 1)) retain(inner);
         }
     }
+    issueBrowser.observe(event);
     activityStore.observe(event);
     bytesHeld += event.bytes;
     order.append(event.id);
@@ -577,6 +584,7 @@ void Reader::prune() {
     const auto now = QDateTime::currentSecsSinceEpoch();
     qint64 bytes = 0;
     int count = 0, podcastReactions = 0;
+    QHash<int, int> issueCounts;
     const auto recent = threads.protectedIds(cache);
     // Preserve signed list versions even if saved notes fill the cache.
     for (int pass : {0, 1, 2, 3}) {
@@ -591,7 +599,9 @@ void Reader::prune() {
                 ++count;
                 continue;
             }
-            if ((event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
+            const bool issue = event.kind == 1621 || event.kind == 30617 || Issues::isStatus(event.kind);
+            if ((issue && ++issueCounts[event.kind] > 300)
+                || (event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
                 bytesHeld -= size;
                 decrypted.remove(id);
                 mutedText.remove(id);
@@ -671,6 +681,9 @@ void Reader::update() {
     // passes without evicting timeline entries or entering unrelated feeds.
     QSet<QString> missingDeleted;
     auto view = cache;
+    const auto repository = mode == "repository" ? target.section('/', 2) : QString();
+    const auto issueFilter = target.section('/', 0, 0);
+    if (!repository.isEmpty()) issueBrowser.merge(view);
     if (mode == "notifications")
         view.insert(activityStore.notifications(cache, deletions, &missingDeleted));
     if (mode == "thread") {
@@ -765,7 +778,7 @@ void Reader::update() {
             QString title;
             for (const auto &entry : e.raw["tags"].toArray()) {
                 const auto tag = entry.toArray();
-                if (tag.at(0) == "title") { title = tag.at(1).toString().toLower(); break; }
+                if (tag.at(0) == "title" || (e.kind == 1621 && tag.at(0) == "subject")) { title = tag.at(1).toString().toLower(); break; }
             }
             const bool match = std::any_of(words.cbegin(), words.cend(), [&](const QString &phrase) {
                 return body.contains(phrase) || title.contains(phrase);
@@ -891,6 +904,9 @@ void Reader::update() {
         }
     }
 
+    const Issues::Index issues(view, hidden);
+    QList<Nostr::Event> issuePage;
+    bool moreIssues = false;
     QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
     QString threadId;
     QHash<QString, QVariantMap> threadRows;
@@ -902,6 +918,12 @@ void Reader::update() {
         if (!topic.isEmpty()) {
             authors = topicAuthor.isEmpty() ? QStringList{} : QStringList{topicAuthor};
             TopicFilters::add(filters, mode, topic, topicAuthor, until, !topicDiscovery->isActive());
+        } else if (!repository.isEmpty()) {
+            authors.clear();
+            filters.insert("feed", {Issues::issueFilter(repository, limit)});
+            filters.insert("repository", {Issues::repositoryFilter(repository)});
+            for (const auto &url : issues.relays(repository, issueBrowser.hints()))
+                special[url].unite({"feed", "repository"});
         } else if (mode == "hashtags") {
             QJsonObject sample{{"kinds", QJsonArray{1}}, {"limit", 200}};
             if (profile) sample["authors"] = QJsonArray{target};
@@ -928,6 +950,8 @@ void Reader::update() {
                     {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871},
                     {7}, {17}, {10003, 30003}, {3, 30000}, {32267}, {30030}
                 };
+                filters.insert("issue-discovery", {QJsonObject{{"kinds", QJsonArray{1621}}, {"authors", scope}, {"limit", 4}}});
+                for (const auto &url : Issues::grasp()) special[url].insert("issue-discovery");
                 QJsonArray requests = zapFilters(sample, 4);
                 for (const auto &kinds : groups)
                     requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
@@ -994,6 +1018,9 @@ void Reader::update() {
                 }
             }
         }
+        if (mode == "issues") {
+            for (const auto &url : Issues::grasp()) special[url].unite({"feed", "older"});
+        }
         for (const auto &e : std::as_const(view)) {
             if (mode == "hashtags") break;
             if (hidden.contains(e.id) || (!topic.isEmpty() && !belongs(e))) continue;
@@ -1040,7 +1067,9 @@ void Reader::update() {
                 && !(mode == "saved" && saved.contains(e.id) && Content::displayable(e))) continue;
             if (mode != "saved" && !e.address.isEmpty() && latestVersion.value(e.address) != e.id) continue;
             bool include = false;
-            if (mode == "profile")
+            if (!repository.isEmpty())
+                include = e.kind == 1621 && Issues::repositories(e).contains(repository);
+            else if (mode == "profile")
                 include = e.author == target && Content::matches(e, "home");
             else if (!topic.isEmpty())
                 include = Content::matches(e, mode);
@@ -1089,6 +1118,17 @@ void Reader::update() {
             std::sort(visible.begin(), visible.end(), newer);
             cachedPage = visible.size() > limit;
             visible = visible.mid(0, limit);
+            if (!repository.isEmpty()) {
+                // Filter the requested window only after collecting its status
+                // targets, otherwise a closed-only view can never discover closes.
+                issuePage = visible;
+                moreIssues = visible.size() >= limit && limit < 600;
+                if (issueFilter != "all") visible.removeIf([&](const Nostr::Event &event) {
+                    const auto status = issues.status(event);
+                    const bool closed = status == 1631 || status == 1632;
+                    return closed != (issueFilter == "closed");
+                });
+            }
             visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
     }
@@ -1151,6 +1191,57 @@ void Reader::update() {
         for (const auto &tag : ranked)
             items.append(QVariantMap{{"id", "#" + tag}, {"tag", tag}, {"tagAuthor", author}});
     }
+    if (repository.isEmpty()) {
+        // Outside a tracker, limit extra queries to issues near the cursor.
+        const int begin = qMax(0, focus / 4 * 4 - 2);
+        for (int i = begin; i < visible.size() && i < begin + 8; ++i)
+            if (visible.at(i).kind == 1621) issuePage.append(visible.at(i));
+    }
+    if (!issuePage.isEmpty()) {
+        QJsonArray announcements;
+        if (repository.isEmpty()) {
+            for (const auto &issue : std::as_const(issuePage)) {
+                for (const auto &address : Issues::repositories(issue)) {
+                    const auto request = Issues::repositoryFilter(address);
+                    if (announcements.size() < 8 && !announcements.contains(request)) announcements.append(request);
+                }
+            }
+            if (!announcements.isEmpty()) filters.insert("repository", announcements);
+        }
+        const auto updates = issues.statusFilters(issuePage);
+        const auto routes = repository.isEmpty() ? Issues::grasp() : issues.relays(repository, issueBrowser.hints());
+        QSet<QString> subscriptions{"repository"};
+        for (int i = 0; i < updates.size() && i < 24; i += 3) {
+            QJsonArray group;
+            for (int j = i; j < qMin(i + 3, int(updates.size())); ++j) group.append(updates.at(j));
+            const auto name = "issue-status-" + QString::number(i / 3);
+            filters.insert(name, group);
+            subscriptions.insert(name);
+        }
+        if (mode == "thread" && view.value(threadId).kind == 1621) {
+            subscriptions.insert("children");
+            subscriptions.insert(threadId);
+        }
+        for (const auto &url : routes)
+            if (special.size() < 6 || special.contains(url)) special[url].unite(subscriptions);
+        // Keep repository-supplied relays scoped to their own issues.
+        if (repository.isEmpty()) {
+            int n = 0;
+            for (const auto &issue : std::as_const(issuePage)) {
+                const auto address = Issues::repositories(issue).value(0);
+                if (address.isEmpty()) continue;
+                const auto sub = "issue-scope-" + QString::number(n++);
+                auto requests = issues.statusFilters({issue});
+                requests.append(Issues::repositoryFilter(address));
+                for (const auto &url : issues.relays(address, Issues::hints(issue))) {
+                    if (routes.contains(url) || (special.size() >= 6 && !special.contains(url))) continue;
+                    filters.insert(sub, requests);
+                    special[url].insert(sub);
+                    if (issue.id == threadId) special[url].unite({"children", threadId});
+                }
+            }
+        }
+    }
     QJsonArray activity;
     QStringList ownIds, otherIds;
     const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
@@ -1199,6 +1290,7 @@ void Reader::update() {
             continue;
         }
         auto item = row(e);
+        if (e.kind == 1621) item["issueStatus"] = issues.status(e);
         item.insert(attributes);
         if (mode == "home" && topic.isEmpty() && e.kind == 1 && !hashtags.isEmpty())
             item["matchedTags"] = Hashtags::followed(e, hashtags);
@@ -1416,6 +1508,13 @@ void Reader::update() {
     auto header = identity(profile ? target : account);
     if (!items.isEmpty() || mode == "saved" || (mode == "search" && !target.startsWith('#'))
         || (active && !pool->loadingFeed())) opening->stop();
+    if (!repository.isEmpty()) {
+        QStringList writes;
+        for (const auto &relay : issues.writeRelays(repository)) writes.append(relay.toString());
+        header["issueRepository"] = repository;
+        header["issueRelays"] = writes;
+        header["moreIssues"] = moreIssues;
+    }
     header["loadingFeed"] = opening->isActive();
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
     header["loadingHistory"] = until > 0;
@@ -1450,6 +1549,7 @@ void Reader::focusIndex(int index) {
 }
 
 void Reader::more(qint64 oldest) {
+    if (mode == "repository") return;
     const int maximum = mode == "notifications" ? 1000 : 400;
     if (limit >= maximum || mode == "hashtags" || mode == "thread" || until || oldest <= 1 || oldest != visibleBoundary) return;
     if (cachedPage) {
@@ -1466,7 +1566,8 @@ void Reader::more(qint64 oldest) {
 
 void Reader::restoreNote(const QString &id) {
     if (cache.contains(id) || !Nostr::isId(id)) return;
-    const auto event = activityStore.lookup({id}, cache, deletions).value(id);
+    auto event = issueBrowser.lookup(id);
+    if (event.id.isEmpty()) event = activityStore.lookup({id}, cache, deletions).value(id);
     if (!event.id.isEmpty() && Content::readable(event.kind)) retain(event);
 }
 
