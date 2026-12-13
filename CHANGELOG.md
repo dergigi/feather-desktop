@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-13
+
+### Added
+
+- Select text in a poll question, attestation or quoted note and press `Ctrl+T` to translate it offline. You can also translate passages in notes quoted in a profile bio. Expand the bio with `Shift+X` first.
+
 ## [0.76.0] - 2026-12-13
 
 ### Changed
@@ -825,7 +831,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.77.0...HEAD
+[0.77.0]: https://github.com/dergigi/feather-desktop/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/dergigi/feather-desktop/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...v0.74.0
