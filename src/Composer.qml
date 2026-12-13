@@ -18,8 +18,16 @@ Item {
     readonly property bool previewing: preview.visible
     readonly property bool pickingGif: gifPicker.visible
     // Keep local upload indexes stable while editing URLs in the note.
-    readonly property var links: ready && !picture && !sensitive && field.length <= 8000
+    property var links: []
+    readonly property var matches: ready && !picture && !sensitive && field.length <= 8000
+        && field.text.toLowerCase().includes("https://")
         ? attachmentPicker.links(field.text).filter(link => !gifs.some(gif => gif.url === link.source)) : []
+    onMatchesChanged: {
+        // Editing text before a link moves its spans. Keep existing thumbnail
+        // delegates alive until the displayed URLs or their order change.
+        if (links.length !== matches.length || matches.some((item, i) => item.source !== links[i].source))
+            links = matches
+    }
     readonly property var media: attachments.concat(gifs.map(gif => ({
         name: gif.title || qsTr("GIF"), gif: gif
     })), links)
@@ -40,6 +48,7 @@ Item {
     signal warning(string message)
 
     function openDraft(key, id, selected = "", person = {}, reference = "") {
+        preview.index = 0
         ready = false
         account = key
         target = id
@@ -94,7 +103,7 @@ Item {
         save()
         if (!files.length) message = qsTr("Drop local files here.")
         warning(message)
-        field.forceActiveFocus()
+        if (!preview.visible) field.forceActiveFocus()
         strip.positionViewAtEnd()
     }
     function attachGif(gif) {
@@ -138,8 +147,9 @@ Item {
         if (entry.linked) {
             // Remove whole matches from the end, preserving mentions and
             // punctuation even when two links share a common prefix.
-            for (let i = entry.positions.length - 1; i >= 0; --i) {
-                let start = entry.positions[i]
+            const positions = matches.find(item => item.source === entry.source)?.positions || []
+            for (let i = positions.length - 1; i >= 0; --i) {
+                let start = positions[i]
                 const end = start + entry.source.length
                 if (field.getText(start, end) !== entry.source) continue
                 if (start > 0 && (end === field.length || /\s/.test(field.text[end])) &&
@@ -296,10 +306,13 @@ Item {
                 border.width: dropZone.containsDrag ? 2 : 0
                 border.color: self.blue
             }
-            ColumnLayout {
+            GridLayout {
                 anchors.fill: parent
+                columns: 1
                 Item {
                     id: tray
+                    Layout.column: 0
+                    Layout.row: self.picture ? 0 : 1
                     Layout.fillWidth: true
                     Layout.preferredHeight: self.picture ? (strip.count ? 200 : 180) : 88
                     Layout.maximumHeight: dropZone.height * 0.62
@@ -355,9 +368,22 @@ Item {
                                 text: tile.modelData.name
                                 color: self.ink
                             }
+                            Label {
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 5
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: parent.width - 8
+                                visible: !!tile.modelData.linked && tile.height >= 72
+                                text: tile.modelData.host || ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                font.pixelSize: 11
+                                color: self.ink
+                                horizontalAlignment: Text.AlignHCenter
+                            }
                             ToolButton {
                                 anchors.fill: parent
-                                Accessible.name: tile.modelData.name
+                                Accessible.name: qsTr("Preview %1").arg(tile.modelData.name)
                                 ToolTip.text: tile.modelData.linked ? tile.modelData.host + " · " + tile.modelData.name : tile.modelData.name
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 450
@@ -449,6 +475,8 @@ Item {
                     }
                 }
                 ScrollView {
+                    Layout.column: 0
+                    Layout.row: self.picture ? 1 : 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     background: Rectangle {
@@ -515,19 +543,6 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             ToolButton {
-                visible: !self.picture
-                enabled: self.editable
-                Accessible.name: qsTr("Attach pictures or videos")
-                ToolTip.text: Accessible.name + " (Ctrl+O)"
-                ToolTip.visible: hovered
-                implicitWidth: self.target === "compose" ? 56 : 48
-                implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
-                icon.source: "icons/photo.svg"
-                icon.color: self.blue
-                onClicked: attachmentPicker.open(false)
-            }
-            ToolButton {
                 visible: !self.busy
                 enabled: self.editable
                 Accessible.name: qsTr("Add a GIF")
@@ -551,7 +566,21 @@ Item {
                 color: self.ink
                 opacity: 0.8
                 text: self.picture ? "" : self.busy ? self.status() : self.attachments.length
-                    ? qsTr("Files upload to your Blossom servers when you send.") : ""
+                    ? qsTr("Files upload to your Blossom servers when you send.")
+                    : self.links.length ? qsTr("Ctrl+M previews media from linked sites.") : ""
+            }
+            ToolButton {
+                visible: !self.picture
+                enabled: self.editable
+                Accessible.name: qsTr("Attach pictures or videos")
+                ToolTip.text: Accessible.name + " (Ctrl+O)"
+                ToolTip.visible: hovered
+                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitHeight: implicitWidth
+                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                icon.source: "icons/photo.svg"
+                icon.color: self.blue
+                onClicked: attachmentPicker.open(false)
             }
             Button {
                 visible: !self.picture && self.uploading
