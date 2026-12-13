@@ -224,7 +224,9 @@ Press `Ctrl+W` to close the editor and keep your draft on this computer. To reop
 
 Drop pictures or videos on the reader or composer, paste a screenshot or copied image with `Ctrl+V`, or pick files with `Ctrl+O`. **Auto-upload is on by default. Files become public on Blossom before you send the post.** Feather asks your signer to approve the upload. You can keep writing while it runs. The post waits for **Send**.
 
-If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can drag a picture straight from another app if it offers PNG or JPEG data. Feather keeps a private PNG copy of each pasted screenshot or dropped image without a file path alongside the draft. Feather removes the copy when you send the post or close the draft after removing the picture.
+If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can paste or drag a picture directly from an app that offers PNG, JPEG, GIF, WebP, APNG or AVIF data. If the app offers both an animation and a still PNG, Feather takes the animation.
+
+When a picture has no file path, Feather keeps a private copy alongside the draft. GIF, WebP and animated PNG keep their original frames. Feather stores other images as PNG and removes the copy when you send the post or close the draft after removing the picture.
 
 To skip an upload, drop files on **Attach only**. You can also hold `Shift` and check that the overlay says **Attach only**. To keep all new attachments local until you press `Ctrl+U` or **Send**, turn off **Auto-upload media to Blossom (public)** in Settings. Feather remembers your choice for this account on this computer.
 
