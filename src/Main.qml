@@ -1426,6 +1426,7 @@ ApplicationWindow {
         required property var note
         required property string category
         required property string label
+        property bool activeTint: false
         readonly property string value: {
             if (category === "zaps") return String(note.zapSats || "")
             let count = note[category] || 0
@@ -1435,9 +1436,10 @@ ApplicationWindow {
         }
         visible: !!value && !(category === "reactions" && value === "1" && account.reactionPreview(note).ownReaction)
         text: value
-        Layout.preferredWidth: Math.min(contentItem.implicitWidth + 4, category === "zaps" ? 90 : 42)
-        Layout.minimumWidth: 14
-        padding: 2
+        Layout.preferredWidth: Math.min(contentItem.implicitWidth + 8, category === "zaps" ? 90 : 42)
+        Layout.minimumWidth: 18
+        Layout.preferredHeight: 36
+        padding: 0
         focusPolicy: Qt.NoFocus
         Accessible.name: value + " " + label
         ToolTip.text: Accessible.name + " (E)"
@@ -1446,9 +1448,9 @@ ApplicationWindow {
         contentItem: Text {
             text: counter.value
             font.pixelSize: win.unit * 0.8
-            color: counter.hovered ? win.blue : win.muted
+            color: counter.hovered || counter.activeTint ? win.blue : win.muted
             verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignHCenter
+            horizontalAlignment: Text.AlignLeft
             elide: Text.ElideRight
         }
         onClicked: engagement.show(note, category)
@@ -4188,8 +4190,8 @@ ApplicationWindow {
                             active: win.canAct(cell.note) && !lane.tracker && !cell.appCard
                             visible: active
                             // The 20 px icon's tail sits 8 px left of center.
-                            x: more.visible ? 48 : cell.rootPost ? 4 : body.x - 12
-                            width: parent.width - x + 12
+                            x: more.visible ? 48 : cell.rootPost ? 8 : body.x - 8
+                            width: parent.width - x + 8
                             sourceComponent: actionFactory
                         }
                         Component {
@@ -4209,18 +4211,19 @@ ApplicationWindow {
                                     id: leftActions
                                     width: Math.min(implicitWidth, Math.max(0, barActions.width - barActions.middleWidth))
                                     height: barActions.rowHeight
-                                    spacing: 2
+                                    spacing: 0
                                     IconButton {
                                         glyph: "chat"
                                         icon.width: 20
                                         icon.height: 20
-                                        Layout.minimumWidth: 44
+                                        Layout.minimumWidth: 36
+                                        Layout.preferredWidth: 36
                                         Layout.preferredHeight: list.actionHeight
                                         hint: qsTr("Reply")
                                         onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection)
                                     }
                                     ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
-                                    Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                    Item { Layout.preferredWidth: barActions.width < 404 ? 12 : 18 }
                                     SocialButton {
                                         viewport: list
                                         row: cell.host
@@ -4229,6 +4232,7 @@ ApplicationWindow {
                                         publishing: !!barActions.post.publishingRepost
                                         glyph: "repost"
                                         id: repostButton
+                                        Layout.preferredWidth: 36
                                         readonly property string targetId: barActions.post.id || ""
                                         selected: account.repostPreview(barActions.post)
                                         hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Right-click to quote")
@@ -4256,7 +4260,7 @@ ApplicationWindow {
                                             }
                                         }
                                     }
-                                    ActivityCount { note: barActions.post; category: "reposts"; label: qsTr("Reposts") }
+                                    ActivityCount { note: barActions.post; category: "reposts"; activeTint: repostButton.selected; label: qsTr("Reposts") }
                                 }
                                 IconButton {
                                     id: detailsButton
@@ -4281,7 +4285,7 @@ ApplicationWindow {
                                     height: barActions.rowHeight
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
-                                    spacing: 2
+                                    spacing: 0
                                     SocialButton {
                                         viewport: list
                                         row: cell.host
@@ -4289,6 +4293,7 @@ ApplicationWindow {
                                         pending: !!progress || !!barActions.post.pendingReaction
                                         publishing: !!barActions.post.publishingReaction
                                         id: heartButton
+                                        Layout.preferredWidth: 36
                                         glyph: "heart"
                                         selected: !!feedReaction.note.ownReaction
                                         hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
@@ -4305,9 +4310,10 @@ ApplicationWindow {
                                         }
                                     }
                                     ActivityCount { note: barActions.post; category: "reactions"; label: qsTr("Reactions") }
-                                    Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                    Item { Layout.preferredWidth: barActions.width < 404 ? 12 : 18 }
                                     IconButton {
                                         id: zapButton
+                                        Layout.preferredWidth: 36
                                         glyph: "bolt"
                                         icon.source: ""
                                         hint: noteBolt.label
