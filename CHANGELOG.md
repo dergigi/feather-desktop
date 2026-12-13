@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.128.1] - 2026-12-13
+
+### Fixed
+
+- From another feed, `Home` now returns to your place in Posts even if you left a thread or profile open there. Right-clicking a column’s feed icon does the same.
+- Click the Posts column icon to scroll to the top. Click it again to refresh.
+- New feeds wait until you finish scrolling sideways. The column you’re reading keeps its place when a feed appears to its left.
+
 ## [0.128.0] - 2026-12-13
 
 ### Added
@@ -1431,7 +1439,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.128.1...HEAD
+[0.128.1]: https://github.com/dergigi/feather-desktop/compare/v0.128.0...v0.128.1
 [0.128.0]: https://github.com/dergigi/feather-desktop/compare/v0.127.0...v0.128.0
 [0.127.0]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...v0.127.0
 [0.126.0]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...v0.126.0

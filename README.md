@@ -100,7 +100,7 @@ Feather asks for each post type separately so a busy timeline won’t bury a rar
 
 Photos and Videos always sit next to Posts. Other tabs appear as Feather finds matching notes. For example, Hashtags appears when the cache contains a visible tagged note from the past day. You can also press `0` to open Hashtags directly.
 
-Press `Home` or right-click any tab on the main feed bar to pick up where you left off in Posts. If you’re already there, this brings back the bar without moving the feed. Press `G` to jump to the top.
+From a main feed, press `Home` or right-click a feed icon to pick up where you left off in Posts. This also works if you left a thread open in the Posts column. Press `G` to jump to the top. Click the Posts icon at the top of the feed to refresh.
 
 After sign-in, Feather checks the signatures and filters on recent cached posts first. You can start reading while it loads the rest of the cache and counts replies, reactions and zaps.
 
@@ -142,7 +142,7 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 In a narrow window, use the switcher at the bottom to choose [one feed](docs/feed.png). At 740 pixels wide, the switcher gives way to two columns. Each extra 370 pixels makes room for another feed. At 1480 pixels, you can see four feeds. Narrow the window again and the feed you’re reading stays in view.
 
-The columns follow the same order as the switcher. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
+The columns follow the same order as the switcher. New feeds appear after you finish scrolling sideways. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
 
 If you chose **Remember in desktop keyring**, quit with a thread open and Feather brings you back to it after your signer reconnects. Each column keeps its own history and reading position. Press `Esc` to return to the feed. If the post you were reading has dropped out of the cache, you may land at the top.
 
@@ -152,7 +152,7 @@ Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[
 
 Press `Ctrl+R` or pull down from the top of a feed, profile or thread to refresh. Feeds jump to the newest notes. Threads keep your place and leave expanded replies open. You can pull down even when the feed is empty.
 
-In a single column, drag the switcher to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or press `G` to scroll to the top.
+In a single column, drag the switcher to cross several feeds at once. If you’ve scrolled it out of sight, switching feeds brings it back for a moment. Click the selected tab or a column’s feed icon to scroll to the top.
 
 Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
 
