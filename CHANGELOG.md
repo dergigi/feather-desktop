@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-13
+
+### Changed
+
+- Posts can show several videos and audio clips alongside photos and quotes, in the order the author mentioned them. In carousel mode, the photos share the first picture’s spot.
+- Quoted posts show their first attachment, even when a photo comes later.
+- Playback shortcuts follow the clip closest to the middle of the feed in the selected post.
+
 ## [0.57.0] - 2026-12-13
 
 ### Added
@@ -651,7 +659,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...v0.55.0

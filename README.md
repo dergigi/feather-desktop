@@ -124,6 +124,8 @@ Feather keeps a 256×256 thumbnail for each profile picture in the image cache. 
 
 Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. The icons change as Feather finds articles, polls, voice notes and other posts from people you follow. On a profile, the same keys browse that person’s posts. You can also swipe sideways on the touchpad. The feed selector reappears briefly, then returns to its previous position. Click the feather to scroll to the top.
 
+Photos, clips and quotes appear below the text in the order the author mentioned them. Press `C` to group the photos at the first picture. Press it again to put each photo back in place. If several clips are visible in the selected post, playback shortcuts control the one closest to the middle of the feed.
+
 Press `6` for articles or `Ctrl+9` for recipes. Open one with `Enter`. Click a picture in the article to see it full size, or press `M` to open the gallery. Feather loads up to 32 inline images through the media cache as you scroll. If you copy a passage that includes an image, you get its description or, if the author left that blank, its link.
 
 Articles show [quoted posts](docs/article-quotes.png) where the author mentioned them. Press `O` to open the first quote, or `Shift+O` to choose one. Move with `J` and `K` or the arrow keys, then press `Enter`. The list follows the order of the text. Feather can show up to 16 quotes in an article and three in an issue or app description. Further references stay clickable.
