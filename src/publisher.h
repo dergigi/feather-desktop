@@ -13,6 +13,10 @@ public:
     explicit Publisher(QObject *parent);
     ~Publisher() override;
     void start(const Nostr::Event &event, const QList<QUrl> &urls, const QJsonObject &original);
+    static constexpr int maxWriters = 12;
+    static constexpr int maxDestinations = maxWriters + 4; // recipient inboxes and project relays
+    static bool isPost(int kind) { return kind == 1 || kind == 20 || kind == 1111; }
+    bool broadcasting(const QString &id) const;
     static bool canRebroadcast(int kind);
     void rebroadcast(const QJsonObject &note, const QList<QUrl> &urls);
     void cancel(const QString &id);

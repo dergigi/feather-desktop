@@ -21,7 +21,10 @@ Delivery::Delivery(QObject *parent)
     connect(retry, &QTimer::timeout, this, &Delivery::drain);
     connect(background, &QTimer::timeout, this, &Delivery::drain);
     connect(publisher, &Publisher::finished, this, &Delivery::finish);
-    connect(publisher, &Publisher::accepted, this, &Delivery::accepted);
+    connect(publisher, &Publisher::accepted, this, [this](const QString &id, const QUrl &url) {
+        emit accepted(id, url);
+        if (publisher->broadcasting(id)) acknowledge(id);
+    });
 }
 
 void Delivery::open(const QString &directory, const QString &account) {
@@ -39,7 +42,7 @@ void Delivery::open(const QString &directory, const QString &account) {
 // relay choices, in-flight requests and retry deadlines. Never reopen a
 // journal or start work on behalf of an account that has signed out.
 void Delivery::finishAfterClose() {
-    if (!available() || protectedIds.isEmpty()) return;
+    if (!available() || (protectedIds.isEmpty() && running.isEmpty())) return;
     QEventLoop window;
     QTimer handoff;
     handoff.setInterval(150);
@@ -47,7 +50,7 @@ void Delivery::finishAfterClose() {
         if (journal.foregroundWaiting()) window.quit();
     });
     connect(this, &Delivery::changed, &window, [&] {
-        if (protectedIds.isEmpty()) window.quit();
+        if (protectedIds.isEmpty() && running.isEmpty()) window.quit();
     });
     QTimer::singleShot(120000, Qt::PreciseTimer, &window, &QEventLoop::quit);
     journal.yieldForeground();
@@ -86,7 +89,7 @@ bool Delivery::enqueue(const Nostr::Event &event, const QJsonObject &context) {
     // The atomic journal transaction may have superseded in-flight social
     // events. A late OK must never settle a new action on the same note.
     for (const auto &id : QSet<QString>(running))
-        if (!pending(id)) { publisher->cancel(id); running.remove(id); }
+        if (!pending(id) && !publisher->broadcasting(id)) { publisher->cancel(id); running.remove(id); }
     for (const auto &id : due.keys())
         if (!pending(id)) { due.remove(id); failures.remove(id); settled.remove(id); }
     refresh();
@@ -162,7 +165,12 @@ void Delivery::reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan
     relays = lists;
     if (online && !connected) due.clear();
     connected = online;
-    if (owner.isEmpty() || protectedIds.isEmpty()) return;
+    if (owner.isEmpty() || (protectedIds.isEmpty() && running.isEmpty())) return;
+    for (const auto &id : running.values()) {
+        if (!deleted.contains(id)) continue;
+        publisher->cancel(id);
+        running.remove(id);
+    }
     for (const auto &event : journal.events())
         if (deleted.contains(event.id)) acknowledge(event.id);
     if (firstPlan) updateRecovery();
@@ -175,8 +183,11 @@ void Delivery::wake() {
 
 void Delivery::acknowledge(const QString &id) {
     if (!pending(id) || settled.contains(id)) return;
-    if (running.remove(id)) publisher->cancel(id);
+    // A verified echo can arrive before the first OK. Neither should
+    // interrupt delivery of the post to the rest of the author's outbox.
+    if (!publisher->broadcasting(id) && running.remove(id)) publisher->cancel(id);
     remove(id);
+    emit changed();
     wake();
 }
 
@@ -199,7 +210,12 @@ void Delivery::remove(const QString &id) {
 }
 
 void Delivery::finish(const QString &id, bool confirmed) {
-    if (!running.remove(id) || !pending(id)) return;
+    if (!running.remove(id)) return;
+    if (!pending(id) || settled.contains(id)) {
+        emit changed();
+        wake();
+        return;
+    }
     if (confirmed) remove(id);
     else {
         const int attempt = qMin(4, failures.value(id));
@@ -210,17 +226,21 @@ void Delivery::finish(const QString &id, bool confirmed) {
     wake();
 }
 
-QList<QUrl> Delivery::destinations(const QJsonObject &target) const {
-    auto urls = relays.value(owner).write.mid(0, 2)
-        + relays.value(target["pubkey"].toString()).read.mid(0, 2);
+QList<QUrl> Delivery::destinations(int eventKind, const QJsonObject &target) const {
+    const bool post = Publisher::isPost(eventKind);
+    const auto writers = relays.value(owner).write.mid(0, post ? Publisher::maxWriters : 2);
+    auto urls = writers + relays.value(target["pubkey"].toString()).read.mid(0, 2);
     const auto kind = target["kind"].toInt();
     if (kind == 1621) urls << QUrl("wss://relay.ngit.dev") << QUrl("wss://gitnostr.com");
-    urls += fallback;
-    urls += RelayPlan::seeds().mid(0, 4);
+    const bool useFallback = !post || writers.isEmpty();
+    if (useFallback) {
+        urls += fallback;
+        urls += RelayPlan::seeds().mid(0, 4);
+    }
     QList<QUrl> selected;
     for (const auto &url : urls) {
         if (!selected.contains(url)) selected << url;
-        if (selected.size() == 4) break;
+        if (selected.size() == (useFallback ? 4 : Publisher::maxDestinations)) break;
     }
     return selected;
 }
@@ -261,7 +281,7 @@ void Delivery::drain() {
         }
         if (running.size() >= 2) continue;
         running.insert(id);
-        publisher->start(event, workerRoutes.isEmpty() ? destinations(target) : workerRoutes.value(id), target);
+        publisher->start(event, workerRoutes.isEmpty() ? destinations(event.kind, target) : workerRoutes.value(id), target);
         changedState = true;
     }
     if (next >= 0) retry->start(int(qMax<qint64>(1, next - now)));

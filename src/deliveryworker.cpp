@@ -1,5 +1,6 @@
 // Adapted from Feather's PostDeliveryWorker (MIT, Gigi).
 #include "delivery.h"
+#include "publisher.h"
 #include "eventrelays.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -82,13 +83,13 @@ bool Delivery::saveTicket() {
     QJsonObject routes;
     for (const auto &event : journal.events()) {
         QJsonArray urls;
-        for (const auto &url : destinations(context(event.id))) urls.append(url.toString());
+        for (const auto &url : destinations(event.kind, context(event.id))) urls.append(url.toString());
         routes.insert(event.id, urls);
     }
     const auto bytes = QJsonDocument(QJsonObject{{"account", owner}, {"nonce", nonce}, {"routes", routes},
         {"resume", recovery}, {"settled", QJsonArray::fromStringList(settled.values())}}).toJson(QJsonDocument::Compact);
     const auto ticket = ticketId(owner);
-    if (bytes.size() > 512 * 1024 || !savePrivate(pathFor(directory, ticket), bytes)) return false;
+    if (bytes.size() > 2 * 1024 * 1024 || !savePrivate(pathFor(directory, ticket), bytes)) return false;
     if (recovery && !loginEntry(ticket, nonce)) qWarning("Could not register Feather delivery at login");
     return true;
 }
@@ -100,7 +101,10 @@ void Delivery::updateRecovery() {
 }
 
 bool Delivery::handOff() {
-    if (!available() || protectedIds.isEmpty()) return true;
+    if (!available()) return true;
+    // The journal can be empty while slower writers are still connecting.
+    // These already-confirmed events belong to the live publisher only.
+    if (protectedIds.isEmpty()) return running.isEmpty();
     if (!saveTicket()) return false;
     QProcess worker;
     worker.setProgram(QCoreApplication::applicationFilePath());
@@ -121,7 +125,7 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     const auto path = pathFor(directory, ticket);
     QFile file(path);
-    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 512 * 1024) return 1;
+    if (QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly) || file.size() > 2 * 1024 * 1024) return 1;
     const auto bytes = file.readAll();
     file.close();
     const auto data = QJsonDocument::fromJson(bytes).object();
@@ -157,7 +161,7 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
         auto &urls = worker.workerRoutes[event.id];
         for (const auto &value : routes[event.id].toArray()) {
             const auto url = RelayPlan::canonical(QUrl(value.toString()));
-            if (!url.isEmpty() && urls.size() < 4) urls << url;
+            if (!url.isEmpty() && urls.size() < Publisher::maxDestinations) urls << url;
         }
         if (urls.isEmpty()) return 1;
     }
@@ -167,10 +171,10 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
     }
     if (worker.journal.foregroundWaiting()) return 0;
     connect(&worker, &Delivery::accepted, &worker, [&](const QString &id, const QUrl &url) {
-        if (worker.pending(id) && sources.record(id, url)) sources.flush();
+        if (sources.record(id, url)) sources.flush();
     });
     const auto stopIfDone = [&] {
-        if (worker.protectedIds.isEmpty() || worker.journal.foregroundWaiting()) QCoreApplication::quit();
+        if ((worker.protectedIds.isEmpty() && worker.running.isEmpty()) || worker.journal.foregroundWaiting()) QCoreApplication::quit();
     };
     connect(&worker, &Delivery::changed, &worker, stopIfDone);
     QFileSystemWatcher watcher;

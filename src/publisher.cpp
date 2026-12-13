@@ -52,7 +52,7 @@ struct Publisher::Job : QObject {
     QJsonObject original;
     QHash<QWebSocket *, int> lookups;
     QSet<QWebSocket *> sent;
-    bool done = false;
+    bool done = false, broadcast = false, confirmed = false;
 
     void close(QWebSocket *socket) {
         const int lookup = lookups.take(socket);
@@ -69,6 +69,11 @@ Publisher::~Publisher() { reset(); }
 
 void Publisher::start(const Nostr::Event &event, const QList<QUrl> &urls, const QJsonObject &original) {
     dispatch(event.id, event.raw, urls, original, false);
+}
+
+bool Publisher::broadcasting(const QString &id) const {
+    const auto *job = jobs.value(id);
+    return job && job->broadcast && !job->done;
 }
 
 bool Publisher::canRebroadcast(int kind) {
@@ -88,6 +93,7 @@ void Publisher::dispatch(const QString &id, const QJsonObject &raw, const QList<
         cancel(id);
     }
     auto *job = new Job(this, id);
+    job->broadcast = rebroadcasting || isPost(raw["kind"].toInt());
     jobs.insert(id, job);
     // Even an invalid or unroutable attempt completes outside the scheduler's
     // dispatch loop. Cancellation can win before the first DNS request.
@@ -103,7 +109,8 @@ void Publisher::dispatch(const QString &id, const QJsonObject &raw, const QList<
         QJsonArray routes;
         for (const auto &url : urls)
             routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
-        auto writers = RelayPlan::parse(routes).write.mid(0, !rebroadcasting && post.kind == 1621 ? 2 : 4);
+        const int limit = rebroadcasting ? maxWriters : job->broadcast ? maxDestinations : post.kind == 1621 ? 2 : 4;
+        auto writers = RelayPlan::parse(routes).write.mid(0, limit);
         // Zapstore supplements the four normal routes. Comments carry their
         // own signed scope even when a draft outlives its parent in cache.
         // Reactions, reposts and their undos instead need the journal target.
@@ -150,8 +157,15 @@ void Publisher::open(Job *job, const QUrl &url) {
         if (!job->sent.contains(socket)) return;
         const auto reply = QJsonDocument::fromJson(text.toUtf8()).array();
         if (reply.at(0) != "OK" || reply.at(1) != job->id || !reply.at(2).isBool()) return;
-        if (reply.at(2).toBool()) complete(job, url);
-        else fail();
+        if (!reply.at(2).toBool()) return fail();
+        if (!job->broadcast) return complete(job, url);
+        // A fast OK settles the journal, but slower writers can still be in DNS
+        // or TLS. Close only this socket and keep the original deadline.
+        job->confirmed = true;
+        job->close(socket);
+        const QPointer<Job> guard(job);
+        emit accepted(job->id, url);
+        if (guard && !job->done && job->lookups.isEmpty()) complete(job);
     });
     const int lookup = QHostInfo::lookupHost(url.host(), socket, [job, socket, url, fail](const QHostInfo &host) {
         if (job->done || !job->lookups.contains(socket)) return;
@@ -175,12 +189,12 @@ void Publisher::failed(Job *job, QWebSocket *socket) {
 void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
     if (job->done) return;
     job->done = true;
-    const bool confirmed = !acceptedUrl.isEmpty();
+    const bool confirmed = job->confirmed || !acceptedUrl.isEmpty();
     const auto id = job->id;
     // Let the journal commit before spending time on the original. Either
     // callback may cancel this job, reset the publisher or start a new one.
     const QPointer<Job> guard(job);
-    if (confirmed) {
+    if (!acceptedUrl.isEmpty()) {
         emit accepted(id, acceptedUrl);
         if (!guard || jobs.value(id) != job) return;
     }

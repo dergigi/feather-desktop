@@ -46,7 +46,7 @@ private:
     void refresh();
     void wake();
     void finish(const QString &id, bool confirmed);
-    QList<QUrl> destinations(const QJsonObject &target) const;
+    QList<QUrl> destinations(int kind, const QJsonObject &target) const;
     DeliveryJournal journal;
     Publisher *publisher;
     QTimer *retry, *background, *resume;

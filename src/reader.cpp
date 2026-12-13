@@ -169,9 +169,8 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
         if (!batch->isActive()) batch->start(40);
     });
     connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
-        if (!delivery->pending(id)) return;
-        rememberRelay(id, url);
-        save();
+        if (rememberRelay(id, url) && !batch->isActive()) batch->start(100);
+        if (delivery->pending(id)) save();
     });
     pool = new RelayPool(this);
     profileSweep = new ProfileSweep(this);
@@ -424,7 +423,7 @@ void Reader::shutdown(const QString &owner, bool retry) {
     active = false;
     stopReading();
     connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
-        if (delivery->pending(id) && sources.record(id, url)) sources.flush();
+        if (sources.record(id, url)) sources.flush();
     });
     if (!retry || !delivery->handOff()) delivery->finishAfterClose();
     sources.close();
@@ -758,20 +757,27 @@ void Reader::rebroadcast(quint64 session, const QString &owner, const QJsonObjec
     if (owner.isEmpty() || owner != account || rebroadcastJob) return;
     relayBook.expire();
     auto writers = relayBook.lists().value(owner).write;
-    if (writers.isEmpty()) writers = relays;
-    const auto unavailable = pool->unavailable();
-    writers.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
+    // A write-only relay can decline subscriptions and still accept posts.
+    if (writers.isEmpty()) {
+        const auto unavailable = pool->unavailable();
+        writers = relays;
+        writers.removeIf([&](const QUrl &url) { return unavailable.contains(url); });
+        writers = writers.mid(0, 4);
+    }
     if (writers.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"))
         return emit rebroadcastResult(session, note["id"].toString(), tr("No available publishing relays."));
 
     // One explicit attempt, independent of signed outbox delivery and retries.
     rebroadcastJob = new Publisher(this);
+    connect(rebroadcastJob, &Publisher::accepted, this, [this](const QString &id, const QUrl &url) {
+        if (rememberRelay(id, url) && !batch->isActive()) batch->start(100);
+    });
     connect(rebroadcastJob, &Publisher::finished, this, [this, session](const QString &id, bool confirmed) {
         rebroadcastJob->deleteLater();
         rebroadcastJob = nullptr;
         emit rebroadcastResult(session, id, confirmed ? QString() : tr("No relay confirmed the rebroadcast."));
     });
-    rebroadcastJob->rebroadcast(note, writers.mid(0, 4));
+    rebroadcastJob->rebroadcast(note, writers.mid(0, Publisher::maxWriters));
 }
 
 void Reader::sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event) {
