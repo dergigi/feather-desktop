@@ -149,13 +149,22 @@ ApplicationWindow {
     function position() {
         let i = list.indexAt(10, list.contentY + list.cover + 1)
         if (i < 0) i = list.currentIndex
-        // The top gap can disappear or grow into a full parent. Anchor the
-        // first visible post below it to keep its offset through that swap.
-        if (backend.mode === "thread" && i >= 0 && ["missing", "earlier"].includes(backend.get(i).gap)
-                && list.itemAtIndex(i + 1)) ++i
         const first = list.itemAtIndex(i)
-        return {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "", first: first ? backend.get(i).id || "" : "",
-                offset: first ? list.contentY - first.y : 0, top: list.atYBeginning, toolbar: bar.fraction}
+        const saved = {page: backend.mode, arg: backend.target, id: tile?.key || current.id || "",
+                       first: first ? backend.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
+                       top: list.atYBeginning, toolbar: bar.fraction}
+        if (backend.mode === "thread" && first) {
+            // A lookup can replace several gaps at once. Keep only the IDs
+            // and pixel positions already measured in the visible area.
+            saved.anchors = []
+            for (let j = i; j < list.count; ++j) {
+                const cell = list.itemAtIndex(j)
+                if (!cell || cell.y >= list.contentY + list.height) break
+                const row = backend.get(j)
+                saved.anchors.push({id: row.id, offset: list.contentY - cell.y, gap: row.gap || ""})
+            }
+        }
+        return saved
     }
     function returnToPosts() {
         if (feedHint.visible) preferences.feedHintSeen = true
@@ -302,6 +311,8 @@ ApplicationWindow {
             if (!win.restore) {
                 win.restore = win.position()
                 if (backend.mode === "thread") {
+                    win.restore.floorId = list.entryId
+                    win.restore.floorOffset = list.entryOffset
                     const i = backend.locate(backend.profile.threadId || "")
                     if (i >= 0) list.previousSummary = win.summary(backend.get(i))
                 }
@@ -313,13 +324,29 @@ ApplicationWindow {
             list.forceLayout()
             const thread = backend.mode === "thread"
             const focus = thread ? backend.locate(backend.profile.threadId || "") : -1
-            const first = backend.locate(saved.first || "")
+            let first = backend.locate(saved.first || "")
+            let offset = saved.offset || 0
+            if (thread && saved.anchors) {
+                for (const candidate of saved.anchors) {
+                    const index = backend.locate(candidate.id)
+                    if (index < 0 || (backend.get(index).gap || "") !== candidate.gap) continue
+                    first = index
+                    offset = candidate.offset
+                    break
+                }
+            }
             const selected = backend.locate(saved.id || "")
             const i = selected >= 0 ? selected : Math.max(0, focus)
             win.gridColumn = backend.mode === "photos" && selected >= 0 ? backend.photoIndex(saved.id) % 3 : 0
             list.currentIndex = list.count ? i : -1
-            list.entryIndex = focus
-            list.tailSpace = focus >= 0 ? list.height : 0
+            // Back establishes a new scroll limit at the saved reading
+            // position. Live snapshots retain it even as row indices change.
+            const floor = thread && saved.floorId ? backend.locate(saved.floorId) : -1
+            const returning = thread && !saved.floorId && first >= 0
+            list.entryIndex = floor >= 0 ? floor : returning ? first : focus
+            list.entryId = list.entryIndex >= 0 ? backend.get(list.entryIndex).id : ""
+            list.entryOffset = floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0
+            list.tailSpace = list.entryId ? list.height + list.entryOffset : 0
             list.pinHeader = alerts.editing || (!thread && !!saved.top) || !list.count
             if (list.pinHeader) list.showBeginning()
             else {
@@ -328,7 +355,7 @@ ApplicationWindow {
                 list.forceLayout()
                 const cell = list.itemAtIndex(anchor)
                 list.fitThread()
-                if (cell) list.contentY = cell.y + (first >= 0 ? saved.offset : -list.cover)
+                if (cell) list.contentY = cell.y + (first >= 0 ? offset : -list.cover)
                 list.returnToBounds()
             }
             win.restore = null
@@ -1594,7 +1621,9 @@ ApplicationWindow {
                 }
                 // Short conversations need just enough room below the final
                 // reply for the entry note to sit at the top of the viewport.
+                property string entryId: ""
                 property int entryIndex: -1
+                property real entryOffset: 0
                 property real tailSpace: 0
                 property string previousSummary: ""
                 bottomMargin: tailSpace
@@ -1602,7 +1631,7 @@ ApplicationWindow {
                     if (entryIndex < 0 || !count) return
                     const start = itemAtIndex(entryIndex)
                     const end = itemAtIndex(count - 1)
-                    if (start) tailSpace = end ? Math.max(0, height - (end.y + end.height - start.y)) : 0
+                    if (start) tailSpace = end ? Math.max(0, height + entryOffset - (end.y + end.height - start.y)) : 0
                     else if (end) tailSpace = 0
                 }
                 onContentHeightChanged: {
