@@ -406,14 +406,66 @@ void Backend::visit(QString view, QString target, int depth, int index) {
     if (column(index)) navigate(index, view, target, ref, depth);
 }
 
+void FeedColumn::beginVisit(const QString &view, const QString &target, int serial) {
+    generation = serial;
+    if (page == view && argument == target) return; // Refresh in place.
+
+    // Account state stays live while the worker prepares the destination.
+    // In particular, keep the mute lists and hiddenLinks for incoming links.
+    QVariantMap pending;
+    const auto retain = [&](std::initializer_list<const char *> keys) {
+        for (const auto *key : keys) {
+            const auto it = metadata.constFind(key);
+            if (it != metadata.cend()) pending.insert(it.key(), it.value());
+        }
+    };
+    retain({"self", "people", "lists", "locked", "following", "muted", "words", "hashtags",
+            "outbox", "restoring", "deliveryUnavailable", "suggestions", "recentReactions",
+            "customReactions", "splitPeople", "audioSource", "connectedRelays", "cacheProblem"});
+    const auto scope = [](const QString &mode, const QString &key) -> QString {
+        if (mode == "thread" || mode == "search") return {};
+        return key.startsWith('#') || Nostr::isId(key) ? key : QString{};
+    };
+    const auto owner = scope(view, target);
+    if (owner == scope(page, argument)) retain({"categories", "topicAuthor"});
+    if (Nostr::isId(owner)) {
+        pending["isProfile"] = true;
+        pending["author"] = owner;
+        if (metadata.value("isProfile").toBool() && metadata.value("author") == owner) {
+            retain({"name", "avatar", "banner", "handle", "about", "bioMentions", "bioParts",
+                    "bioQuotes", "website", "nip05", "lightning", "lud06", "lud16"});
+        } else {
+            auto person = metadata.value("self").toMap();
+            if (person.value("author") != owner) {
+                person.clear();
+                const auto people = metadata.value("people").toList();
+                for (const auto &entry : people) {
+                    const auto candidate = entry.toMap();
+                    if (candidate.value("author") == owner) { person = candidate; break; }
+                }
+            }
+            pending["name"] = person.isEmpty() ? Nostr::encode(owner, true).left(13) + "…" : person.value("name");
+            pending["avatar"] = person.value("avatar");
+        }
+    }
+    pending["loadingFeed"] = true;
+
+    // Leave the saved scroll anchor alone until apply() gets the first
+    // snapshot for this route. No delegate from the previous route can act.
+    beginResetModel();
+    rows.clear();
+    page = view;
+    argument = target;
+    metadata = std::move(pending);
+    endResetModel();
+}
+
 void Backend::navigate(int index, QString view, QString target, Nostr::Reference ref, int depth) {
     if (index == focused && media) media->prefetchImages(account);
     auto *model = column(index);
-    model->page = view;
-    model->argument = target;
-    if (!ref.address.isEmpty()) target = ref.address;
     const auto serial = ++nextGeneration;
-    model->generation = serial;
+    model->beginVisit(view, target, serial);
+    if (!ref.address.isEmpty()) target = ref.address;
     QMetaObject::invokeMethod(reader, [worker = reader, serial, key = account, view, target, ref,
                                        sensitive = allowSensitive, index, depth] {
         worker->visit(serial, key, view, target, ref, sensitive, index, depth);
