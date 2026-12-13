@@ -3,12 +3,17 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 
-// This layer exists only in fullscreen. Leave the system mixer and other
-// windows alone: adjust the clip's output and dim the video under the controls.
+// Inline video shares the seek indicator. Only fullscreen handles drags
+// or dims the picture, leaving vertical movement in the feed to scrolling.
 Item {
     id: gestures
     required property var ownerClip
     property int brightness: 100
+    readonly property bool fullscreen: !!ownerClip?.expanded
+    onFullscreenChanged: {
+        brightness = 100
+        dismiss()
+    }
     readonly property bool dragging: drag.active
     readonly property bool reporting: (drag.active || hide.running) && !!label.text
     function dismiss() { hide.stop() }
@@ -25,6 +30,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: "black"
+        visible: gestures.fullscreen && gestures.brightness < 100
         opacity: 1 - gestures.brightness / 100
     }
     Item {

@@ -160,7 +160,7 @@ Item {
         fade.restart()
     }
     function toggleControls() {
-        if (!expanded || !controls) { reveal(); return }
+        if (!controls) { reveal(); return }
         fade.stop()
         controls = false
     }
@@ -441,7 +441,7 @@ Item {
         Loader {
             id: gestureLoader
             anchors.fill: parent
-            active: self.expanded
+            active: self.expanded || (!self.audioOnly && self.ready && self.promoted)
             sourceComponent: VideoGestures { ownerClip: self }
         }
         HoverHandler {
@@ -621,6 +621,7 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: self.expanded ? 18 : 8
+            anchors.rightMargin: self.expanded ? 18 : self.audioOnly ? 8 : 54
             anchors.bottomMargin: self.audioOnly ? 32 : self.expanded ? 18 : 8
             height: 48
             spacing: 4
@@ -699,22 +700,41 @@ Item {
                 Accessible.name: qsTr("Playback speed")
                 onClicked: self.expanded ? self.controller.chooseVideoOption("speed") : self.transport.nextRate()
             }
+            Action {
+                visible: !self.expanded && !self.audioOnly && surface.height < 104
+                symbol: self.audible ? "volume" : "mute"
+                hint: self.audible ? qsTr("Mute") : qsTr("Unmute")
+                onClicked: self.sound()
+            }
             AudioSpeed {
                 visible: self.audioOnly
                 controller: self.controller
             }
-            Action {
-                symbol: self.transport.audible ? "volume" : "mute"
-                hint: self.transport.audible ? qsTr("Mute") : qsTr("Unmute")
-                visible: !self.audioOnly && !self.expanded
-                onClicked: self.sound()
+        }
+        // Keep both targets stationary when the timeline fades or the pointer moves.
+        component CornerAction: Action {
+            visible: !self.expanded && !self.audioOnly
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            background: Rectangle {
+                radius: width / 2
+                color: parent.hovered ? "#a610171c" : "#5210171c"
             }
-            Action {
-                symbol: "fullscreen"
-                hint: qsTr("Fullscreen")
-                visible: !self.expanded && !self.audioOnly
-                onClicked: self.controller.expand(self)
-            }
+        }
+        CornerAction {
+            anchors.top: parent.top
+            anchors.topMargin: 8
+            visible: !self.expanded && !self.audioOnly && surface.height >= 104
+            symbol: self.audible ? "volume" : "mute"
+            hint: self.audible ? qsTr("Mute") : qsTr("Unmute")
+            onClicked: self.sound()
+        }
+        CornerAction {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 11
+            symbol: "fullscreen"
+            hint: qsTr("Fullscreen")
+            onClicked: self.controller.expand(self)
         }
         RowLayout {
             visible: self.audioOnly
