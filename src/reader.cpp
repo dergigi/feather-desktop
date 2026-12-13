@@ -1462,37 +1462,38 @@ void Reader::update() {
             visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
     }
-    if (mode == "home" || mode == "profile") {
-        // Reserve every timeline anchor before inserting cached continuations.
+    if ((mode == "home" || mode == "profile") && topic.isEmpty()) {
+        // Match Android's Posts preview. The first occurrence wins, even
+        // when a later repost would also put a continuation on the timeline.
         QSet<QString> shown;
-        for (const auto &anchor : std::as_const(visible)) shown.insert(anchor.id);
         QList<Nostr::Event> grouped;
         for (const auto &anchor : std::as_const(visible)) {
+            if (shown.contains(anchor.id)) continue;
+            shown.insert(anchor.id);
             grouped.append(anchor);
             if (anchor.kind != 1) continue;
-            for (int depth = 1; depth <= 3; ++depth) {
+            for (int depth = 1; depth < 3; ++depth) {
                 const auto parent = grouped.constLast().id;
                 const auto candidates = replies.value(parent);
                 const Nostr::Event *next = nullptr;
                 for (const auto &reply : candidates) {
                     if (reply.author != anchor.author || reply.kind != 1 || shown.contains(reply.id)
-                        || (!topic.isEmpty() && !belongs(reply)) || !Content::displayable(reply)) continue;
+                        || !Content::displayable(reply)) continue;
                     if (!next || reply.time < next->time || (reply.time == next->time && reply.id < next->id))
                         next = &reply;
                 }
                 if (!next) break;
-                if (depth == 3) {
-                    threadRows[parent]["moreBranch"] = true;
-                    break;
-                }
                 threadRows[parent]["railBelow"] = true;
                 threadRows[next->id]["railAbove"] = true;
                 threadRows[next->id]["historyTime"] = threadRows.value(anchor.id).value("historyTime", anchor.time);
                 grouped.append(*next);
                 shown.insert(next->id);
             }
+            if (grouped.constLast().id != anchor.id)
+                threadRows[grouped.constLast().id]["moreBranch"] = true;
         }
         visible.swap(grouped);
+        if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = visibleBoundary;
     }
     QList<int> polls;
     for (int i = 0; i < visible.size(); ++i)
@@ -1763,6 +1764,8 @@ void Reader::update() {
         auto item = row(e);
         if (e.kind == 1621) item["issueStatus"] = issues.status(e);
         item.insert(attributes);
+        if ((mode == "thread" || attributes.contains("railBelow")) && !parents.contains(e.id))
+            item["conversationRoot"] = true;
         if (mode != "notifications" && (mode == "thread"
             ? e.id == threadId && (attributes.contains("parentMissing") || !parents.contains(e.id))
             : !attributes.value("railAbove").toBool()))
