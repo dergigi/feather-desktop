@@ -32,6 +32,24 @@ ApplicationWindow {
         property bool carousel: false
         property bool linkPreviews: true
     }
+    onClosing: issueForm.flush()
+    readonly property bool tracker: backend.mode === "repository"
+    readonly property string repository: tracker ? backend.target.split("/").slice(2).join("/") : ""
+    readonly property string issueFilter: tracker ? backend.target.split("/")[0] : "all"
+    readonly property int issueCount: tracker ? Number(backend.target.split("/")[1]) : 100
+    function openTracker(address) {
+        if (address && address !== repository) go("repository", "all/100/" + address)
+    }
+    function browseIssues(filter, count) {
+        if (!tracker || count > 600 || (filter === issueFilter && count === issueCount)) return
+        restore = filter === issueFilter ? position() : {top: true}
+        backend.visit("repository", filter + "/" + count + "/" + repository)
+    }
+    function newIssue(feature) {
+        if (!tracker) { issueForm.show(feature); return }
+        const hints = backend.profile.issueRepository === repository ? backend.profile.issueRelays || [] : []
+        issueForm.show(feature, repository, "", hints)
+    }
     property bool pollOverlay: false
     property var places: ({})
     readonly property bool profilePage: backend.mode !== "thread" && backend.mode !== "search"
@@ -40,7 +58,7 @@ ApplicationWindow {
         ? backend.target.slice(1).split(" ")[0] : ""
     readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     property int gridColumn: 0
@@ -120,7 +138,7 @@ ApplicationWindow {
         places = saved
         restore = places[pageId + "/" + key] || {top: true}
         bar.hidden = 0
-        if (backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) history = history.slice(-23).concat([here])
+        if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) history = history.slice(-23).concat([here])
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
@@ -242,6 +260,7 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
+            issuePublisher.session(pubkey)
             win.actionsFor = ""
             win.pendingMute = ""
             win.history = []
@@ -297,6 +316,11 @@ ApplicationWindow {
             }
         }
     }
+    IssueComposer { id: issueForm; owner: account.pubkey }
+    Connections {
+        target: issuePublisher
+        function onPublished(event) { backend.published(event) }
+    }
     Preferences {
         id: settingsSheet
         state: sync
@@ -309,6 +333,8 @@ ApplicationWindow {
         onProfile: key => win.go("profile", key)
         onOpenLists: tab => lists.show(tab)
         onUnlock: event => account.unlockList(event)
+        onTracker: win.openTracker(featherRepository)
+        onComposeIssue: feature => issueForm.show(feature)
         onFeather: win.go("search", "npub1r7u5wcxpv0fknn486uarrlset92caxntmwn22nvw2fjan630m03stxw3t3")
     }
 
@@ -331,7 +357,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -340,7 +366,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -426,6 +452,14 @@ ApplicationWindow {
         backend.visit(backend.mode, backend.target)
     }
     Key { sequence: "Ctrl+R"; onActivated: win.refreshFeed() }
+    Key { sequence: "Ctrl+I"; onActivated: win.openTracker(featherRepository) }
+    Key { sequence: "Ctrl+Shift+I"; onActivated: win.newIssue(false) }
+    Key { sequence: "I"; onActivated: win.openTracker(current.issue?.repository || (current.kind === 30617 ? current.address : "")) }
+    component TrackerKey: Shortcut { enabled: win.reading && win.tracker }
+    TrackerKey { sequence: "Alt+0"; onActivated: win.browseIssues("all", win.issueCount) }
+    TrackerKey { sequence: "Alt+1"; onActivated: win.browseIssues("open", win.issueCount) }
+    TrackerKey { sequence: "Alt+2"; onActivated: win.browseIssues("closed", win.issueCount) }
+    TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
     Key { sequence: "N"; onActivated: account.compose() }
     NoteKey { sequence: "L"; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Right"; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -768,7 +802,64 @@ ApplicationWindow {
                     onRouteChanged: { bar.hidden = 0; win.actionsFor = "" }
                 }
                 width: parent.width
-                height: win.hashtag ? 120 : 76
+                height: win.hashtag || win.tracker ? 120 : 76
+                RowLayout {
+                    visible: win.tracker
+                    width: parent.width - 66
+                    x: 54
+                    y: 12
+                    spacing: 6
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        elide: Text.ElideRight
+                        font.pixelSize: win.unit * 1.24
+                        font.weight: Font.DemiBold
+                        textFormat: Text.PlainText
+                        text: win.repository.slice(71)
+                    }
+                    IconButton {
+                        glyph: "bug-report"; hint: qsTr("Report a bug")
+                        onClicked: win.newIssue(false)
+                    }
+                    IconButton {
+                        glyph: "feature-request"; hint: qsTr("Suggest a feature")
+                        onClicked: win.newIssue(true)
+                    }
+                }
+                Row {
+                    visible: win.tracker
+                    x: 22
+                    y: 68
+                    spacing: 8
+                    Repeater {
+                        model: [["all", qsTr("All")], ["open", qsTr("Open")], ["closed", qsTr("Closed")]]
+                        AbstractButton {
+                            id: chip
+                            required property var modelData
+                            readonly property bool active: win.issueFilter === modelData[0]
+                            width: Math.max(66, chipLabel.implicitWidth + 32)
+                            height: 34
+                            focusPolicy: Qt.NoFocus
+                            Accessible.name: modelData[1]
+                            Accessible.checked: active
+                            background: Rectangle {
+                                radius: 11
+                                color: chip.active || chip.hovered ? win.wash : "transparent"
+                                border.width: chip.active ? 0 : 1
+                                border.color: theme.light ? "#ccdce7" : "#374957"
+                            }
+                            contentItem: Label {
+                                id: chipLabel
+                                text: chip.modelData[1]
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: chip.active ? win.blue : win.muted
+                            }
+                            onClicked: win.browseIssues(modelData[0], win.issueCount)
+                        }
+                    }
+                }
                 RowLayout {
                     visible: !!win.hashtag
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -802,7 +893,7 @@ ApplicationWindow {
                 Image {
                     visible: !win.history.length && !win.profilePage && backend.mode !== "thread"
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
+                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     source: "qrc:/feather-desktop.svg"
@@ -810,14 +901,14 @@ ApplicationWindow {
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
+                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     visible: !!win.history.length || win.profilePage || backend.mode === "thread"
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
+                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 58
                     width: parent.width - 172
@@ -830,10 +921,11 @@ ApplicationWindow {
                         list.headerItem.y + list.profileHeader.identityBottom <= list.contentY
                 }
                 Row {
+                    visible: !win.tracker
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
+                    anchors.verticalCenterOffset: win.hashtag || win.tracker ? -22 : 0
                     spacing: 6
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
                     IconButton {
@@ -867,7 +959,7 @@ ApplicationWindow {
                 width: parent.width
                 height: win.profilePage ? 64 : 76
                 z: 2
-                visible: backend.mode !== "thread"
+                visible: backend.mode !== "thread" && !win.tracker
                 color: win.profilePage ? win.color : "transparent"
                 readonly property real natural: list.headerItem
                     ? list.headerItem.y + list.headerItem.height - height - list.contentY : 0
@@ -926,7 +1018,7 @@ ApplicationWindow {
                 cacheBuffer: 0
                 displayMarginBeginning: 160
                 displayMarginEnd: 200
-                readonly property bool canPull: alerts.visible || (backend.mode === "home" && !win.hashtag)
+                readonly property bool canPull: win.tracker || alerts.visible || (backend.mode === "home" && !win.hashtag)
                 property bool releaseToRefresh: false
                 boundsBehavior: canPull ? Flickable.DragOverBounds : Flickable.StopAtBounds
                 boundsMovement: Flickable.StopAtBounds
@@ -975,7 +1067,7 @@ ApplicationWindow {
                     if (atYBeginning) bar.hidden = 0
                     if (!moving) return
                     if (atYEnd || indexAt(10, contentY + height - 1) >= count - 6) backend.more()
-                    if (alerts.visible || backend.mode === "thread" || atYBeginning || Math.abs(delta) > height) return
+                    if (alerts.visible || win.tracker || backend.mode === "thread" || atYBeginning || Math.abs(delta) > height) return
                     const limit = bar.height + (win.profilePage && categories.natural <= 0 ? categories.height : 0)
                     bar.hidden = Math.min(limit, Math.max(0, bar.hidden + delta))
                 }
@@ -1464,7 +1556,7 @@ ApplicationWindow {
                         x: 22
                         y: 16
                         width: parent.width - 44
-                        spacing: 11
+                        spacing: win.tracker ? 8 : 11
                         Attribution {
                             width: content.width
                             people: cell.note.reposters || []
@@ -1485,7 +1577,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
-                            visible: !cell.note.zap
+                            visible: !cell.note.zap && !win.tracker
                             width: parent.width
                             spacing: 12
                             Avatar {
@@ -1620,9 +1712,21 @@ ApplicationWindow {
                                 elide: Text.ElideRight
                             }
                         }
+                        Loader {
+                            width: parent.width
+                            active: !!cell.note.issue
+                            visible: active
+                            sourceComponent: IssueBadge {
+                                issue: cell.note.issue || ({})
+                                stateCode: cell.note.issueStatus || 1630
+                                onBrowse: address => win.openTracker(address)
+                            }
+                        }
                         Text {
                             width: parent.width
                             visible: !!text
+                            maximumLineCount: cell.note.issue && !cell.focusNote ? 2 : 2147483647
+                            elide: Text.ElideRight
                             text: cell.note.title || ""
                             textFormat: Text.PlainText
                             font.pixelSize: win.unit * (cell.focusNote ? 1.65 : 1.18)
@@ -1721,6 +1825,19 @@ ApplicationWindow {
                             Accessible.onPressAction: win.go("profile", cell.note.podcast.author)
                             TapHandler { onTapped: win.go("profile", cell.note.podcast.author) }
                         }
+                        Text {
+                            width: parent.width
+                            visible: !!cell.note.issue && !cell.focusNote && !!text
+                            text: cell.note.issue ? cell.note.text || "" : ""
+                            textFormat: Text.PlainText
+                            maximumLineCount: 4
+                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
+                            color: win.muted
+                            font.pixelSize: win.unit
+                            lineHeight: 1.16
+                            TapHandler { onTapped: win.openNote(cell.note) }
+                        }
                         LinkBody {
                             id: body
                             noteId: cell.note.id
@@ -1729,7 +1846,7 @@ ApplicationWindow {
                             visible: parts.length > 0
                             unit: win.unit * (cell.focusNote ? 1.16 : 1)
                             previews: preferences.linkPreviews
-                            parts: cell.article || alertRow.active ? [] : cell.note.parts || []
+                            parts: cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? [] : cell.note.parts || []
                             mentions: cell.note.mentions || ({})
                             selected: cell.host.ListView.isCurrentItem
                             controller: playback
@@ -1871,7 +1988,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             id: actions
-                            visible: win.canAct(cell.note)
+                            visible: win.canAct(cell.note) && !win.tracker
                             x: (more.visible ? 50 : body.x) - 12
                             width: parent.width - x + 12
                             spacing: 2
@@ -1946,6 +2063,13 @@ ApplicationWindow {
                 footer: Item {
                     width: list.width
                     height: backend.mode === "thread" ? 0 : 72
+                    IconButton {
+                        anchors.centerIn: parent
+                        visible: win.tracker && !!backend.profile.moreIssues
+                        glyph: "expand"
+                        hint: qsTr("Load 100 more issues")
+                        onClicked: win.browseIssues(win.issueFilter, win.issueCount + 100)
+                    }
                     BusyIndicator {
                         anchors.centerIn: parent
                         width: 28
@@ -1967,6 +2091,12 @@ ApplicationWindow {
                 leftPadding: 16
                 rightPadding: 16
                 background: Rectangle { radius: height / 2; color: win.panel }
+            }
+            Label {
+                anchors.centerIn: list
+                visible: win.tracker && !list.count && !loading.running && backend.online && !backend.cacheError
+                text: qsTr("No matching issues")
+                color: win.muted
             }
             BusyIndicator {
                 id: loading
@@ -1994,6 +2124,7 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
+                visible: !win.tracker
                 glyph: "compose"; hint: qsTr("Write a note")
                 icon.source: "qrc:/feather-desktop.svg"
                 icon.color: "transparent"
@@ -2094,6 +2225,10 @@ ApplicationWindow {
                         ["Alt+1…5 / 0", qsTr("Toggle notification filters / clear")],
                         ["Ctrl+L", qsTr("Manage follows and mutes")],
                         ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
+                        ["Ctrl+I / I", qsTr("Feather tracker / current repository")],
+                        ["Ctrl+Shift+I", qsTr("Draft a bug report")],
+                        ["Alt+0 / 1 / 2", qsTr("All / open / closed issues")],
+                        ["Ctrl+↓", qsTr("Load 100 more issues")],
                         ["Shift+A", qsTr("Show account actions")],
                         ["Shift+R", qsTr("Report account")],
                         ["Shift+M", qsTr("Mute selected words or author")],
@@ -2112,7 +2247,7 @@ ApplicationWindow {
     }
     Album {
         id: gallery
-        covered: account.active
+        covered: account.active || issueForm.visible
         onMoved: photoIndex => {
             win.gridColumn = photoIndex % 3
             win.jump(Math.floor(photoIndex / 3))

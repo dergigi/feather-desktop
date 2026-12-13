@@ -1,5 +1,7 @@
 // Feather Desktop, a keyboard-driven Nostr reader.
 
+#include "issuepublisher.h"
+#include "issues.h"
 #include <algorithm>
 #include <QGuiApplication>
 #include <QIcon>
@@ -52,6 +54,7 @@ int main(int argc, char *argv[]) {
     foreground(app.applicationState());
     Mpris mediaSession;
     AccountBridge accountBridge;
+    IssuePublisher issuePublisher(&accountBridge);
     AttachmentPicker attachmentPicker;
     StreamCache streamCache;
 
@@ -65,6 +68,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("mediaSession", &mediaSession);
     engine.rootContext()->setContextProperty("profileSearch", backend.profileSearch());
     engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
+    engine.rootContext()->setContextProperty("issuePublisher", &issuePublisher);
+    engine.rootContext()->setContextProperty("featherRepository", Issues::feather());
     engine.rootContext()->setContextProperty("attachmentPicker", &attachmentPicker);
     engine.rootContext()->setContextProperty("streamCache", &streamCache);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
