@@ -302,7 +302,9 @@ For recordings over 512 MiB, Feather needs all three features from the server. I
 
 Feather plays HLS recordings and [live streams](docs/live-video.png) in the feed. It favors a rendition near 720p. On Linux, if the sound comes from a separate playlist, Feather selects the default track and combines it with the video using FFmpeg. Feather fetches both tracks and passes the media bytes to FFmpeg through local pipes. The playlist can point to several hosts, each of which can see your IP address. Feather skips known playlists when it preloads videos ahead of you.
 
-If the stream offers [alternate soundtracks](docs/audio-tracks.png), press `A` in fullscreen, choose a track with `J` or `K`, then press `Enter`. The current track keeps playing while Feather loads your choice. Press `Shift+S` to cancel. A recording resumes at your current position once the new file is ready. Live streams rejoin near the live edge.
+If the stream offers [alternate soundtracks](docs/audio-tracks.png), press `A` in fullscreen, choose a track with `J` or `K`, then press `Enter`. The current track keeps playing while Feather loads your choice. Press `Shift+S` to cancel.
+
+On Linux, Feather can switch languages at an upcoming segment boundary while the recording downloads. If you pause, the picture stays put. If the new track falls too far behind, Feather waits for the full file and switches at your current position. Live streams rejoin near the live edge.
 
 Switching languages can download the video again. Feather checks the playlists when you switch back and reuses a matching recording if it’s still in the cache.
 

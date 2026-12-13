@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-13
+
+### Changed
+
+- On Linux, you can switch audio tracks while an HLS recording downloads. Press `A` in fullscreen to choose a language. The current track keeps playing until the new one is ready.
+- Feather reuses recent audio and video segments when you skip around in recordings with separate soundtracks.
+
 ## [0.121.0] - 2026-12-13
 
 ### Added
@@ -1354,7 +1361,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.121.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.122.0...HEAD
+[0.122.0]: https://github.com/dergigi/feather-desktop/compare/v0.121.0...v0.122.0
 [0.121.0]: https://github.com/dergigi/feather-desktop/compare/v0.120.0...v0.121.0
 [0.120.0]: https://github.com/dergigi/feather-desktop/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...v0.119.0
