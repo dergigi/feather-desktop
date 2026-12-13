@@ -30,7 +30,8 @@ async function verify({ name, domain, pubkey }, signal) {
   if (typeof name !== 'string' || !/^[a-z0-9._-]{1,320}$/.test(name) ||
       typeof pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(pubkey) ||
       typeof domain !== 'string' || domain.length > 253 || !labels.test(domain) ||
-      reserved.test(domain) || domainToASCII(domain) !== domain) return malformed
+      domainToASCII(domain) !== domain) return malformed
+  if (reserved.test(domain)) return unavailable
 
   // Only the name reaches the domain. Resolve public addresses in the TLS
   // connection itself and never follow a redirect or reuse another socket.

@@ -2796,6 +2796,7 @@ ApplicationWindow {
                         ["O", qsTr("Open attested note or first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["⇧ I", qsTr("Profile verification details")],
+                        ["Alt+I", qsTr("Inspect a selected identity")],
                         ["⇧ W / ⇧ Z", qsTr("Profile website / copy Lightning address")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
                         ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],

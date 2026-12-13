@@ -22,7 +22,12 @@ Identities::Claim Identities::parse(const QString &raw, const QString &pubkey) {
     const auto address = raw.left(320).trimmed().toLower();
     const auto at = address.indexOf('@');
     const auto name = at < 0 ? QStringLiteral("_") : address.left(at);
-    const auto domain = QString::fromLatin1(QUrl::toAce(address.mid(at + 1)));
+    const auto claimedHost = address.mid(at + 1);
+    // Reject delimiters and invisible controls before IDNA conversion can
+    // remove them. A malformed claim must never verify as a different host.
+    static const QRegularExpression unsafe(R"([\s\p{C}/:@?#\\])");
+    const auto domain = unsafe.match(claimedHost).hasMatch()
+        ? QString() : QString::fromLatin1(QUrl::toAce(claimedHost));
     static const QRegularExpression user(R"(\A[a-z0-9._-]+\z)");
     static const QRegularExpression host(
         R"(\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])\z)");
