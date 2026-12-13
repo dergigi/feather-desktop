@@ -42,6 +42,26 @@ void ProgressiveFile::publish(qint64 bytes) {
     changed.wakeAll();
 }
 
+void ProgressiveFile::requestRanges(std::function<void(qint64)> request) {
+    QMutexLocker lock(&mutex);
+    if (!cancelled && !finished && length > 0) requestRange = std::move(request);
+}
+
+void ProgressiveFile::supplyRange(qint64 start, QByteArray bytes) {
+    QMutexLocker lock(&mutex);
+    if (!requesting || cancelled || finished) return;
+    requesting = false;
+    if (bytes.isEmpty() || bytes.size() > 1024 * 1024 || start < 0 || start > length - bytes.size()) {
+        // An unsupported or inconsistent response disables the shortcut.
+        // Leave the original transfer and any confirmed bytes intact.
+        requestRange = {};
+    } else if (start + bytes.size() > available) {
+        if (ranges.size() == 4) ranges.removeFirst();
+        ranges.append({start, std::move(bytes), true});
+    }
+    changed.wakeAll();
+}
+
 void ProgressiveFile::setInit(const QByteArray &data) {
     QMutexLocker lock(&mutex);
     if (descriptor >= 0 || cancelled || finished) return;
@@ -69,12 +89,16 @@ void ProgressiveFile::append(const QByteArray &segment, bool joinable) {
 void ProgressiveFile::finish() {
     QMutexLocker lock(&mutex);
     finished = true;
+    requestRange = {};
+    ranges.clear();
     changed.wakeAll();
 }
 
 void ProgressiveFile::cancel() {
     QMutexLocker lock(&mutex);
     cancelled = true;
+    requestRange = {};
+    ranges.clear();
     changed.wakeAll();
 }
 
@@ -141,7 +165,22 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
     if (!sequential && offset >= file->length) return 0;
     while (!cancelled && !file->cancelled && pending.isEmpty() && offset >= file->available) {
         if (file->finished) return 0;
+        if (!sequential) {
+            for (const auto &range : std::as_const(file->ranges)) {
+                const auto from = offset - range.start;
+                if (from < 0 || from >= range.bytes.size()) continue;
+                const auto count = qMin(maxSize, range.bytes.size() - from);
+                std::memcpy(data, range.bytes.constData() + from, size_t(count));
+                return count;
+            }
+        }
         if (QThread::isMainThread()) return 0;
+        if (file->requestRange && !file->requesting && offset - file->available >= 128 * 1024) {
+            file->requesting = true;
+            // Only post work here. Cancellation takes this same lock before
+            // destroying the transfer that receives the queued request.
+            file->requestRange(offset);
+        }
         if (!file->changed.wait(&file->mutex, deadline)) return -1;
     }
     if (cancelled || file->cancelled) return -1;

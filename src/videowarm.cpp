@@ -36,17 +36,10 @@ QString partial(const QString &source) {
     return "video-prefix-v1:" + identity(source);
 }
 
-bool strong(const QByteArray &tag) {
-    return tag.size() >= 2 && tag.size() <= 512 && tag.front() == '"' && tag.back() == '"'
-        && std::all_of(tag.cbegin() + 1, tag.cend() - 1, [](unsigned char ch) {
-            return ch >= 0x21 && ch != '"' && ch != 0x7f;
-        });
-}
-
 bool usable(const VideoWarm::Prefix &p, const Blossom::Source &blob) {
     return p.data.size() >= 12 && p.data.size() <= limit && p.total > p.data.size() && p.total <= fileLimit
         && progressiveUrl(p.url) && !StreamFormat::extension(p.data).isEmpty()
-        && (!blob.size || p.total == blob.size) && (p.etag.isEmpty() ? blob.valid() : strong(p.etag));
+        && (!blob.size || p.total == blob.size) && (p.etag.isEmpty() ? blob.valid() : StreamFormat::strongETag(p.etag));
 }
 }
 
@@ -109,7 +102,7 @@ struct VideoWarm::Job final : QObject {
         if (!start) prefix.data.clear();
         prefix.total = total;
         prefix.url = reply->url();
-        prefix.etag = strong(tag) ? tag : QByteArray();
+        prefix.etag = StreamFormat::strongETag(tag) ? tag : QByteArray();
         return true;
     }
 };

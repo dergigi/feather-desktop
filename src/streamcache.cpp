@@ -62,6 +62,9 @@ struct Transfer : QObject {
     qint64 expected = 0;
     QString source;
     QNetworkReply *reply = nullptr;
+    QNetworkReply *rangeReply = nullptr;
+    qint64 rangeBudget = 0;
+    QByteArray rangeData;
     int redirects = 0;
     bool complete = false;
     bool failed = false;
@@ -416,7 +419,16 @@ private:
         pending.dequeue();
     }
 
+    void cancelRange(Transfer *job) {
+        if (auto *reply = std::exchange(job->rangeReply, nullptr)) {
+            reply->disconnect(job);
+            reply->abort();
+            reply->deleteLater();
+        }
+    }
+
     void cancel(Transfer *job) {
+        cancelRange(job);
         job->connecting.stop();
         if (job->mux) job->mux->stop();
         if (job->hls) job->hls->clearKey();
@@ -478,6 +490,13 @@ private:
         else fail(job, message);
     }
 
+    static bool publicHost(const QHostInfo &host) {
+        const auto addresses = host.addresses();
+        return !addresses.isEmpty() && std::all_of(addresses.begin(), addresses.end(), [](const auto &ip) {
+            return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback();
+        });
+    }
+
     void lookup(Transfer *job, const QUrl &url) {
         if (!mediaUrl(url)) {
             unavailable(job, tr("Invalid media URL"));
@@ -487,10 +506,7 @@ private:
         job->lookupId = QHostInfo::lookupHost(url.host(), job, [this, job, url](const QHostInfo &host) {
             if (job->failed || job->tokens.isEmpty() || host.lookupId() != job->lookupId) return;
             job->lookupId = -1;
-            const auto addresses = host.addresses();
-            if (addresses.isEmpty() || !std::all_of(addresses.begin(), addresses.end(), [](const auto &ip) {
-                return ip.isGlobal() && !ip.isPrivateUse() && !ip.isLoopback();
-            })) {
+            if (!publicHost(host)) {
                 unavailable(job, tr("Media host unavailable"));
                 return;
             }
@@ -505,6 +521,51 @@ private:
         job->digest.reset();
         job->bytes = 0;
         begin(job, url);
+    }
+
+    // Keep speculative reads separate from the sequential writer. Only the
+    // original reply can reach the on-disk cache or an exported file.
+    void seekRange(Transfer *job, qint64 start) {
+        if (!job->reply || job->failed || job->complete || !job->growing || job->tokens.isEmpty()) return;
+        // Reuse nearby reads and bound the number of short requests at EOF.
+        start -= start % (64 * 1024);
+        const auto size = qMin(MiB, job->expected - start);
+        if (size <= 0 || size > job->rangeBudget) return job->growing->supplyRange(start, {});
+        const auto url = job->reply->url();
+        const auto tag = job->reply->rawHeader("ETag");
+        if (!StreamFormat::strongETag(tag)) return job->growing->supplyRange(start, {});
+        job->rangeBudget -= qMax(size, MiB / 2);
+        QHostInfo::lookupHost(url.host(), job, [this, job, start, size, url, tag](const QHostInfo &host) {
+            if (!job->reply || job->failed || job->complete || job->tokens.isEmpty()) return;
+            if (!publicHost(host)) return job->growing->supplyRange(start, {});
+            // Inherit the same HTTPS URL, manual redirect, cookie and auth policies.
+            auto query = job->reply->request();
+            const auto span = QByteArray::number(start) + "-" + QByteArray::number(start + size - 1);
+            const auto expected = "bytes " + span + "/" + QByteArray::number(job->expected);
+            query.setRawHeader("Range", "bytes=" + span);
+            query.setRawHeader("If-Range", tag);
+            query.setTransferTimeout(10000);
+            auto *reply = job->rangeReply = network->get(query);
+            reply->setReadBufferSize(128 * 1024);
+            const auto valid = [reply, expected, tag, size] {
+                const auto encoding = reply->rawHeader("Content-Encoding").toLower();
+                return reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 206
+                    && reply->rawHeader("Content-Range") == expected && reply->rawHeader("ETag") == tag
+                    && (encoding.isEmpty() || encoding == "identity")
+                    && (!reply->hasRawHeader("Content-Length") || reply->rawHeader("Content-Length").toLongLong() == size);
+            };
+            connect(reply, &QIODevice::readyRead, job, [job, reply, size, valid] {
+                if (!valid() || reply->bytesAvailable() > size - job->rangeData.size()) return reply->abort();
+                job->rangeData += reply->readAll();
+            });
+            connect(reply, &QNetworkReply::finished, job, [job, reply, start, size, valid] {
+                job->rangeReply = nullptr;
+                reply->deleteLater();
+                auto data = std::exchange(job->rangeData, {});
+                const bool ok = reply->error() == QNetworkReply::NoError && valid() && data.size() == size;
+                job->growing->supplyRange(start, ok ? std::move(data) : QByteArray{});
+            });
+        });
     }
 
     void append(Transfer *job, const QByteArray &data) {
@@ -543,6 +604,13 @@ private:
         if (!job->output->flush()) return fail(job, tr("Cannot write media cache"));
         if (start) job->growing = ProgressiveFile::create(*job->output, job->expected);
         if (!job->growing) return;
+        if (start && job->reply && StreamFormat::strongETag(job->reply->rawHeader("ETag"))
+            && job->reply->rawHeader("Accept-Ranges").toLower() != "none") {
+            job->rangeBudget = job->expected;
+            job->growing->requestRanges([this, job](qint64 offset) {
+                QMetaObject::invokeMethod(job, [this, job, offset] { seekRange(job, offset); }, Qt::QueuedConnection);
+            });
+        }
         job->growing->publish(job->bytes);
         if (start) for (int id : std::as_const(job->tokens)) emit playable(id, job->growing);
     }
@@ -693,6 +761,8 @@ private:
             job->output.reset();
         }
         job->complete = true;
+        cancelRange(job);
+        if (!job->hls && job->growing) job->growing->finish();
         for (int id : std::as_const(job->tokens)) {
             if (job->hls || !job->growing || job->localOnly.contains(id))
                 emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});

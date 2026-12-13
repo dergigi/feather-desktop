@@ -1,11 +1,19 @@
 #pragma once
 
 #include <QUrl>
+#include <algorithm>
 
 namespace StreamFormat {
 // One bound for the prefetch probe, active transfer, cached file and export.
 // Live HLS uses a separate rolling buffer and never writes a complete clip.
 inline constexpr qint64 fileLimit = 512LL * 1024 * 1024;
+
+inline bool strongETag(const QByteArray &tag) {
+    return tag.size() >= 2 && tag.size() <= 512 && tag.front() == '"' && tag.back() == '"'
+        && std::all_of(tag.cbegin() + 1, tag.cend() - 1, [](unsigned char ch) {
+            return ch >= 0x21 && ch != '"' && ch != 0x7f;
+        });
+}
 
 inline bool mediaUrl(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && !url.host().isEmpty()
