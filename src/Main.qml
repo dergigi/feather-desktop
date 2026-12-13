@@ -34,7 +34,10 @@ ApplicationWindow {
     property bool pollOverlay: false
     property var places: ({})
     readonly property bool profilePage: !!backend.profile.isProfile && backend.mode !== "thread"
-    readonly property bool quiet: !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property string hashtag: backend.mode === "search" && /^#[^\s#]{1,128}$/.test(backend.target)
+                                      ? backend.target.slice(1).toLowerCase() : ""
+    readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
+    readonly property bool quiet: !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
@@ -142,20 +145,33 @@ ApplicationWindow {
             win.history = []
             win.restore = null
             gallery.close()
+            lists.close()
+            postMenu.close()
+            postMenu.row = ({})
             win.places = ({})
             if (pubkey) backend.login(pubkey)
             else backend.logout()
         }
         onPublished: event => backend.published(event)
         onViewProfile: key => win.go("profile", key)
-        onViewFollows: key => win.go("home")
+        onViewLists: tab => lists.show(tab)
+    }
+
+    Lists {
+        id: lists
+        sensitive: backend.sensitive
+        onToggleSensitive: show => backend.sensitive = show
+        onEdit: (kind, tag, target, add, label) => account.editList(kind, tag, target, add, label)
+        onUnlock: event => account.unlockList(event)
+        onProfile: key => win.go("profile", key)
+        onHashtag: tag => win.go("search", "#" + tag)
     }
 
     Playback {
         id: playback
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -163,7 +179,7 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
     Key { sequence: "Down"; onActivated: jump(list.currentIndex+1) }
@@ -180,6 +196,10 @@ ApplicationWindow {
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: search.open() }
     Key { sequence: "Ctrl+F"; onActivated: search.open() }
+    Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
+    Key { sequence: "Shift+F"; onActivated: win.followHere() }
+    Key { sequence: "Shift+M"; onActivated: win.muteHere() }
+    Key { sequence: "0"; onActivated: go("hashtags") }
     Key { sequence: "1"; onActivated: go("home") }
     Key { sequence: "2"; onActivated: go("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
@@ -213,6 +233,25 @@ ApplicationWindow {
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
+    function following(key) { return !!backend.profile.following?.includes(key) }
+    function isMuted(key) { return !!backend.profile.muted?.includes(key) }
+    function editPerson(person, mute) {
+        const key = person.author
+        if (!key || key === account.pubkey) return
+        account.editList(mute ? 10000 : 3, "p", key, mute ? !isMuted(key) : !following(key), person.name || key)
+    }
+    function followHere() {
+        if (hashtag) account.editList(10015, "t", hashtag, !tagFollowed, "#" + hashtag)
+        else if (profilePage) editPerson(backend.profile, false)
+        else if (picked) editPerson(current, false)
+    }
+    function muteHere() {
+        const phrase = focusedCell?.selection?.trim().toLowerCase() || ""
+        if (phrase.length > 256) { notify(qsTr("Select up to 256 characters")); return }
+        if (phrase) account.editList(10000, "word", phrase, true, phrase)
+        else if (profilePage) editPerson(backend.profile, true)
+        else if (picked) editPerson(current, true)
+    }
     function canDelete(row) {
         return row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
     }
@@ -232,6 +271,18 @@ ApplicationWindow {
         MenuItem {
             text: postMenu.row.saved ? qsTr("Remove bookmark") : qsTr("Save locally")
             onTriggered: backend.bookmark(postMenu.row.id)
+        }
+        MenuItem {
+            visible: postMenu.row.author !== account.pubkey
+            height: visible ? implicitHeight : 0
+            text: win.following(postMenu.row.author) ? qsTr("Unfollow author") : qsTr("Follow author")
+            onTriggered: win.editPerson(postMenu.row, false)
+        }
+        MenuItem {
+            visible: postMenu.row.author !== account.pubkey
+            height: visible ? implicitHeight : 0
+            text: win.isMuted(postMenu.row.author) ? qsTr("Unmute author") : qsTr("Mute author")
+            onTriggered: win.editPerson(postMenu.row, true)
         }
         MenuItem {
             visible: win.canDelete(postMenu.row)
@@ -352,7 +403,8 @@ ApplicationWindow {
                     secondary: win.muted
                     page: backend.mode
                     profile: win.profilePage
-                    discovered: backend.profile.categories || []
+                    discovered: !win.profilePage && backend.profile.hashtags?.length
+                        ? (backend.profile.categories || []).concat(["hashtags"]) : backend.profile.categories || []
                     onNavigate: page => win.selectFeed(page)
                 }
                 Row {
@@ -442,6 +494,34 @@ ApplicationWindow {
                             glyph: "copy"; hint: qsTr("Copy profile link")
                             visible: win.profilePage
                             onClicked: win.copy(backend.target, true)
+                        }
+                    }
+                    Row {
+                        visible: win.profilePage || !!win.hashtag
+                        spacing: 8
+                        Button {
+                            flat: true
+                            visible: !!win.hashtag || backend.target !== account.pubkey
+                            readonly property bool active: win.hashtag ? win.tagFollowed : win.following(backend.target)
+                            text: active ? qsTr("Unfollow") : qsTr("Follow")
+                            icon.source: active ? "qrc:/icons/person-check.svg" : "qrc:/icons/plus.svg"
+                            Material.foreground: win.blue
+                            onClicked: win.followHere()
+                        }
+                        Button {
+                            flat: true
+                            visible: win.profilePage && backend.target !== account.pubkey
+                            text: win.isMuted(backend.target) ? qsTr("Unmute") : qsTr("Mute")
+                            icon.source: "qrc:/icons/muted-person.svg"
+                            Material.foreground: win.muted
+                            onClicked: win.editPerson(backend.profile, true)
+                        }
+                        Button {
+                            visible: win.profilePage && backend.target === account.pubkey
+                            flat: true
+                            text: qsTr("Manage lists")
+                            Material.foreground: win.blue
+                            onClicked: lists.show("following")
                         }
                     }
                     Text {
@@ -888,6 +968,10 @@ ApplicationWindow {
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Review deletion of your post")],
+                        ["0", qsTr("Followed hashtags")],
+                        ["Ctrl+L", qsTr("Manage follows and mutes")],
+                        ["Shift+F", qsTr("Follow or unfollow author or hashtag")],
+                        ["Shift+M", qsTr("Mute selected words or author")],
                         ["A", qsTr("Account")],
                         ["? / Q", qsTr("Shortcuts / quit")]
                     ]

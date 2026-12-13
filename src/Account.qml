@@ -31,7 +31,43 @@ Item {
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     signal viewProfile(string key)
-    signal viewFollows(string key)
+    signal viewLists(string tab)
+    readonly property bool managing: mode === "editList" || mode === "unlockList"
+    property bool createList: false
+    property string snapshot: ""
+    function listVersion() {
+        const known = backend.profile.lists || {}
+        return Object.keys(known).sort().map(k => known[k].id).join(",")
+    }
+    function editList(kind, tag, target, add, label) {
+        createList = false
+        open("editList", {kind: kind, tag: tag, target: target, add: add, label: label})
+    }
+    function unlockList(event) { open("unlockList", event) }
+    function listTitle() {
+        if (mode === "unlockList") return row.kind === 10015 ? qsTr("Unlock private hashtags?") : qsTr("Unlock private mutes?")
+        if (createList) return row.kind === 3 ? qsTr("Create a follow list?") : qsTr("Create a hashtag list?")
+        if (row.kind === 10000) return row.add ? qsTr("Mute %1?").arg(row.label) : qsTr("Unmute %1?").arg(row.label)
+        return row.add ? qsTr("Follow %1?").arg(row.label) : qsTr("Unfollow %1?").arg(row.label)
+    }
+    function listExplanation() {
+        if (mode === "unlockList") return row.kind === 10015
+            ? qsTr("Your signer decrypts the list for this session. Relays will see the hashtags Feather requests.")
+            : qsTr("Your signer decrypts the mute list. Feather keeps the private entries in memory until you sign out.")
+        if (createList) return qsTr("No existing list was found. Create a new public list with %1 as its first entry?").arg(row.label)
+        if (row.tag === "p") return row.kind === 10000 && row.add ? qsTr("Your signer encrypts this mute.\n%1").arg(row.target) : row.target
+        if (row.kind === 10000) return row.add ? qsTr("New mutes are encrypted by your signer.") : qsTr("Matching posts will appear again.")
+        return row.add ? qsTr("This hashtag will be public and posts with this tag will appear on Home.") : qsTr("Remove this hashtag from your list.")
+    }
+    Connections {
+        target: backend
+        function onChanged() {
+            if (self.busy && self.mode === "editList" && self.snapshot !== self.listVersion()) {
+                self.snapshot = self.listVersion()
+                self.bridge.send({action: "listSnapshot", value: backend.profile.lists || {}})
+            }
+        }
+    }
     signal published(var event)
 
     function send(action, value = "") {
@@ -88,7 +124,12 @@ Item {
     }
     function submit() {
         if (busy) return
-        if (writing && editor.canSend) send(mode, editor.text)
+        if (mode === "editList") {
+            snapshot = listVersion()
+            send(mode, {kind: row.kind, tag: row.tag, target: row.target, add: row.add,
+                        allowCreate: createList, known: backend.profile.lists || {}})
+        } else if (mode === "unlockList") send(mode, row)
+        else if (writing && editor.canSend) send(mode, editor.text)
         else if (mode === "react") {
             if (undoReaction) send("undoReaction")
             else if (emoji) send("react", emoji)
@@ -109,6 +150,11 @@ Item {
             }
             self.preparingQr = false
             self.busy = false
+            if (data.missing) {
+                if (!self.row.add) self.message = qsTr("No list found. Nothing was changed.")
+                else self.createList = true
+                return
+            }
             if (data.image) { self.code = data.image; return }
             self.code = ""
             if (data.error) {
@@ -129,6 +175,7 @@ Item {
             }
             if (data.sent) {
                 if (data.event) self.published(data.event)
+                if (data.unlocked && data.privateTags) backend.unlock(data.unlocked, data.privateTags)
                 self.mode = "done"
                 self.message = data.sent
                 finish.restart()
@@ -145,7 +192,7 @@ Item {
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: sheet.visible && self.social && !self.busy
+        enabled: sheet.visible && (self.social || self.managing) && !self.busy
         onActivated: self.submit()
     }
 
@@ -168,6 +215,7 @@ Item {
                 self.preparingQr = false
             }
             self.code = ""
+            if (!self.busy) self.row = ({})
             secret.clear()
             if (self.writing) editor.finish(false)
         }
@@ -184,6 +232,7 @@ Item {
                 color: self.ink
                 elide: Text.ElideRight
                 text: self.mode === "login" ? qsTr("Connect your signer")
+                    : self.managing ? self.listTitle()
                     : self.mode === "wallet" ? qsTr("Nostr Wallet Connect")
                     : self.mode === "account" ? qsTr("Account")
                     : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
@@ -297,6 +346,22 @@ Item {
                 checked: !!self.bridge && self.bridge.canRemember
                 text: qsTr("Remember in desktop keyring")
             }
+            Label {
+                Layout.fillWidth: true
+                visible: self.managing
+                textFormat: Text.PlainText
+                text: self.managing ? self.listExplanation() : ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 6
+                elide: Text.ElideRight
+                color: self.ink
+            }
+            Button {
+                Layout.fillWidth: true
+                visible: self.mode === "account" && !self.busy
+                text: qsTr("Following, hashtags and mutes")
+                onClicked: { sheet.close(); self.viewLists("following") }
+            }
             Composer {
                 id: editor
                 Layout.fillWidth: true
@@ -321,6 +386,7 @@ Item {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: self.preparingQr ? qsTr("Finding available relays…")
+                    : self.busy && self.mode === "editList" ? qsTr("Checking relays and requesting signer approval…")
                     : self.busy && !self.writing ? qsTr("Waiting for approval…") : self.message
                 visible: text.length > 0
                 wrapMode: Text.Wrap
@@ -345,7 +411,7 @@ Item {
                     onClicked: self.wallet ? self.send("remove") : self.open("wallet")
                 }
                 Button {
-                    visible: self.social
+                    visible: self.social || self.managing
                     text: qsTr("Cancel")
                     onClicked: sheet.close()
                 }
@@ -357,6 +423,8 @@ Item {
                         : self.mode !== "zap" || !!self.row.lud16
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
                         : self.mode === "account" ? qsTr("Log out")
+                        : self.mode === "unlockList" ? qsTr("Unlock")
+                        : self.mode === "editList" ? (self.createList ? qsTr("Create list") : qsTr("Confirm"))
                         : self.mode === "deletePost" ? qsTr("Request deletion")
                         : self.mode === "undoRepost" ? qsTr("Undo repost")
                         : self.mode === "repost" ? qsTr("Repost")

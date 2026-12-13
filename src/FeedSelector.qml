@@ -18,7 +18,7 @@ Rectangle {
         ["reposts", "repost", qsTr("Reposts")], ["voice", "voice", qsTr("Voice")],
         ["polls", "polls", qsTr("Polls")], ["recipes", "recipe", qsTr("Recipes")],
         ["attestations", "attest", qsTr("Attestations")], ["saved", "bookmark", qsTr("Saved")],
-        ["projects", "project", qsTr("Projects")], ["issues", "issue", qsTr("Issues")]
+        ["hashtags", "hashtag", qsTr("Followed hashtags")], ["projects", "project", qsTr("Projects")], ["issues", "issue", qsTr("Issues")]
     ]
     readonly property var feeds: all.filter(f => {
         if (profile) return f[0] === "home" || f[0] === page || discovered.includes(f[0])

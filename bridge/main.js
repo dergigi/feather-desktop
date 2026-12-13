@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
 import { vote, verifyOpen, voteRelays } from './polls.js'
+import { editList, unlockList } from './lists.js'
 import { compose } from './composer.js'
 import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
@@ -9,7 +10,7 @@ import { parseWallet, invoice, pay } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
 const output = data => process.stdout.write(JSON.stringify(data) + '\n')
-let account, wallet, pool, pairing, upload, working = false
+let account, wallet, pool, pairing, upload, editing, working = false
 
 function reset() {
   pairing?.abort()
@@ -82,6 +83,20 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
     return
   }
   if (!account) throw Error()
+  if (action === 'unlockList') {
+    const privateTags = await unlockList({ account, event: value })
+    return output({ unlocked: value.id, privateTags, sent: 'List unlocked for this session' })
+  }
+  if (action === 'editList') {
+    const { kind, tag, target, add, allowCreate, known } = value
+    editing = known
+    try {
+      const result = await editList({ pool, account, kind, tag, target, add, allowCreate, known })
+      if (result.missing) return output({ missing: true })
+      const { event, privateTags } = result
+      return output({ event, unlocked: event?.id, privateTags, sent: 'List updated' })
+    } finally { editing = null }
+  }
   if (action === 'wallet' || action === 'remove') {
     const next = action === 'wallet' ? parseWallet(value) : null
     if (remember) {
@@ -137,12 +152,25 @@ input.on('line', async line => {
     return
   }
   if (request.action === 'cancelUpload') { upload?.abort(); return }
+  // A relay may deliver a newer list while the signer is showing its approval prompt.
+  if (request.action === 'listSnapshot') {
+    if (!editing) return
+    for (const [kind, event] of Object.entries(request.value)) {
+      if (!['3', '10000', '10002', '10015', '30000'].includes(kind) || event.pubkey !== account.pubkey) continue
+      const old = editing[kind]
+      if (!old || event.created_at > old.created_at || (event.created_at === old.created_at && event.id < old.id))
+        editing[kind] = event
+    }
+    return
+  }
   if (working) return
   working = true
   try { await handle(request) }
   catch (err) {
     const error = upload?.signal.aborted ? 'Upload cancelled.'
-      : err.publicMessage || (request.action === 'wallet' ? 'Check the NWC connection link.'
+      : err.publicMessage || (request.action === 'editList' || request.action === 'unlockList'
+      ? 'Could not confirm the list. Check your signer and relays.'
+      : request.action === 'wallet' ? 'Check the NWC connection link.'
       : request.action === 'zap' ? 'Could not verify the zap invoice. Nothing paid.'
       : 'Could not confirm publication. Check your signer and connection.')
     output({ error })
