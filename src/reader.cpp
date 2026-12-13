@@ -308,6 +308,10 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     missingSince.clear();
     exhausted.clear();
     if (page == "thread") {
+        if (argument.contains(':')) {
+            const auto retained = activityStore.lookup({argument}, cache, deletions);
+            for (const auto &event : retained) retain(event);
+        }
         QString id = argument;
         for (int i = 0; i < 32 && Nostr::isId(id); ++i) {
             restoreNote(id);
@@ -1397,7 +1401,8 @@ void Reader::update() {
                     const bool identityMatch = actor.isEmpty() ? matches(tr("Anonymous"))
                         : matches(person["name"].toString()) || matches(person["display_name"].toString())
                         || matches(person["nip05"].toString()) || matches(actor) || matches(Nostr::encode(actor, true));
-                    const auto ref = view.value(e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
+                    const auto ref = view.value(!address.isEmpty() ? versions.value(address)
+                        : e.zap.isEmpty() ? e.parent : e.zap.value("id").toString());
                     const bool previewMatch = Content::readable(ref.kind) && !Content::collection(ref.kind)
                         && !hidden.contains(ref.id) && (matches(ref.tags.value("title")) || matches(ref.text));
                     if (!identityMatch && !previewMatch && !matches(embeds.notificationText(e, false))

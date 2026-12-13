@@ -27,7 +27,9 @@ QString subject(const Nostr::Event &e) {
 }
 
 QString original(const Nostr::Event &e) {
-    return e.zap.isEmpty() ? e.parent : e.zap.value("id").toString();
+    if (e.zap.isEmpty()) return e.parent;
+    const auto id = e.zap.value("id").toString();
+    return id.isEmpty() ? e.zap.value("address").toString() : id;
 }
 
 bool notification(const Nostr::Event &e, const QString &account) {
@@ -85,6 +87,8 @@ bool ActivityStore::open(QString directory, QString key) {
         "CREATE INDEX IF NOT EXISTS previews ON activity(id) WHERE alert=0 AND target IS NULL",
         "CREATE INDEX IF NOT EXISTS expiry ON activity(expiry) WHERE expiry>0",
         "CREATE INDEX IF NOT EXISTS payload ON activity(size)",
+        "CREATE TABLE IF NOT EXISTS alert_versions (address TEXT PRIMARY KEY, id TEXT, created INTEGER)",
+        "CREATE INDEX IF NOT EXISTS alert_version_ids ON alert_versions(id)",
         "CREATE TABLE IF NOT EXISTS targets (target TEXT PRIMARY KEY, seen INTEGER)"
     }) {
         if (!QSqlQuery(db).exec(sql)) {
@@ -123,14 +127,21 @@ void ActivityStore::observe(const Nostr::Event &e) {
     if (account.isEmpty() || e.id.isEmpty() || e.bytes <= 0 || e.bytes > maxEvent) return;
     // Either side of a notification can arrive first.
     const bool note = Content::readable(e.kind) && !Content::collection(e.kind);
-    if (note) recentNotes.insert(e.id, new Nostr::Event(e), e.bytes + 1024);
+    if (note) {
+        recentNotes.insert(e.id, new Nostr::Event(e), e.bytes + 1024);
+        if (!e.address.isEmpty()) {
+            const auto *old = recentNotes.object(e.address);
+            if (!old || e.time > old->time || (e.time == old->time && e.id < old->id))
+                recentNotes.insert(e.address, new Nostr::Event(e), e.bytes + 1024);
+        }
+    }
     if (notification(e, account)) {
         const auto id = original(e);
-        if (Nostr::isId(id)) {
+        if (!id.isEmpty()) {
             sources.insert(id);
             if (const auto *ref = recentNotes.object(id)) queue(*ref);
         }
-    } else if (subject(e).isEmpty() && !(note && sources.contains(e.id))) return;
+    } else if (subject(e).isEmpty() && !(note && (sources.contains(e.id) || sources.contains(e.address)))) return;
     queue(e);
     if (bytes >= maxBatch || pending.size() >= 256) flush();
 }
@@ -186,7 +197,12 @@ bool ActivityStore::writeBatch(qint64 now) {
     query.addBindValue(now);
     if (!query.exec()) return false;
 
-    QSqlQuery mark(db), put(db);
+    QSqlQuery mark(db), put(db), version(db);
+    // Keep at most one replaceable preview per address. Equal timestamps
+    // use the same event-ID tie break as the live reader.
+    if (!version.prepare("INSERT INTO alert_versions VALUES (?,?,?) ON CONFLICT(address) DO UPDATE SET "
+                         "id=excluded.id,created=excluded.created WHERE excluded.created>created "
+                         "OR (excluded.created=created AND excluded.id<id)")) return false;
     if (!mark.prepare("INSERT INTO targets VALUES (?,?) ON CONFLICT(target) DO UPDATE SET seen=max(seen,excluded.seen)")
         || !put.prepare("INSERT INTO activity VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                         "alert=excluded.alert,source=excluded.source,target=excluded.target")) return false;
@@ -209,12 +225,18 @@ bool ActivityStore::writeBatch(qint64 now) {
             if (!mark.exec()) return false;
             changed.insert(target);
         }
+        if (!e.address.isEmpty() && sources.contains(e.address) && !Content::collection(e.kind)) {
+            version.bindValue(0, e.address);
+            version.bindValue(1, e.id);
+            version.bindValue(2, e.time);
+            if (!version.exec()) return false;
+        }
         const auto raw = signedData(e);
         put.bindValue(0, e.id);
         put.bindValue(1, e.time);
         put.bindValue(2, e.expires);
         put.bindValue(3, int(alert));
-        put.bindValue(4, Nostr::isId(source) ? QVariant(source) : QVariant());
+        put.bindValue(4, source.isEmpty() ? QVariant() : QVariant(source));
         put.bindValue(5, target.isEmpty() ? QVariant() : QVariant(target));
         put.bindValue(6, raw.size());
         put.bindValue(7, raw);
@@ -232,6 +254,8 @@ bool ActivityStore::writeBatch(qint64 now) {
     for (const auto *sql : {
         "UPDATE activity SET alert=0,source=NULL WHERE id IN (SELECT id FROM activity "
         "WHERE alert=1 ORDER BY created DESC,id LIMIT -1 OFFSET 1000)",
+        "DELETE FROM alert_versions WHERE NOT EXISTS (SELECT 1 FROM activity a WHERE a.source=alert_versions.address) "
+        "OR NOT EXISTS (SELECT 1 FROM activity b WHERE b.id=alert_versions.id)",
         "UPDATE activity SET target=NULL WHERE target IN (SELECT target FROM targets "
         "ORDER BY seen DESC,target LIMIT -1 OFFSET 800)",
         "DELETE FROM targets WHERE target IN (SELECT target FROM targets ORDER BY seen DESC,target LIMIT -1 OFFSET 800)"
@@ -245,7 +269,8 @@ bool ActivityStore::writeBatch(qint64 now) {
         if (!query.exec()) return false;
     }
     if (!query.exec("DELETE FROM activity WHERE alert=0 AND target IS NULL AND NOT EXISTS "
-                    "(SELECT 1 FROM activity a WHERE a.source=activity.id)")) return false;
+                    "(SELECT 1 FROM activity a WHERE a.source=activity.id) AND NOT EXISTS "
+                    "(SELECT 1 FROM alert_versions v WHERE v.id=activity.id)")) return false;
     if (!query.exec("SELECT sum(size) FROM activity") || !query.next()) return false;
     if (query.value(0).toLongLong() <= 64 * 1024 * 1024) return true;
     // Additional payload bound for unusually large signed posts.
@@ -258,14 +283,25 @@ ActivityStore::Events ActivityStore::lookup(const QStringList &ids, const Events
                                             const Deletions &deletions, QSet<QString> *hidden) {
     Events result;
     if (!flush()) return result;
-    QSqlQuery get(db);
-    if (!get.prepare("SELECT raw FROM activity WHERE id=?")) return result;
+    QSqlQuery get(db), version(db);
+    if (!get.prepare("SELECT raw FROM activity WHERE id=?")
+        || !version.prepare("SELECT id FROM alert_versions WHERE address=?")) return result;
     const auto now = QDateTime::currentSecsSinceEpoch();
-    for (const auto &id : ids) {
-        if (result.contains(id) || !Nostr::isId(id)) continue;
+    QSet<QString> seen;
+    for (const auto &key : ids) {
+        if (seen.contains(key)) continue;
+        seen.insert(key);
+        auto id = key;
+        const bool address = key.contains(':');
+        if (address) {
+            version.bindValue(0, key);
+            if (!version.exec() || !version.next()) continue;
+            id = version.value(0).toString();
+        }
+        if (!Nostr::isId(id)) continue;
         const auto cached = cache.constFind(id);
         if (cached != cache.cend()) {
-            if (hidden && deletions.hides(*cached)) hidden->insert(id);
+            if (hidden && (!address || cached->address == key) && deletions.hides(*cached)) hidden->insert(key);
             continue;
         }
         auto *e = verified.object(id);
@@ -279,9 +315,12 @@ ActivityStore::Events ActivityStore::lookup(const QStringList &ids, const Events
             verified.insert(id, new Nostr::Event(event), data.size() + 1024);
             e = verified.object(id);
         }
-        if (!e || (e->expires && e->expires <= now)) continue;
+        // The SQLite index is a hint. Only the verified event can establish
+        // that this ID really belongs to the requested address.
+        if (!e || (address && (e->address != key || Content::collection(e->kind)))
+            || (e->expires && e->expires <= now)) continue;
         if (deletions.hides(*e)) {
-            if (hidden) hidden->insert(id);
+            if (hidden) hidden->insert(key);
         } else result.insert(id, *e);
     }
     return result;
@@ -303,9 +342,12 @@ ActivityStore::Events ActivityStore::notifications(const Events &cache, const De
             continue;
         }
         const auto ref = original(e);
-        if (!Nostr::isId(ref)) continue;
+        if (ref.isEmpty()) continue;
         refs.append(ref);
-        if (sources.contains(ref) && cache.contains(ref)) observe(cache.value(ref));
+        // Older databases stored only exact IDs. Re-observe the signed
+        // notification to recover its coordinate without trusting SQL tags.
+        if (ref.contains(':') && !sources.contains(ref)) observe(e);
+        else if (sources.contains(ref) && cache.contains(ref)) observe(cache.value(ref));
     }
     result.insert(lookup(refs, cache, deletions, hidden));
     return result;
