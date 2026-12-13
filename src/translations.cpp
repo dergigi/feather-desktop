@@ -59,6 +59,7 @@ void Translations::setLanguage(const QString &language) {
     const auto code = language.section('-', 0, 0).section('_', 0, 0).toLower();
     if (code == target || code.isEmpty()) return;
     target = code;
+    offerSetup = false;
     unavailable.clear();
     cancel();
     changed();
@@ -66,6 +67,7 @@ void Translations::setLanguage(const QString &language) {
 
 void Translations::reset() {
     cache.clear();
+    offerSetup = false;
     unavailable.clear();
     cancel();
     changed();
@@ -95,11 +97,13 @@ void Translations::fail(const QString &reason, const QString &code) {
     unavailable = reason == "unavailable" && code != "und" && language.match(code).hasMatch() ? code : QString();
     cancel();
     changed();
+    offerSetup = reason == "setup" || !unavailable.isEmpty();
     emit failure(reason, languageName(unavailable));
 }
 
 void Translations::translate(const QString &id, const QString &source, bool selection) {
-    if (worker || !Nostr::isId(id)) return;
+    if (worker || installer || !Nostr::isId(id)) return;
+    offerSetup = false;
     const auto i = index(id);
     if (!selection && i >= 0) {
         cache[i].showing = !cache[i].showing;
@@ -170,4 +174,44 @@ void Translations::complete(bool selection) {
     cache.append({eventId, target, output});
     cancel();
     changed();
+}
+
+QString Translations::targetName() const { return languageName(target); }
+
+void Translations::install() {
+    // This is the only network-capable translation operation. It runs only
+    // after a separate Download click, with language codes and no note data.
+    if (!offerSetup || worker || installer) return;
+    const auto python = QStandardPaths::findExecutable("python3");
+    if (python.isEmpty() || QStandardPaths::findExecutable("uv").isEmpty()
+        || QStandardPaths::findExecutable("curl").isEmpty())
+        return emit setupFinished(tr("Install Python 3, uv and curl, then try again."));
+    const auto dir = QCoreApplication::applicationDirPath();
+    auto script = dir + "/feather-setup-translation";
+    if (!QFileInfo::exists(script)) script = dir + "/../bin/setup-translation";
+    QStringList args{"-I", "-B", script};
+    if (!unavailable.isEmpty()) args << unavailable << target;
+    installer = new QProcess(this);
+    installer->setStandardInputFile(QProcess::nullDevice());
+    installer->setStandardOutputFile(QProcess::nullDevice());
+    installer->setStandardErrorFile(QProcess::nullDevice());
+    auto finish = [this](const QString &message) {
+        installer->disconnect(this);
+        installer->deleteLater();
+        installer = nullptr;
+        emit installingChanged();
+        emit setupFinished(message);
+    };
+    connect(installer, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) finish(tr("Couldn’t start the translation installer."));
+    });
+    connect(installer, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        if (status == QProcess::NormalExit && !code)
+            finish(tr("Download complete. Press Ctrl+T to try again."));
+        else if (status == QProcess::NormalExit && code == 2)
+            finish(tr("No offline model is available for this language pair."));
+        else finish(tr("Download failed. Check your connection and free space, then try again."));
+    });
+    emit installingChanged();
+    installer->start(python, args);
 }

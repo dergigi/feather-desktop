@@ -9,6 +9,8 @@ class QProcess;
 // storage, signer and clipboard actions that share a note.
 class Translations final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool installing READ installing NOTIFY installingChanged)
+    Q_PROPERTY(QString targetName READ targetName NOTIFY revisionChanged)
     Q_PROPERTY(QString pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(QString unavailableLanguage READ unavailableLanguage NOTIFY revisionChanged)
@@ -16,6 +18,9 @@ public:
     explicit Translations(QObject *parent = nullptr);
     ~Translations() override;
 
+    bool installing() const { return installer != nullptr; }
+    QString targetName() const;
+    Q_INVOKABLE void install();
     QString pending() const { return eventId; }
     int revision() const { return generation; }
     QString unavailableLanguage() const { return unavailable; }
@@ -28,6 +33,8 @@ public:
 
 signals:
     void pendingChanged();
+    void installingChanged();
+    void setupFinished(const QString &message);
     void revisionChanged();
     void passage(const QString &text);
     void failure(const QString &reason, const QString &language);
@@ -48,5 +55,7 @@ private:
     QString target = "en", eventId, unavailable;
     QTimer timeout;
     QProcess *worker = nullptr;
+    QProcess *installer = nullptr;
+    bool offerSetup = false;
     QByteArray buffer;
 };
