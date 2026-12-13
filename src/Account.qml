@@ -96,6 +96,7 @@ Item {
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
+            hint: row.relays?.[0] || "", rootHint: row.rootHint || "",
             original: social || action === "reviewZap" ? row.original : undefined,
             ownReaction: row.ownReaction || "", ownRepost: row.ownRepost || "",
             emojiImage: action === "react" ? emojiImage : undefined,

@@ -163,8 +163,25 @@ void Backend::bookmark(QString id) {
 }
 
 void Backend::copy(QString id, bool profile) {
-    if (loggedIn() && Nostr::isId(id))
-        QGuiApplication::clipboard()->setText("nostr:" + Nostr::encode(id, profile));
+    if (!loggedIn() || !Nostr::isId(id)) return;
+    const auto note = get(locate(id));
+    const auto hints = note.value("relays").toStringList();
+    QString pointer = Nostr::encode(id, profile);
+    if (!profile && !hints.isEmpty()) {
+        QByteArray data;
+        data.append(char(0)).append(char(32)).append(QByteArray::fromHex(id.toLatin1()));
+        for (const auto &relay : hints.mid(0, 2)) {
+            const auto url = relay.toUtf8();
+            data.append(char(1)).append(char(url.size())).append(url);
+        }
+        data.append(char(2)).append(char(32)).append(QByteArray::fromHex(note.value("author").toString().toLatin1()));
+        pointer = Nostr::encodeBech32("nevent", data);
+    }
+    QGuiApplication::clipboard()->setText("nostr:" + pointer);
+}
+
+void Backend::copyRelay(QString relay) {
+    if (loggedIn() && relay.startsWith("wss://")) QGuiApplication::clipboard()->setText(relay);
 }
 
 void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error) {

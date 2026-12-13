@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE void more();
     Q_INVOKABLE void bookmark(QString id);
     Q_INVOKABLE void copy(QString id, bool profile);
+    Q_INVOKABLE void copyRelay(QString relay);
     Q_INVOKABLE QVariantMap get(int i) const { return rows.value(i).toMap(); }
     Q_INVOKABLE QString format(QString text, QColor linkColor, const QVariantMap &mentions = {}) const;
     Q_INVOKABLE int locate(QString id) const;

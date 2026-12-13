@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QJsonDocument>
+#include <QHostAddress>
 #include <QSaveFile>
 #include <QUrl>
 
@@ -15,7 +16,19 @@ constexpr int activityStep = 16;
 constexpr auto maxPolls = 12;
 constexpr auto maxBallotBytes = 2 * 1024 * 1024;
 constexpr auto maxEvent = 512 * 1024;
+constexpr auto maxSources = 2 * 1024 * 1024;
 constexpr auto maxCache = 12 * 1024 * 1024;
+// Do not include authenticated relay endpoints in public links or signatures.
+QString relayHint(const QUrl &url) {
+    const auto host = url.host();
+    if (!url.isValid() || url.scheme() != "wss" || !url.userInfo().isEmpty() ||
+        url.hasQuery() || url.hasFragment() || (!url.path().isEmpty() && url.path() != "/") ||
+        !host.contains('.') || host.endsWith('.') || host.endsWith(".local") || host.endsWith(".internal")
+        || host == "damus.io" || host.endsWith(".damus.io") || !QHostAddress(host).isNull()) return {};
+    const auto value = url.toString(QUrl::FullyEncoded);
+    return value.size() <= 240 ? value : QString();
+}
+
 QString safeImage(const QString &s) {
     const QUrl url(s, QUrl::StrictMode);
     if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty() || !url.userInfo().isEmpty()
@@ -153,6 +166,7 @@ void Reader::stop() {
     flush->stop();
     account.clear();
     cache.clear();
+    sources.clear();
     ballots.clear();
     pollOrder.clear();
     bytesHeld = 0;
@@ -176,7 +190,7 @@ void Reader::read() {
     QFile file(fileName);
     if (!file.exists())
         return;
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxEvent + maxPolls * maxBallotBytes) {
+    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxSources + maxEvent + maxPolls * maxBallotBytes) {
         cacheError = true;
         return;
     }
@@ -190,6 +204,10 @@ void Reader::read() {
         if (!event.id.isEmpty())
             retain(event);
     }
+    const auto seen = o["sources"].toObject();
+    for (auto it = seen.begin(); it != seen.end(); ++it)
+        for (const auto &value : it.value().toArray())
+            rememberRelay(it.key(), QUrl(value.toString(), QUrl::StrictMode));
     for (const auto &item : o["ballots"].toArray()) {
         const auto event = Nostr::verify(item.toObject());
         if (event.kind == 1018 && !event.id.isEmpty()) retain(event);
@@ -215,7 +233,10 @@ void Reader::save() {
         for (const auto &response : group->events)
             votes.append(response.raw);
     }
-    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"ballots", votes}, {"partialPolls", partial},
+    QJsonObject seen;
+    for (auto it = sources.cbegin(); it != sources.cend(); ++it)
+        seen.insert(it.key(), QJsonArray::fromStringList(it.value()));
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"sources", seen}, {"ballots", votes}, {"partialPolls", partial},
         {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
@@ -299,6 +320,16 @@ void Reader::reconcile(const QHash<QString, QJsonArray> &filters) {
     subscriptions = filters;
 }
 
+bool Reader::rememberRelay(const QString &id, const QUrl &url) {
+    if (!cache.contains(id)) return false;
+    const auto relay = relayHint(url);
+    if (relay.isEmpty()) return false;
+    auto &list = sources[id];
+    if (list.size() >= 5 || list.contains(relay)) return false;
+    list.append(relay);
+    return true;
+}
+
 void Reader::receive(const QString &message) {
     const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
     const auto sub = wire.at(1).toString();
@@ -320,13 +351,20 @@ void Reader::receive(const QString &message) {
         const auto at = raw["created_at"].toInteger();
         if (at < filter["since"].toInteger() || (filter.contains("until") && at > filter["until"].toInteger())) return;
     }
-    if (cache.contains(raw["id"].toString()))
+    const auto known = cache.constFind(raw["id"].toString());
+    if (known != cache.cend()) {
+        if (signedFields(*known) == raw && rememberRelay(known->id, socket->requestUrl())) {
+            if (!flush->isActive()) flush->start(1800);
+            if (!batch->isActive()) batch->start(180);
+        }
         return;
+    }
     const auto event = Nostr::verify(raw);
     if (event.id.isEmpty())
         return;
     if (vote && event.parent != pollId) return;
     retain(event);
+    rememberRelay(event.id, socket->requestUrl());
     if (!flush->isActive())
         flush->start(1800);
     if (!batch->isActive())
@@ -418,6 +456,7 @@ void Reader::retain(Nostr::Event event) {
             decrypted.remove(it.key());
             order.removeOne(it.key());
             bytesHeld -= it->bytes;
+            sources.remove(it.key());
             cache.erase(it);
             break;
         }
@@ -457,6 +496,7 @@ void Reader::prune() {
                 bytesHeld -= size;
                 decrypted.remove(id);
                 mutedText.remove(id);
+                sources.remove(id);
                 cache.remove(id);
                 saved.remove(id);
                 order.removeAt(i);
@@ -490,6 +530,18 @@ QVariantMap Reader::row(const Nostr::Event &event) const {
     result.insert("kind", event.kind);
     result.insert("parent", event.parent);
     result.insert("root", event.root);
+    result.insert("relays", sources.value(event.id));
+    QString rootHint = sources.value(event.root).value(0);
+    for (const auto &tag : event.raw["tags"].toArray()) {
+        const auto parts = tag.toArray();
+        if (parts.at(0) == "client" && !result.contains("client"))
+            result.insert("client", parts.at(1).toString().simplified().left(128));
+        if (rootHint.isEmpty() && (((parts.at(0) == "e" || parts.at(0) == "E") &&
+            !event.root.isEmpty() && parts.at(1) == event.root) ||
+            (parts.at(0) == "A" && !event.rootAddress.isEmpty() && parts.at(1) == event.rootAddress)))
+            rootHint = relayHint(QUrl(parts.at(2).toString(), QUrl::StrictMode));
+    }
+    result.insert("rootHint", rootHint);
     result.insert("rootAddress", event.rootAddress);
     result.insert("rootKind", event.rootKind);
     result.insert("rootAuthor", event.rootAuthor);
