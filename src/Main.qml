@@ -342,7 +342,11 @@ ApplicationWindow {
         onPreviewsChange: enabled => preferences.linkPreviews = enabled
         onLayoutChange: enabled => preferences.carousel = enabled
         onWallet: account.showWallet()
-        onLogout: account.logout()
+        onLogout: {
+            if (account.busy) return
+            listEdits.cancel()
+            account.logout()
+        }
         onProfile: key => win.go("profile", key)
         onOpenLists: tab => lists.show(tab)
         onUnlock: event => account.unlockList(event)
@@ -385,7 +389,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !previousCrash.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -433,10 +437,10 @@ ApplicationWindow {
         onActivated: sources.show(win.current.matchedTags, true)
     }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
-    Key { sequence: "Shift+F"; onActivated: win.followHere() }
+    Key { sequence: "Shift+F"; autoRepeat: false; onActivated: win.followHere() }
     Key { sequence: "Shift+A"; onActivated: win.togglePerson(win.actionToken, win.actionPerson) }
     Key { sequence: "Shift+R"; onActivated: win.reportPerson(win.actionPerson) }
-    Key { sequence: "Shift+M"; onActivated: win.muteHere() }
+    Key { sequence: "Shift+M"; autoRepeat: false; onActivated: win.muteHere() }
     Key { sequence: "0"; onActivated: selectFeed("hashtags") }
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
     component FilterKey: Shortcut { enabled: win.reading && alerts.visible }

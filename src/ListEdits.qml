@@ -34,10 +34,16 @@ Item {
         ? qsTr("Syncing muted words…") : head.kind === 3 ? qsTr("Syncing follows…") : qsTr("Syncing mutes…"))
 
     onOwnerChanged: {
+        contacts = null
+        cancel(false)
+    }
+    function cancel(revert = true) {
+        // A locked keyring can prevent logout. Drop unsent edits and restore
+        // optimistic account mutes even if the owner stays signed in.
+        if (revert) for (const key of pendingMutes) backend.previewMute(key, -1)
         ticket = ""
         queue = []
         committed = []
-        contacts = null
         undo = null
         confirmCreate = false
         message = ""
@@ -60,7 +66,10 @@ Item {
     }
     function enqueue(kind, tag, target, add, label) {
         if (!owner || !bridge || bridge.preview || !target || (tag === "p" && target === owner)) return false
-        if (tag === "word" && (target.length > 256 || /nsec1/i.test(target))) return false
+        if (tag === "word" && add && (target.length > 256 || /nsec1/i.test(target))) {
+            notify(qsTr("Choose a shorter phrase without a private key."))
+            return false
+        }
         if (tag === "p" && (kind === 3 ? pendingFollows : pendingMutes).includes(target)) return false
         if (queue.filter(e => e.kind === kind && e.tag === tag).length >= 16) {
             notify(qsTr("16 changes are pending. Try again when one finishes."))

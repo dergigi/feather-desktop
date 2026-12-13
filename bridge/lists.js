@@ -147,7 +147,7 @@ async function encrypt(account, tags) {
 
 function normalize(tag, value) {
   if (typeof value !== 'string') return
-  if (tag === 'p') return hex.test(value) ? value : undefined
+  if (tag === 'p') return hex.test(value.toLowerCase()) ? value.toLowerCase() : undefined
   if (tag === 'word') return value.trim().toLowerCase()
   if (tag === 't') {
     const hashtag = value.replace(/^#/, '')
