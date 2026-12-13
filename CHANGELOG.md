@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-13
+
+### Added
+
+- Zap and nutzap comments can show images without a file extension when Feather has already identified them in a link preview.
+
+### Fixed
+
+- Notifications keep the sender’s image links. An image-only comment used to show the text of the post that received the zap.
+
 ## [0.107.0] - 2026-12-13
 
 ### Changed
@@ -1132,7 +1142,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.107.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...HEAD
+[0.108.0]: https://github.com/dergigi/feather-desktop/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/dergigi/feather-desktop/compare/v0.106.0...v0.107.0
 [0.106.0]: https://github.com/dergigi/feather-desktop/compare/v0.105.0...v0.106.0
 [0.105.0]: https://github.com/dergigi/feather-desktop/compare/v0.104.0...v0.105.0

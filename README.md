@@ -380,7 +380,7 @@ When a bookmark says **Open in browser**, pressing `Enter` sends its public Nost
 
 ## Zap activity
 
-Press `Ctrl+7` for [zap activity](docs/zap-activity.png). Photos and GIFs appear with the comment. Press `C` to group them in a carousel or `M` to open the gallery.
+Press `Ctrl+7` for [zap activity](docs/zap-activity.png). Photos and GIFs appear with the comment. If an image link has no file extension, Feather can show it once a link preview identifies the image. Notifications keep the original links. Press `C` to group them in a carousel or `M` to open the gallery.
 
 When a zap references a post, Feather shows the post below the comment. Press `R` to reply, `T` to repost, `V` to react or `Z` to zap the post’s author. The author can be someone other than the person who received the original zap. Press `E` to see activity on the post. These actions become available once Feather finds the post and verifies its signature.
 
