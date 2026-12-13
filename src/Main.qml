@@ -2912,7 +2912,8 @@ ApplicationWindow {
                         width: parent.width - 2 * x
                         spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 12
                         Attribution {
-                            width: content.width - cell.avatarInset
+                            x: cell.note.railAbove ? 48 : 0
+                            width: content.width - x - cell.avatarInset
                             people: cell.note.reposters || []
                         }
                         Loader {
