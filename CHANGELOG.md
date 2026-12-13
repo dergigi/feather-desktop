@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.12] - 2026-12-13
+
+### Changed
+
+- After you press Send on an issue or account report, you can close the form or open a Nostr link while the request continues. To cancel before signing, decline the request in your signer.
+
 ## [0.111.11] - 2026-12-13
 
 ### Fixed
@@ -1248,7 +1254,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.11...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...HEAD
+[0.111.12]: https://github.com/dergigi/feather-desktop/compare/v0.111.11...v0.111.12
 [0.111.11]: https://github.com/dergigi/feather-desktop/compare/v0.111.10...v0.111.11
 [0.111.10]: https://github.com/dergigi/feather-desktop/compare/v0.111.9...v0.111.10
 [0.111.9]: https://github.com/dergigi/feather-desktop/compare/v0.111.8...v0.111.9
