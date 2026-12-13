@@ -650,7 +650,7 @@ void Reader::unlock(QString eventId, QJsonArray privateTags) {
     // Never modify the verified event or write plaintext to the cache.
     decrypted.insert(eventId, privateTags);
     mutedText.clear();
-    categories.clear();
+    feedDiscovery->stop();
     update();
 }
 
@@ -710,7 +710,7 @@ void Reader::forgetMedia() {
 void Reader::showSensitive(bool enabled) {
     if (sensitive == enabled) return;
     sensitive = enabled;
-    categories.clear();
+    feedDiscovery->stop();
     update();
 }
 
@@ -977,7 +977,7 @@ Reader::Audience Reader::audience(const ActivityStore::Events &view, QSet<QStrin
     const auto muteId = mute ? mute->id : QString();
     if (activeMuteList != muteId) {
         activeMuteList = muteId;
-        categories.clear();
+        feedDiscovery->stop();
         mutedText.clear();
     }
     for (const auto *list : {own.value(3), mute, own.value(10015)}) {
@@ -1209,8 +1209,10 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
     QHash<QString, QStringList> repostedBy;
     QStringList authors = following.values();
     authors.sort();
-    // Retain discovered tabs while the ordinary event cache turns over.
-    if (previousFollowing != following) categories.remove(QString());
+    // Keep discovered tab names for the visit, even if a mute or a change
+    // in follows empties a page. Only the rows depend on current visibility.
+    // Stop the throttle so newly eligible categories appear immediately.
+    if (previousFollowing != following) feedDiscovery->stop();
     const auto tagList = own.value(10015);
     const auto tagListId = tagList ? tagList->id : QString();
     if (activeHashtagList != tagListId) {
@@ -2264,7 +2266,7 @@ void Reader::previewWords(QString owner, QHash<QString, bool> changes) {
     if (owner != account || account.isEmpty() || changes == pendingWords) return;
     pendingWords = std::move(changes);
     mutedText.clear();
-    categories.clear();
+    feedDiscovery->stop();
     update();
 }
 
@@ -2272,6 +2274,6 @@ void Reader::previewMute(QString owner, QString key, int state) {
     if (owner != account || account.isEmpty()) return;
     if (state < 0) pendingMutes.remove(key);
     else pendingMutes.insert(key, state != 0);
-    categories.clear();
+    feedDiscovery->stop();
     update();
 }
