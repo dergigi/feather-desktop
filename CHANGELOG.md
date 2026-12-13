@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.111.10] - 2026-12-13
+
+### Fixed
+
+- If you open two links to the same article, note or profile, press `Esc` once to go back. Feather uses the second link’s relay hints to look for missing content.
+
 ## [0.111.9] - 2026-12-13
 
 ### Fixed
@@ -1235,7 +1241,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.9...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.111.10...HEAD
+[0.111.10]: https://github.com/dergigi/feather-desktop/compare/v0.111.9...v0.111.10
 [0.111.9]: https://github.com/dergigi/feather-desktop/compare/v0.111.8...v0.111.9
 [0.111.8]: https://github.com/dergigi/feather-desktop/compare/v0.111.7...v0.111.8
 [0.111.7]: https://github.com/dergigi/feather-desktop/compare/v0.111.6...v0.111.7
