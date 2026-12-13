@@ -205,7 +205,7 @@ function social(action, row, value, pubkey, relay) {
   }
   if (reaction) return { kind, created_at: now(), tags, content: value }
 
-  tags.push(['client', 'Feather'])
+  tags.push(['client', 'Feather Desktop'])
   // A protected event can be referenced but must never be embedded in a repost.
   const content = event.tags.some(tag => tag[0] === '-') ? '' : JSON.stringify(event)
   return { kind, created_at: now(), tags, content: content.length <= 64000 ? content : '' }

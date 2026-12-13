@@ -3,6 +3,8 @@
 // Static catalog from Feather Android ClientIcons.kt. Only bundled destinations
 // can be opened. Attribution strings in posts are untrusted.
 const clients = [
+    { aliases: ["feather desktop"], icon: "feather.svg", monochrome: false,
+      website: "https://github.com/dergigi/feather-desktop" },
     { aliases: ["feather", "feather.dergigi.com"], icon: "feather.svg", monochrome: false,
       address: "32267:6e468422dfb74a5738702a8823b9b28168abab8655faacb6853cd0ee15deee93:org.dergigi.feather" },
     { aliases: ["amethyst", "amethyst.social", "com.vitorpamplona.amethyst"], icon: "amethyst.svg", monochrome: true,

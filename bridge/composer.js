@@ -121,7 +121,7 @@ export async function compose({ pool, account, action, row, value, outbox, attac
     for (const mime of new Set(media.map(file => file.mime))) tags.push(['m', mime])
     for (const hash of new Set(media.map(file => file.hash).filter(Boolean))) tags.push(['x', hash])
   }
-  tags.push(['client', 'Feather'])
+  tags.push(['client', 'Feather Desktop'])
   references(tags, caption)
   output({ progress: { stage: 'signing' } })
   return template
