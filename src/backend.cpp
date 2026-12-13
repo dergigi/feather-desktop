@@ -106,7 +106,20 @@ QVariantMap Backend::threadNote() const {
 }
 
 QVariantMap Backend::findNote(QString id) const {
-    if (rows.isEmpty() || !get(0).contains("grid")) return get(locate(id));
+    if (rows.isEmpty() || id.isEmpty()) return {};
+    if (!get(0).contains("grid")) {
+        const auto index = locate(id);
+        if (index >= 0) return get(index);
+        // Keep list navigation keyed to the receipt. An open engagement
+        // sheet follows the verified post displayed inside it.
+        for (const auto &entry : rows) {
+            const auto row = entry.toMap();
+            if (!row.contains("zap")) continue;
+            const auto post = row.value("quotes").toList().value(0).toMap();
+            if (post.value("zapTarget").toBool() && post.value("id") == id) return post;
+        }
+        return {};
+    }
     const auto index = photoIndex(id);
     if (index < 0) return {};
     return get(index / 3).value("grid").toList().value(index % 3).toMap().value("note").toMap();

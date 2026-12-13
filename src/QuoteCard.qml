@@ -6,6 +6,8 @@ Rectangle {
     required property Item delegateItem
     required property var entry
     required property Component heading
+    property Component footer: null
+    property string translated: ""
     required property var controller
     required property bool selected
     required property real unit
@@ -111,7 +113,7 @@ Rectangle {
                 interactiveFold: false
                 unit: card.unit
                 previews: card.previews
-                parts: card.entry.parts || []
+                parts: card.translated ? backend.translatedParts(card.entry, card.translated) : card.entry.parts || []
                 mentions: card.entry.mentions || ({})
                 noteId: card.entry.id || ""
                 controller: card.controller
@@ -153,6 +155,12 @@ Rectangle {
                 controller: card.controller
                 selected: card.selected
             }
+        }
+        Loader {
+            width: parent.width
+            visible: active
+            active: !!card.footer
+            sourceComponent: card.footer
         }
     }
 }

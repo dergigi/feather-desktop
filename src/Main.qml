@@ -115,11 +115,16 @@ ApplicationWindow {
 
     readonly property var openCollection: focusedCell?.focusNote ? focusedCell?.directory : null
     function bookmarkId(row) {
-        if (row.zap) return row.zap.id || ""
+        if (row.zap) return socialNote(row)?.id || row.zap.id || ""
         return [6, 7, 16].includes(row.kind) ? row.parent : row.id
     }
+    function socialNote(row) {
+        if (!row.zap) return row
+        const post = row.quotes?.[0]
+        return post?.zapTarget && post.original?.id === post.id ? post : null
+    }
     function canAct(row) {
-        return !row.gap && !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
+        return !!row && !row.gap && !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
     }
     function openTopic(tag, author = "") {
         go("home", "#" + tag + (author ? " " + author : ""))
@@ -298,7 +303,8 @@ ApplicationWindow {
         else showAlbum({photos: pictures}, at)
     }
     function showAlbum(row, at = 0) {
-        if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos, mediaInfo: row.mediaInfo}, at)
+        if (row && row.photos?.length) gallery.show(canAct(row) ? row
+            : {photos: row.photos, mediaInfo: row.mediaInfo, receiptId: row.zap ? row.id : ""}, at)
     }
     function notify(value, warning = false) {
         notices.push(value, warning)
@@ -318,14 +324,17 @@ ApplicationWindow {
             if (gallery.visible && gallery.gridKeys.length) {
                 if (backend.mode === "photos") gallery.refreshGrid()
                 else gallery.close()
+            } else if (gallery.visible && gallery.note.receiptId) {
+                if (!backend.findNote(gallery.note.receiptId)?.zap) gallery.close()
             } else if (gallery.visible && gallery.note.id) {
                 const currentNote = backend.findNote(gallery.note.id)
                 if (currentNote?.id && win.canAct(currentNote)) gallery.note = currentNote
                 else gallery.close()
             }
             if (postMenu.visible) {
-                const i = backend.locate(postMenu.row.id)
-                if (i < 0 || backend.get(i).gap) postMenu.close()
+                const refreshed = backend.findNote(postMenu.row.id)
+                if (!refreshed?.id || refreshed.gap) postMenu.close()
+                else postMenu.row = refreshed
             }
         }
         function onReportResult(target, status, id, diagnostic) {
@@ -497,8 +506,8 @@ ApplicationWindow {
             target: backend
             function onChanged() {
                 if (!engagement.visible) return
-                const index = backend.locate(engagement.noteId)
-                if (index >= 0 && !backend.get(index).gap) engagement.refresh(backend.findNote(engagement.noteId))
+                const note = backend.findNote(engagement.noteId)
+                if (note?.id && !note.gap) engagement.refresh(note)
                 else engagement.close()
             }
         }
@@ -749,8 +758,9 @@ ApplicationWindow {
             if (actor) go("profile", actor)
         }
     }
-    component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.current) }
-    readonly property var replyTarget: focusedCell?.post?.selectionRow || current
+    readonly property var actionPost: socialNote(current)
+    component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.actionPost) }
+    readonly property var replyTarget: focusedCell?.post?.selectionRow || actionPost
     NoteKey {
         sequence: "R"
         enabled: win.picked && win.canAct(win.replyTarget)
@@ -761,7 +771,7 @@ ApplicationWindow {
         enabled: win.picked && win.canAct(win.replyTarget)
         onActivated: account.quote(win.replyTarget)
     }
-    ActionKey { sequence: "T"; onActivated: account.repost(current) }
+    ActionKey { sequence: "T"; onActivated: account.repost(actionPost) }
     readonly property bool canHoldDelete: picked && canDelete(current) && !account.busy
     Connections {
         target: deleteKey
@@ -799,7 +809,7 @@ ApplicationWindow {
         onActivated: {
             const post = win.focusedCell?.post
             if (post?.selection) post.context(win.replyTarget, post.selectedEditor, "", true)
-            else postMenu.openFor(win.current, true)
+            else postMenu.openFor(win.actionPost || win.current, true)
         }
     }
     NoteKey {
@@ -817,11 +827,11 @@ ApplicationWindow {
     RelayKey { sequence: "Alt+Left"; onActivated: win.openDetails.stepRelay(-1) }
     RelayKey { sequence: "Alt+Right"; onActivated: win.openDetails.stepRelay(1) }
     RelayKey { sequence: "Alt+Y"; autoRepeat: false; onActivated: win.openDetails.copySelectedRelay() }
-    ActionKey { sequence: "D"; onActivated: tile ? engagement.show(current, "") : win.toggleDetails(current) }
-    ActionKey { sequence: "E"; onActivated: engagement.show(current, "") }
-    ActionKey { sequence: "V"; onActivated: account.react(current) }
-    ActionKey { sequence: "Shift+V"; onActivated: account.react(current, true) }
-    ActionKey { sequence: "Z"; onActivated: account.zap(current) }
+    ActionKey { sequence: "D"; onActivated: tile || current.zap ? engagement.show(actionPost, "") : win.toggleDetails(current) }
+    ActionKey { sequence: "E"; onActivated: engagement.show(actionPost, "") }
+    ActionKey { sequence: "V"; onActivated: account.react(actionPost) }
+    ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
+    ActionKey { sequence: "Z"; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
         required property int direction
         readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
@@ -888,7 +898,7 @@ ApplicationWindow {
         else if (picked) editPerson(current, true)
     }
     function canDelete(row) {
-        return backend.loggedIn && !!row?.original && !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
+        return backend.loggedIn && !!row?.original && !row.zapTarget && !row.gap && row.author === account.pubkey && [1, 20, 1111].includes(row.kind)
     }
     TranslationSheet {
         id: translation
@@ -2284,6 +2294,7 @@ ApplicationWindow {
                     id: cell
                     required property var host
                     readonly property var note: host.note
+                    readonly property var actionPost: win.socialNote(note)
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
@@ -2320,7 +2331,7 @@ ApplicationWindow {
                     function overCarousel(x, y) {
                         return !!pictures?.paging && pictures.contains(pictures.mapFromItem(page, x, y))
                     }
-                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + 2 * content.y
+                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + (cell.note.zap ? 40 : 2 * content.y)
                     Loader {
                         id: alertRow
                         z: 1
@@ -2366,7 +2377,7 @@ ApplicationWindow {
                             if (!cell || cell.contextHandled || !win.reading) return
                             list.currentIndex = cell.index
                             if (cell.selection) cell.context(cell.selectionRow, cell.selectedEditor, "")
-                            else postMenu.openFor(cell.note)
+                            else postMenu.openFor(cell.actionPost || cell.note)
                         })
                     }
                     MouseArea {
@@ -2428,10 +2439,10 @@ ApplicationWindow {
                     Column {
                         id: content
                         visible: !cell.article && !alertRow.active
-                        x: cell.articleDetail || cell.appCard ? 24 : 22
-                        y: cell.appCard ? 24 : 16
+                        x: cell.articleDetail || cell.appCard || cell.note.zap ? 24 : 22
+                        y: cell.appCard ? 24 : cell.note.zap ? 12 : 16
                         width: parent.width - 2 * x
-                        spacing: cell.articleDetail ? 20 : win.tracker ? 8 : 11
+                        spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 11
                         Attribution {
                             width: content.width
                             people: cell.note.reposters || []
@@ -2446,9 +2457,7 @@ ApplicationWindow {
                                 delegateItem: cell.host
                                 foreground: win.reading
                                 note: cell.note
-                                onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
-                                onAddress: value => win.go("search", backend.addressLink(value))
                             }
                         }
                         RowLayout {
@@ -2838,6 +2847,8 @@ ApplicationWindow {
                                 delegateItem: cell.host
                                 readonly property var hostLoader: parent
                                 entry: hostLoader?.entry || ({})
+                                translated: entry.zapTarget && translations.revision && entry.id ? translations.text(entry.id) : ""
+                                footer: entry.zapTarget && win.canAct(cell.actionPost) ? actionFactory : null
                                 color: win.wash
                                 unit: win.unit
                                 controller: playback
@@ -2932,6 +2943,11 @@ ApplicationWindow {
                                 if (alertRow.active) return []
                                 if (note.blocks) return note.blocks
                                 const entries = []
+                                if (note.zap) {
+                                    if (note.photos?.length) entries.push({type: "photo"})
+                                    if (note.quotes?.[0]?.zapTarget) entries.push({type: "quote", index: 0})
+                                    return entries
+                                }
                                 if (!note.markdown)
                                     for (let i = 0; i < (note.quotes?.length || 0); ++i)
                                         entries.push({type: "quote", index: i})
@@ -2971,7 +2987,7 @@ ApplicationWindow {
                                         carousel: preferences.carousel
                                         rememberedUrl: win.photoSelections[noteId] || ""
                                         onSelected: url => win.rememberPhoto(noteId, url)
-                                        galleryNote: gallery.note.id || ""
+                                        galleryNote: gallery.note.id || gallery.note.receiptId || ""
                                         galleryUrl: gallery.current
                                         onOpen: at => win.showAlbum(cell.note, single ? slot.block.photoIndex : at)
                                     }
@@ -3033,80 +3049,99 @@ ApplicationWindow {
                                 onCopyRelay: relay => { backend.copyRelay(relay); win.notify(qsTr("Copied")) }
                             }
                         }
-                        RowLayout {
+                        Button {
+                            width: body.width
+                            x: body.x
+                            visible: !!cell.note.zap?.unresolved && !alertRow.active
+                            text: qsTr("Open referenced post")
+                            onClicked: win.openNote(cell.note)
+                            background: Rectangle { radius: 14; color: win.wash }
+                        }
+                        Loader {
                             id: actions
-                            visible: win.canAct(cell.note) && !win.tracker && !cell.appCard
+                            active: win.canAct(cell.note) && !win.tracker && !cell.appCard
+                            visible: active
                             x: (more.visible ? 50 : body.x) - 12
                             width: parent.width - x + 12
-                            spacing: 2
-                            IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.selectionRow || cell.note, cell.selection) }
-                            ActivityCount { note: cell.note; category: "replies"; label: qsTr("Replies") }
-                            Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
-                            SocialButton {
-                                row: cell.host
-                                progress: account.pending("repost", cell.note.id) ? qsTr("Waiting for approval") : ""
-                                pending: !!progress || !!cell.note.pendingRepost
-                                publishing: !!cell.note.publishingRepost
-                                glyph: "repost"
-                                selected: !!cell.note.ownRepost
-                                hint: selected ? qsTr("Undo repost") : qsTr("Repost")
-                                onClicked: account.repost(cell.note)
-                            }
-                            ActivityCount { note: cell.note; category: "reposts"; label: qsTr("Reposts") }
-                            Item { Layout.fillWidth: true }
-                            IconButton {
-                                glyph: "expand"
-                                icon.width: 17
-                                icon.height: 17
-                                opacity: hovered ? 1 : 0.6
-                                rotation: win.expandedId === cell.note.id ? 180 : 0
-                                hint: win.expandedId === cell.note.id ? qsTr("Hide note details") : qsTr("Show note details")
-                                onClicked: {
-                                    list.currentIndex = cell.index
-                                    win.toggleDetails(cell.note)
-                                }
-                            }
-                            Item { Layout.fillWidth: true }
-                            SocialButton {
-                                row: cell.host
-                                progress: account.pending("reaction", cell.note.id) ? qsTr("Waiting for approval") : ""
-                                pending: !!progress || !!cell.note.pendingReaction
-                                publishing: !!cell.note.publishingReaction
-                                glyph: "heart"
-                                selected: !!feedReaction.note.ownReaction
-                                hint: selected ? qsTr("Undo reaction") : qsTr("React")
-                                icon.source: selected ? "" : "qrc:/icons/heart.svg"
-                                onClicked: account.react(cell.note)
-                                onPressAndHold: account.react(cell.note, true)
-                                OwnReaction {
-                                    id: feedReaction
-                                    anchors.centerIn: parent
-                                    session: account
-                                    targetId: cell.note.id || ""
-                                    note: account.reactionPreview(cell.note)
-                                }
-                            }
-                            ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
-                            Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
-                            IconButton {
-                                id: zapButton
-                                glyph: "bolt"
-                                icon.source: ""
-                                hint: noteBolt.label
-                                onClicked: account.zap(cell.note)
-                                ZapBolt {
-                                    id: noteBolt
-                                    visible: !gallery.visible
-                                    anchors.centerIn: parent
-                                    session: account
-                                    note: cell.note
-                                    tint: zapButton.tint
-                                    foreground: win.reading
-                                    viewport: list
+                            sourceComponent: actionFactory
+                        }
+                        Component {
+                            id: actionFactory
+                            RowLayout {
+                                id: barActions
+                                readonly property var post: cell.actionPost || ({})
+                                enabled: win.canAct(cell.actionPost)
+                                spacing: 2
+                                IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection) }
+                                ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
+                                Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                SocialButton {
                                     row: cell.host
+                                    progress: account.pending("repost", barActions.post.id) ? qsTr("Waiting for approval") : ""
+                                    pending: !!progress || !!barActions.post.pendingRepost
+                                    publishing: !!barActions.post.publishingRepost
+                                    glyph: "repost"
+                                    selected: !!barActions.post.ownRepost
+                                    hint: selected ? qsTr("Undo repost") : qsTr("Repost")
+                                    onClicked: account.repost(barActions.post)
                                 }
+                                ActivityCount { note: barActions.post; category: "reposts"; label: qsTr("Reposts") }
+                                Item { Layout.fillWidth: true }
+                                IconButton {
+                                    visible: !barActions.post.zapTarget
+                                    glyph: "expand"
+                                    icon.width: 17
+                                    icon.height: 17
+                                    opacity: hovered ? 1 : 0.6
+                                    rotation: win.expandedId === barActions.post.id ? 180 : 0
+                                    hint: win.expandedId === barActions.post.id ? qsTr("Hide note details") : qsTr("Show note details")
+                                    onClicked: {
+                                        list.currentIndex = cell.index
+                                        win.toggleDetails(barActions.post)
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
+                                SocialButton {
+                                    row: cell.host
+                                    progress: account.pending("reaction", barActions.post.id) ? qsTr("Waiting for approval") : ""
+                                    pending: !!progress || !!barActions.post.pendingReaction
+                                    publishing: !!barActions.post.publishingReaction
+                                    glyph: "heart"
+                                    selected: !!feedReaction.note.ownReaction
+                                    hint: selected ? qsTr("Undo reaction") : qsTr("React")
+                                    icon.source: selected ? "" : "qrc:/icons/heart.svg"
+                                    onClicked: account.react(barActions.post)
+                                    onPressAndHold: account.react(barActions.post, true)
+                                    OwnReaction {
+                                        id: feedReaction
+                                        anchors.centerIn: parent
+                                        session: account
+                                        targetId: barActions.post.id || ""
+                                        note: account.reactionPreview(barActions.post)
+                                    }
+                                }
+                                ActivityCount { note: barActions.post; category: "reactions"; label: qsTr("Reactions") }
+                                Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
+                                IconButton {
+                                    id: zapButton
+                                    glyph: "bolt"
+                                    icon.source: ""
+                                    hint: noteBolt.label
+                                    onClicked: account.zap(barActions.post)
+                                    ZapBolt {
+                                        id: noteBolt
+                                        visible: !gallery.visible
+                                        anchors.centerIn: parent
+                                        session: account
+                                        note: barActions.post
+                                        tint: zapButton.tint
+                                        foreground: win.reading
+                                        viewport: list
+                                        row: cell.host
+                                    }
+                                }
+                                ActivityCount { note: barActions.post; category: "zaps"; label: qsTr("sats in verified receipts") }
                             }
-                            ActivityCount { note: cell.note; category: "zaps"; label: qsTr("sats in verified receipts") }
                         }
                     }
                 }
@@ -3450,8 +3485,8 @@ ApplicationWindow {
         onCopied: win.notify(qsTr("Copied"))
         session: account
         covered: account.active || issueForm.visible
-        onAboutToHide: if (account.pubkey && gallery.note.id)
-            win.rememberPhoto(gallery.note.id, gallery.current)
+        onAboutToHide: if (account.pubkey)
+            win.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {
             win.gridColumn = photoIndex % 3
             win.jump(Math.floor(photoIndex / 3))

@@ -11,8 +11,6 @@ Column {
     required property bool foreground
     required property var note
     signal profile(string key)
-    signal thread(string id)
-    signal address(string value)
 
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
@@ -116,6 +114,7 @@ Column {
                     text: root.amount
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                    font.pixelSize: 16
                     font.weight: Font.DemiBold
                     color: root.accent
                 }
@@ -126,46 +125,12 @@ Column {
     Text {
         width: root.width
         text: root.zap.caption || ""
+        font.pixelSize: 14
         visible: !!text
         color: root.ink
         textFormat: Text.PlainText
         maximumLineCount: 4
         elide: Text.ElideRight
         wrapMode: Text.Wrap
-    }
-    AbstractButton {
-        id: target
-        visible: !!root.zap.id || !!root.zap.address
-        width: root.width
-        padding: 12
-        Accessible.name: root.zap.excerpt || qsTr("Open referenced post")
-        onClicked: root.zap.id ? root.thread(root.zap.id) : root.address(root.zap.address)
-        background: Rectangle {
-            radius: 14
-            color: root.wash
-            border.width: target.hovered || target.visualFocus ? 1 : 0
-            border.color: root.blue
-        }
-        contentItem: Column {
-            spacing: 4
-            Text {
-                width: parent.width
-                visible: !!text
-                text: root.zap.targetName || ""
-                textFormat: Text.PlainText
-                font.weight: Font.DemiBold
-                color: root.ink
-                elide: Text.ElideRight
-            }
-            Text {
-                width: parent.width
-                text: root.zap.excerpt || qsTr("Open referenced post")
-                textFormat: Text.PlainText
-                color: root.zap.excerpt ? root.ink : root.blue
-                wrapMode: Text.Wrap
-                maximumLineCount: 3
-                elide: Text.ElideRight
-            }
-        }
     }
 }
