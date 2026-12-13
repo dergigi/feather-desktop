@@ -19,6 +19,7 @@
         <file>icons/login.svg</file>
         <file>icons/person.svg</file>
         <file>icons/photo.svg</file>
+        <file>icons/repost.svg</file>
         <file>icons/search.svg</file>
     </qresource>
 </RCC>

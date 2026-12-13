@@ -374,6 +374,27 @@ ApplicationWindow {
                         y: 16
                         width: parent.width - 44
                         spacing: 11
+                        Row {
+                            visible: !!cell.note.reposter
+                            spacing: 8
+                            IconButton {
+                                glyph: "repost"
+                                hint: cell.note.reposter || ""
+                                width: 22
+                                height: 22
+                                padding: 2
+                                onClicked: win.go("profile", cell.note.reposterKey)
+                            }
+                            Text {
+                                text: cell.note.reposter || ""
+                                textFormat: Text.PlainText
+                                color: win.muted
+                                font.pixelSize: win.unit * 0.86
+                                width: content.width - 32
+                                elide: Text.ElideRight
+                                TapHandler { onTapped: win.go("profile", cell.note.reposterKey) }
+                            }
+                        }
                         RowLayout {
                             width: parent.width
                             spacing: 12

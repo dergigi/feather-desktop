@@ -273,6 +273,29 @@ private slots:
         QCOMPARE(explicitRequests, 0);
     }
 
+    void repostMustContainAnIndependentlyVerifiedOriginal() {
+        QTemporaryDir dir;
+        Reader reader(dir.path(), {});
+        QSignalSpy snapshots(&reader, &Reader::snapshot);
+        const auto original = Fixture::event(2, 100, "Hello");
+        auto forged = Fixture::event(2, 101, "Original");
+        forged["content"] = "Forgery";
+        const auto share = [](const QJsonObject &note) {
+            return Fixture::event(1, 120, QString::fromUtf8(QJsonDocument(note).toJson(QJsonDocument::Compact)),
+                                  {QJsonArray{"e", note["id"]}, QJsonArray{"p", note["pubkey"]}}, 6);
+        };
+        const auto key = share(original)["pubkey"].toString();
+        QVERIFY(write(dir.filePath(key + ".json"), QJsonDocument(QJsonObject{
+            {"events", QJsonArray{share(original), share(forged)}}}).toJson()));
+        reader.visit(1, key, "home", {});
+        const auto rows = snapshots.last()[1].toList();
+        QCOMPARE(rows.size(), 1);
+        const auto item = rows.first().toMap();
+        QCOMPARE(item["author"].toString(), original["pubkey"].toString());
+        QCOMPARE(item["reposterKey"].toString(), key);
+        QCOMPARE(item["time"].toInt(), 120);
+    }
+
     void onlyAuthorsCanHideTheirOwnNotes() {
         QTemporaryDir dir;
         Reader reader(dir.path(), {});

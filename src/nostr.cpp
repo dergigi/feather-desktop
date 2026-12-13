@@ -31,7 +31,7 @@ Event verify(const QJsonObject &o) {
     if (!isId(e.author) || !isId(e.id) || !isId(sig.left(64)) || !isId(sig.mid(64))
         || e.time < 0 || e.time > now + 600 || !o["tags"].isArray() || !o["content"].isString()
         || (e.kind != 0 && e.kind != 1 && e.kind != 3 && e.kind != 20
-            && e.kind != 5 && e.kind != 7 && e.kind != 1111 && e.kind != 10002))
+            && e.kind != 5 && e.kind != 6 && e.kind != 7 && e.kind != 1111 && e.kind != 10002))
         return {};
     QString first, last;
     for (const auto &tag : o["tags"].toArray()) {

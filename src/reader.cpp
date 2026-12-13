@@ -200,11 +200,6 @@ void Reader::receive(const QString &message) {
     if (event.id.isEmpty() || ((event.kind == 3 || event.kind == 10002) && event.author != account))
         return;
     retain(event);
-    if (subscriptions.contains(event.id)) {
-        subscriptions.remove(event.id);
-        for (auto *socket : std::as_const(sockets))
-            send(socket, {"CLOSE", event.id});
-    }
     if (!flush->isActive())
         flush->start(1800);
     if (!batch->isActive())
@@ -224,6 +219,18 @@ void Reader::retain(Nostr::Event event) {
             cache.erase(it);
             break;
         }
+    }
+    if (event.kind == 6) {
+        if (event.parent.isEmpty()) return;
+        if (!cache.contains(event.parent) && !event.text.isEmpty()) {
+            const auto inner = Nostr::verify(QJsonDocument::fromJson(event.text.toUtf8()).object());
+            if (inner.kind == 1 && inner.id == event.parent) retain(inner);
+        }
+    }
+    if (subscriptions.contains(event.id)) {
+        subscriptions.remove(event.id);
+        for (auto *socket : std::as_const(sockets))
+            send(socket, {"CLOSE", event.id});
     }
     bytesHeld += event.bytes;
     order.append(event.id);
@@ -340,9 +347,10 @@ void Reader::update() {
     filters.insert("relays", {QJsonObject{{"kinds", QJsonArray{10002}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     filters.insert("contacts", {QJsonObject{{"kinds", QJsonArray{3}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
     QList<Nostr::Event> visible;
+    QHash<QString, QString> repostedBy;
     QStringList authors = following.values();
     authors.sort();
-    QJsonObject filter{{"kinds", QJsonArray{1, 20}}, {"limit", 80}};
+    QJsonObject filter{{"kinds", QJsonArray{1, 6, 20}}, {"limit", 80}};
     if (mode == "thread") {
         QString id = target;
         QSet<QString> visited;
@@ -380,7 +388,7 @@ void Reader::update() {
         if (mode == "profile")
             authors = {target};
         if (mode == "profile" || mode == "notifications")
-            filter["kinds"] = QJsonArray{1, 20, 1111};
+            filter["kinds"] = QJsonArray{1, 6, 20, 1111};
         if (mode == "notifications")
             filter["#p"] = QJsonArray{account};
         if (mode == "search" && target.startsWith('#'))
@@ -413,6 +421,32 @@ void Reader::update() {
             if (include)
                 visible << e;
         }
+        if (mode == "home" || mode == "profile") {
+            QList<Nostr::Event> reposts;
+            for (const auto &event : std::as_const(cache)) {
+                if (event.kind == 6 && !hidden.contains(event.id) && !hidden.contains(event.parent)
+                    && (mode == "home" ? following.contains(event.author) : event.author == target))
+                    reposts.append(event);
+            }
+            std::sort(reposts.begin(), reposts.end(), newer);
+            int pending = 0;
+            QHash<QString, Nostr::Event> latest;
+            for (const auto &item : std::as_const(visible)) latest.insert(item.id, item);
+            for (const auto &share : std::as_const(reposts)) {
+                if (!cache.contains(share.parent)) {
+                    if (!cacheError && pending++ < 12)
+                        filters.insert(share.parent, {QJsonObject{{"ids", QJsonArray{share.parent}}}});
+                    continue;
+                }
+                auto original = cache.value(share.parent);
+                if (original.kind != 1 || (latest.contains(original.id) && !newer(share, latest.value(original.id))))
+                    continue;
+                original.time = share.time;
+                latest.insert(original.id, original);
+                repostedBy.insert(original.id, share.author);
+            }
+            visible = latest.values();
+        }
         std::sort(visible.begin(), visible.end(), newer);
         visible = visible.mid(0, limit);
     }
@@ -423,6 +457,12 @@ void Reader::update() {
         people << target;
     for (const auto &e : std::as_const(visible)) {
         auto item = row(e);
+        const auto reposter = repostedBy.value(e.id);
+        if (!reposter.isEmpty()) {
+            item.insert("reposter", identity(reposter)["name"]);
+            item.insert("reposterKey", reposter);
+            if (people.size() < 160 && !people.contains(reposter)) people.append(reposter);
+        }
         item.insert("replies", replies.value(e.id).size());
         item.insert("reactions", hearts.value(e.id));
         if (activity.size() < 32) activity.append(e.id);
