@@ -959,7 +959,7 @@ ApplicationWindow {
                     readonly property var note: host.note
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
-                    readonly property bool branch: (backend.mode === "thread" || !!note.railBelow || !!note.moreBranch) && !focusNote
+                    readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     readonly property string selection: body.selectedText
                     readonly property var directory: collectionView.item

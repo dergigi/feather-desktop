@@ -173,10 +173,10 @@ void Backend::published(QVariantMap event) {
 }
 
 void Backend::more() {
-    if (!rows.isEmpty())
-        QMetaObject::invokeMethod(reader, [worker = reader, oldest = get(rows.size() - 1)["time"].toLongLong()] {
-            worker->more(oldest);
-        });
+    if (rows.isEmpty()) return;
+    const auto last = get(rows.size() - 1);
+    const auto oldest = last.value("historyTime", last.value("time")).toLongLong();
+    QMetaObject::invokeMethod(reader, [worker = reader, oldest] { worker->more(oldest); });
 }
 
 void Backend::expandThread(QString id) {

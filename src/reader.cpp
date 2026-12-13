@@ -1003,6 +1003,38 @@ void Reader::update() {
         visible = visible.mid(0, limit);
         visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
     }
+    if (mode == "home" || mode == "profile") {
+        // Reserve every timeline anchor before inserting cached continuations.
+        QSet<QString> shown;
+        for (const auto &anchor : std::as_const(visible)) shown.insert(anchor.id);
+        QList<Nostr::Event> grouped;
+        for (const auto &anchor : std::as_const(visible)) {
+            grouped.append(anchor);
+            if (anchor.kind != 1 || repostedBy.contains(anchor.id)) continue;
+            for (int depth = 1; depth <= 3; ++depth) {
+                const auto parent = grouped.constLast().id;
+                const auto candidates = replies.value(parent);
+                const Nostr::Event *next = nullptr;
+                for (const auto &reply : candidates) {
+                    if (reply.author != anchor.author || reply.kind != 1 || shown.contains(reply.id)
+                        || !Content::displayable(reply)) continue;
+                    if (!next || reply.time < next->time || (reply.time == next->time && reply.id < next->id))
+                        next = &reply;
+                }
+                if (!next) break;
+                if (depth == 3) {
+                    threadRows[parent]["moreBranch"] = true;
+                    break;
+                }
+                threadRows[parent]["railBelow"] = true;
+                threadRows[next->id]["railAbove"] = true;
+                threadRows[next->id]["historyTime"] = anchor.time;
+                grouped.append(*next);
+                shown.insert(next->id);
+            }
+        }
+        visible.swap(grouped);
+    }
     QList<int> polls;
     for (int i = 0; i < visible.size(); ++i)
         if (visible.at(i).kind == 1068) polls << i;
