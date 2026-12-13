@@ -19,6 +19,7 @@ struct Event {
     QString id, author, text, parent, root, photo, rootAuthor, rootKind, parentKind, parentHint;
     qint64 time = 0, expires = 0, bytes = 0;
     int kind = -1;
+    bool appDiscussion() const { return kind == 32267 || (kind == 1111 && rootKind == "32267"); }
 };
 
 bool isId(const QString &value);
@@ -35,6 +36,7 @@ struct Reference {
     QString address;
     QStringList relays;
     QString external = {};
+    bool appHint = false;
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
 QString encodeAddress(const QString &address, bool allowUnsupported = false);
