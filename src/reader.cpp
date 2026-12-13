@@ -166,6 +166,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         if (active) discovery->start();
     }
     const bool refresh = mode == page && target == argument;
+    if (page == "home" || page == "profile") homeFeed.begin(argument, refresh);
     if (refresh) pool->clearRequests();
     if (!mode.isEmpty() && limit > 80) {
         const auto key = mode + "/" + target;
@@ -248,6 +249,7 @@ void Reader::stop() {
     delivery->close();
     deletions.close();
     threads = {};
+    homeFeed.clear();
     visits.clear();
     visitOrder.clear();
     lookupDeadline->stop();
@@ -789,7 +791,7 @@ void Reader::update() {
     }
     filters.insert("contacts", listFilters);
     QList<Nostr::Event> visible;
-    QHash<QString, QString> repostedBy;
+    QHash<QString, QStringList> repostedBy;
     QStringList authors = following.values();
     authors.sort();
     // Retain discovered tabs while the ordinary event cache turns over.
@@ -981,35 +983,40 @@ void Reader::update() {
                 visible << e;
         }
         if (mode == "home" || mode == "profile" || mode == "reposts") {
-            QList<Nostr::Event> reposts;
+            QList<const Nostr::Event *> shares;
             for (const auto &event : std::as_const(cache)) {
-                if ((event.kind == 6 || event.kind == 16) && !hidden.contains(event.id) && !hidden.contains(event.parent)
-                    && (profile ? event.author == target : following.contains(event.author)))
-                    reposts.append(event);
+                if ((event.kind == 6 || event.kind == 16) && !hidden.contains(event.id)
+                    && !hidden.contains(event.parent) && belongs(event))
+                    shares.append(&event);
             }
-            std::sort(reposts.begin(), reposts.end(), newer);
-            int pending = 0;
-            QHash<QString, Nostr::Event> latest;
-            for (const auto &item : std::as_const(visible)) latest.insert(item.id, item);
-            for (const auto &share : std::as_const(reposts)) {
-                if (!cache.contains(share.parent)) {
-                    if (!cacheError && pending++ < 12)
-                        filters.insert(share.parent, {QJsonObject{{"ids", QJsonArray{share.parent}}}});
-                    continue;
+            const auto groups = homeFeed.compose(visible, shares, cache, target, mode != "reposts",
+                                                 pool->awaiting("feed") || pool->awaiting("topics"));
+            visible.clear();
+            cachedPage = groups.size() > limit;
+            visibleBoundary = 0;
+            for (const auto &group : groups) {
+                if (visible.size() >= limit) break;
+                // Keep the signed time intact for timestamps, polls and replies.
+                // A pinned card may no longer be the oldest at the bottom.
+                if (visible.isEmpty() || group.activityTime < visibleBoundary) visibleBoundary = group.activityTime;
+                auto &attributes = threadRows[group.id];
+                attributes["historyTime"] = group.activityTime;
+                if (!group.reposters.isEmpty()) repostedBy.insert(group.id, group.reposters);
+                auto original = cache.value(group.id);
+                if (original.id.isEmpty()) {
+                    original.id = group.id;
+                    attributes["id"] = group.id;
+                    attributes["gap"] = "repost";
                 }
-                auto original = cache.value(share.parent);
-                if (!Content::displayable(original) || Content::collection(original.kind) || (share.kind == 6 && original.kind != 1) || (latest.contains(original.id) && !newer(share, latest.value(original.id))))
-                    continue;
-                original.time = share.time;
-                latest.insert(original.id, original);
-                repostedBy.insert(original.id, share.author);
+                visible.append(original);
             }
-            visible = latest.values();
+            if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = visibleBoundary;
+        } else {
+            std::sort(visible.begin(), visible.end(), newer);
+            cachedPage = visible.size() > limit;
+            visible = visible.mid(0, limit);
+            visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
-        std::sort(visible.begin(), visible.end(), newer);
-        cachedPage = visible.size() > limit;
-        visible = visible.mid(0, limit);
-        visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
     }
     if (mode == "home" || mode == "profile") {
         // Reserve every timeline anchor before inserting cached continuations.
@@ -1018,14 +1025,14 @@ void Reader::update() {
         QList<Nostr::Event> grouped;
         for (const auto &anchor : std::as_const(visible)) {
             grouped.append(anchor);
-            if (anchor.kind != 1 || repostedBy.contains(anchor.id)) continue;
+            if (anchor.kind != 1) continue;
             for (int depth = 1; depth <= 3; ++depth) {
                 const auto parent = grouped.constLast().id;
                 const auto candidates = replies.value(parent);
                 const Nostr::Event *next = nullptr;
                 for (const auto &reply : candidates) {
                     if (reply.author != anchor.author || reply.kind != 1 || shown.contains(reply.id)
-                        || !Content::displayable(reply)) continue;
+                        || (!topic.isEmpty() && !belongs(reply)) || !Content::displayable(reply)) continue;
                     if (!next || reply.time < next->time || (reply.time == next->time && reply.id < next->id))
                         next = &reply;
                 }
@@ -1036,7 +1043,7 @@ void Reader::update() {
                 }
                 threadRows[parent]["railBelow"] = true;
                 threadRows[next->id]["railAbove"] = true;
-                threadRows[next->id]["historyTime"] = anchor.time;
+                threadRows[next->id]["historyTime"] = threadRows.value(anchor.id).value("historyTime", anchor.time);
                 grouped.append(*next);
                 shown.insert(next->id);
             }
@@ -1073,6 +1080,8 @@ void Reader::update() {
     QJsonArray activity;
     QStringList ownIds, otherIds;
     const auto first = qMax(0, focus / activityStep * activityStep - activityStep / 2);
+    if (mode == "home" || mode == "profile" || mode == "reposts")
+        resolveReposts(visible, first, 2 * activityStep, threadRows, filters);
     int pendingQuotes = 0;
     QStringList people{account};
     if (profile) people << target;
@@ -1080,7 +1089,19 @@ void Reader::update() {
     QSet<QString> publicDirectory;
     QJsonArray reactionTargets, bookmarkTargets;
     for (const auto &e : std::as_const(visible)) {
-        const auto attributes = threadRows.value(e.id);
+        auto attributes = threadRows.value(e.id);
+        const auto reposters = repostedBy.value(e.id);
+        if (!reposters.isEmpty()) {
+            QVariantList names;
+            for (const auto &key : reposters) {
+                const auto person = identity(key);
+                names << QVariantMap{{"author", key}, {"name", person["name"]}, {"avatar", person["avatar"]}};
+                if (people.size() < 160 && !people.contains(key)) people.append(key);
+            }
+            attributes["reposters"] = names;
+            attributes["reposter"] = names.constFirst().toMap().value("name");
+            attributes["reposterKey"] = reposters.constFirst();
+        }
         if (attributes.contains("gap")) {
             items.append(attributes);
             continue;
@@ -1167,12 +1188,6 @@ void Reader::update() {
                     if (people.size() < 160 && !people.contains(key)) people << key;
                 }
             }
-        }
-        const auto reposter = repostedBy.value(e.id);
-        if (!reposter.isEmpty()) {
-            item.insert("reposter", identity(reposter)["name"]);
-            item.insert("reposterKey", reposter);
-            if (people.size() < 160 && !people.contains(reposter)) people.append(reposter);
         }
         QVariantMap mentions;
         for (auto it = e.mentions.cbegin(); it != e.mentions.cend(); ++it) {

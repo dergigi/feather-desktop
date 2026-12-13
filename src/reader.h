@@ -13,6 +13,7 @@
 #include "relaybook.h"
 #include "deletions.h"
 #include "threadhistory.h"
+#include "homefeed.h"
 
 class Delivery;
 
@@ -64,6 +65,9 @@ private:
     RelayBook relayBook;
     Deletions deletions;
     ThreadHistory threads;
+    HomeFeed homeFeed;
+    void resolveReposts(const QList<Nostr::Event> &visible, int first, int count,
+                        QHash<QString, QVariantMap> &attributes, RelayFilters::Filters &filters);
     struct ThreadVisit {
         int depth = 31;
         QStringList branches;
