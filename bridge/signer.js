@@ -92,6 +92,21 @@ function deletion(ids, kind) {
   return { kind: 5, created_at: now(), tags, content: '' }
 }
 
+// Match ReactionChoices::choice, including emoji sequences with selectors,
+// joiners, keycaps and flags. Custom shortcodes require their exact image URL.
+function validReaction(value, image) {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 64) return false
+  if (image) {
+    if (typeof image !== 'string' || image.length > 2048 || !/^:[a-zA-Z0-9_-]+:$/.test(value) ||
+        !/^https:\/\//i.test(image) || /[\s\\]/.test(image)) return false
+    const url = URL.parse(image)
+    return url?.protocol === 'https:' && url.hostname && !url.username && !url.password && !url.port
+  }
+  const symbol = /[\u{1f000}-\u{1faff}\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff©®‼⁉™ℹ〰〽㊗㊙\u20e3]/u
+  const modifier = /[0-9#*\u200d\ufe0e\ufe0f\u{e0020}-\u{e007f}]/u
+  return symbol.test(value) && [...value].every(c => symbol.test(c) || modifier.test(c))
+}
+
 function social(action, row, value, pubkey, relay) {
   const event = original(row)
   if (action === 'deletePost') {
@@ -109,8 +124,8 @@ function social(action, row, value, pubkey, relay) {
   }
 
   const reaction = action === 'react'
-  if (reaction && !/^\p{RGI_Emoji}$/v.test(value))
-    throw Object.assign(Error('Invalid reaction'), { publicMessage: 'Choose a single emoji.' })
+  if (reaction && !validReaction(value, row.emojiImage))
+    throw Object.assign(Error('Invalid reaction'), { publicMessage: 'Choose an emoji or paste a Unicode emoji.' })
   if (!reaction && row.ownRepost) throw Error('Already reposted')
   const hint = relay && relay.startsWith('wss://') ? relay : ''
   const reference = ['e', event.id, hint]
@@ -118,6 +133,7 @@ function social(action, row, value, pubkey, relay) {
   const tags = [reference, ['p', event.pubkey]]
   const kind = reaction ? 7 : event.kind === 1 ? 6 : 16
   if (kind !== 6) tags.push(['k', String(event.kind)])
+  if (reaction && row.emojiImage) tags.push(['emoji', value.slice(1, -1), row.emojiImage])
   if (event.kind >= 30000 && event.kind < 40000) {
     const identifier = event.tags.find(tag => tag[0] === 'd')?.[1]
     if (identifier !== undefined) tags.push(['a', event.kind + ':' + event.pubkey + ':' + identifier, hint])

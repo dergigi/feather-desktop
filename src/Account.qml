@@ -33,8 +33,12 @@ Item {
     property bool busy: false
     property bool preparingQr: false
     property string emoji: "🧡"
+    property string emojiImage: ""
+    property var suggestions: []
+    property var recent: []
     readonly property bool social: ["react", "repost", "undoRepost", "deletePost"].includes(mode)
-    readonly property bool undoReaction: mode === "react" && !!row.ownReaction && emoji === (row.ownEmoji || "+")
+    readonly property bool undoReaction: mode === "react" && !!row.ownReaction
+        && emoji === (row.ownEmoji || "+") && emojiImage === (row.ownEmojiImage || "")
     readonly property bool removing: undoReaction || mode === "undoRepost" || mode === "deletePost"
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
@@ -93,6 +97,7 @@ Item {
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
             original: social || action === "reviewZap" ? row.original : undefined,
             ownReaction: row.ownReaction || "", ownRepost: row.ownRepost || "",
+            emojiImage: action === "react" ? emojiImage : undefined,
             ownRepostKind: row.ownRepostKind || 0,
             ownReactionIds: action === "undoReaction" ? row.ownReactionIds : undefined,
             ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
@@ -123,10 +128,22 @@ Item {
         send("vote", choices)
     }
     function compose() { open("compose") }
+    function chooseReaction(choice) {
+        custom.clear()
+        emoji = choice.content
+        emojiImage = choice.image || ""
+        message = ""
+    }
+    function previousReaction(target) {
+        return {content: target.ownEmoji || "+", image: target.ownEmojiImage || ""}
+    }
     function react(target) {
         if (busy) return
-        custom.clear()
-        emoji = target.ownReaction ? target.ownEmoji || "+" : "🧡"
+        // Keep choices stable during review, even if a new event arrives.
+        suggestions = backend.profile.suggestions || []
+        recent = (backend.profile.recentReactions || []).filter(entry =>
+            !suggestions.some(item => item.content === entry.content && item.image === entry.image))
+        chooseReaction(target.ownReaction ? previousReaction(target) : suggestions[0] || {content: "🧡"})
         open("react", target)
     }
     function repost(target) { open(target.ownRepost ? "undoRepost" : "repost", target) }
@@ -228,6 +245,55 @@ Item {
         onActivated: self.submit()
     }
 
+    component ReactionButton: ToolButton {
+        id: choice
+        required property var modelData
+        readonly property bool selected: self.emoji === modelData.content && self.emojiImage === (modelData.image || "")
+        implicitWidth: 46
+        implicitHeight: 46
+        padding: 5
+        Accessible.name: modelData.content
+        Accessible.checkable: true
+        Accessible.checked: selected
+        ToolTip.visible: hovered || visualFocus
+        ToolTip.text: modelData.content
+        Keys.onReturnPressed: self.chooseReaction(modelData)
+        Keys.onEnterPressed: self.chooseReaction(modelData)
+        contentItem: Item {
+            Image {
+                id: picture
+                anchors.centerIn: parent
+                width: Math.min(30, parent.width)
+                height: width
+                asynchronous: true
+                sourceSize: Qt.size(80, 80)
+                fillMode: Image.PreserveAspectFit
+                source: choice.modelData.image ? backend.imageSource(choice.modelData.image) : ""
+            }
+            Text {
+                anchors.fill: parent
+                visible: !choice.modelData.image || picture.status === Image.Error
+                    || (picture.status === Image.Ready && picture.implicitWidth < 2)
+                text: choice.modelData.content
+                textFormat: Text.PlainText
+                font.pixelSize: choice.modelData.image ? 12 : 24
+                color: self.ink
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        background: Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(choice.width, choice.height)
+            height: width
+            radius: width / 2
+            color: self.blue
+            opacity: choice.selected ? 0.3 : choice.hovered || choice.visualFocus ? 0.12 : 0
+        }
+        onClicked: self.chooseReaction(modelData)
+    }
+
     Popup {
         id: sheet
         parent: Overlay.overlay
@@ -247,6 +313,9 @@ Item {
                 self.preparingQr = false
             }
             self.code = ""
+            self.suggestions = []
+            self.recent = []
+            self.emojiImage = ""
             if (!self.busy) self.row = ({})
             self.review = ({})
             self.details = ({})
@@ -306,34 +375,59 @@ Item {
                 visible: self.mode === "react" && !self.busy
                 spacing: 2
                 Repeater {
-                    model: ["🧡", "😂", "🔥", "🤙", "💜", "🙏"]
-                    ToolButton {
-                        id: choice
-                        required property string modelData
+                    model: self.suggestions
+                    ReactionButton {
+                        id: suggestion
+                        required property int index
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: 46
-                        implicitHeight: 46
-                        text: modelData
-                        font.pixelSize: 24
-                        Accessible.name: modelData
-                        Accessible.checkable: true
-                        Accessible.checked: self.emoji === modelData
-                        background: Rectangle {
-                            anchors.centerIn: parent
-                            width: Math.min(choice.width, choice.height)
-                            height: width
-                            radius: width / 2
-                            color: self.blue
-                            opacity: self.emoji === choice.modelData ? 0.3 : choice.hovered ? 0.12 : 0
-                        }
-                        onClicked: {
-                            custom.clear()
-                            self.emoji = modelData
-                            self.message = ""
+                        Shortcut {
+                            sequence: "Alt+" + (suggestion.index + 1)
+                            enabled: sheet.visible && self.mode === "react" && !self.busy
+                            onActivated: self.chooseReaction(suggestion.modelData)
                         }
                     }
                 }
+            }
+            GridView {
+                id: historyGrid
+                visible: self.mode === "react" && !self.busy && count > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(2, Math.ceil(count / columns)) * cellHeight
+                readonly property int columns: Math.max(1, Math.floor((width - 10) / 46))
+                cellWidth: Math.max(46, (width - 10) / columns)
+                cellHeight: 46
+                model: self.recent
+                clip: true
+                activeFocusOnTab: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+                Accessible.name: qsTr("Recent reactions")
+                Keys.onReturnPressed: if (currentItem) self.chooseReaction(self.recent[currentIndex])
+                Keys.onEnterPressed: if (currentItem) self.chooseReaction(self.recent[currentIndex])
+                highlight: Rectangle {
+                    visible: historyGrid.activeFocus
+                    radius: height / 2
+                    border.color: self.blue
+                    color: "transparent"
+                }
+                delegate: ReactionButton {
+                    width: historyGrid.cellWidth
+                    height: historyGrid.cellHeight
+                    focusPolicy: Qt.NoFocus
+                    onPressed: historyGrid.currentIndex = index
+                    required property int index
+                }
+            }
+            Label {
+                visible: self.mode === "react" && !self.busy && !!self.emojiImage
+                Layout.fillWidth: true
+                text: self.emoji + "  " + self.emojiImage
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: self.ink
+                opacity: 0.75
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -341,9 +435,10 @@ Item {
                 TextField {
                     id: custom
                     Layout.fillWidth: true
-                    maximumLength: 32
+                    maximumLength: 64
                     placeholderText: qsTr("Paste another emoji")
                     onTextEdited: {
+                        self.emojiImage = ""
                         self.emoji = text.trim()
                         self.message = ""
                     }
@@ -351,11 +446,7 @@ Item {
                 Button {
                     visible: !!self.row.ownReaction && !self.undoReaction
                     text: qsTr("Undo reaction")
-                    onClicked: {
-                        custom.clear()
-                        self.emoji = self.row.ownEmoji || "+"
-                        self.message = ""
-                    }
+                    onClicked: self.chooseReaction(self.previousReaction(self.row))
                 }
             }
             Image {
