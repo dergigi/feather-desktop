@@ -14,6 +14,7 @@ class Backend : public QAbstractListModel {
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(bool loggedIn READ loggedIn NOTIFY changed)
+    Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(bool sensitive READ sensitive WRITE setSensitive NOTIFY changed)
     Q_PROPERTY(bool online READ online NOTIFY changed)
     Q_PROPERTY(bool cacheError READ cacheError NOTIFY changed)
@@ -60,7 +61,10 @@ public:
     Q_INVOKABLE void forgetMedia();
     Q_INVOKABLE int watchPreview(QVariantMap reference);
     Q_INVOKABLE void cancelPreview(int token);
+    bool exporting() const { return photoExport.total > 0; }
     Q_INVOKABLE void savePhoto(const QString &url);
+    Q_INVOKABLE void savePhotos(QStringList urls);
+    Q_INVOKABLE void copyPhoto(QString url);
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     Q_INVOKABLE void sendReport(QString target, QString reason, QString content, QVariantMap event);
     Q_INVOKABLE void published(QVariantMap event, QUrl accepted = {});
@@ -90,9 +94,21 @@ signals:
     void changed();
     void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
+    void photosSaved(int saved, int total);
+    void photoCopied(bool ok);
+    void exportingChanged();
     void beforeUpdate();
     void updated();
 private:
+    enum class ExportMode { One, All, Copy };
+    struct PhotoExport {
+        QStringList remaining;
+        ExportMode mode = ExportMode::One;
+        int total = 0, saved = 0;
+        bool clipboardChanged = false;
+    } photoExport;
+    void startExport(QStringList urls, ExportMode mode);
+    void exportedPhoto(const QString &path);
     void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
                QSet<QString> hidden);
     QSet<QString> hiddenLinks;

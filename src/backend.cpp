@@ -6,6 +6,7 @@
 #include "linklayout.h"
 #include "mediastorage.h"
 #include <QClipboard>
+#include <QMimeData>
 #include <QTextBlock>
 #include <QNetworkInformation>
 #include <QGuiApplication>
@@ -133,6 +134,8 @@ void Backend::logout() {
     QMetaObject::invokeMethod(reader, &Reader::stop);
     beginResetModel();
     account.clear();
+    const bool interrupted = exporting();
+    photoExport = {};
     page = "home";
     argument.clear();
     rows.clear();
@@ -140,6 +143,7 @@ void Backend::logout() {
     hiddenLinks.clear();
     allowSensitive = connected = failed = false;
     endResetModel();
+    if (interrupted) emit exportingChanged();
     emit changed();
 }
 
@@ -244,7 +248,52 @@ void Backend::focusIndex(int index) {
 }
 
 void Backend::savePhoto(const QString &url) {
-    if (media && loggedIn()) media->savePhoto(account, url);
+    startExport({url}, ExportMode::One);
+}
+
+void Backend::savePhotos(QStringList urls) {
+    startExport(std::move(urls), ExportMode::All);
+}
+
+void Backend::copyPhoto(QString url) {
+    startExport({url}, ExportMode::Copy);
+}
+
+void Backend::startExport(QStringList urls, ExportMode mode) {
+    if (!media || !loggedIn() || exporting()) return;
+    // The largest gallery is the photo grid with 200 rows of three.
+    if (urls.isEmpty() || urls.size() > 600) {
+        if (mode == ExportMode::All) emit photosSaved(0, urls.size());
+        return;
+    }
+    photoExport.mode = mode;
+    photoExport.total = urls.size();
+    photoExport.remaining = std::move(urls);
+    media->savePhoto(account, photoExport.remaining.takeFirst(), mode == ExportMode::Copy);
+    emit exportingChanged();
+}
+
+void Backend::exportedPhoto(const QString &path) {
+    if (!exporting() || !loggedIn()) return;
+    if (!path.isEmpty()) ++photoExport.saved;
+    if (!photoExport.remaining.isEmpty()) {
+        media->savePhoto(account, photoExport.remaining.takeFirst(), false);
+        return;
+    }
+    const auto result = photoExport;
+    photoExport = {};
+    if (result.mode == ExportMode::Copy) {
+        // A slow download must never replace a more recent clipboard selection.
+        const bool ok = !path.isEmpty() && !result.clipboardChanged;
+        if (ok) {
+            auto *data = new QMimeData;
+            data->setUrls({QUrl::fromLocalFile(path)});
+            QGuiApplication::clipboard()->setMimeData(data);
+        }
+        emit photoCopied(ok);
+    } else if (result.mode == ExportMode::All) emit photosSaved(result.saved, result.total);
+    else emit photoSaved(path);
+    emit exportingChanged();
 }
 
 void Backend::sendReport(QString target, QString reason, QString content, QVariantMap event) {
@@ -466,7 +515,10 @@ void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
     media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path, blossomDirectory());
     connect(media->disk(), &MediaDisk::cleared, this, &Backend::forgetMedia);
     connect(media, &MediaProvider::previewReady, this, &Backend::previewReady);
-    connect(media, &MediaProvider::photoSaved, this, &Backend::photoSaved);
+    connect(media, &MediaProvider::photoSaved, this, &Backend::exportedPhoto);
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, [this] {
+        if (photoExport.mode == ExportMode::Copy) photoExport.clipboardChanged = true;
+    });
     engine.addImageProvider("media", media);
 }
 

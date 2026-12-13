@@ -8,15 +8,18 @@
 #include "mediastorage.h"
 
 #include <QBuffer>
+#include <QDateTime>
 #include <QDeadlineTimer>
 #include <QDir>
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QImageReader>
+#include <QLockFile>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPainter>
 #include <QQueue>
+#include <QRegularExpression>
 #include <QSet>
 #include <QSaveFile>
 #include <QTimer>
@@ -93,6 +96,10 @@ public:
     bool avatar = false, placeholder = false, speculative = false;
     QString cacheKey() const { return avatar ? "avatar:" + source : source; }
     QString thumbnail;
+    std::function<void(QString)> exported;
+    bool sharing = false;
+    QByteArray original;
+    QString suffix;
     QImage image;
     std::atomic_bool canceled{false};
 
@@ -109,7 +116,7 @@ public:
         }
         emit finished();
     }
-    bool decode(QByteArray data, QString *suffix = nullptr) {
+    bool decode(QByteArray data) {
         QBuffer buffer(&data);
         buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer);
@@ -124,7 +131,10 @@ public:
         else if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
             reader.setScaledSize(pixels.scaled(size, Qt::KeepAspectRatio));
         image = reader.read();
-        if (suffix) *suffix = format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
+        if (exported && !image.isNull()) {
+            original = data;
+            suffix = format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
+        }
         return !image.isNull();
     }
 };
@@ -166,6 +176,7 @@ public:
     PreviewCache previews{this, disk};
     QString key;
     QQueue<Request *> queue;
+    std::unique_ptr<Request> nextExport;
     QSet<Fetch *> active;
     QList<ImageCandidate> pending;
     QCache<QString, QDeadlineTimer> recent{128};
@@ -206,6 +217,7 @@ public:
         sessionCover.reset();
         previews.session(account);
         key.clear();
+        nextExport.reset();
         pending.clear();
         recent.clear();
         while (!queue.isEmpty())
@@ -290,24 +302,31 @@ public:
         return result;
     }
 
-    QString exportPhoto(const QString &account, const QString &raw) {
-        if (account != key || !Nostr::isId(account)) return {};
-        const ImageSource source(raw);
-        const auto file = source.path(disk, account);
-        if (file.isEmpty()) return {};
-        QFile cached(file);
-        if (QFileInfo(cached).isSymLink() || !cached.open(QIODevice::ReadOnly) || cached.size() > maxDownload)
-            return {};
-        const auto bytes = cached.read(maxDownload + 1);
-        Request decoded;
-        decoded.size = QSize(256, 256);
-        QString suffix;
-        if (!source.verified(bytes) || !decoded.decode(bytes, &suffix)) return {};
-
-        const auto base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-        const auto folder = base + "/Feather";
-        if (base.isEmpty() || !QDir().mkpath(folder)) return {};
-        const auto target = folder + "/Feather-" + QUuid::createUuid().toString(QUuid::Id128).left(12) + "." + suffix;
+    QString exportPhoto(const Request &request) {
+        const auto &bytes = request.original;
+        if (bytes.isEmpty() || request.suffix.isEmpty()) return {};
+        const auto base = QStandardPaths::writableLocation(request.sharing
+            ? QStandardPaths::CacheLocation : QStandardPaths::PicturesLocation);
+        const auto folder = base + (request.sharing ? "/shared-images" : "/Feather");
+        if (base.isEmpty() || QFileInfo(folder).isSymLink() || !QDir().mkpath(folder)) return {};
+        QLockFile lock(folder + "/export.lock");
+        if (request.sharing) {
+            // File managers may paste after the gallery or app has closed.
+            // Keep fresh copies for a day, even when the cache is full.
+            if (!QFile::setPermissions(folder, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)
+                || !lock.tryLock()) return {};
+            static const QRegularExpression owned(R"(^Feather-[a-f0-9]{32}\.(?:jpg|png|gif|webp|avif)$)");
+            const auto cutoff = QDateTime::currentDateTimeUtc().addDays(-1);
+            qint64 left = 128 * 1024 * 1024;
+            const auto files = QDir(folder).entryInfoList(QDir::Files | QDir::NoSymLinks, QDir::Unsorted);
+            for (const auto &file : files) {
+                if (!owned.match(file.fileName()).hasMatch()) continue;
+                if (file.lastModified() < cutoff && QFile::remove(file.filePath())) continue;
+                left -= file.size();
+            }
+            if (bytes.size() > left) return {};
+        }
+        const auto target = folder + "/Feather-" + QUuid::createUuid().toString(QUuid::Id128) + "." + request.suffix;
         // Export the exact bytes that passed validation, without re-encoding
         // or overwriting another image in the user's Pictures directory.
         QTemporaryFile output(folder + "/.feather-XXXXXX");
@@ -428,13 +447,18 @@ public:
             if (!request->avatar && size.width() > 1 && size.height() > 1)
                 remember(key, request->source, qreal(size.width()) / size.height());
         }
-        if (request->speculative) delete request;
+        if (request->exported) {
+            const bool valid = !request->canceled && request->key == key && request->generation == disk.generation();
+            request->exported(valid ? exportPhoto(*request) : QString());
+            delete request;
+        } else if (request->speculative) delete request;
         else request->finish();
     }
 
     void pump() {
         while (active.size() < 4) {
-            auto *request = queue.isEmpty() ? background() : queue.dequeue();
+            auto *request = !queue.isEmpty() ? queue.dequeue()
+                : nextExport ? nextExport.release() : background();
             if (!request) return;
             if (request->speculative) {
                 // Yield between cached decodes for new visible requests and cancellations.
@@ -609,6 +633,7 @@ void MediaProvider::prefetchImages(QString account, QVariantList rows, int first
 }
 
 void MediaProvider::session(QString key) {
+    ++sessionId;
     owner = key;
     ratios.clear();
     QMetaObject::invokeMethod(loader, [this, key] { loader->session(key); });
@@ -627,10 +652,28 @@ void MediaProvider::clearArtwork() {
     QMetaObject::invokeMethod(loader, [this] { loader->sessionCover.reset(); });
 }
 
-void MediaProvider::savePhoto(QString account, QString url) {
-    QMetaObject::invokeMethod(loader, [this, account, url] {
-        const auto path = loader->exportPhoto(account, url);
-        QMetaObject::invokeMethod(this, [this, path] { emit photoSaved(path); });
+void MediaProvider::savePhoto(QString account, QString url, bool sharing) {
+    QMetaObject::invokeMethod(loader, [this, account, url, sharing, session = sessionId] {
+        if (account != loader->key || !Nostr::isId(account)) return;
+        auto request = std::make_unique<Request>();
+        request->key = account;
+        request->source = url;
+        request->sharing = sharing;
+        request->generation = loader->disk.generation();
+        request->size = QSize(256, 256);
+        request->exported = [this, session](QString path) {
+            QMetaObject::invokeMethod(this, [this, session, path] {
+                if (sessionId == session) emit photoSaved(path);
+            });
+        };
+        // One explicit export at a time, independent of speculative work
+        // and never evicted by the bounded queue of scrolling delegates.
+        if (loader->promote(request.get())) {
+            request.release();
+            return;
+        }
+        loader->nextExport = std::move(request);
+        loader->pump();
     });
 }
 

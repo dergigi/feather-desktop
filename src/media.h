@@ -25,7 +25,7 @@ public:
                         const QString &poster, const QString &avatar, bool light,
                         const QVideoFrame &frame, bool last);
     void clearArtwork();
-    void savePhoto(QString account, QString url);
+    void savePhoto(QString account, QString url, bool sharing);
     MediaDisk *disk() const;
     void watchPreview(int token, QVariantMap reference);
     void cancelPreview(int token);
@@ -44,7 +44,7 @@ private:
     QCache<QString, qreal> ratios{256};
     QString owner;
     int week;
-    quint64 serial = 0;
+    quint64 serial = 0, sessionId = 0;
     MediaLoader *loader;
     QThread thread;
 };
