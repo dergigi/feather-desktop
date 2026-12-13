@@ -61,7 +61,7 @@ Backend::Backend(QString path, QList<QUrl> urls)
 
 Backend::~Backend() {
     QMetaObject::invokeMethod(reader, [this] {
-        reader->shutdown(closingOwner == account ? closingOwner : QString{}, afterQuit == 2);
+        reader->shutdown(closingOwner == account ? closingOwner : QString{}, afterQuit >= 2);
     }, Qt::BlockingQueuedConnection);
     thread.quit();
     thread.wait();
@@ -195,7 +195,7 @@ QString Backend::login(QString key, bool resume) {
         autoUpload = settings.value("uploadOnPick/" + key, false).toBool();
         const int previous = settings.value("finishDelivery/" + key, false).toBool() ? 1 : 0;
         afterQuit = settings.value("deliveryMode/" + key, previous).toInt();
-        if (afterQuit < 0 || afterQuit > 2) afterQuit = 0;
+        if (afterQuit < 0 || afterQuit > 3) afterQuit = 0;
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
         if (!resume) QFile::remove(sessionPath);
         else {
@@ -224,12 +224,15 @@ void Backend::setUploadOnPick(bool enabled) {
 }
 
 void Backend::setDeliveryMode(int mode) {
-    if (!loggedIn() || mode == afterQuit || mode < 0 || mode > 2) return;
+    if (!loggedIn() || mode == afterQuit || mode < 0 || mode > 3) return;
     afterQuit = mode;
     QSettings settings("dergigi", "feather-desktop");
     settings.setValue("deliveryMode/" + account, mode);
     settings.remove("finishDelivery/" + account);
     settings.sync();
+    QMetaObject::invokeMethod(reader, [worker = reader, owner = account, mode] {
+        worker->setDeliveryRecovery(owner, mode == 3);
+    });
     emit changed();
 }
 

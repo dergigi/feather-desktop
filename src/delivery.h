@@ -18,9 +18,9 @@ public:
     void open(const QString &directory, const QString &account);
     void close();
     void finishAfterClose();
-    bool handOff(const QString &directory);
+    bool handOff();
+    void setRecovery(bool enabled);
     static int runWorker(const QString &ticket, const QString &nonce);
-    static QString wakePath(const QString &directory, const QString &owner);
     bool enqueue(const Nostr::Event &event, const QJsonObject &context);
     void reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan::List> &lists,
                    const QSet<QString> &deleted, bool online);
@@ -39,6 +39,8 @@ signals:
     void accepted(QString id, QUrl url);
 
 private:
+    bool saveTicket();
+    void updateRecovery();
     void drain();
     void remove(const QString &id);
     void refresh();
@@ -50,7 +52,8 @@ private:
     QTimer *retry, *background, *resume;
     int rest = 30000;
     QElapsedTimer clock;
-    QString owner;
+    QString owner, directory, nonce;
+    bool recovery = false;
     QList<QUrl> fallback;
     QHash<QString, RelayPlan::List> relays;
     QHash<QString, QList<QUrl>> workerRoutes;

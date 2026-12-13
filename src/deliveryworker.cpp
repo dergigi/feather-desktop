@@ -21,17 +21,64 @@ QString ticketId(const QString &account) {
 QString pathFor(const QString &directory, const QString &ticket) {
     return QDir(directory).filePath("outbox/" + ticket + ".wake");
 }
+
+bool savePrivate(const QString &path, const QByteArray &bytes) {
+    if (QFileInfo(path).isSymLink()) return false;
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+        && file.write(bytes) == bytes.size() && file.commit();
 }
 
-QString Delivery::wakePath(const QString &directory, const QString &account) {
-    return pathFor(directory, ticketId(account));
+// Register only the current signed queue. Do not overwrite another app's
+// launcher, or leave a permanent startup entry for an empty outbox.
+bool loginEntry(const QString &ticket, const QString &nonce = {}) {
+#ifdef Q_OS_LINUX
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
+    if (root.isEmpty()) return false;
+    const auto folder = QDir(root).filePath("autostart");
+    const auto path = QDir(folder).filePath("feather-delivery-" + ticket + ".desktop");
+    const auto marker = QByteArray("[Desktop Entry]\nType=Application\nX-Feather-Delivery=") + ticket.toLatin1() + "\n";
+    const QFileInfo info(path);
+    if (info.isSymLink()) return false;
+    QByteArray previous;
+    if (info.exists()) {
+        QFile file(path);
+        if (!info.isFile() || !file.open(QIODevice::ReadOnly)) return false;
+        previous = file.read(8192);
+        if (!previous.startsWith(marker)) return false;
+    }
+    if (nonce.isEmpty()) return !info.exists() || QFile::remove(path);
+    const auto binary = QCoreApplication::applicationFilePath();
+    // Desktop Entry Exec expands field codes and uses its own quoting rules.
+    if (!QDir::isAbsolutePath(binary) || !QDir().mkpath(folder)) return false;
+    for (const auto ch : binary)
+        if (!ch.isPrint() || QStringLiteral("\\\"$`%").contains(ch)) return false;
+    const auto entry = marker + "Name=Feather delivery\nNoDisplay=true\nTerminal=false\nExec=\""
+        + binary.toUtf8() + "\" --deliver " + ticket.toLatin1() + " " + nonce.toLatin1() + "\n";
+    return previous == entry || savePrivate(path, entry);
+#else
+    Q_UNUSED(ticket)
+    return nonce.isEmpty();
+#endif
 }
 
-// The ticket is a single-use handoff, not another queue. No signer, wallet,
-// post text, or account key travels on the process command line.
-bool Delivery::handOff(const QString &directory) {
-    if (!available() || protectedIds.isEmpty()) return true;
-    const auto nonce = QUuid::createUuid().toString(QUuid::Id128);
+void cancelWake(const QString &directory, const QString &account) {
+    const auto ticket = ticketId(account);
+    QFile::remove(pathFor(directory, ticket));
+    loginEntry(ticket);
+}
+}
+
+void Delivery::setRecovery(bool enabled) {
+    if (owner.isEmpty() || directory.isEmpty() || !available()) return;
+    recovery = enabled;
+    nonce.clear();
+    if (enabled) updateRecovery();
+    else cancelWake(directory, owner);
+}
+
+bool Delivery::saveTicket() {
+    if (nonce.isEmpty()) nonce = QUuid::createUuid().toString(QUuid::Id128);
     QJsonObject routes;
     for (const auto &event : journal.events()) {
         QJsonArray urls;
@@ -39,11 +86,22 @@ bool Delivery::handOff(const QString &directory) {
         routes.insert(event.id, urls);
     }
     const auto bytes = QJsonDocument(QJsonObject{{"account", owner}, {"nonce", nonce}, {"routes", routes},
-        {"settled", QJsonArray::fromStringList(settled.values())}}).toJson(QJsonDocument::Compact);
-    const auto path = wakePath(directory, owner);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
-        || file.write(bytes) != bytes.size() || !file.commit()) return false;
+        {"resume", recovery}, {"settled", QJsonArray::fromStringList(settled.values())}}).toJson(QJsonDocument::Compact);
+    const auto ticket = ticketId(owner);
+    if (bytes.size() > 512 * 1024 || !savePrivate(pathFor(directory, ticket), bytes)) return false;
+    if (recovery && !loginEntry(ticket, nonce)) qWarning("Could not register Feather delivery at login");
+    return true;
+}
+
+void Delivery::updateRecovery() {
+    if (!recovery) return;
+    if (protectedIds.isEmpty()) cancelWake(directory, owner);
+    else if (!saveTicket()) qWarning("Could not save Feather delivery wake-up");
+}
+
+bool Delivery::handOff() {
+    if (!available() || protectedIds.isEmpty()) return true;
+    if (!saveTicket()) return false;
     QProcess worker;
     worker.setProgram(QCoreApplication::applicationFilePath());
     worker.setArguments({"--deliver", ticketId(owner), nonce});
@@ -54,7 +112,7 @@ bool Delivery::handOff(const QString &directory) {
         journal.yieldForeground();
         return true;
     }
-    QFile::remove(path);
+    if (!recovery) QFile::remove(pathFor(directory, ticketId(owner)));
     return false;
 }
 
@@ -72,10 +130,18 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
 
     Delivery worker(nullptr);
     if (!worker.journal.open(directory, account, true)) return 0;
-    // A returning reader invalidates the ticket before opening the journal.
-    if (!file.open(QIODevice::ReadOnly) || file.read(bytes.size() + 1) != bytes || !file.remove()) return 0;
-    if (worker.journal.foregroundWaiting() ||
-        QSettings("dergigi", "feather-desktop").value("deliveryMode/" + account).toInt() != 2) return 0;
+    // Revalidate after taking the lock. A foreground reader may have
+    // replaced the queue, revoked permission, or issued a fresh nonce.
+    if (!file.open(QIODevice::ReadOnly) || file.read(bytes.size() + 1) != bytes) return 0;
+    file.close();
+    const bool resume = data["resume"].toBool();
+    const int mode = QSettings("dergigi", "feather-desktop").value("deliveryMode/" + account).toInt();
+    if (worker.journal.foregroundWaiting()) return 0;
+    if (mode != (resume ? 3 : 2)) {
+        cancelWake(directory, account);
+        return 0;
+    }
+    if (!resume && !file.remove()) return 0;
     worker.owner = account;
     worker.refresh();
     EventRelays sources;
@@ -95,7 +161,11 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
         }
         if (urls.isEmpty()) return 1;
     }
-    if (worker.protectedIds.isEmpty() || worker.journal.foregroundWaiting()) return 0;
+    if (worker.protectedIds.isEmpty()) {
+        if (resume) cancelWake(directory, account);
+        return 0;
+    }
+    if (worker.journal.foregroundWaiting()) return 0;
     connect(&worker, &Delivery::accepted, &worker, [&](const QString &id, const QUrl &url) {
         if (worker.pending(id) && sources.record(id, url)) sources.flush();
     });
@@ -121,6 +191,7 @@ int Delivery::runWorker(const QString &ticket, const QString &nonce) {
     worker.foreground(false);
     QTimer::singleShot(0, &worker, stopIfDone);
     const auto result = QCoreApplication::exec();
+    if (resume && worker.protectedIds.isEmpty()) cancelWake(directory, account);
     worker.close();
     return result;
 }

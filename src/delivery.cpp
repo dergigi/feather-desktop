@@ -2,7 +2,7 @@
 #include "publisher.h"
 #include <QDateTime>
 #include <QEventLoop>
-#include <QFile>
+#include <QSettings>
 #include <algorithm>
 
 Delivery::Delivery(QObject *parent)
@@ -27,10 +27,11 @@ Delivery::Delivery(QObject *parent)
 void Delivery::open(const QString &directory, const QString &account) {
     close();
     if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
-    QFile::remove(wakePath(directory, account));
     if (!journal.open(directory, account)) return;
     owner = account;
+    this->directory = directory;
     refresh();
+    setRecovery(QSettings("dergigi", "feather-desktop").value("deliveryMode/" + account).toInt() == 3);
     if (!active && !protectedIds.isEmpty()) background->start(120000);
 }
 
@@ -65,6 +66,9 @@ void Delivery::close() {
     background->stop();
     publisher->reset();
     journal.close();
+    recovery = false;
+    directory.clear();
+    nonce.clear();
     owner.clear();
     fallback.clear();
     relays.clear();
@@ -86,6 +90,7 @@ bool Delivery::enqueue(const Nostr::Event &event, const QJsonObject &context) {
     for (const auto &id : due.keys())
         if (!pending(id)) { due.remove(id); failures.remove(id); settled.remove(id); }
     refresh();
+    updateRecovery();
     if (!active) {
         resume->stop();
         rest = 30000;
@@ -152,6 +157,7 @@ void Delivery::reachable(bool enabled) {
 
 void Delivery::reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan::List> &lists,
                          const QSet<QString> &deleted, bool online) {
+    const bool firstPlan = fallback.isEmpty() && !base.isEmpty();
     fallback = base;
     relays = lists;
     if (online && !connected) due.clear();
@@ -159,6 +165,7 @@ void Delivery::reconcile(const QList<QUrl> &base, const QHash<QString, RelayPlan
     if (owner.isEmpty() || protectedIds.isEmpty()) return;
     for (const auto &event : journal.events())
         if (deleted.contains(event.id)) acknowledge(event.id);
+    if (firstPlan) updateRecovery();
     if (!retry->isActive() && running.size() < 2) wake();
 }
 
@@ -177,7 +184,10 @@ void Delivery::remove(const QString &id) {
     if (!journal.confirm(id)) {
         // Retry the local commit only. A disk error after acceptance is not
         // a reason to transmit an already confirmed event again.
-        settled.insert(id);
+        if (!settled.contains(id)) {
+            settled.insert(id);
+            updateRecovery();
+        }
         due.insert(id, clock.elapsed() + 10000);
         return;
     }
@@ -185,6 +195,7 @@ void Delivery::remove(const QString &id) {
     failures.remove(id);
     due.remove(id);
     refresh();
+    updateRecovery();
 }
 
 void Delivery::finish(const QString &id, bool confirmed) {

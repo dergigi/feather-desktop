@@ -389,7 +389,12 @@ void Reader::foreground(bool enabled) {
     }
 }
 
+void Reader::setDeliveryRecovery(const QString &owner, bool enabled) {
+    if (account == owner) delivery->setRecovery(enabled);
+}
+
 void Reader::stop() {
+    delivery->setRecovery(false);
     stopReading();
     sources.close();
     delivery->close();
@@ -405,7 +410,7 @@ void Reader::shutdown(const QString &owner, bool retry) {
     connect(delivery, &Delivery::accepted, this, [this](const QString &id, const QUrl &url) {
         if (delivery->pending(id) && sources.record(id, url)) sources.flush();
     });
-    if (!retry || !delivery->handOff(directory)) delivery->finishAfterClose();
+    if (!retry || !delivery->handOff()) delivery->finishAfterClose();
     sources.close();
     delivery->close();
 }

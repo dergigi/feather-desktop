@@ -100,7 +100,21 @@ bool DeliveryJournal::open(QString directory, QString account, bool worker) {
     }
     lock = std::make_unique<QLockFile>(path + ".lock");
     lock->setStaleLockTime(0); // Keep a live session's lock regardless of its age.
-    if (lock->tryLock(2000) && !foregroundWaiting() && load()) return true;
+    if (!lock->tryLock(2000)) {
+        close();
+        return false;
+    }
+    if (worker && QFileInfo::exists(path + ".foreground")) {
+        // After an abrupt shutdown the foreground lock can outlive its PID.
+        // Let QLockFile distinguish a stale owner from a live reader.
+        QLockFile probe(path + ".foreground");
+        probe.setStaleLockTime(0);
+        if (!probe.tryLock(0)) {
+            close();
+            return false;
+        }
+    }
+    if (!foregroundWaiting() && load()) return true;
     close();
     return false;
 }
