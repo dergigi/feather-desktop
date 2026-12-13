@@ -21,7 +21,7 @@ Popup {
     padding: 20
     modal: true
     focus: true
-    closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
     Overlay.modal: Rectangle { color: "#85000000" }
     background: Rectangle { radius: 22; color: theme.light ? "#f5fafd" : "#18232b" }
     Material.foreground: ink
@@ -64,7 +64,8 @@ Popup {
         mute.checked = true
     }
     function show(target) {
-        if (busy || !owner || !target?.author || owner === target.author || !/^[a-f0-9]{64}$/.test(target.author)) return
+        if (!owner || !target?.author || owner === target.author || !/^[a-f0-9]{64}$/.test(target.author)) return
+        if (busy) { open(); return }
         if (target.author !== person.author) reset()
         person = {author: target.author, name: target.name || "", avatar: target.avatar || ""}
         open()
@@ -139,9 +140,10 @@ Popup {
             RowLayout {
                 Layout.fillWidth: true
                 ToolButton {
-                    enabled: !sheet.busy
                     icon.source: "qrc:/icons/close.svg"
-                    Accessible.name: qsTr("Close report")
+                    Accessible.name: sheet.busy ? qsTr("Hide while sending") : qsTr("Close report")
+                    ToolTip.visible: sheet.busy && (hovered || visualFocus)
+                    ToolTip.text: Accessible.name
                     onClicked: sheet.close()
                 }
                 Item { Layout.fillWidth: true }

@@ -8,14 +8,15 @@ import "NoticeContext.js" as NoticeContext
 Item {
     id: self
     required property IdentityDetails identityDetails
+    required property bool signingIssue
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
     readonly property bool active: sheet.visible || reports.visible || reactions.visible
     // Closing a normal editor saves its draft. Keep unsavable input and
     // active approvals in place until the user finishes them.
-    readonly property bool linkReady: !reports.busy && (!sheet.visible || (!busy
+    readonly property bool linkReady: !sheet.visible || (!busy
         && (!writing || (editor.canSave && !editor.composing))
         && (mode !== "wallet" || (!secret.text && !qrScanner.scanning))
-        && mode !== "review" && mode !== "zap"))
+        && mode !== "review" && mode !== "zap")
     function closeForLink() {
         reactions.close()
         reports.close()
@@ -67,7 +68,10 @@ Item {
     property string code: ""
     property bool uploadingDraft: false
     property bool awaitingBridge: false
-    readonly property bool busy: awaitingBridge || deletingId.length > 0
+    // The bridge accepts one foreground signer request at a time, even
+    // when the user has returned to the feed during approval.
+    readonly property bool busy: awaitingBridge || deletingId.length > 0 || signingIssue
+        || reports.stage === "checking" || reports.stage === "signing"
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
         resetQuickZaps()
@@ -304,7 +308,7 @@ Item {
     function showAccount() { if (pubkey) viewSettings(); else open("login") }
     signal requestMute(var person)
     function report(person) {
-        if (!busy && !sheet.visible) reports.show(person)
+        if (!sheet.visible && (!busy || reports.busy)) reports.show(person)
     }
     ReportSheet {
         id: reports

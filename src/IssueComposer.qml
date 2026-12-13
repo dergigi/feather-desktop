@@ -8,6 +8,8 @@ import QtQuick.Layouts
 Popup {
     id: sheet
     required property string owner
+    required property bool signerBusy
+    signal notice(string message, bool warning)
     property string repository: ""
     property var relays: []
     property string kind: "bug"
@@ -27,7 +29,7 @@ Popup {
     readonly property bool secret: /(?:nsec|ncryptsec|nbunksec)1[0-9a-z]{20,}|(?:bunker|nostr\+?walletconnect|nostrconnect):\/\//i.test(subject.text + "\n" + details.text)
     readonly property bool composing: subject.inputMethodComposing || details.inputMethodComposing
     readonly property bool tooLong: details.length > 40000
-    readonly property bool ready: visible && !!owner && backend.loggedIn && !loading && !busy && !published
+    readonly property bool ready: visible && !!owner && backend.loggedIn && !loading && !busy && !signerBusy && !published
         && !secret && !tooLong && !!subject.text.trim() && !!details.text.trim()
 
     parent: Overlay.overlay
@@ -55,6 +57,7 @@ Popup {
     }
     function show(feature, repo = "", prefill = "", hints = []) {
         if (visible || !owner || !backend.loggedIn) return
+        if (busy) { open(); return }
         loading = true
         repository = repo
         relays = hints
@@ -85,7 +88,7 @@ Popup {
     }
     function flush() {
         saveLater.stop()
-        if (!dirty || loading || published || secret || tooLong) return
+        if (!dirty || loading || busy || published || secret || tooLong) return
         if (issuePublisher.save(repository, kind, subject.text, details.text)) dirty = false
         else error = qsTr("Couldn’t save the draft. Copy your text before closing.")
     }
@@ -101,12 +104,11 @@ Popup {
         if (subject.text) details.forceActiveFocus()
         else subject.forceActiveFocus()
     }
-    onAboutToHide: {
-        if (busy) issuePublisher.cancel()
+    onAboutToHide: flush()
+    onClosed: if (!busy) clearForm()
+    function clearForm() {
+        saveLater.stop()
         stage = ""
-        flush()
-    }
-    onClosed: {
         subject.clear()
         details.clear()
         relays = []
@@ -118,12 +120,22 @@ Popup {
         target: issuePublisher
         function onSessionEnding() {
             if (sheet.visible) sheet.close()
+            sheet.clearForm()
         }
-        function onProgress(stage) { if (sheet.busy) sheet.stage = stage }
+        function onProgress(stage) {
+            if (!sheet.busy) return
+            // The publisher persists the exact draft before asking for a signature.
+            sheet.dirty = false
+            sheet.stage = stage
+        }
         function onFailed(message) {
             if (!sheet.busy) return
             sheet.stage = ""
-            sheet.error = message
+            if (sheet.visible) sheet.error = message
+            else {
+                sheet.clearForm()
+                sheet.notice(message, true)
+            }
         }
         function onSent(url) {
             if (!sheet.busy) return
@@ -131,7 +143,11 @@ Popup {
             sheet.dirty = false
             sheet.published = url
             if (sheet.kind === "crash") crashNotice.dismiss()
-            viewIssue.forceActiveFocus()
+            if (sheet.visible) viewIssue.forceActiveFocus()
+            else {
+                sheet.clearForm()
+                sheet.notice(qsTr("Issue published"), false)
+            }
         }
     }
     Shortcut {
@@ -145,7 +161,9 @@ Popup {
             Layout.fillWidth: true
             ToolButton {
                 icon.source: "qrc:/icons/close.svg"
-                Accessible.name: sheet.busy ? qsTr("Cancel submission") : qsTr("Close issue draft")
+                Accessible.name: sheet.busy ? qsTr("Hide while sending") : qsTr("Close issue draft")
+                ToolTip.visible: sheet.busy && (hovered || visualFocus)
+                ToolTip.text: Accessible.name
                 onClicked: sheet.close()
             }
             Item { Layout.fillWidth: true }

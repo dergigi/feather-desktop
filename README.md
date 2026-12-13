@@ -432,6 +432,8 @@ Press `Ctrl+I` to open [Feather’s Nostr issue tracker](docs/issues.png). On an
 
 Use the bug or light bulb in the tracker to file an issue or suggest a feature. `Ctrl+Shift+I` starts a bug report for the current tracker, or for Feather if you’re elsewhere. Check the repository and posting account before you send. **Issues are public.** Press `Ctrl+Enter` to ask your signer for approval.
 
+After you press Send, closing the form lets you keep reading while the request continues. Press `Ctrl+Shift+I` to see the pending issue again. If you change your mind before signing, decline the request in your signer.
+
 Feather keeps up to 32 drafts and 16 signed issues per account on this device. If a relay doesn’t confirm delivery, reopen the same draft and send it again. Feather can reuse the signed event while it’s still on disk.
 
 Press `Alt+D` to see why a feed is empty or a post is unavailable. The details show how many reader relays are connected. If Feather can refresh the view, press `Ctrl+R` to try again.
@@ -449,6 +451,8 @@ While the controls are open, `Shift+F` follows or unfollows that person, `Shift+
 A profile’s red mute icon shows that you’ve muted the account. Click it to reveal the controls, then click the mute button to unmute. In the Muted accounts list, select a row and hold `Space` or `Delete` for 800 ms. You can also hold the icon. If the signer or relays reject the change, Feather restores the previous state.
 
 **Reports are public.** Press `Shift+R` to review the account and choose a reason. Add an explanation if you want to. Check which account will sign, then click Send or press `Ctrl+Enter`. **Mute after reporting** starts checked. Clear it to leave your mute list alone. Feather requests the mute only after a relay accepts the report.
+
+You can close the form while you wait for approval. Press `Shift+R` on a post by another account to see the pending report again. The original account and reason stay fixed until the request finishes.
 
 Feather keeps the last 32 signed reports per account on this device. If a relay doesn’t confirm delivery, send the same report again to reuse its signature. Changing the reason or explanation can create a new report.
 

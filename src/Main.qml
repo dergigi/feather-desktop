@@ -533,6 +533,7 @@ ApplicationWindow {
     }
     Account {
         id: account
+        signingIssue: issueForm.stage === "signing"
         identityDetails: verification
         objectName: "account"
         proofOfWork: sync.proofOfWork
@@ -585,7 +586,7 @@ ApplicationWindow {
         readonly property bool handoff: !!pendingLink || waiting.length > 0
         onHandoffChanged: if (handoff && backend.loggedIn) preferences.welcomed = true
         linkReady: !startup.active && !shareDrag.active && account.linkReady && !firstFollow.visible
-            && (!issueForm.visible || (!issueForm.busy && !issueForm.secret && !issueForm.tooLong && !issueForm.composing))
+            && (!issueForm.visible || (!issueForm.secret && !issueForm.tooLong && !issueForm.composing))
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
                 win.openExternalPointer(pointer.external)
@@ -628,7 +629,12 @@ ApplicationWindow {
             }
         }
     }
-    IssueComposer { id: issueForm; owner: account.pubkey }
+    IssueComposer {
+        id: issueForm
+        owner: account.pubkey
+        signerBusy: account.busy
+        onNotice: (message, warning) => win.notify(message, warning)
+    }
     Connections {
         target: issuePublisher
         function onPublished(event, relay) { backend.published(event, relay) }
@@ -4093,7 +4099,7 @@ ApplicationWindow {
         }
         property bool offered: false
         readonly property bool offerCrash: !!crashNotice.details && backend.loggedIn && !!account.pubkey
-            && !account.active && !issueForm.visible && !visible
+            && !account.active && !issueForm.visible && !issueForm.busy && !visible
         onOfferCrashChanged: if (offerCrash) Qt.callLater(offerNotice)
         function offerNotice() {
             if (!offerCrash || offered || shares.pendingLink) return
