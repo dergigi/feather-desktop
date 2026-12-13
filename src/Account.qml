@@ -23,6 +23,10 @@ Item {
     property string code: ""
     property bool busy: false
     property bool preparingQr: false
+    property string emoji: "🧡"
+    readonly property bool social: ["react", "repost", "undoRepost", "deletePost"].includes(mode)
+    readonly property bool undoReaction: mode === "react" && !!row.ownReaction && emoji === (row.ownEmoji || "+")
+    readonly property bool removing: undoReaction || mode === "undoRepost" || mode === "deletePost"
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -44,6 +48,11 @@ Item {
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
+            original: social ? row.original : undefined,
+            ownReaction: row.ownReaction || "", ownRepost: row.ownRepost || "",
+            ownRepostKind: row.ownRepostKind || 0,
+            ownReactionIds: action === "undoReaction" ? row.ownReactionIds : undefined,
+            ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
             author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
@@ -67,11 +76,23 @@ Item {
         send("vote", choices)
     }
     function compose() { open("compose") }
-    function react(target) { open("react", target) }
+    function react(target) {
+        if (busy) return
+        custom.clear()
+        emoji = target.ownReaction ? target.ownEmoji || "+" : "🧡"
+        open("react", target)
+    }
+    function repost(target) { open(target.ownRepost ? "undoRepost" : "repost", target) }
+    function removePost(target) {
+        if (pubkey && target.author === pubkey && [1, 20, 1111].includes(target.kind)) open("deletePost", target)
+    }
     function submit() {
         if (busy) return
         if (writing && editor.canSend) send(mode, editor.text)
-        else if (mode === "zap" || mode === "react") send(mode)
+        else if (mode === "react") {
+            if (undoReaction) send("undoReaction")
+            else if (emoji) send("react", emoji)
+        } else if (mode === "zap" || social) send(mode)
         else if ((mode === "login" || mode === "wallet") && secret.text.trim()) {
             send(mode, secret.text.trim())
             secret.clear()
@@ -122,6 +143,12 @@ Item {
         onActivated: self.send("qr")
     }
 
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        enabled: sheet.visible && self.social && !self.busy
+        onActivated: self.submit()
+    }
+
     Popup {
         id: sheet
         parent: Overlay.overlay
@@ -161,20 +188,88 @@ Item {
                     : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
                     : self.mode === "vote" ? qsTr("Vote")
                     : self.mode === "reply" ? qsTr("Reply to %1").arg(self.row.name || "")
-                    : self.mode === "react" ? qsTr("Send 🧡 to %1?").arg(self.row.name || "")
+                    : self.undoReaction ? qsTr("Remove your %1 reaction?").arg(self.emoji)
+                    : self.mode === "react" ? qsTr("React to %1").arg(self.row.name || "")
+                    : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
+                    : self.mode === "undoRepost" ? qsTr("Undo your repost?")
+                    : self.mode === "deletePost" ? qsTr("Delete your post?")
                     : self.mode === "zap" ? qsTr("Zap %1?").arg(self.row.name || "") : ""
                 visible: text.length > 0
             }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
-                text: self.mode === "zap" ? self.row.lud16 || qsTr("No Lightning address") : self.row.text || ""
-                visible: text.length > 0 && (self.writing || self.mode === "zap" || self.mode === "react")
+                text: self.mode === "zap" ? self.row.lud16 || qsTr("No Lightning address") : self.row.text || self.row.title || self.row.photo || ""
+                visible: text.length > 0 && (self.writing || self.mode === "zap" || self.social)
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 color: self.ink
                 opacity: 0.75
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: self.removing
+                text: qsTr("Feather will ask relays to delete it. Copies may remain elsewhere.")
+                color: self.ink
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: self.mode === "react" && !self.busy
+                spacing: 2
+                Repeater {
+                    model: ["🧡", "😂", "🔥", "🤙", "💜", "🙏"]
+                    ToolButton {
+                        id: choice
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredWidth: 46
+                        implicitHeight: 46
+                        text: modelData
+                        font.pixelSize: 24
+                        Accessible.name: modelData
+                        Accessible.checkable: true
+                        Accessible.checked: self.emoji === modelData
+                        background: Rectangle {
+                            anchors.centerIn: parent
+                            width: Math.min(choice.width, choice.height)
+                            height: width
+                            radius: width / 2
+                            color: self.blue
+                            opacity: self.emoji === choice.modelData ? 0.3 : choice.hovered ? 0.12 : 0
+                        }
+                        onClicked: {
+                            custom.clear()
+                            self.emoji = modelData
+                            self.message = ""
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: self.mode === "react" && !self.busy
+                TextField {
+                    id: custom
+                    Layout.fillWidth: true
+                    maximumLength: 32
+                    placeholderText: qsTr("Paste another emoji")
+                    onTextEdited: {
+                        self.emoji = text.trim()
+                        self.message = ""
+                    }
+                }
+                Button {
+                    visible: !!self.row.ownReaction && !self.undoReaction
+                    text: qsTr("Undo reaction")
+                    onClicked: {
+                        custom.clear()
+                        self.emoji = self.row.ownEmoji || "+"
+                        self.message = ""
+                    }
+                }
             }
             Image {
                 Layout.alignment: Qt.AlignHCenter
@@ -248,14 +343,27 @@ Item {
                     text: self.wallet ? qsTr("Remove wallet") : qsTr("Wallet")
                     onClicked: self.wallet ? self.send("remove") : self.open("wallet")
                 }
+                Button {
+                    visible: self.social
+                    text: qsTr("Cancel")
+                    onClicked: sheet.close()
+                }
                 Item { Layout.fillWidth: true }
                 Button {
                     highlighted: self.mode !== "account"
                     enabled: self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
+                        : self.mode === "react" ? !!self.emoji
                         : self.mode !== "zap" || !!self.row.lud16
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
                         : self.mode === "account" ? qsTr("Log out")
+                        : self.mode === "deletePost" ? qsTr("Request deletion")
+                        : self.mode === "undoRepost" ? qsTr("Undo repost")
+                        : self.mode === "repost" ? qsTr("Repost")
+                        : self.undoReaction ? qsTr("Remove reaction")
+                        : self.mode === "react" ? qsTr("React")
                         : self.mode === "zap" ? qsTr("Zap 21 sats") : qsTr("Send")
+                    ToolTip.visible: self.social && hovered
+                    ToolTip.text: "Ctrl+Enter"
                     onClicked: self.mode === "account" ? self.send("logout") : self.submit()
                 }
             }

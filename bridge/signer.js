@@ -77,17 +77,69 @@ export async function approve({ signer, pubkey }, template) {
   return clean
 }
 
-export function note(action, row, text) {
-  if (!['compose', 'reply', 'react'].includes(action)) throw Error('Unsupported action')
+function original(row) {
+  const { id, pubkey, kind, created_at, tags, content, sig } = row.original
+  const event = { id, pubkey, kind, created_at, tags, content, sig }
+  if (id !== row.id || pubkey !== row.author || kind !== row.kind || !verifyEvent(event))
+    throw Error('Invalid original event')
+  return event
+}
+
+function deletion(ids, kind) {
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => !hex.test(id))) throw Error('Invalid deletion target')
+  const tags = [...new Set(ids)].sort().map(id => ['e', id])
+  tags.push(['k', String(kind)])
+  return { kind: 5, created_at: now(), tags, content: '' }
+}
+
+function social(action, row, value, pubkey, relay) {
+  const event = original(row)
+  if (action === 'deletePost') {
+    if (pubkey !== event.pubkey || ![1, 20, 1111].includes(event.kind)) throw Error('Cannot delete this event')
+    return deletion([event.id], event.kind)
+  }
+  if (action === 'undoReaction' || action === 'undoRepost') {
+    const reaction = action === 'undoReaction'
+    const id = reaction ? row.ownReaction : row.ownRepost
+    const ids = reaction ? row.ownReactionIds : row.ownRepostIds
+    if (!hex.test(id) || id === event.id || ids?.includes(event.id)) throw Error('Missing prior action')
+    const kind = reaction ? 7 : row.ownRepostKind || (event.kind === 1 ? 6 : 16)
+    if (!reaction && ![6, 16].includes(kind)) throw Error('Invalid repost kind')
+    return deletion([id, ...(ids || [])], kind)
+  }
+
   const reaction = action === 'react'
-  const content = reaction ? '🧡' : text.trim()
+  if (reaction && !/^\p{RGI_Emoji}$/v.test(value))
+    throw Object.assign(Error('Invalid reaction'), { publicMessage: 'Choose a single emoji.' })
+  if (!reaction && row.ownRepost) throw Error('Already reposted')
+  const hint = relay && relay.startsWith('wss://') ? relay : ''
+  const reference = ['e', event.id, hint]
+  if (reaction) reference.push(event.pubkey)
+  const tags = [reference, ['p', event.pubkey]]
+  const kind = reaction ? 7 : event.kind === 1 ? 6 : 16
+  if (kind !== 6) tags.push(['k', String(event.kind)])
+  if (event.kind >= 30000 && event.kind < 40000) {
+    const identifier = event.tags.find(tag => tag[0] === 'd')?.[1]
+    if (identifier !== undefined) tags.push(['a', event.kind + ':' + event.pubkey + ':' + identifier, hint])
+  }
+  if (reaction) return { kind, created_at: now(), tags, content: value }
+
+  tags.push(['client', 'Feather'])
+  // A protected event can be referenced but must never be embedded in a repost.
+  const content = event.tags.some(tag => tag[0] === '-') ? '' : JSON.stringify(event)
+  return { kind, created_at: now(), tags, content: content.length <= 64000 ? content : '' }
+}
+
+export function note(action, row, text, pubkey, relay) {
+  if (['react', 'repost', 'undoReaction', 'undoRepost', 'deletePost'].includes(action))
+    return social(action, row, text, pubkey, relay)
+  if (!['compose', 'reply'].includes(action)) throw Error('Unsupported action')
+  const content = text.trim()
   if (!content || content.length > 64000) throw Error('Invalid note')
   const tags = []
   if (action !== 'compose') {
     if (!hex.test(row.id) || !hex.test(row.author)) throw Error('Invalid note reference')
-    if (reaction) {
-      tags.push(['e', row.id], ['k', String(row.kind)])
-    } else if (row.kind !== 1) {
+    if (row.kind !== 1) {
       const comment = row.kind === 1111 || row.kind === 1244
       const root = comment ? row.root : row.id
       const address = comment ? row.rootAddress : row.address
@@ -109,5 +161,5 @@ export function note(action, row, text) {
     }
     tags.push(['p', row.author])
   }
-  return { kind: reaction ? 7 : 1, created_at: now(), tags, content }
+  return { kind: 1, created_at: now(), tags, content }
 }
