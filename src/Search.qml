@@ -7,10 +7,13 @@ import QtQuick.Layouts
 
 FocusScope {
     id: sheet
+    enabled: visible
     required property IdentityDetails identityDetails
     property var mutedAccounts: backend.profile.muted || []
     signal profile(string key)
     signal submit(string query)
+    signal external(string pointer)
+    property string problem: ""
 
     property bool feed: false
     required property bool foreground
@@ -30,6 +33,7 @@ FocusScope {
     property string onlineDraft: ""
     readonly property string query: field.text.trim()
     onQueryChanged: {
+        problem = ""
         selectedKey = ""
         savedY = 0
         if (running) schedule()
@@ -43,6 +47,7 @@ FocusScope {
     readonly property bool current: running && online && requested === query
     readonly property var matches: current ? profileSearch.results.filter(p => backend.sensitive || !p.sensitive) : []
     readonly property string status: {
+        if (problem) return problem
         if (secret) return qsTr("Keep private keys and connection details out of search.")
         if (people && !query) return qsTr("Profile names go to Vertex as you type.")
         if (!people || direct || query.length < 2) return ""
@@ -89,9 +94,24 @@ FocusScope {
     }
     function accept() {
         if (!query || secret) return
-        if (!people || direct) {
-            const value = query
-            submit(value)
+        if (direct) {
+            // Validate public pointers before leaving the field. Malformed
+            // pointers must not silently open an empty cached search.
+            problem = ""
+            if (query.startsWith("#")) {
+                if (/^#\S{1,128}$/.test(query)) { submit(query); return }
+            } else if (/^https:/i.test(query)) {
+                if (backend.isAddress(query)) { submit(query); return }
+            } else {
+                const raw = /^nostr:/i.test(query) ? query : "nostr:" + query
+                const link = backend.incomingLink(raw)
+                if (link.blocked) { problem = qsTr("Your content filters hide this link."); return }
+                if (link.external) { external(link.external); return }
+                if (link.key !== undefined) { submit(query); return }
+            }
+            problem = qsTr("Invalid or unsupported Nostr link.")
+        } else if (!people) {
+            submit(query)
         } else if (matches.length) {
             choose(matches[Math.max(0, rows.currentIndex)].author)
         } else if (!profileSearch.busy) lookup()

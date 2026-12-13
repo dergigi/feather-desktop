@@ -137,6 +137,10 @@ ApplicationWindow {
         if (quote.token && backend.isAddress(quote.token)) go("search", quote.token)
         else openReference(quote.key || quote.id)
     }
+    function openExternalPointer(pointer) {
+        if (!Qt.openUrlExternally("https://njump.to/" + pointer))
+            win.notify(qsTr("No browser could open this Nostr link."), true)
+    }
     function openTextLink(link) {
         if (/^https:\/\//i.test(link) && backend.isAddress(link)) win.go("search", link)
         else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
@@ -476,8 +480,7 @@ ApplicationWindow {
         }
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
-                if (!Qt.openUrlExternally("https://njump.to/" + pointer.external))
-                    win.notify(qsTr("No browser could open this Nostr link."), true)
+                win.openExternalPointer(pointer.external)
                 return
             }
             const page = pointer.profile ? "profile" : "thread"
@@ -3291,6 +3294,7 @@ ApplicationWindow {
                 anchors.leftMargin: 16
                 anchors.rightMargin: 16
                 anchors.bottomMargin: 12
+                onExternal: pointer => win.openExternalPointer(pointer)
                 onSubmit: query => win.go("search", query)
                 onProfile: key => win.go("profile", key)
             }
@@ -3490,6 +3494,7 @@ ApplicationWindow {
             id: quickSearch
             foreground: search.visible && win.active && !verification.visible
             identityDetails: verification
+            onExternal: pointer => win.openExternalPointer(pointer)
             onSubmit: query => { search.close(); win.go("search", query) }
             onProfile: key => { search.close(); win.go("profile", key) }
         }
