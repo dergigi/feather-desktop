@@ -372,7 +372,7 @@ For images, Feather looks six posts ahead and two back. It loads up to two image
 
 For video, Feather looks twelve notes ahead and two behind, including clips in quoted posts. It queues up to three videos and reads up to 4 MiB from each, two at a time. Video hosts can see your IP address before you scroll to a post. These requests stop when another window takes focus, you open a dialog or you go fullscreen.
 
-Videos play in every visible column and stop when they scroll out of view. Press `Ctrl+Space` to pause or resume the video in the selected note. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
+Videos play in every visible column, even while you work in another window. Scrolling a video out of view stops it. Press `Ctrl+Space` to pause or resume the video in the selected note. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
 Click a [video in the feed](docs/inline-video.png) to show or hide its timeline. Double-click the left or right side to skip ten seconds. Press `U` to toggle sound or `F` to go fullscreen, even when the timeline is hidden.
 
