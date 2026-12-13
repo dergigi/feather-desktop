@@ -142,7 +142,7 @@ QList<QUrl> IncomingMedia::localFiles(const QList<QUrl> &urls) {
         return {};
     }
     static const QSet<QString> formats = {
-        "jpeg", "jpg", "png", "gif", "webp", "heic", "heif", "avif",
+        "jpeg", "jpg", "png", "apng", "gif", "webp", "heic", "heif", "avif",
         "mp4", "m4v", "mov", "webm", "mkv"
     };
     QList<QUrl> local;

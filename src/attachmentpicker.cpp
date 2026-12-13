@@ -306,7 +306,7 @@ void AttachmentPicker::clearPending() {
 // Link tiles never enter the list of local files sent to the uploader.
 QVariantList AttachmentPicker::links(const QString &text) const {
     if (text.size() > draftLimit) return {};
-    static const QSet<QString> pictures{"jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "avif"};
+    static const QSet<QString> pictures{"jpg", "jpeg", "png", "apng", "gif", "webp", "heic", "heif", "avif"};
     static const QSet<QString> movies{"mp4", "m4v", "mov", "webm"};
     QVariantList result;
     QHash<QString, int> indexes;

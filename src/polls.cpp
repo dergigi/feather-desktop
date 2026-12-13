@@ -67,7 +67,7 @@ std::optional<Poll> parse(const Nostr::Event &event, const DetectedMedia *media 
         if (mime.startsWith("image/")) images.insert(url);
     }
 
-    static const QSet<QString> formats{"png", "jpg", "jpeg", "webp", "gif", "avif"};
+    static const QSet<QString> formats{"png", "apng", "jpg", "jpeg", "webp", "gif", "avif"};
     for (const auto &value : tags) {
         const auto fields = value.toArray();
         if (fields.at(0) != "option") continue;
