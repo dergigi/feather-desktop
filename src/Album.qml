@@ -80,7 +80,7 @@ Popup {
     function contrast() { shade = (shade + 1) % 3; reveal() }
     function copyLink() { streamCache.copy(current); copied() }
     signal copied()
-    signal openFile()
+    signal openFile(bool asShare)
     function saveAll() {
         if (backend.exporting || pictures.length < 2) return
         confirm.urls = pictures.slice()
@@ -130,7 +130,8 @@ Popup {
     Key { sequence: "Y"; onActivated: album.copyLink() }
     Key { sequence: "Alt+M"; onActivated: { album.reveal(); more.open() } }
     Key { sequence: "O"; enabled: album.ready && album.external; onActivated: Qt.openUrlExternally(album.current) }
-    Key { sequence: "Alt+O"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile() }
+    Key { sequence: "Alt+O"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile(false) }
+    Key { sequence: "Ctrl+Shift+S"; autoRepeat: false; enabled: Qt.platform.os === "linux" && album.ready && !backend.exporting; onActivated: album.openFile(true) }
     Key { sequence: "Ctrl+C"; enabled: album.ready && !backend.exporting; onActivated: backend.copyPhoto(album.current) }
     Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
     Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
@@ -244,9 +245,11 @@ Popup {
                     onClicked: backend.savePhoto(album.current)
                 }
                 Tool {
-                    symbol: "copy"; hint: qsTr("Copy image file")
+                    readonly property bool share: Qt.platform.os === "linux"
+                    symbol: share ? "share" : "copy"
+                    hint: share ? qsTr("Share image") + "  Ctrl+Shift+S" : qsTr("Copy image file")
                     enabled: !backend.exporting
-                    onClicked: backend.copyPhoto(album.current)
+                    onClicked: share ? album.openFile(true) : backend.copyPhoto(album.current)
                 }
                 Tool {
                     id: overflow
@@ -275,7 +278,7 @@ Popup {
                             enabled: !backend.exporting
                             text: qsTr("Open in another app")
                             icon.source: "qrc:/icons/external.svg"
-                            onTriggered: album.openFile()
+                            onTriggered: album.openFile(false)
                         }
                         MenuItem {
                             text: qsTr("Copy image link")

@@ -256,8 +256,8 @@ Item {
         if (live) { feedback(qsTr("Live streams can’t be saved")); return }
         if (ready && token) streamCache.save(token, audioOnly)
     }
-    function openFile() {
-        if (Qt.platform.os === "linux" && expanded && ready && token && !live && !transferring) controller.openFile()
+    function openFile(asShare = false) {
+        if (Qt.platform.os === "linux" && expanded && ready && token && !live && !transferring) controller.openFile(asShare)
     }
     function share() {
         if (live) { copy(); return }
@@ -517,7 +517,14 @@ Item {
                 }
                 Action { visible: !self.live && !self.transferring; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
                 Action { visible: Qt.platform.os === "linux" && !self.live && !self.transferring; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
-                Action { visible: !self.live && !self.transferring; symbol: "attach"; hint: qsTr("Copy video file"); enabled: self.ready; onClicked: self.share() }
+                Action {
+                    visible: !self.live && !self.transferring
+                    readonly property bool shareFile: Qt.platform.os === "linux"
+                    symbol: shareFile ? "share" : "attach"
+                    hint: shareFile ? qsTr("Share video") + "  Ctrl+Shift+S" : qsTr("Copy video file")
+                    enabled: self.ready
+                    onClicked: shareFile ? self.openFile(true) : self.share()
+                }
                 Label {
                     visible: self.transferring
                     text: self.pendingToken ? qsTr("Loading audio · %1%").arg(self.trackPercent) : self.exportLabel

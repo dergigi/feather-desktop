@@ -10,6 +10,8 @@ Popup {
     required property string shareTitle
     readonly property bool sharing: requested.startsWith("https:")
     readonly property string current: sharing ? webLink : uri
+    property bool sharingFile: false
+    readonly property bool imageFile: uri.startsWith("image:")
     property string qr: ""
     signal copyLink()
     required property color ink
@@ -26,8 +28,9 @@ Popup {
         qr = incomingMedia.shareQr(webLink)
         incomingMedia.chooseApp(webLink)
     }
-    function show() {
+    function show(asShare = false) {
         if (!uri || requested) return
+        sharingFile = media && asShare
         if (Qt.platform.os === "linux") requested = uri
         if (media) prepareFile()
         else incomingMedia.chooseApp(uri)
@@ -35,7 +38,8 @@ Popup {
     function choose(index) {
         const app = entries[index]
         if (!app || !current || requested !== current) return
-        if (sharing && !app.id) copyLink()
+        if (app.action === "copyLink") copyLink()
+        else if (app.action) incomingMedia.shareItem(current, app.action)
         else incomingMedia.openApp(current, app.id)
         close()
     }
@@ -50,10 +54,17 @@ Popup {
         function onApplicationsFound(link, apps) {
             if (link !== picker.requested || link !== picker.current) return
             if (picker.sharing) {
-                picker.entries = [{id: "", name: qsTr("Copy share link")}, ...apps.map(app =>
-                    ({id: app.id, name: qsTr("Email with %1").arg(app.name)}))]
+                picker.entries = [{action: "copyLink", name: qsTr("Copy share link")}, ...apps.map(app =>
+                    app.action ? app : {id: app.id, name: qsTr("Email with %1").arg(app.name)})]
                 picker.open()
                 return
+            }
+            if (picker.media) {
+                apps = picker.sharingFile ? apps.map(app => {
+                    if (app.action === "copyFile") return {action: app.action,
+                        name: picker.imageFile ? qsTr("Copy image file") : qsTr("Copy video file")}
+                    return app.action ? app : {id: app.id, name: qsTr("Open with %1").arg(app.name)}
+                }) : apps.filter(app => !app.action)
             }
             if (!apps.length) {
                 picker.requested = ""
@@ -79,6 +90,7 @@ Popup {
     onOpened: { choices.currentIndex = 0; choices.positionViewAtBeginning(); choices.forceActiveFocus() }
     onClosed: {
         incomingMedia.dismissFile()
+        sharingFile = false
         qr = ""
         entries = []
         requested = ""
@@ -87,7 +99,9 @@ Popup {
         Label {
             Layout.fillWidth: true
             elide: Text.ElideRight
-            text: picker.sharing ? picker.shareTitle : picker.media ? qsTr("Open file in another app") : qsTr("Open in another Nostr app")
+            text: picker.sharing ? picker.shareTitle
+                : picker.sharingFile ? (picker.imageFile ? qsTr("Share image") : qsTr("Share video"))
+                : picker.media ? qsTr("Open file in another app") : qsTr("Open in another Nostr app")
             color: picker.ink
             font.weight: Font.DemiBold
             padding: 6

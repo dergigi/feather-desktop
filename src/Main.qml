@@ -660,7 +660,7 @@ ApplicationWindow {
         id: playback
         signerAccount: account
         pickingApp: appPicker.visible
-        onOpenFile: appPicker.show()
+        onOpenFile: asShare => appPicker.show(asShare)
         linkPreviews: preferences.linkPreviews
         onSpeedChanged: message => win.notify(message)
         // Only decoded sizes are shared across posts. An author's imeta
@@ -4394,7 +4394,7 @@ ApplicationWindow {
                         ["Ctrl+R", qsTr("Refresh")],
                         ["Alt+D", qsTr("Reader status and connection details")],
                         ["Alt+M", qsTr("Thread or profile actions")],
-                        ["Ctrl+Shift+S", qsTr("Share a note or profile")],
+                        ["Ctrl+Shift+S", qsTr("Share a note, profile, photo or video")],
                         ["Alt+L", qsTr("Copy share link")],
                         ["Ctrl+Shift+Y", qsTr("Copy thread reference or npub")],
                         ["Alt+O", qsTr("Open in another Nostr app")],
@@ -4471,7 +4471,7 @@ ApplicationWindow {
         onCopied: win.notify(qsTr("Copied"))
         session: account
         covered: account.active || issueForm.visible || appPicker.visible
-        onOpenFile: appPicker.show()
+        onOpenFile: asShare => appPicker.show(asShare)
         onAboutToHide: if (account.pubkey)
             win.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {

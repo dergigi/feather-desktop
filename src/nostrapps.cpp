@@ -12,6 +12,11 @@
 #include <QMimeDatabase>
 #include <QtConcurrentRun>
 #include <QBuffer>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QImage>
 #include <ZXing/Version.h>
 #if ZXING_VERSION_MAJOR >= 3
@@ -70,8 +75,17 @@ QString mediaType(const QString &path) {
     return mime.startsWith("image/") || mime.startsWith("video/") ? mime : QString{};
 }
 
+QString localSend() {
+    // LocalSend accepts files and --text but does not register MIME types.
+    return QStandardPaths::findExecutable("localsend", {"/usr/local/bin", "/usr/bin"});
+}
+
 QVariantList applications(const QString &mime = {}) {
     QVariantList choices;
+    if (!mime.isEmpty() && mime != mailType)
+        choices.append(QVariantMap{{"action", "copyFile"}});
+    if (!mime.isEmpty() && !localSend().isEmpty())
+        choices.append(QVariantMap{{"action", "localSend"}, {"name", "LocalSend"}});
     handlers(mime, [&](GAppInfo *app, const QString &id) {
         const auto name = QString::fromUtf8(g_app_info_get_display_name(app));
         choices.append(QVariantMap{{"id", id}, {"name", name.isEmpty() ? id : name}});
@@ -159,6 +173,30 @@ void IncomingMedia::chooseApp(const QString &uri) {
         watcher->deleteLater();
         if (reply.isError()) emit rejected(tr("Could not open the app chooser. Copy the link instead."));
     });
+#endif
+}
+
+void IncomingMedia::shareItem(const QString &uri, const QString &action) {
+#ifdef Q_OS_LINUX
+    if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    // A media token can only select the worker's most recent export. Never
+    // accept a local path, a custom command, or a destination from QML.
+    const auto path = uri == fileKey ? filePath : QString{};
+    dismissFile();
+    if (path.isEmpty() ? !publicWebLink(uri) : mediaType(path).isEmpty()) return;
+    if (action == "copyFile" && !path.isEmpty()) {
+        auto *data = new QMimeData;
+        data->setUrls({QUrl::fromLocalFile(path)});
+        QGuiApplication::clipboard()->setMimeData(data);
+    } else if (action == "localSend") {
+        const auto program = localSend();
+        const auto args = path.isEmpty() ? QStringList{"--text", uri} : QStringList{path};
+        if (program.isEmpty() || !QProcess::startDetached(program, args))
+            emit rejected(tr("Could not open LocalSend."));
+    }
+#else
+    Q_UNUSED(uri)
+    Q_UNUSED(action)
 #endif
 }
 
