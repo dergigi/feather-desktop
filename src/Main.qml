@@ -232,7 +232,17 @@ ApplicationWindow {
     function showAlbum(row, at = 0) {
         if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos}, at)
     }
-    function notify(value) {
+    property var notices: []
+    function actionNotice(value) {
+        if (copied.running && copied.important) {
+            notices = notices.slice(-7).concat([value])
+            return
+        }
+        notify(value, true)
+    }
+    function notify(value, important = false) {
+        if (copied.running && copied.important) return
+        copied.important = important
         feedback = value
         copied.restart()
     }
@@ -314,6 +324,8 @@ ApplicationWindow {
         objectName: "account"
         proofOfWork: sync.proofOfWork
         onPubkeyChanged: {
+            copied.stop()
+            win.notices = []
             issuePublisher.session(pubkey)
             win.actionsFor = ""
             win.unfolded = []
@@ -337,7 +349,7 @@ ApplicationWindow {
             sync.session(pubkey)
         }
         onRequestMute: person => { if (!win.isMuted(person.author)) win.editPerson(person, true) }
-        onActionNotice: message => win.notify(message)
+        onActionNotice: message => win.actionNotice(message)
         onDeletionNotice: message => win.notify(message)
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
@@ -2483,8 +2495,19 @@ ApplicationWindow {
             edits: listEdits
         }
     }
-    Timer { id: copied; interval: 1200 }
+    Timer {
+        id: copied
+        property bool important: false
+        interval: important ? Math.max(2200, Math.min(8500, win.feedback.length * 65)) : 1200
+        onTriggered: if (win.notices.length) win.notify(win.notices.shift(), true)
+    }
     Label {
+        parent: Overlay.overlay
+        z: 10000
+        width: Math.min(implicitWidth, win.width - 32)
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        Accessible.role: Accessible.AlertMessage
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 10
