@@ -64,6 +64,7 @@
         <file>WalletScanner.qml</file>
         <file>WelcomeFlight.qml</file>
         <file>ZapActivity.qml</file>
+        <file>ZapBolt.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
         <file>DocumentStyle.js</file>

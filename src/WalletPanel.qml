@@ -92,6 +92,7 @@ ColumnLayout {
                 anchors.fill: parent
                 visible: !panel.ticket
                 enabled: !!panel.activeOwner
+                opacity: enabled ? 1 : 0.38
                 icon.source: "qrc:/icons/sync.svg"
                 icon.color: panel.tint
                 Accessible.name: qsTr("Refresh wallet")
@@ -102,6 +103,7 @@ ColumnLayout {
         }
         ToolButton {
             enabled: !!panel.activeOwner
+            opacity: enabled ? 1 : 0.38
             icon.source: "qrc:/icons/trash.svg"
             icon.color: panel.tint
             Accessible.name: qsTr("Disconnect wallet")

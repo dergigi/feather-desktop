@@ -2766,6 +2766,7 @@ ApplicationWindow {
                                 onClicked: account.zap(cell.note)
                                 ZapBolt {
                                     id: noteBolt
+                                    visible: !gallery.visible
                                     anchors.centerIn: parent
                                     session: account
                                     note: cell.note

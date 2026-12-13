@@ -33,7 +33,7 @@ install(PROGRAMS bin/setup-translation DESTINATION ${CMAKE_INSTALL_BINDIR} RENAM
 install(TARGETS feather-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/feather-desktop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/feather-desktop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES LICENSE src/emoji/UNICODE-LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/feather-desktop)
+install(FILES LICENSE share/NOTICE share/Apache-2.0.txt src/emoji/UNICODE-LICENSE.txt DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/feather-desktop)
 
 # Keep the helper and its locked runtime dependencies next to the development binary.
 file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bin/setup-translation" "${CMAKE_CURRENT_BINARY_DIR}/feather-setup-translation" SYMBOLIC)

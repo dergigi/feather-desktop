@@ -43,11 +43,11 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
-        history = ({})
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
         postDeletion.session(pubkey)
     }
+    signal zapConfirmed(string id)
     signal actionNotice(string message, bool warning, string details)
     readonly property bool paying: tasks.zaps.length > 0
     function pending(lane, id) { return tasks.pending(lane, id) }
@@ -58,6 +58,7 @@ Item {
         onNotice: (message, warning, details) => self.actionNotice(message, warning, details)
         onVoted: event => self.published(event)
         onPayments: history => self.history = history
+        onZapConfirmed: id => self.zapConfirmed(id)
     }
     property string deletionPreview: ""
     property string deletionId: ""
@@ -317,7 +318,7 @@ Item {
             }
             if (data.image) { self.code = data.image; return }
             self.code = ""
-            if (data.history && data.pubkey === undefined) self.history = data.history
+            if (data.history) self.history = data.history
             if (data.review) {
                 self.review = data.review
                 self.mode = "review"
@@ -346,7 +347,6 @@ Item {
             }
             if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
-            if (data.history && data.pubkey !== undefined) self.history = data.history
             if (self.mode === "wallet" && data.wallet) {
                 if (self.row.id) self.zap(self.row)
                 else self.showWallet()

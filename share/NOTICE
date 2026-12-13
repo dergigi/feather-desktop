@@ -1,0 +1,4 @@
+Feather Desktop uses Material Icons from Google, licensed under the Apache
+License 2.0. Utility icons are adapted from Feather for Android. The bolt
+in ZapBolt.qml adapts the Android vector path to Qt Quick.
+https://github.com/google/material-design-icons
