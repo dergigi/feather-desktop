@@ -1559,7 +1559,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         // Keep the tail under the reader when older posts arrive. Anchor
         // by ID because reposts can be pinned out of chronological order.
         // Fall back to the signed time if a deletion removes that anchor.
-        const auto window = [&](const auto &all, auto timestamp) {
+        const auto window = [&](const auto &all, auto timestamp, auto count) {
             qsizetype start = 0;
             if (!pane.page.first.isEmpty()) {
                 const auto begin = std::find_if(all.cbegin(), all.cend(), [&](const auto &row) {
@@ -1570,13 +1570,15 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                     while (start < all.size() && timestamp(all.at(start)) > pane.page.ceiling) ++start;
                 } else pane.page.first.clear();
             }
-            if (pane.advanceBefore && all.size() - start > pane.page.depth) {
+            auto length = count(start, pane.page.depth);
+            if (pane.advanceBefore && start + length < all.size()) {
                 // A fresh live post alone must not move a window waiting
                 // for older relay results. Cached pages can share a timestamp.
                 if (pane.advanceBefore < 0 || std::any_of(all.cbegin() + start, all.cend(), [&](const auto &row) {
                     return timestamp(row) < pane.advanceBefore;
                 })) {
-                    start += Column::pageSize;
+                    start += count(start, Column::pageSize);
+                    length = count(start, pane.page.depth);
                     pane.advanceBefore = 0;
                 }
             }
@@ -1584,8 +1586,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                 pane.page.first = all.at(start).id;
                 pane.page.ceiling = timestamp(all.at(start));
             }
-            pane.cachedPage = all.size() - start > pane.page.depth;
-            return all.mid(start, pane.page.depth);
+            pane.cachedPage = start + length < all.size();
+            return all.mid(start, length);
         };
         if (mode == "home" || mode == "profile" || mode == "reposts") {
             QList<const Nostr::Event *> shares;
@@ -1599,7 +1601,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                                                       pool->awaiting(pane.id, "feed") || pool->awaiting(pane.id, "topics"));
             if (mode == "home" && target.isEmpty()) pane.homeFeed.remember(groups, view);
             visible.clear();
-            const auto page = window(groups, [](const auto &group) { return group.activityTime; });
+            const auto page = window(groups, [](const auto &group) { return group.activityTime; },
+                                     [](qsizetype, int limit) { return limit; });
             pane.visibleBoundary = 0;
             for (const auto &group : page) {
                 // Keep the signed time intact for timestamps, polls and replies.
@@ -1620,7 +1623,21 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = pane.visibleBoundary;
         } else {
             std::sort(visible.begin(), visible.end(), newer);
-            visible = window(visible, [](const auto &event) { return event.time; });
+            // The grid and Save All share a 600-photo limit. Count tiles
+            // here so the history boundary always belongs to the last
+            // displayed post, even when an album spans several rows.
+            const auto count = [&](qsizetype start, int limit) -> qsizetype {
+                if (mode != "photos") return limit;
+                auto end = start;
+                while (end < visible.size()) {
+                    const auto tiles = visible.at(end).photos.size();
+                    if (tiles > limit) break;
+                    limit -= tiles;
+                    ++end;
+                }
+                return end - start;
+            };
+            visible = window(visible, [](const auto &event) { return event.time; }, count);
             if (!repository.isEmpty()) {
                 // Filter the requested window only after collecting its status
                 // targets, otherwise a closed-only view can never discover closes.
