@@ -9,6 +9,13 @@ Item {
     readonly property bool active: sheet.visible
     property string pubkey: ""
     property bool wallet: false
+    property var history: ({})
+    property var details: ({})
+    property var review: ({})
+    onWalletChanged: {
+        details = ({})
+        if (!wallet) history = ({})
+    }
     property bool remembered: false
     Component.onCompleted: {
         if (bridge && bridge.hasSession) {
@@ -84,17 +91,19 @@ Item {
             attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
-            original: social ? row.original : undefined,
+            original: social || action === "reviewZap" ? row.original : undefined,
             ownReaction: row.ownReaction || "", ownRepost: row.ownRepost || "",
             ownRepostKind: row.ownRepostKind || 0,
             ownReactionIds: action === "undoReaction" ? row.ownReactionIds : undefined,
             ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
-            author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
+            author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}})
     }
     function open(action, target = {}, selected = "") {
         if (busy) return
+        review = ({})
+        if (action === "zap") picker.reset()
         mode = action
         row = target
         message = ""
@@ -105,6 +114,7 @@ Item {
         if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
     function showAccount() { open(pubkey ? "account" : "login") }
+    function showWallet() { open(wallet ? "balance" : "wallet") }
     function zap(target) { open(wallet ? "zap" : "wallet", target) }
     function reply(target, selected = "") { open("reply", target, selected) }
     function sendPoll(target, choices) {
@@ -133,7 +143,10 @@ Item {
         else if (mode === "react") {
             if (undoReaction) send("undoReaction")
             else if (emoji) send("react", emoji)
-        } else if (mode === "zap" || social) send(mode)
+        } else if (mode === "zap" && picker.valid) send("reviewZap", {sats: picker.sats, comment: picker.comment})
+        else if (mode === "review" && review.token) send("zap", review.token)
+        else if (mode === "balance") { details = ({}); send("details") }
+        else if (social) send(mode)
         else if ((mode === "login" || mode === "wallet") && secret.text.trim()) {
             send(mode, secret.text.trim())
             secret.clear()
@@ -157,7 +170,19 @@ Item {
             }
             if (data.image) { self.code = data.image; return }
             self.code = ""
+            if (data.history) self.history = data.history
+            if (data.review) {
+                self.review = data.review
+                self.mode = "review"
+                return
+            }
+            if (data.details) { self.details = data.details; return }
+            if (data.checked !== undefined) {
+                self.message = data.checked ? qsTr("Payment confirmed.") : qsTr("Still unconfirmed. Check your wallet.")
+                return
+            }
             if (data.error) {
+                if (self.mode === "review") { self.review = ({}); self.mode = "zap" }
                 if (self.writing && data.pubkey !== undefined) editor.finish(false)
                 if (data.pubkey !== undefined) { self.pubkey = data.pubkey; self.wallet = false; self.mode = "login" }
                 self.message = data.error
@@ -167,6 +192,11 @@ Item {
             if (data.pubkey !== undefined) self.pubkey = data.pubkey
             if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
+            if (self.mode === "wallet" && data.wallet) {
+                if (self.row.id) self.zap(self.row)
+                else self.showWallet()
+                return
+            }
             if (self.writing && data.sent) editor.finish(true)
             if (data.temporary) {
                 self.mode = "done"
@@ -192,7 +222,7 @@ Item {
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: sheet.visible && (self.social || self.managing) && !self.busy
+        enabled: sheet.visible && (self.social || self.managing || self.mode === "zap") && !self.busy
         onActivated: self.submit()
     }
 
@@ -216,6 +246,9 @@ Item {
             }
             self.code = ""
             if (!self.busy) self.row = ({})
+            self.review = ({})
+            self.details = ({})
+            picker.reset()
             secret.clear()
             if (self.writing) editor.finish(false)
         }
@@ -233,6 +266,8 @@ Item {
                 elide: Text.ElideRight
                 text: self.mode === "login" ? qsTr("Connect your signer")
                     : self.managing ? self.listTitle()
+                    : self.mode === "balance" ? qsTr("Wallet")
+                    : self.mode === "review" ? qsTr("Review zap")
                     : self.mode === "wallet" ? qsTr("Nostr Wallet Connect")
                     : self.mode === "account" ? qsTr("Account")
                     : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
@@ -243,14 +278,14 @@ Item {
                     : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
                     : self.mode === "undoRepost" ? qsTr("Undo your repost?")
                     : self.mode === "deletePost" ? qsTr("Delete your post?")
-                    : self.mode === "zap" ? qsTr("Zap %1?").arg(self.row.name || "") : ""
+                    : self.mode === "zap" ? qsTr("Zap %1").arg(self.row.name || "") : ""
                 visible: text.length > 0
             }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
-                text: self.mode === "zap" ? self.row.lud16 || qsTr("No Lightning address") : self.row.text || self.row.title || self.row.photo || ""
-                visible: text.length > 0 && (self.writing || self.mode === "zap" || self.social)
+                text: self.row.text || self.row.title || self.row.photo || ""
+                visible: text.length > 0 && (self.writing || self.social)
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -371,6 +406,27 @@ Item {
                 text: qsTr("Following, hashtags and mutes")
                 onClicked: { sheet.close(); self.viewLists("following") }
             }
+            WalletPanel {
+                Layout.fillWidth: true
+                visible: self.mode === "balance"
+                busy: self.busy
+                history: self.history
+                details: self.details
+                onCheck: hash => self.send("checkPayment", hash)
+            }
+            ZapPicker {
+                id: picker
+                Layout.fillWidth: true
+                visible: self.mode === "zap"
+                busy: self.busy
+                amounts: self.history.amounts || []
+            }
+            ZapReview {
+                Layout.fillWidth: true
+                visible: self.mode === "review"
+                plan: self.review
+                comment: picker.comment
+            }
             Composer {
                 id: editor
                 Layout.fillWidth: true
@@ -396,6 +452,9 @@ Item {
                 textFormat: Text.PlainText
                 text: self.preparingQr ? qsTr("Finding available relays…")
                     : self.busy && self.mode === "editList" ? qsTr("Checking relays and requesting signer approval…")
+                    : self.busy && self.mode === "balance" ? qsTr("Checking wallet…")
+                    : self.busy && self.mode === "zap" ? qsTr("Checking recipients…")
+                    : self.busy && self.mode === "review" ? qsTr("Waiting for your signer and wallet…")
                     : self.busy && !self.writing ? qsTr("Waiting for approval…") : self.message
                 visible: text.length > 0
                 wrapMode: Text.Wrap
@@ -416,11 +475,21 @@ Item {
                 }
                 Button {
                     visible: self.mode === "account"
-                    text: self.wallet ? qsTr("Remove wallet") : qsTr("Wallet")
-                    onClicked: self.wallet ? self.send("remove") : self.open("wallet")
+                    text: qsTr("Wallet")
+                    onClicked: self.showWallet()
                 }
                 Button {
-                    visible: self.social || self.managing
+                    visible: self.mode === "balance"
+                    text: qsTr("Disconnect")
+                    onClicked: self.send("remove")
+                }
+                Button {
+                    visible: self.mode === "review"
+                    text: qsTr("Back")
+                    onClicked: { self.mode = "zap"; self.review = ({}) }
+                }
+                Button {
+                    visible: self.social || self.managing || self.mode === "zap"
                     text: qsTr("Cancel")
                     onClicked: sheet.close()
                 }
@@ -429,7 +498,8 @@ Item {
                     highlighted: self.mode !== "account"
                     enabled: self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
                         : self.mode === "react" ? !!self.emoji
-                        : self.mode !== "zap" || !!self.row.lud16
+                        : self.mode === "review" ? !!self.review.token
+                        : self.mode !== "zap" || picker.valid
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
                         : self.mode === "account" ? qsTr("Log out")
                         : self.mode === "unlockList" ? qsTr("Unlock")
@@ -439,7 +509,9 @@ Item {
                         : self.mode === "repost" ? qsTr("Repost")
                         : self.undoReaction ? qsTr("Remove reaction")
                         : self.mode === "react" ? qsTr("React")
-                        : self.mode === "zap" ? qsTr("Zap 21 sats") : qsTr("Send")
+                        : self.mode === "zap" ? qsTr("Review")
+                        : self.mode === "balance" ? qsTr("Refresh")
+                        : self.mode === "review" ? qsTr("Zap %1 sats").arg(self.review.due || "") : qsTr("Send")
                     ToolTip.visible: self.social && hovered
                     ToolTip.text: "Ctrl+Enter"
                     onClicked: self.mode === "account" ? self.send("logout") : self.submit()

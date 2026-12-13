@@ -457,8 +457,8 @@ QVariantMap Reader::identity(QString key) const {
         name = Nostr::encode(key, true).left(13) + "…";
     return {{"author", key}, {"name", name.left(100)}, {"about", profile["about"].toString().left(500)},
             {"banner", safeImage(profile["banner"].toString())}, {"handle", profile["name"].toString().left(64)},
-            {"avatar", safeImage(profile["picture"].toString())}, {"lud06", profile["lud06"].toString().left(2048)},
-            {"lud16", profile["lud16"].toString().left(255)}};
+            {"avatar", safeImage(profile["picture"].toString())}, {"lud06", profile["lud06"].toString().size() <= 8192 ? profile["lud06"].toString() : QString()},
+            {"lud16", profile["lud16"].toString().size() <= 8192 ? profile["lud16"].toString() : QString()}};
 }
 
 QVariantMap Reader::row(const Nostr::Event &event) const {

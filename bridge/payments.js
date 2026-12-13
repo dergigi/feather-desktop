@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { invoice, lookup, pay } from './wallet.js'
+import { displayDestination, invoice, lookup, pay } from './wallet.js'
 import { resolveRecipients } from './splits.js'
 
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -37,7 +37,7 @@ export function history(account, wallet) {
     const recent = db.prepare(`SELECT b.note,b.sats FROM batches b
       WHERE total=(SELECT count(*) FROM shares WHERE batch=b.id AND paid=1)
       ORDER BY b.id DESC LIMIT 500`).all()
-    const pending = db.prepare(`SELECT note, batches.sats,hash FROM shares
+    const pending = db.prepare(`SELECT note, shares.sats,hash FROM shares
       JOIN batches ON batch=batches.id WHERE paid=0 ORDER BY batches.id`).all()
     return { amounts: [...new Set(recent.map(r => r.sats))].slice(0, 8),
       paid: recent.map(r => r.note), pending }
@@ -82,7 +82,9 @@ export async function reviewZap(pool, account, wallet, row, { sats, comment }, r
   const remaining = recipients.filter(r => !done.some(s => s.recipient === r.pubkey))
   if (!remaining.length || recipients.reduce((sum, r) => sum + BigInt(r.sats), 0n) !== BigInt(sats))
     stop('Invalid zap split.')
-  return { token: randomUUID(), row, routes, recipients: remaining, total: recipients.length,
+  for (const r of remaining) r.destination = displayDestination(r)
+  const due = String(remaining.reduce((sum, r) => sum + BigInt(r.sats), 0n))
+  return { due, token: randomUUID(), row, routes, recipients: remaining, total: recipients.length,
     previous: last.id, batch: partial ? last.id : 0, completed: done.length, sats, comment, message }
 }
 

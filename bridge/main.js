@@ -125,8 +125,8 @@ async function handle({ action, value, row, outbox, remember, choices, attachmen
     plan = null
     if (!wallet) throw Error()
     plan = await reviewZap(pool, account, wallet, row, value, routes)
-    const { token, recipients, completed } = plan
-    return output({ review: { token, recipients, completed } })
+    const { token, recipients, completed, due } = plan
+    return output({ review: { token, recipients, completed, due } })
   }
   if (action === 'zap') {
     if (!wallet || !plan || plan.token !== value || row.id !== plan.row.id) throw Error()

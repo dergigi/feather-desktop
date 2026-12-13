@@ -20,7 +20,10 @@
         <file>Podcast.qml</file>
         <file>Poll.qml</file>
         <file>Search.qml</file>
+        <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
+        <file>ZapPicker.qml</file>
+        <file>ZapReview.qml</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>

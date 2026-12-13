@@ -200,6 +200,7 @@ ApplicationWindow {
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
     Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
     Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : jump(list.currentIndex+1) }
@@ -1024,7 +1025,7 @@ ApplicationWindow {
                             }
                             Text { text: cell.note.reactions || ""; color: win.muted }
                             Item { Layout.preferredWidth: 18 }
-                            IconButton { glyph: "bolt"; hint: qsTr("Zap"); onClicked: account.zap(cell.note) }
+                            IconButton { glyph: "bolt"; selected: (account.history.paid || []).includes(cell.note.id); hint: selected ? qsTr("Zapped") : qsTr("Zap"); onClicked: account.zap(cell.note) }
                         }
                     }
                 }
@@ -1121,6 +1122,7 @@ ApplicationWindow {
                         ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["T", qsTr("Repost / undo repost")],
+                        ["W", qsTr("Wallet")],
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Review deletion of your post")],
