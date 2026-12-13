@@ -2049,6 +2049,8 @@ ApplicationWindow {
             }
             ListView {
                 id: list
+                // The rail runs through the center of the 36 px author picture.
+                readonly property int railX: 24 + 18
                 visible: !win.lookup
                 anchors.bottomMargin: page.gutters ? 0 : 68
                 objectName: "feed"
@@ -2578,9 +2580,9 @@ ApplicationWindow {
                     }
                     Rectangle {
                         visible: !!threadDelegate.note.railAbove
-                        x: 40
+                        x: list.railX - width / 2
                         width: 2
-                        height: threadDelegate.note.gap ? 6 : 12
+                        height: threadDelegate.note.gap ? 6 : threadDelegate.post?.avatarTop ?? 18
                         color: win.rail
                     }
                 }
@@ -2642,14 +2644,14 @@ ApplicationWindow {
                     }
                     Rectangle {
                         visible: !!gap.note.railBelow
-                        x: 40; y: mutedHeading.height + 50
+                        x: list.railX - width / 2; y: mutedHeading.height + 50
                         width: 2
                         height: parent.height - y
                         color: win.rail
                     }
                     IconButton {
                         id: reason
-                        x: 19; y: mutedHeading.height + 6
+                        x: list.railX - width / 2; y: mutedHeading.height + 6
                         glyph: gap.earlier ? "thread-more" : gap.note.gap === "deleted" ? "trash"
                             : gap.spam ? "spam" : gap.wordMatch ? "muted-word"
                             : gap.note.gap === "unsupported" ? "link" : gap.note.gap === "cycle" ? "warning" : "muted-person"
@@ -2741,7 +2743,11 @@ ApplicationWindow {
                     readonly property var actionPost: win.socialNote(note)
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
-                    readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
+                    readonly property bool threaded: [1, 1111, 1244, 1222].includes(note.kind)
+                        && (backend.mode === "thread" || !!note.railAbove || !!note.railBelow)
+                    readonly property bool rootPost: threaded && !!note.conversationRoot
+                    readonly property bool branch: threaded && !focusNote && !rootPost
+                    readonly property real avatarTop: content.y + authorRow.y + authorPicture.y
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
                     readonly property bool appCard: !!note.catalog?.app && backend.mode !== "thread"
@@ -2801,16 +2807,28 @@ ApplicationWindow {
                     }
                     Rectangle {
                         visible: !!cell.note.railBelow || more.visible
-                        x: 40; y: cell.focusNote ? content.y + actions.y + actions.height : 58
+                        x: list.railX - width / 2
+                        // A root uses the entire column. Start its rail at the
+                        // reply bubble's tail so it never crosses the post.
+                        y: cell.rootPost ? content.y + actions.y + (more.visible ? 0 : actions.height / 2 + 8)
+                            : cell.avatarTop + authorPicture.height
                         width: 2
                         height: Math.max(0, (more.visible ? more.y : parent.height) - y)
+                        color: win.rail
+                    }
+                    Rectangle {
+                        visible: more.visible && !!cell.note.railBelow
+                        x: list.railX - width / 2
+                        y: more.y + more.height / 2 + 10
+                        width: 2
+                        height: Math.max(0, parent.height - y)
                         color: win.rail
                     }
                     IconButton {
                         id: more
                         visible: !!cell.note.moreBranch
-                        x: 19
-                        y: content.y + actions.y
+                        x: list.railX - width / 2
+                        y: content.y + actions.y + actions.height - height
                         z: 1
                         glyph: "thread-more"
                         hint: qsTr("Load more replies")
@@ -2887,10 +2905,10 @@ ApplicationWindow {
                     Column {
                         id: content
                         visible: !cell.article && !alertRow.active
-                        x: cell.articleDetail || cell.appCard || cell.note.zap ? 24 : 22
-                        y: cell.appCard ? 24 : cell.note.zap ? 12 : 16
+                        x: 24
+                        y: cell.threaded || cell.note.zap ? 12 : win.tracker ? 16 : 24
                         width: parent.width - 2 * x
-                        spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 11
+                        spacing: cell.articleDetail ? 20 : win.tracker || cell.note.zap ? 8 : 12
                         Attribution {
                             width: content.width - cell.avatarInset
                             people: cell.note.reposters || []
@@ -2909,10 +2927,13 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
+                            id: authorRow
                             visible: !cell.note.zap && !win.tracker && !cell.appCard
                             width: parent.width - cell.avatarInset
+                            height: Math.max(48, implicitHeight)
                             spacing: 12
                             Avatar {
+                                id: authorPicture
                                 person: cell.note
                                 PersonTap { token: cell.note.id; person: cell.note; onOpen: win.go("profile", cell.note.author) }
                             }
@@ -3013,7 +3034,7 @@ ApplicationWindow {
                                 enabled: win.animate
                                 NumberAnimation { duration: 180 }
                             }
-                            x: cell.focusNote ? 0 : 50
+                            x: body.x
                             width: parent.width - x
                             height: parentRow.implicitHeight * shown
                             visible: shown > 0
@@ -3216,10 +3237,10 @@ ApplicationWindow {
                                 win.toggleProse(noteId)
                             }
                             noteId: cell.note.id
-                            x: cell.branch ? 50 : 0
+                            x: cell.branch ? 48 : 0
                             width: parent.width - x
                             visible: parts.length > 0
-                            unit: win.unit * (cell.focusNote && !cell.articleDetail && !cell.note.highlight ? 1.16 : 1)
+                            unit: win.unit * (cell.focusNote && !cell.articleDetail && !cell.note.highlight ? 1.25 : 1)
                             previews: preferences.linkPreviews
                             parts: claim.active || cell.article || alertRow.active || (cell.note.issue && !cell.focusNote) ? []
                                 : cell.translated ? backend.translatedParts(cell.note, cell.translated) : cell.note.parts || []
@@ -3428,7 +3449,8 @@ ApplicationWindow {
                             id: actions
                             active: win.canAct(cell.note) && !win.tracker && !cell.appCard
                             visible: active
-                            x: (more.visible ? 50 : body.x) - 12
+                            // The 20 px icon's tail sits 8 px left of center.
+                            x: more.visible ? 48 : cell.rootPost ? 4 : body.x - 12
                             width: parent.width - x + 12
                             sourceComponent: actionFactory
                         }
@@ -3439,7 +3461,15 @@ ApplicationWindow {
                                 readonly property var post: cell.actionPost || ({})
                                 enabled: win.canAct(cell.actionPost)
                                 spacing: 2
-                                IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection) }
+                                IconButton {
+                                    glyph: "chat"
+                                    icon.width: 20
+                                    icon.height: 20
+                                    Layout.minimumWidth: 44
+                                    Layout.preferredHeight: 48
+                                    hint: qsTr("Reply")
+                                    onClicked: account.reply(cell.selectionRow || barActions.post, cell.selection)
+                                }
                                 ActivityCount { note: barActions.post; category: "replies"; label: qsTr("Replies") }
                                 Item { Layout.preferredWidth: barActions.width < 404 ? 2 : 18 }
                                 SocialButton {
