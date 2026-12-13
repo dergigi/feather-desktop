@@ -153,47 +153,18 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     }
 
     const auto emoji = inlineEmoji(text, event);
-    int limit = text.size();
-    if (view != View::Thread) {
-        const int room = view == View::Quote ? 440 : 720;
-        // Count each atomic shortcode as a 1.5 em box in the collapsed preview.
-        int saved = 0;
-        for (const auto &item : emoji) {
-            if (item.start - saved >= room) break;
-            if (item.start - saved + 2 > room) {
-                limit = item.start;
-                break;
-            }
-            saved += item.end - item.start - 2;
-        }
-        limit = qMin(limit, room + saved);
-        if (limit < text.size() && text.at(limit).isLowSurrogate()) --limit;
-        // A collapsed address displays as a short label. Keep the checksum
-        // and relay hints intact when the raw pointer crosses the text limit.
-        if (limit < text.size() && text.contains("naddr1", Qt::CaseInsensitive)) {
-            for (auto it = tokens().globalMatch(text); it.hasNext();) {
-                const auto match = it.next();
-                if (match.capturedStart() >= limit) break;
-                if (match.capturedEnd() <= limit || match.capturedLength() > 8192) continue;
-                const auto token = tokenText(match.captured());
-                if (Nostr::decode(token).address.startsWith("31871:"))
-                    limit = qMax(limit, int(match.capturedStart() + token.size()));
-                break;
-            }
-        }
-    }
-    auto clipped = text.left(limit);
-    if (limit < text.size()) clipped += "…";
-    if (view == View::Quote) note["text"] = clipped;
+    // The delegate measures the rendered text, including links and emoji.
+    // Keep the entire note available for inline expansion.
+    if (view == View::Quote) note["text"] = text;
     QVariantList parts;
     auto appendText = [&](int start, int end) {
-        const auto trimmed = QStringView(clipped).sliced(start, end - start).trimmed();
+        const auto trimmed = QStringView(text).sliced(start, end - start).trimmed();
         if (trimmed.isEmpty()) return;
-        const int first = trimmed.data() - clipped.constData();
+        const int first = trimmed.data() - text.constData();
         QVariantMap part{{"text", trimmed.toString()}};
         QVariantList matches;
         for (const auto &item : emoji) {
-            if (item.start < first || item.end > first + trimmed.size() || item.end > limit) continue;
+            if (item.start < first || item.end > first + trimmed.size()) continue;
             matches << QVariantMap{{"start", item.start - first}, {"code", item.code}, {"url", item.url}};
         }
         if (!matches.isEmpty()) part.insert("emoji", matches);
@@ -202,7 +173,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     QSet<QString> shown;
     int offset = 0;
     for (const auto &link : std::as_const(matches)) {
-        if (link.end > limit || shown.size() >= budget) break;
+        if (shown.size() >= budget) break;
         if (!link.eligible || shown.contains(link.url)) continue;
         auto ref = references.value(link.url);
         if (ref.isEmpty() && media(link.url)) continue;
@@ -212,7 +183,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         shown.insert(link.url);
         offset = link.end;
     }
-    appendText(offset, clipped.size());
+    appendText(offset, text.size());
     for (const auto &podcast : podcasts) {
         if (shown.size() >= budget) break;
         const auto ref = podcast.toMap();
