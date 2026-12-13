@@ -53,6 +53,12 @@ Feather checks the signed relay lists of people you follow in groups of up to 50
 
 The reader uses up to twelve connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
+## Return to Posts
+
+Press `Home` or hold any tab on the main feed bar to pick up where you left off in Posts. If you’re already there, this brings back the bar without moving the feed. Press `G` to jump to the top.
+
+After sign-in, Feather checks the signatures and filters on recent cached posts first. You can start reading while it loads the rest of the cache and counts replies, reactions and zaps.
+
 ## Timestamps
 
 Click a timestamp or press `Shift+T` to cycle through relative age, local date and time, and Bitcoin block height. Feather remembers the format on this device. Hold the mouse button on a timestamp to copy the Nostr reference.
@@ -267,6 +273,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | --- | --- |
 | `J` / `K` or `↓` / `↑` | Next / previous note |
 | `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
+| `Home` | Return to your place in Posts from another main tab |
 | `G` / `Shift+G` | First / last loaded note |
 | `Enter`, `L` or `→` | Open conversation |
 | `.` | Expand a branch or load earlier notes at the dots |

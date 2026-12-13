@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-13
+
+### Added
+
+- Press `Home` or hold any main feed tab to return to the post you were reading. The tab bar comes back into view.
+
+### Changed
+
+- After sign-in, Feather shows up to 120 verified posts from disk while it loads the rest of the cache. When space runs low, it keeps recent home posts, reposts and their authors’ profiles first.
+- The main tabs now match Android’s spacing. New tabs wait until you finish dragging or swiping before they move into place.
+
 ## [0.38.0] - 2026-12-13
 
 ### Added
@@ -462,7 +473,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/dergigi/feather-desktop/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...v0.36.0
