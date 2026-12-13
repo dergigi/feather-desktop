@@ -314,19 +314,24 @@ ApplicationWindow {
     }
     function returnToPosts() {
         if (feedHint.visible) preferences.feedHintSeen = true
-        if (!bar.floating) return
-        // Home keeps the reading position, including in an older saved layout.
-        if (win.columnFeeds[columnIndex] !== "home") { showFeed("home"); return }
-        if (backend.mode !== "home") {
-            let previous = null
+        // A feed slot can be showing a nested thread, profile or hashtag.
+        // Home returns to the underlying timeline, at its last reading position.
+        showFeed("home")
+        actionsFor = ""
+        if (backend.mode !== "home" || backend.target) {
+            let previous = win.pane.places["home/"] || {top: true}
+            let keep = 0
             for (let i = win.pane.history.length - 1; i >= 0; --i) {
-                if (win.pane.history[i].page === "home" && !win.pane.history[i].arg) {
-                    previous = win.pane.history[i]
-                    win.pane.history = win.pane.history.slice(0, i)
+                const entry = win.pane.history[i]
+                if (entry.page === "home" && !entry.arg) {
+                    previous = entry
+                    keep = i
                     break
                 }
             }
-            selectFeed("home", previous)
+            win.pane.history = win.pane.history.slice(0, keep)
+            win.pane.restore = Object.assign({}, previous, {toolbar: 1})
+            backend.visit("home", "", previous.depth || 0)
         }
         if (win.pane.restore) win.pane.restore.toolbar = 1
         bar.fraction = 1
@@ -2167,7 +2172,15 @@ ApplicationWindow {
                     hint: tab?.[2] || ""
                     selected: lane.selected
                     background: null
-                    onClicked: win.jump(0)
+                    Accessible.description: qsTr("Right-click or press Home to return to Posts")
+                    Accessible.onToggleAction: win.returnToPosts()
+                    RightClick { onTriggered: win.returnToPosts() }
+                    onClicked: {
+                        win.activateColumn(lane.slot)
+                        if (lane.view.mode === "home" && list.atYBeginning && !list.moving)
+                            win.refreshFeed()
+                        else win.jump(0)
+                    }
                 }
                 y: (fraction - 1) * height
                 z: lane.profilePage ? 5 : 3
