@@ -1,5 +1,6 @@
 #include "reader.h"
 #include "content.h"
+#include "polls.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -8,6 +9,8 @@
 #include <QUrl>
 
 namespace {
+constexpr auto maxPolls = 12;
+constexpr auto maxBallotBytes = 2 * 1024 * 1024;
 constexpr auto maxEvent = 512 * 1024;
 constexpr auto maxCache = 12 * 1024 * 1024;
 QString safeImage(const QString &s) {
@@ -54,6 +57,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
     }
     mode = page;
     target = argument;
+    focus = 0;
     limit = 80;
     until = 0;
     update();
@@ -68,11 +72,15 @@ void Reader::stop() {
     }
     sockets.clear();
     subscriptions.clear();
+    pollRoutes.clear();
+    trackingPolls = false;
     if (flush->isActive())
         save();
     flush->stop();
     account.clear();
     cache.clear();
+    ballots.clear();
+    pollOrder.clear();
     bytesHeld = 0;
     profiles.clear();
     following.clear();
@@ -85,7 +93,7 @@ void Reader::read() {
     QFile file(fileName);
     if (!file.exists())
         return;
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxEvent) {
+    if (!file.open(QIODevice::ReadOnly) || file.size() > maxCache + maxEvent + maxPolls * maxBallotBytes) {
         cacheError = true;
         return;
     }
@@ -99,6 +107,12 @@ void Reader::read() {
         if (!event.id.isEmpty())
             retain(event);
     }
+    for (const auto &item : o["ballots"].toArray()) {
+        const auto event = Nostr::verify(item.toObject());
+        if (event.kind == 1018 && !event.id.isEmpty()) retain(event);
+    }
+    for (const auto &item : o["partialPolls"].toArray())
+        if (ballots.contains(item.toString())) ballots[item.toString()].partial = true;
     for (const auto &item : o["saved"].toArray())
         if (cache.contains(item.toString()) && saved.size() < 100)
             saved.insert(item.toString());
@@ -111,7 +125,14 @@ void Reader::save() {
     QJsonArray events;
     for (const auto &id : std::as_const(order))
         events.append(cache.value(id).raw);
-    const auto bytes = QJsonDocument(QJsonObject{{"events", events},
+    QJsonArray votes, partial;
+    for (const auto &id : std::as_const(pollOrder)) {
+        const auto group = ballots.constFind(id);
+        if (group->partial) partial.append(id);
+        for (const auto &response : group->events)
+            votes.append(response.raw);
+    }
+    const auto bytes = QJsonDocument(QJsonObject{{"events", events}, {"ballots", votes}, {"partialPolls", partial},
         {"saved", QJsonArray::fromStringList(saved.values())}}).toJson(QJsonDocument::Compact);
     QSaveFile file(fileName);
     if (!QDir().mkpath(directory) || !file.open(QIODevice::WriteOnly)
@@ -121,16 +142,18 @@ void Reader::save() {
     }
 }
 
-void Reader::route(const QList<QUrl> &urls) {
+void Reader::route(const QList<QUrl> &urls, const PollRoutes &restricted) {
     auto missing = urls;
     for (auto *socket : QList(sockets)) {
-        if (missing.removeAll(socket->requestUrl()))
+        const auto url = socket->requestUrl();
+        if (pollRoutes.value(url) == restricted.value(url) && missing.removeAll(url))
             continue;
         sockets.removeOne(socket);
         socket->disconnect(this);
         socket->abort();
         delete socket;
     }
+    pollRoutes = restricted;
     for (const auto &url : std::as_const(missing))
         open(url);
 }
@@ -169,6 +192,9 @@ void Reader::open(const QUrl &url) {
 }
 
 void Reader::send(QWebSocket *socket, const QJsonArray &message) {
+    // A relay advertised by a poll only gets that poll's requests.
+    const auto allowed = pollRoutes.constFind(socket->requestUrl());
+    if (allowed != pollRoutes.cend() && !allowed->contains(message.at(1).toString())) return;
     if (socket->state() == QAbstractSocket::ConnectedState)
         socket->sendTextMessage(QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
 }
@@ -192,14 +218,31 @@ void Reader::reconcile(const QHash<QString, QJsonArray> &filters) {
 
 void Reader::receive(const QString &message) {
     const auto wire = QJsonDocument::fromJson(message.toUtf8()).array();
-    if (wire.at(0) != "EVENT" || !subscriptions.contains(wire.at(1).toString()))
+    const auto sub = wire.at(1).toString();
+    if (wire.at(0) != "EVENT" || !subscriptions.contains(sub))
         return;
+    const auto *socket = qobject_cast<QWebSocket *>(sender());
+    if (!socket) return;
+    const auto allowed = pollRoutes.constFind(socket->requestUrl());
+    if (allowed != pollRoutes.cend() && !allowed->contains(sub)) return;
     const auto raw = wire.at(2).toObject();
+    const bool vote = sub.startsWith("vote-");
+    if (vote != (raw["kind"].toInt() == 1018)) return;
+    QString pollId;
+    if (vote) {
+        const auto filter = subscriptions.value(sub).at(0).toObject();
+        pollId = filter["#e"].toArray().at(0).toString();
+        const auto group = ballots.constFind(pollId);
+        if (group != ballots.cend() && group->events.contains(raw["id"].toString())) return;
+        const auto at = raw["created_at"].toInteger();
+        if (at < filter["since"].toInteger() || (filter.contains("until") && at > filter["until"].toInteger())) return;
+    }
     if (cache.contains(raw["id"].toString()))
         return;
     const auto event = Nostr::verify(raw);
     if (event.id.isEmpty() || ((event.kind == 3 || event.kind == 10002) && event.author != account))
         return;
+    if (vote && event.parent != pollId) return;
     retain(event);
     if (!flush->isActive())
         flush->start(1800);
@@ -208,6 +251,23 @@ void Reader::receive(const QString &message) {
 }
 
 void Reader::retain(Nostr::Event event) {
+    if (event.kind == 1018) {
+        // Busy polls must not evict the timeline or the account's contact list.
+        pollOrder.removeOne(event.parent);
+        pollOrder.append(event.parent);
+        if (pollOrder.size() > maxPolls) ballots.remove(pollOrder.takeFirst());
+        auto &group = ballots[event.parent];
+        if (group.events.contains(event.id)) return;
+        group.events.insert(event.id, event);
+        group.ordered.insert({-event.time, event.id}, event.id);
+        group.bytes += event.bytes;
+        while (group.events.size() > Polls::maxResponses || group.bytes > maxBallotBytes) {
+            group.partial = true;
+            group.bytes -= group.events.take(group.ordered.last()).bytes;
+            group.ordered.erase(std::prev(group.ordered.end()));
+        }
+        return;
+    }
     if (cache.contains(event.id)) return;
     if (event.kind == 0 || event.kind == 3 || event.kind == 10002) {
         for (auto it = cache.begin(); it != cache.end(); ++it) {
@@ -312,6 +372,13 @@ void Reader::update() {
             const auto it = cache.constFind(id);
             if (it != cache.cend() && it->author == deletion.author && it->time <= deletion.time)
                 hidden.insert(id);
+            if (it == cache.cend()) {
+                for (const auto &group : std::as_const(ballots)) {
+                    const auto vote = group.events.constFind(id);
+                    if (vote != group.events.cend() && vote->author == deletion.author && vote->time <= deletion.time)
+                        hidden.insert(id);
+                }
+            }
         }
     }
     QHash<QString, QString> latestVersion;
@@ -471,6 +538,34 @@ void Reader::update() {
         std::sort(visible.begin(), visible.end(), newer);
         visible = visible.mid(0, limit);
     }
+    QList<int> polls;
+    for (int i = 0; i < visible.size(); ++i)
+        if (visible.at(i).kind == 1068) polls << i;
+    trackingPolls = !polls.isEmpty();
+    std::stable_sort(polls.begin(), polls.end(), [this](int a, int b) {
+        return qAbs(a - focus) < qAbs(b - focus);
+    });
+    PollRoutes restricted;
+    // Leave room for poll relays without replacing configured seeds.
+    if (trackingPolls && routes.size() > 8 && relays.size() <= 8) routes.resize(8);
+    const auto base = routes;
+    for (int index : polls.mid(0, 8)) {
+        // A repost's timeline timestamp is not the start of the poll.
+        const auto &poll = cache.value(visible.at(index).id);
+        const auto request = Polls::filter(poll);
+        if (request.isEmpty()) continue;
+        const auto sub = "vote-" + poll.id.left(48);
+        filters.insert(sub, {request});
+        if (relays.isEmpty()) continue;
+        for (const auto &url : Polls::relays(poll)) {
+            if (base.contains(url)) continue;
+            if (!routes.contains(url)) {
+                if (routes.size() >= 12) continue;
+                routes << url;
+            }
+            restricted[url].insert(sub);
+        }
+    }
     QVariantList items;
     QJsonArray activity;
     int pendingQuotes = 0;
@@ -478,6 +573,18 @@ void Reader::update() {
     if (profile) people << target;
     for (const auto &e : std::as_const(visible)) {
         auto item = row(e);
+        if (e.kind == 1068) {
+            const auto group = ballots.value(e.id);
+            auto poll = Polls::tally(cache.value(e.id), group.events, hidden, account, profiles);
+            if (group.partial && !poll.isEmpty()) poll["limited"] = true;
+            item.insert("poll", poll);
+            if (qAbs(items.size() - focus) <= 2) {
+                for (const auto &vote : poll.value("ballots").toList().mid(0, 24)) {
+                    const auto key = vote.toMap().value("author").toString();
+                    if (people.size() < 160 && !people.contains(key)) people << key;
+                }
+            }
+        }
         const auto reposter = repostedBy.value(e.id);
         if (!reposter.isEmpty()) {
             item.insert("reposter", identity(reposter)["name"]);
@@ -519,15 +626,21 @@ void Reader::update() {
         filters.insert("activity", {QJsonObject{{"kinds", QJsonArray{5, 7}}, {"#e", activity}, {"limit", 160}}});
     people.sort();
     filters.insert("profiles", authorsFilter(people, {{"kinds", QJsonArray{0}}, {"limit", people.size()}}));
-    route(routes);
+    route(routes, restricted);
     reconcile(filters);
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
-        [](auto *socket) { return socket->state() == QAbstractSocket::ConnectedState; });
+        [this](auto *socket) { return !pollRoutes.contains(socket->requestUrl()) && socket->state() == QAbstractSocket::ConnectedState; });
     auto header = identity(profile ? target : account);
     header["isProfile"] = profile;
     header["self"] = identity(account);
     header.insert("outbox", outbox);
     emit snapshot(generation, items, header, online, cacheError);
+}
+
+void Reader::focusIndex(int index) {
+    if (index < 0 || index == focus) return;
+    focus = index;
+    if (trackingPolls && !batch->isActive()) batch->start(100);
 }
 
 void Reader::more(qint64 oldest) {

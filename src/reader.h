@@ -3,6 +3,7 @@
 #include "nostr.h"
 #include <QHash>
 #include <QJsonArray>
+#include <QMap>
 #include <QObject>
 #include <QSet>
 #include <QTimer>
@@ -15,6 +16,7 @@ public:
     Reader(QString directory, QList<QUrl> relays);
     void visit(int generation, QString key, QString mode, QString target);
     void more(qint64 oldest);
+    void focusIndex(int index);
     void bookmark(QString id);
     void stop();
 
@@ -24,7 +26,8 @@ signals:
 private:
     void read();
     void save();
-    void route(const QList<QUrl> &urls);
+    using PollRoutes = QHash<QUrl, QSet<QString>>;
+    void route(const QList<QUrl> &urls, const PollRoutes &restricted);
     void open(const QUrl &url);
     void receive(const QString &message);
     void update();
@@ -39,6 +42,17 @@ private:
     QList<QUrl> relays;
     QList<QWebSocket *> sockets;
     QHash<QString, QJsonArray> subscriptions;
+    struct Ballots {
+        QHash<QString, Nostr::Event> events;
+        QMap<QPair<qint64, QString>, QString> ordered;
+        qint64 bytes = 0;
+        bool partial = false;
+    };
+    PollRoutes pollRoutes;
+    QHash<QString, Ballots> ballots;
+    QStringList pollOrder;
+    int focus = 0;
+    bool trackingPolls = false;
     QHash<QString, Nostr::Event> cache;
     QHash<QString, QJsonObject> profiles;
     QSet<QString> following, saved;
