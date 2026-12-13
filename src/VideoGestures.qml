@@ -10,6 +10,8 @@ Item {
     required property var ownerClip
     property int brightness: 100
     readonly property bool dragging: drag.active
+    readonly property bool reporting: (drag.active || hide.running) && !!label.text
+    function dismiss() { hide.stop() }
     function show(symbol, value) {
         icon.source = "qrc:/icons/" + symbol + ".svg"
         label.text = value
@@ -91,10 +93,10 @@ Item {
             }
         }
     }
-    Timer { id: hide; interval: 800 }
+    Timer { id: hide; interval: 900 }
     Rectangle {
         anchors.centerIn: parent
-        visible: (drag.active || hide.running) && !!label.text
+        visible: gestures.reporting
         radius: 24
         color: "#b3000000"
         width: row.width + 32

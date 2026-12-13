@@ -134,6 +134,15 @@ Item {
         controls = true
         fade.restart()
     }
+    function toggleControls() {
+        if (!expanded || !controls) { reveal(); return }
+        fade.stop()
+        controls = false
+    }
+    function indicator(symbol, text) {
+        if (!surface.gestures) { feedback(text); return }
+        surface.gestures.show(symbol, text)
+    }
     function sound() {
         if (transport !== self) { transport.sound(); return }
         const mute = audible
@@ -150,7 +159,7 @@ Item {
         controller.listen(self)
         level = Math.max(0, Math.min(1, level + amount))
         if (level === 0) controller.audible = null
-        feedback(Math.round(level * 100) + "%")
+        indicator(level ? "volume" : "mute", Math.round(level * 100) + "%")
     }
     function seekTo(ms) {
         if (!player?.seekable) return
@@ -162,13 +171,16 @@ Item {
     function seek(ms) {
         if (!player?.seekable) return
         seekTo(position + ms)
-        feedback((ms > 0 ? "+" : "−") + Math.abs(ms) / 1000 + " s")
+        indicator("seek", (ms > 0 ? "+" : "−") + Math.abs(ms) / 1000 + " s")
     }
     function nextSubtitle() {
         if (!surface.hasTracks) return
-        const tracks = player.subtitleTracks
         const index = player.subtitleTrack + 1
-        player.subtitleTrack = index < tracks.length ? index : -1
+        setSubtitle(index < player.subtitleTracks.length ? index : -1)
+    }
+    function setSubtitle(index) {
+        const tracks = player.subtitleTracks
+        player.subtitleTrack = index
         feedback(player.subtitleTrack < 0 ? qsTr("Subtitles off")
             : qsTr("Subtitles · %1").arg(tracks[player.subtitleTrack]))
     }
@@ -204,6 +216,7 @@ Item {
         feedback(qsTr("Copied"))
     }
     function feedback(value) {
+        surface.gestures?.dismiss()
         toast.text = value
         toastTimer.restart()
         reveal()
@@ -260,7 +273,7 @@ Item {
             if (message) self.feedback(message)
         }
     }
-    Timer { id: fade; interval: 2600; onTriggered: self.controls = false }
+    Timer { id: fade; interval: 3000; onTriggered: if (!self.paused) self.controls = false }
     Timer { id: toastTimer; interval: 2400 }
     Rectangle {
         id: surface
@@ -272,7 +285,11 @@ Item {
         readonly property color ink: self.audioOnly && theme.light ? "#293945" : "#e5edf2"
         readonly property var gestures: gestureLoader.item
         readonly property bool showTools: !surface.gestures?.dragging && (self.audioOnly || self.controls
-            || self.paused || !self.promoted || !self.ready || !!self.error || timeline.pressed)
+            || (!self.expanded && self.paused) || !self.promoted || !self.ready || !!self.error || timeline.pressed)
+        readonly property bool waiting: self.expanded && !self.paused && self.promoted && !self.error
+            && (!self.ready || !!self.player?.buffering)
+        readonly property bool central: self.expanded && height >= 240
+        readonly property bool reporting: !!surface.gestures?.reporting
         readonly property bool hasTracks: self.expanded && self.ready && !!self.player?.subtitleTracks.length
         Image {
             anchors.fill: parent
@@ -302,6 +319,11 @@ Item {
                     self.controller?.rememberRatio(self.leasedUrl, self.player.ratio)
             }
         }
+        Rectangle {
+            anchors.fill: parent
+            visible: self.expanded && surface.showTools
+            color: "#38000000"
+        }
         Loader {
             id: gestureLoader
             anchors.fill: parent
@@ -309,12 +331,25 @@ Item {
             sourceComponent: VideoGestures { ownerClip: self }
         }
         HoverHandler {
-            onPointChanged: self.reveal()
+            // Qt also reports stationary hover points when video frames change.
+            // Only pointer movement should bring hidden controls back.
+            property point lastPosition: Qt.point(-1, -1)
+            onPointChanged: {
+                const pos = point.scenePosition
+                if (!hovered || (pos.x === lastPosition.x && pos.y === lastPosition.y)) return
+                lastPosition = pos
+                self.reveal()
+            }
         }
-        TapHandler {
-            enabled: !self.audioOnly
-            onTapped: self.reveal()
-            onDoubleTapped: point => self.seek(point.position.x > surface.width / 2 ? 10000 : -10000)
+        // Keep taps on buttons and the timeline out of the video gesture area.
+        Item {
+            anchors.fill: parent
+            TapHandler {
+                enabled: !self.audioOnly
+                exclusiveSignals: TapHandler.SingleTap | TapHandler.DoubleTap
+                onSingleTapped: self.toggleControls()
+                onDoubleTapped: point => self.seek(point.position.x > surface.width / 2 ? 10000 : -10000)
+            }
         }
         WheelHandler {
             enabled: self.expanded
@@ -348,16 +383,23 @@ Item {
                 GradientStop { position: 0; color: "#b8000000" }
                 GradientStop { position: 1; color: "transparent" }
             }
+            Action {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 12
+                symbol: "close"
+                hint: qsTr("Exit fullscreen") + "  Esc"
+                onClicked: self.controller.close()
+            }
             Row {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 12
                 Action {
-                    visible: surface.hasTracks && !self.exporting
-                    symbol: "subtitles"
-                    icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
-                    hint: qsTr("Cycle subtitles") + "  C"
-                    onClicked: self.nextSubtitle()
+                    visible: !self.exporting
+                    symbol: self.audible ? "volume" : "mute"
+                    hint: (self.audible ? qsTr("Mute") : qsTr("Unmute")) + "  U"
+                    onClicked: self.sound()
                 }
                 Action { visible: !self.live && !self.exporting; symbol: "save"; hint: qsTr("Save video"); enabled: self.ready; onClicked: self.save() }
                 Action { visible: Qt.platform.os === "linux" && !self.live && !self.exporting; symbol: "external"; hint: qsTr("Open in another app") + "  Alt+O"; enabled: self.ready; onClicked: self.openFile() }
@@ -382,7 +424,6 @@ Item {
                     onClicked: self.cancelCopy()
                 }
                 Action { visible: !self.exporting; symbol: "copy"; hint: qsTr("Copy media URL"); onClicked: self.copy() }
-                Action { symbol: "close"; hint: qsTr("Exit fullscreen"); onClicked: self.controller.close() }
             }
         }
         Rectangle {
@@ -393,6 +434,46 @@ Item {
             gradient: Gradient {
                 GradientStop { position: 0; color: "transparent" }
                 GradientStop { position: 1; color: "#c8000000" }
+            }
+        }
+        Timer {
+            id: bufferDelay
+            interval: 350
+            running: surface.waiting
+        }
+        BusyIndicator {
+            anchors.centerIn: parent
+            running: surface.central && surface.waiting && !bufferDelay.running && !surface.reporting && !toastTimer.running
+            visible: running
+            Material.accent: "white"
+        }
+        Row {
+            anchors.centerIn: parent
+            spacing: Math.min(42, surface.width / 14)
+            visible: surface.central && surface.showTools && self.ready && !surface.reporting && !toastTimer.running
+                && (!surface.waiting || bufferDelay.running)
+            Action {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!self.player?.seekable
+                symbol: "rewind10"
+                icon.width: 32; icon.height: 32
+                hint: qsTr("Back 10 seconds") + "  ←"
+                onClicked: self.seek(-10000)
+            }
+            Action {
+                implicitWidth: 62; implicitHeight: 62
+                icon.width: 46; icon.height: 46
+                symbol: self.paused ? "play" : "pause"
+                hint: (self.paused ? qsTr("Play") : qsTr("Pause")) + "  Space"
+                onClicked: self.toggle()
+            }
+            Action {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!self.player?.seekable
+                symbol: "ahead10"
+                icon.width: 32; icon.height: 32
+                hint: qsTr("Forward 10 seconds") + "  →"
+                onClicked: self.seek(10000)
             }
         }
         Canvas {
@@ -431,6 +512,7 @@ Item {
             spacing: 4
             visible: surface.showTools
             Action {
+                visible: !surface.central || !self.ready
                 readonly property bool canPlay: !self.transport.promoted || self.transport.paused || !!self.transport.error
                 symbol: canPlay ? "play" : "pause"
                 hint: self.transport.error ? qsTr("Retry") : canPlay ? qsTr("Play") : qsTr("Pause")
@@ -480,6 +562,19 @@ Item {
                 text: self.time(self.transport.position) + " / " + self.time(self.transport.player?.duration || 0)
                 font.pixelSize: 12
             }
+            Action {
+                visible: surface.hasTracks
+                symbol: "subtitles"
+                icon.color: self.player?.subtitleTrack >= 0 ? "#79c4f2" : surface.ink
+                hint: qsTr("Subtitles") + "  Shift+C"
+                onClicked: self.controller.chooseVideoOption("subtitles")
+            }
+            Action {
+                visible: self.expanded && self.ready && self.player.audioTracks.length > 1
+                symbol: "settings"
+                hint: qsTr("Audio track") + "  A"
+                onClicked: self.controller.chooseVideoOption("audio")
+            }
             ToolButton {
                 text: self.transport.rate + "×"
                 visible: !self.audioOnly && self.transport.ready && !self.transport.error && surface.width > 285
@@ -488,7 +583,7 @@ Item {
                 font.pixelSize: 13
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Playback speed")
-                onClicked: self.transport.nextRate()
+                onClicked: self.expanded ? self.controller.chooseVideoOption("speed") : self.transport.nextRate()
             }
             AudioSpeed {
                 visible: self.audioOnly
@@ -497,7 +592,7 @@ Item {
             Action {
                 symbol: self.transport.audible ? "volume" : "mute"
                 hint: self.transport.audible ? qsTr("Mute") : qsTr("Unmute")
-                visible: !self.audioOnly
+                visible: !self.audioOnly && !self.expanded
                 onClicked: self.sound()
             }
             Action {
@@ -566,7 +661,7 @@ Item {
         }
         Label {
             id: toast
-            visible: toastTimer.running && !surface.gestures?.dragging
+            visible: toastTimer.running && !surface.reporting
             anchors.centerIn: parent
             width: Math.min(implicitWidth, parent.width - 32)
             horizontalAlignment: Text.AlignHCenter

@@ -69,6 +69,7 @@
         <file>ShareInbox.qml</file>
         <file>SourcePicker.qml</file>
         <file>TranslationSheet.qml</file>
+        <file>VideoChoices.qml</file>
         <file>VideoGestures.qml</file>
         <file>VoiceNote.qml</file>
         <file>WalletPanel.qml</file>
@@ -82,6 +83,7 @@
         <file>Clients.js</file>
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
+        <file>icons/ahead10.svg</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>
         <file>icons/attach.svg</file>
@@ -152,6 +154,7 @@
         <file>icons/report-mask.svg</file>
         <file>icons/report-robot.svg</file>
         <file>icons/repost.svg</file>
+        <file>icons/rewind10.svg</file>
         <file>icons/save.svg</file>
         <file>icons/search.svg</file>
         <file>icons/seek.svg</file>

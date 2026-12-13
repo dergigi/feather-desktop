@@ -3867,6 +3867,8 @@ ApplicationWindow {
                         ["← → / ↑ ↓", qsTr("Seek / volume in fullscreen")],
                         ["Shift+↑ ↓", qsTr("Video or gallery brightness")],
                         ["C / X", qsTr("Subtitles / speed in fullscreen")],
+                        ["A / Shift+C / Shift+X", qsTr("Choose audio, subtitles or speed")],
+                        ["H", qsTr("Show or hide fullscreen controls")],
                         ["S / Ctrl+C / Y", qsTr("Save video / copy file / copy URL")],
                         ["Alt+O", qsTr("Open photo or fullscreen video in another app")],
                         ["Alt+1…9", qsTr("Choose poll options")],

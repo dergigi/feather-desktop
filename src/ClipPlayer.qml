@@ -16,15 +16,21 @@ Item {
     readonly property bool playing: player.playing
     readonly property bool seekable: player.seekable
     readonly property var videoSink: output.videoSink
-    readonly property var subtitleTracks: {
+    readonly property bool buffering: player.mediaStatus === MediaPlayer.StalledMedia
+        || player.mediaStatus === MediaPlayer.BufferingMedia
+    readonly property var subtitleTracks: trackLabels(player.subtitleTracks)
+    readonly property var audioTracks: trackLabels(player.audioTracks)
+    property alias audioTrack: player.activeAudioTrack
+    function trackLabels(tracks) {
         const labels = []
-        for (let i = 0; i < player.subtitleTracks.length; ++i) {
-            const track = player.subtitleTracks[i]
+        for (let i = 0; i < tracks.length; ++i) {
+            const track = tracks[i]
             const language = track.stringValue(MediaMetaData.Language)
             const title = track.stringValue(MediaMetaData.Title)
-            labels.push((title || language || qsTr("Track %1").arg(i + 1)).slice(0, 60))
+            const label = (title || language || "").replace(/\s+/g, " ").trim().slice(0, 60)
+            labels.push(label || qsTr("Track %1").arg(i + 1))
         }
-        return labels
+        return labels.map((name, i) => labels.indexOf(name) === i ? name : name + " (" + (i + 1) + ")")
     }
     property alias subtitleTrack: player.activeSubtitleTrack
     readonly property bool loaded: player.mediaStatus === MediaPlayer.LoadedMedia

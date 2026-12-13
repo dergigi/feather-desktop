@@ -401,8 +401,16 @@ Item {
         start(clip)
         clip.reveal()
     }
+    function chooseVideoOption(category) { videoChoices.show(category) }
+    VideoChoices {
+        id: videoChoices
+        parent: screen.contentItem
+        ownerClip: manager.pinned
+        speeds: manager.speeds
+    }
     function close() {
         if (!pinned) return
+        videoChoices.close()
         if (pinned.token) streamCache.cancelExport(pinned.token)
         screen.close()
         manager.Window.window.visibility = oldVisibility
@@ -573,6 +581,10 @@ Item {
             ScreenKey { sequence: "Down"; onActivated: manager.pinned.adjust(-0.1) }
             ScreenKey { sequence: "+"; onActivated: manager.pinned.adjust(0.1) }
             ScreenKey { sequence: "-"; onActivated: manager.pinned.adjust(-0.1) }
+            ScreenKey { sequence: "H"; autoRepeat: false; onActivated: manager.pinned.toggleControls() }
+            ScreenKey { sequence: "A"; autoRepeat: false; onActivated: manager.chooseVideoOption("audio") }
+            ScreenKey { sequence: "Shift+C"; autoRepeat: false; onActivated: manager.chooseVideoOption("subtitles") }
+            ScreenKey { sequence: "Shift+X"; autoRepeat: false; onActivated: manager.chooseVideoOption("speed") }
             ScreenKey { sequence: "C"; onActivated: manager.pinned.nextSubtitle() }
             ScreenKey { sequence: "X"; onActivated: {
                 manager.pinned.nextRate()
@@ -588,7 +600,7 @@ Item {
         }
     }
     component MediaKey: Shortcut { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }
-    component ScreenKey: Shortcut { enabled: manager.fullscreen && !manager.pickingApp }
+    component ScreenKey: Shortcut { enabled: manager.fullscreen && !manager.pickingApp && !videoChoices.visible }
     Shortcut {
         sequence: "Ctrl+Shift+Space"
         enabled: manager.available && !manager.fullscreen && (!!audio.token || !!manager.current?.audioOnly)
