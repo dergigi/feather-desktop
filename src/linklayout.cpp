@@ -29,6 +29,11 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
     media.insert(note.value("clip").toString());
     media.insert(note.value("audio").toString());
     media.remove(QString());
+    // A redirect may have supplied a different playback URL. Hide the
+    // published token only when this specific card renders the attachment.
+    for (auto it = event.resolvedLinks.cbegin(); it != event.resolvedLinks.cend(); ++it)
+        if (media.contains(it.value())) media.insert(it.key());
+    for (const auto &token : note.value("resolvedTokens").toStringList()) media.insert(token);
     const auto cards = note.value("quotes").toList();
     if (media.isEmpty() && (cards.isEmpty() || event.quotes.isEmpty())) return text;
     QSet<QString> keys;
@@ -135,6 +140,8 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         note["parts"] = QVariantList{part};
         return;
     }
+    if (!event.resolvedLinks.isEmpty() && view != View::Quote)
+        note.insert("resolvedTokens", event.resolvedLinks.keys());
     auto text = note.value("text").toString();
     if (!event.quotes.isEmpty() && view != View::Translation && view != View::Quote) {
         QVariantMap tokens;

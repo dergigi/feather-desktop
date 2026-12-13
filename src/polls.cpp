@@ -1,4 +1,5 @@
 #include "polls.h"
+#include "detectedmedia.h"
 
 #include <QDateTime>
 #include <QHostAddress>
@@ -32,7 +33,7 @@ QString imageUrl(const QString &source) {
     return url.toString(QUrl::FullyEncoded);
 }
 
-std::optional<Poll> parse(const Nostr::Event &event) {
+std::optional<Poll> parse(const Nostr::Event &event, const DetectedMedia *media = nullptr) {
     if (event.kind != 1068) return {};
     const auto tags = event.raw["tags"].toArray();
     Poll poll;
@@ -46,7 +47,8 @@ std::optional<Poll> parse(const Nostr::Event &event) {
         if (!valid) return {};
     }
 
-    QHash<QString, QString> images;
+    QHash<QString, QString> descriptions;
+    QSet<QString> typed, images;
     int seen = 0;
     for (const auto &value : tags) {
         const auto fields = value.toArray();
@@ -59,7 +61,10 @@ std::optional<Poll> parse(const Nostr::Event &event) {
             if (part.startsWith("m ")) mime = part.mid(2).toLower();
             if (part.startsWith("alt ")) alt = part.mid(4, 500);
         }
-        if (!url.isEmpty() && mime.startsWith("image/")) images.insert(url, alt);
+        if (url.isEmpty()) continue;
+        if (!mime.isEmpty()) typed.insert(url);
+        if (!alt.isEmpty()) descriptions.insert(url, alt);
+        if (mime.startsWith("image/")) images.insert(url);
     }
 
     static const QSet<QString> formats{"png", "jpg", "jpeg", "webp", "gif", "avif"};
@@ -77,8 +82,10 @@ std::optional<Poll> parse(const Nostr::Event &event) {
         const auto url = imageUrl(label);
         const auto extension = QUrl(url).path().section('.', -1).toLower();
         const bool image = !url.isEmpty() && (images.contains(url) || formats.contains(extension));
-        poll.options << QVariantMap{{"token", id}, {"label", label}, {"image", image ? url : QString()},
-                                    {"alt", images.value(url)}};
+        const auto detected = !image && media && !url.isEmpty() && !typed.contains(url)
+            ? media->image(url) : QString();
+        poll.options << QVariantMap{{"token", id}, {"label", label}, {"image", image ? url : detected},
+                                    {"alt", descriptions.value(url)}};
     }
     if (poll.ids.size() < 2) return {};
     return poll;
@@ -132,8 +139,8 @@ QJsonObject Polls::filter(const Nostr::Event &event) {
 
 QVariantMap Polls::tally(const Nostr::Event &event, const QHash<QString, Nostr::Event> &cache,
                          const QSet<QString> &hidden, const QString &account,
-                         const QHash<QString, QJsonObject> &profiles) {
-    auto poll = parse(event);
+                         const QHash<QString, QJsonObject> &profiles, const DetectedMedia &media) {
+    auto poll = parse(event, &media);
     if (!poll) return {};
 
     const auto now = QDateTime::currentSecsSinceEpoch();

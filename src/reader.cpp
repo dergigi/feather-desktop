@@ -352,6 +352,7 @@ void Reader::foreground(bool enabled) {
 }
 
 void Reader::stop() {
+    detectedMedia.clear();
     expanded.clear();
     verifier->reset();
     batch->stop();
@@ -626,6 +627,15 @@ void Reader::requestSplitProfiles(const QString &owner, QStringList keys) {
     if (keys == splitKeys) return;
     splitKeys = std::move(keys);
     if (!batch->isActive()) batch->start(40);
+}
+
+void Reader::detected(QString owner, QString url, QString source, QString mime) {
+    if (owner == account && !owner.isEmpty() && detectedMedia.remember(url, source, mime)
+        && !batch->isActive()) batch->start(60);
+}
+
+void Reader::forgetMedia() {
+    if (detectedMedia.clear() && !batch->isActive()) batch->start(40);
 }
 
 void Reader::showSensitive(bool enabled) {
@@ -980,6 +990,7 @@ void Reader::update() {
                 if (event.kind == 1 || event.kind == 1111 || event.kind == 1244) view.insert(event.id, event);
         }
     }
+    if (mode != "notifications") detectedMedia.project(view);
     profiles.clear();
     const auto previousFollowing = following;
     following = {account};
@@ -1622,7 +1633,7 @@ void Reader::update() {
         }
         if (e.kind == 1068) {
             const auto group = ballots.value(e.id);
-            auto poll = Polls::tally(view.value(e.id), group.events, hidden, account, profiles);
+            auto poll = Polls::tally(view.value(e.id), group.events, hidden, account, profiles, detectedMedia);
             if (group.partial && !poll.isEmpty()) poll["limited"] = true;
             item.insert("poll", poll);
             if (qAbs(items.size() - focus) <= 2) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nostr.h"
+#include "detectedmedia.h"
 #include "documentlinks.h"
 #include "highlights.h"
 #include "zapverifier.h"
@@ -37,6 +38,8 @@ public:
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
     void requestSplitProfiles(const QString &owner, QStringList keys);
+    void detected(QString owner, QString url, QString source, QString mime);
+    void forgetMedia();
     void showSensitive(bool enabled);
     void cacheProfile(const QJsonObject &raw);
     void profileObserved(const QString &owner, const QString &id, const QUrl &relay);
@@ -79,6 +82,7 @@ private:
     QVariantMap identity(QString key) const;
     QVariantMap replyContext(const Nostr::Event &event) const;
     QVariantMap row(const Nostr::Event &event);
+    DetectedMedia detectedMedia;
     Highlights::Cache highlights{2 * 1024 * 1024};
     // Keep only the focused, immutable document. Profiles, visibility and
     // resolved quotes must still follow the latest relay snapshot.

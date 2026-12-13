@@ -394,6 +394,8 @@ void parse(Nostr::Event &e) {
             }
         } else if (e.kind == 20 && types.contains(url) && e.photos.size() < 32) {
             e.photos << url;
+        } else if (mime.isEmpty() && !url.startsWith("blossom:")) {
+            e.untyped.append({url, QUrl(url).toString(QUrl::FullyEncoded | QUrl::RemoveFragment)});
         }
     }
     e.videoRatio = ratios.value(e.video);

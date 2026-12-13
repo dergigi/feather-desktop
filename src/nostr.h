@@ -11,6 +11,8 @@ struct Event {
     QVariantMap zap;
     QMap<QString, QString> mentions, quotes, quoteAuthors, tags;
     QStringList photos;
+    QList<QPair<QString, QString>> untyped;
+    QMap<QString, QString> resolvedLinks;
     QString video, audio, poster, address, parentAddress, rootAddress;
     double videoRatio = 0;
     QString assertion, assertionAuthor, assertionHint;
