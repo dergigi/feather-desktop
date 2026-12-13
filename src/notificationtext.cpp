@@ -49,12 +49,17 @@ struct Preview {
 
     QString compact(const Nostr::Event &source, bool excerpt) {
         const int limit = excerpt ? 400 : 120;
-        const auto text = QString(source.tags.value("title", source.text)).remove(QChar::ObjectReplacementCharacter).simplified();
+        // An entire article can sit behind a single reaction. Avoid walking
+        // or copying the full document for a two-line preview. Leave room
+        // for the longest supported pointer after the last visible word.
+        auto text = source.tags.value("title", source.text).left(16384);
+        text.remove(QChar::ObjectReplacementCharacter);
+        text = text.simplified();
         QString result;
         qsizetype start = 0;
         for (auto it = LinkLayout::tokens().globalMatch(text); budget && it.hasNext();) {
             const auto match = it.next();
-            result += QStringView(text).sliced(start, match.capturedStart() - start);
+            result += QStringView(text).sliced(start, match.capturedStart() - start).left(limit);
             start = match.capturedStart();
             if (result.size() >= limit) break;
             --budget;
@@ -72,7 +77,7 @@ struct Preview {
             const auto url = source.resolvedLinks.value(token, token);
             const bool media = std::any_of(source.attachments.cbegin(), source.attachments.cend(),
                 [&](const auto &item) { return item.kind != Nostr::Event::Attachment::Unknown && item.url == url; });
-            if (!media) result += token;
+            if (!media) result += token.left(limit);
         }
         if (result.size() < limit) result += text.mid(start, limit);
         result = result.simplified().left(limit);
