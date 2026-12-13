@@ -18,6 +18,7 @@
 
 #include "backend.h"
 #include "blocktime.h"
+#include "emojiindex.h"
 #include "media.h"
 #include "mentions.h"
 #include "mpris.h"
@@ -50,6 +51,7 @@ int main(int argc, char *argv[]) {
     Theme theme;
     Backend backend;
     BlockTime blockTime;
+    EmojiIndex emojiIndex;
     Mentions draftMentions;
     const auto foreground = [&blockTime](Qt::ApplicationState state) {
         blockTime.setActive(state == Qt::ApplicationActive);
@@ -68,6 +70,7 @@ int main(int argc, char *argv[]) {
     backend.setupMedia(engine);
     engine.rootContext()->setContextProperty("imageMedia", qobject_cast<MediaProvider *>(engine.imageProvider("media")));
     engine.rootContext()->setContextProperty("blockTime", &blockTime);
+    engine.rootContext()->setContextProperty("emojiIndex", &emojiIndex);
     engine.rootContext()->setContextProperty("draftMentions", &draftMentions);
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
