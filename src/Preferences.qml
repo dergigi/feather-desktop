@@ -264,7 +264,7 @@ Popup {
                 Layout.fillWidth: true
                 ActionIcon {
                     visible: backend.loggedIn
-                    glyph: "project"
+                    glyph: "project-code"
                     label: qsTr("Repository issues")
                     onClicked: { sheet.close(); sheet.tracker() }
                 }

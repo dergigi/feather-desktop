@@ -29,7 +29,7 @@ Rectangle {
         ["attestations", "attest", qsTr("Attestations")], ["reactions", "heart", qsTr("Reactions")],
         ["hashtags", "hashtag", qsTr("Hashtags")], ["bookmarks", "bookmark", qsTr("Public bookmarks")],
         ["saved", "save", qsTr("Saved locally")], ["people", "people", qsTr("People")],
-        ["apps", "apps", qsTr("Apps")], ["projects", "project-code", qsTr("Projects")], ["issues", "issue", qsTr("Issues")],
+        ["apps", "apps", qsTr("Apps")], ["projects", "project-code", qsTr("Projects")], ["issues", "bug-report", qsTr("Issues")],
         ["emoji", "emoji", qsTr("Emoji packs")]
     ]
     readonly property string selectedPage: page === "profile" || (topic && page === "search") ? "home" : page

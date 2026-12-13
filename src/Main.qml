@@ -3901,11 +3901,15 @@ ApplicationWindow {
                     visible: running
                 }
             }
-            Label {
+            ControlsImpl.IconImage {
                 anchors.centerIn: list
                 visible: win.tracker && !list.count && !loading.running && !readerStatus.offline && !backend.cacheError
-                text: qsTr("No matching issues")
+                source: "qrc:/icons/bug-report.svg"
+                sourceSize: Qt.size(24, 24)
                 color: win.muted
+                opacity: 0.4
+                Accessible.role: Accessible.Graphic
+                Accessible.name: qsTr("No matching issues")
             }
             Timer {
                 interval: 1500
