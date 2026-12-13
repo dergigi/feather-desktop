@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-13
+
+### Added
+
+- A gold ring around your avatar on the main feed bar shows that your wallet is connected. Hold the avatar to open notifications.
+- Feather now saves small profile pictures in the image cache and checks for updates each week. The last cached picture stays visible while you’re offline.
+
+### Fixed
+
+- Wide and tall profile pictures now crop to the center before resizing. Avatars stay round in poll results and when Qt uses software rendering.
+
 ## [0.51.0] - 2026-12-13
 
 ### Added
@@ -592,7 +603,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.52.0...HEAD
+[0.52.0]: https://github.com/dergigi/feather-desktop/compare/v0.51.0...v0.52.0
 [0.51.0]: https://github.com/dergigi/feather-desktop/compare/v0.50.0...v0.51.0
 [0.50.0]: https://github.com/dergigi/feather-desktop/compare/v0.49.0...v0.50.0
 [0.49.0]: https://github.com/dergigi/feather-desktop/compare/v0.48.0...v0.49.0

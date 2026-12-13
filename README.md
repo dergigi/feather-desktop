@@ -102,13 +102,15 @@ A gray trash icon means the author deleted a note. If you also see an eye, press
 
 ## Settings
 
-Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile.
+Press `Ctrl+,` to open [Settings](docs/settings.png). Once signed in, press `A` for the same sheet. Click your avatar in the toolbar to open your profile. On the main feed bar, hold it to open notifications or press `3`. A gold ring means your NWC wallet is connected.
 
 Your signer can sync three preferences with Feather on Android. They cover sensitive content, proof of work and notification filters. Feather saves changes locally first. It asks your signer to encrypt them to your own key and sign the update. If sync fails, reopen Settings to retry.
 
 Proof of work is on by default. Feather uses one CPU worker to find a 21-bit proof for posts and replies or a 12-bit proof for reactions. This can add a delay before the approval prompt.
 
 Photo layout and cache size stay on this device. The default cache holds up to 1 GiB across accounts, with a quarter reserved for images. Click the storage icon to clear cached media. Clips in use stay available until playback releases them.
+
+Feather keeps a 256×256 thumbnail for each profile picture in the image cache. It checks for a new picture each week when you see that avatar. If the image server is slow or offline, Feather shows the last cached thumbnail. Opening the picture on a profile still loads the full image.
 
 ## Reading and posting
 
