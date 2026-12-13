@@ -10,6 +10,18 @@ Item {
     readonly property int duration: player.duration
     readonly property bool playing: player.playing
     readonly property bool seekable: player.seekable
+    readonly property var videoSink: output.videoSink
+    readonly property var subtitleTracks: {
+        const labels = []
+        for (let i = 0; i < player.subtitleTracks.length; ++i) {
+            const track = player.subtitleTracks[i]
+            const language = track.stringValue(MediaMetaData.Language)
+            const title = track.stringValue(MediaMetaData.Title)
+            labels.push((title || language || qsTr("Track %1").arg(i + 1)).slice(0, 60))
+        }
+        return labels
+    }
+    property alias subtitleTrack: player.activeSubtitleTrack
     readonly property bool loaded: player.mediaStatus === MediaPlayer.LoadedMedia
         || player.mediaStatus === MediaPlayer.BufferedMedia || player.mediaStatus === MediaPlayer.BufferingMedia
     property bool started: false
@@ -32,7 +44,7 @@ Item {
         videoOutput: output
         audioOutput: AudioOutput {
             volume: view.ownerClip ? view.ownerClip.level : 0
-            muted: !view.ownerClip || !view.ownerClip.audible
+            muted: !view.ownerClip || !view.ownerClip.audible || !view.ownerClip.promoted
         }
         playbackRate: view.ownerClip ? view.ownerClip.rate : 1
         loops: view.ownerClip && !view.ownerClip.audioOnly ? MediaPlayer.Infinite : 1
@@ -42,14 +54,15 @@ Item {
                 if (seekable && view.ownerClip.position > 0 && view.ownerClip.position < duration)
                     position = view.ownerClip.position
                 view.started = true
-                if (!view.ownerClip.paused) play()
+                if (view.ownerClip.promoted && !view.ownerClip.paused) play()
+                else pause()
             } else if (mediaStatus === MediaPlayer.EndOfMedia && view.ownerClip.audioOnly) {
                 view.ownerClip.position = 0
                 view.ownerClip.paused = true
             }
         }
         onPositionChanged: {
-            if (view.ownerClip && view.started && videoOutput && view.ownerClip.token && position > 0) {
+            if (view.ownerClip && view.started && view.ownerClip.promoted && view.ownerClip.token && position > 0) {
                 view.ownerClip.position = position
                 view.ownerClip.watched = true
             }
