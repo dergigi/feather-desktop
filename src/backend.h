@@ -57,7 +57,7 @@ public:
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     Q_INVOKABLE void sendReport(QString target, QString reason, QString content, QVariantMap event);
-    Q_INVOKABLE void published(QVariantMap event);
+    Q_INVOKABLE void published(QVariantMap event, QUrl accepted = {});
     Q_INVOKABLE void more();
     Q_INVOKABLE void expandThread(QString id);
     Q_INVOKABLE void bookmark(QString id);

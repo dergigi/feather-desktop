@@ -34,10 +34,11 @@ public:
     void requestContacts(QStringList keys);
     void showSensitive(bool enabled);
     void cacheProfile(const QJsonObject &raw);
+    void profileObserved(const QString &owner, const QString &id, const QUrl &relay);
     void reachable(bool enabled);
     void enqueue(QJsonObject raw, QJsonObject context);
     void sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event);
-    void published(const QJsonObject &raw);
+    void published(const QJsonObject &raw, const QUrl &accepted);
     void more(qint64 oldest);
     void focusIndex(int index);
     void bookmark(QString id);

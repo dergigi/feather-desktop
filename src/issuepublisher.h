@@ -26,7 +26,7 @@ signals:
     void sessionEnding();
     void progress(QString stage);
     void failed(QString message);
-    void published(QVariantMap event);
+    void published(QVariantMap event, QUrl relay);
     void sent(QString gitWorkshopUrl);
 
 private:

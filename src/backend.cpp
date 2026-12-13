@@ -17,6 +17,7 @@ Backend::Backend(QObject *parent)
 }
 
 Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
+    connect(&search, &ProfileSearch::observed, reader, &Reader::profileObserved);
     connect(&search, &ProfileSearch::selected, reader, &Reader::cacheProfile);
     connect(reader, &Reader::snapshot, this, &Backend::apply);
     connect(reader, &Reader::queued, this, &Backend::queued);
@@ -234,10 +235,10 @@ void Backend::enqueue(QVariantMap event, QVariantMap context) {
     });
 }
 
-void Backend::published(QVariantMap event) {
+void Backend::published(QVariantMap event, QUrl accepted) {
     if (loggedIn())
-        QMetaObject::invokeMethod(reader, [worker = reader, raw = QJsonObject::fromVariantMap(event)] {
-            worker->published(raw);
+        QMetaObject::invokeMethod(reader, [worker = reader, raw = QJsonObject::fromVariantMap(event), accepted] {
+            worker->published(raw, accepted);
         });
 }
 

@@ -527,6 +527,10 @@ void Reader::showSensitive(bool enabled) {
     update();
 }
 
+void Reader::profileObserved(const QString &owner, const QString &id, const QUrl &relay) {
+    if (!account.isEmpty() && owner == account) rememberRelay(id, relay);
+}
+
 void Reader::cacheProfile(const QJsonObject &raw) {
     if (account.isEmpty()) return;
     const auto event = Nostr::verify(raw);
@@ -557,10 +561,12 @@ void Reader::enqueue(QJsonObject raw, QJsonObject context) {
     update();
 }
 
-void Reader::published(const QJsonObject &raw) {
-    if (account.isEmpty() || cache.contains(raw["id"].toString())) return;
+void Reader::published(const QJsonObject &raw, const QUrl &accepted) {
+    if (account.isEmpty()) return;
     auto event = Nostr::verify(raw);
     if (event.id.isEmpty() || event.author != account) return;
+    const bool observed = event.kind == 1621 && !accepted.isEmpty() && rememberRelay(event.id, accepted);
+    if (cache.contains(event.id) && !observed) return;
     retain(std::move(event));
     if (!flush->isActive()) flush->start(1800);
     update();

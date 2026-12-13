@@ -363,7 +363,7 @@ ApplicationWindow {
     IssueComposer { id: issueForm; owner: account.pubkey }
     Connections {
         target: issuePublisher
-        function onPublished(event) { backend.published(event) }
+        function onPublished(event, relay) { backend.published(event, relay) }
     }
     Preferences {
         id: settingsSheet

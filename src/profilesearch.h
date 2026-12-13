@@ -25,6 +25,7 @@ public:
 signals:
     void changed();
     void selected(QJsonObject event);
+    void observed(QString owner, QString id, QUrl relay);
 
 private:
     struct Matches {

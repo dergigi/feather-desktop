@@ -133,6 +133,7 @@ void ProfileSearch::finish(QString error) {
                 || raw["tags"].toArray().size() > 5000) continue;
             const auto event = Nostr::verify(raw);
             if (event.id.isEmpty()) continue;
+            emit observed(account, event.id, socket->requestUrl());
             const auto data = QJsonDocument::fromJson(event.text.toUtf8());
             if (!data.isObject()) continue;
             const auto old = matches.events.value(event.author);

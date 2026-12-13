@@ -57,7 +57,7 @@ IssuePublisher::IssuePublisher(AccountBridge *helper)
         const auto link = Issues::link(issue, relay);
         const auto event = issue.raw.toVariantMap();
         cancel();
-        emit published(event);
+        emit published(event, relay);
         emit sent(link);
     });
     connect(publisher, &Publisher::finished, this, [this](const QString &id, bool ok) {
