@@ -692,17 +692,19 @@ private:
             const auto &audio = *job->audio;
             // Sequence numbers are local to each rendition. Fetch the shorter
             // timeline first and let packet timestamps control interleaving.
-            job->fetchingAudio = !audio.done() && (video.done() ||
-                (audio.readingList() && !audio.live) ||
-                (!audio.readingList() && video.readingList()) ||
-                (audio.readingList() == video.readingList() &&
-                 (audio.elapsedMs < video.elapsedMs ||
-                  (audio.elapsedMs == video.elapsedMs && !job->fetchingAudio))));
+            if (audio.done()) job->fetchingAudio = false;
+            else if (video.done() || audio.needsManifest()) job->fetchingAudio = true;
+            else if (audio.readingList() && video.readingList())
+                job->fetchingAudio = audio.refresh < video.refresh;
+            else if (audio.readingList() != video.readingList())
+                job->fetchingAudio = video.readingList();
+            else job->fetchingAudio = audio.elapsedMs == video.elapsedMs
+                ? !job->fetchingAudio : audio.elapsedMs < video.elapsedMs;
         }
         const auto &cursor = job->track();
         job->redirects = 0;
         const auto next = cursor.readingList() ? cursor.playlist : cursor.part().url;
-        QTimer::singleShot(cursor.readingList() ? cursor.delayMs : 0, job, [this, job, next] {
+        QTimer::singleShot(cursor.readingList() ? int(cursor.refresh.remainingTime()) : 0, job, [this, job, next] {
             if (!job->failed && !job->tokens.isEmpty()) lookup(job, next);
         });
     }

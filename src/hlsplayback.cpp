@@ -39,7 +39,7 @@ bool fragment(QByteArrayView data, bool init) {
 QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     const auto list = parse(manifest, base);
     if (!list.error.isEmpty()) return list.error;
-    delayMs = 0;
+    refresh = QDeadlineTimer();
     if (!list.variant.isEmpty()) {
         if (started || ++depth > 3 || list.variant == base) return tr("Invalid video playlist");
         if (!list.audio.isEmpty()) {
@@ -79,7 +79,7 @@ QString Playback::load(const QByteArray &manifest, const QUrl &base) {
     total = queue.size();
     if (queue.isEmpty() && !ended && ++unchanged > 8) return tr("Live stream stopped updating");
     if (!queue.isEmpty()) unchanged = 0;
-    if (!ended) delayMs = qBound(1000, list.targetSeconds * 500, 10000);
+    if (!ended) refresh.setRemainingTime(qBound(1000, list.targetSeconds * 500, 10000));
     return {};
 }
 

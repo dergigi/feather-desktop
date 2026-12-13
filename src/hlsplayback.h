@@ -1,6 +1,7 @@
 #pragma once
 
 #include "hls.h"
+#include <QDeadlineTimer>
 
 // Worker-local cursor. A playlist is control data only. The decoder sees
 // complete media segments, never a manifest or its network locations.
@@ -18,7 +19,8 @@ public:
     bool soundtrack = false;
     qint64 elapsedMs = 0;
     bool done() const { return readingList() && ended; }
-    int delayMs = 0;
+    QDeadlineTimer refresh;
+    bool needsManifest() const { return !started; }
     int total = 0;
     int remaining() const { return queue.size(); }
 private:
