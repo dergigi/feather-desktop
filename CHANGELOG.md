@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-13
+
+### Changed
+
+- You can set up offline translation with Python 3, `venv` and `pip`. Feather no longer requires `uv` or `curl`. When a language is missing, Feather asks before downloading the models and leaves the translator itself alone.
+
 ## [0.137.1] - 2026-12-13
 
 ### Fixed
@@ -1562,7 +1568,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.138.0...HEAD
+[0.138.0]: https://github.com/dergigi/feather-desktop/compare/v0.137.1...v0.138.0
 [0.137.1]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...v0.137.1
 [0.137.0]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/dergigi/feather-desktop/compare/v0.135.1...v0.136.0
