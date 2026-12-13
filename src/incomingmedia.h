@@ -14,6 +14,7 @@ public:
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE bool pasteShared();
+    Q_INVOKABLE void chooseProfileApp(const QString &key);
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
 
 public slots:

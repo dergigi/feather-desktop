@@ -1,4 +1,7 @@
 #include "incomingmedia.h"
+#include "nostr.h"
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDir>
@@ -33,6 +36,21 @@ bool IncomingMedia::forward(const QStringList &files, const QString &link) {
         qWarning("Feather could not confirm the handoff. Check the open window.");
     }
     return true;
+}
+
+// A normal scheme launch can route straight back to Feather. Ask the
+// desktop for an application chooser when leaving a profile explicitly.
+void IncomingMedia::chooseProfileApp(const QString &key) {
+    if (!Nostr::isId(key)) return;
+    auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
+        "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI");
+    call << QString() << "nostr:" + Nostr::encode(key, true) << QVariantMap{{"ask", true}};
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 5000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        QDBusPendingReply<QDBusObjectPath> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) emit rejected(tr("Could not open the app chooser. Copy the profile link instead."));
+    });
 }
 
 // The reader accepts public pointers. In a text editor, ordinary paste

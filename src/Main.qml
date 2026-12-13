@@ -1275,8 +1275,7 @@ ApplicationWindow {
                         }
                         IconButton {
                             glyph: "external"; hint: qsTr("Open in another Nostr app")
-                            onClicked: if (!Qt.openUrlExternally("nostr:" + backend.npub(backend.target)))
-                                win.notify(qsTr("No app could open this profile"))
+                            onClicked: incomingMedia.chooseProfileApp(backend.target)
                         }
                         IconButton {
                             glyph: "link"; hint: qsTr("Copy share link")
