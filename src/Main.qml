@@ -759,7 +759,7 @@ ApplicationWindow {
         }
     }
     readonly property var actionPost: socialNote(current)
-    component ActionKey: Shortcut { enabled: win.picked && win.canAct(win.actionPost) }
+    component ActionKey: Shortcut { autoRepeat: false; enabled: win.picked && win.canAct(win.actionPost) }
     readonly property var replyTarget: focusedCell?.post?.selectionRow || actionPost
     NoteKey {
         sequence: "R"
@@ -771,7 +771,8 @@ ApplicationWindow {
         enabled: win.picked && win.canAct(win.replyTarget)
         onActivated: account.quote(win.replyTarget)
     }
-    ActionKey { sequence: "T"; onActivated: account.repost(actionPost) }
+    ActionKey { sequence: "T"; onActivated: account.quickRepost(actionPost) }
+    ActionKey { sequence: "Ctrl+Shift+T"; onActivated: account.repost(actionPost) }
     readonly property bool canHoldDelete: picked && canDelete(current) && !account.busy
     Connections {
         target: deleteKey
@@ -829,7 +830,8 @@ ApplicationWindow {
     RelayKey { sequence: "Alt+Y"; autoRepeat: false; onActivated: win.openDetails.copySelectedRelay() }
     ActionKey { sequence: "D"; onActivated: tile || current.zap ? engagement.show(actionPost, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(actionPost, "") }
-    ActionKey { sequence: "V"; onActivated: account.react(actionPost) }
+    ActionKey { sequence: "V"; onActivated: account.quickReaction(actionPost) }
+    ActionKey { sequence: "Ctrl+Shift+V"; onActivated: account.react(actionPost) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
     ActionKey { sequence: "Z"; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
@@ -1084,7 +1086,13 @@ ApplicationWindow {
         required property var note
         required property string category
         required property string label
-        readonly property string value: String(category === "zaps" ? note.zapSats || "" : note[category] || "")
+        readonly property string value: {
+            if (category === "zaps") return String(note.zapSats || "")
+            let count = note[category] || 0
+            if (category === "reposts")
+                count += Number(account.repostPreview(note)) - Number(!!note.ownRepost)
+            return count > 0 ? String(count) : ""
+        }
         visible: !!value && !(category === "reactions" && value === "1" && account.reactionPreview(note).ownReaction)
         text: value
         Layout.preferredWidth: Math.min(implicitWidth, category === "zaps" ? 90 : 42)
@@ -3081,9 +3089,32 @@ ApplicationWindow {
                                     pending: !!progress || !!barActions.post.pendingRepost
                                     publishing: !!barActions.post.publishingRepost
                                     glyph: "repost"
-                                    selected: !!barActions.post.ownRepost
-                                    hint: selected ? qsTr("Undo repost") : qsTr("Repost")
-                                    onClicked: account.repost(barActions.post)
+                                    id: repostButton
+                                    readonly property string targetId: barActions.post.id || ""
+                                    selected: account.repostPreview(barActions.post)
+                                    hint: (selected ? qsTr("Undo repost") : qsTr("Repost")) + " (T) · " + qsTr("Hold to quote")
+                                    onClicked: account.quickRepost(barActions.post)
+                                    onPressAndHold: account.quote(barActions.post)
+                                    onTargetIdChanged: { turn.stop(); contentItem.rotation = 0 }
+                                    Connections {
+                                        target: account
+                                        function onRepostChanged(id) {
+                                            if (win.animate && id === repostButton.targetId) turn.restart()
+                                        }
+                                    }
+                                    SequentialAnimation {
+                                        id: turn
+                                        NumberAnimation {
+                                            target: repostButton.contentItem; property: "rotation"
+                                            from: 0; to: 378; duration: 280
+                                            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
+                                        }
+                                        NumberAnimation {
+                                            target: repostButton.contentItem; property: "rotation"
+                                            to: 360; duration: 100
+                                            easing.type: Easing.BezierSpline; easing.bezierCurve: [0.4, 0, 0.2, 1, 1, 1]
+                                        }
+                                    }
                                 }
                                 ActivityCount { note: barActions.post; category: "reposts"; label: qsTr("Reposts") }
                                 Item { Layout.fillWidth: true }
@@ -3108,10 +3139,10 @@ ApplicationWindow {
                                     publishing: !!barActions.post.publishingReaction
                                     glyph: "heart"
                                     selected: !!feedReaction.note.ownReaction
-                                    hint: selected ? qsTr("Undo reaction") : qsTr("React")
+                                    hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
                                     icon.source: selected ? "" : "qrc:/icons/heart.svg"
-                                    onClicked: account.react(barActions.post)
-                                    onPressAndHold: account.react(barActions.post, true)
+                                    onClicked: account.quickReaction(barActions.post)
+                                    onPressAndHold: account.react(barActions.post)
                                     OwnReaction {
                                         id: feedReaction
                                         anchors.centerIn: parent
@@ -3436,7 +3467,9 @@ ApplicationWindow {
                         ["Alt+A", qsTr("Open the client shown in details")],
                         ["Alt+Y", qsTr("Copy selected relay address")],
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
-                        ["V / Z", qsTr("React / zap")],
+                        ["V", qsTr("React with 🧡 / remove latest reaction")],
+                        ["Ctrl+⇧ V / T", qsTr("Review reaction / repost")],
+                        ["Z", qsTr("Zap")],
                         ["Alt+S", qsTr("Select a zap recipient")],
                         ["⇧ V", qsTr("Search emoji")],
                         ["Menu", qsTr("Post actions")],
@@ -3493,7 +3526,8 @@ ApplicationWindow {
         }
         onAction: (command, row) => {
             if (command === "zap") account.zap(row)
-            else if (command === "react" || command === "emoji") account.react(row, command === "emoji")
+            else if (command === "react") { gallery.reveal(); account.quickReaction(row) }
+            else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
             else if (command === "profile") { close(); win.go("profile", row.author) }
             else {
                 win.rememberPhoto(row.id, gallery.current)

@@ -10,7 +10,7 @@ Item {
     Connections {
         target: reaction.session
         function onReactionAdded(id) {
-            if (id === reaction.targetId) pop.restart()
+            if (id === reaction.targetId && Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion) pop.restart()
         }
     }
     SequentialAnimation on scale {
