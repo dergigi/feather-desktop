@@ -7,6 +7,7 @@ DropArea {
     required property color blue
     required property color panel
     required property bool allowUpload
+    required property bool acceptPixels
     property bool localDrag: false
     property bool attachOnly: false
     readonly property bool offerUpload: localDrag && allowUpload && backend.uploadOnPick
@@ -16,16 +17,25 @@ DropArea {
             && localTarget.contains(localTarget.mapFromItem(zone, event.x, event.y)))
     }
     signal uploadRequested(var files)
+    signal imageDropped(var image, bool upload)
+    function pixelFormat(event) {
+        if (!acceptPixels || event.hasUrls) return ""
+        if (event.formats.includes("image/png")) return "image/png"
+        return event.formats.includes("image/jpeg") ? "image/jpeg" : ""
+    }
 
     onEntered: event => {
-        event.accepted = event.hasUrls
-        localDrag = event.hasUrls && event.urls.every(url => String(url).startsWith("file:"))
+        event.accepted = event.hasUrls || !!pixelFormat(event)
+        localDrag = event.hasUrls ? event.urls.every(url => String(url).startsWith("file:")) : event.accepted
         attachOnly = privateDrop(event)
     }
     onPositionChanged: event => attachOnly = privateDrop(event)
     onDropped: event => {
-        if (automatic && !privateDrop(event)
-                && event.urls.every(url => String(url).startsWith("file:"))) {
+        const format = pixelFormat(event)
+        const upload = automatic && !privateDrop(event)
+        if (format) {
+            imageDropped({format, bytes: event.getDataAsArrayBuffer(format)}, upload)
+        } else if (upload && event.hasUrls && event.urls.every(url => String(url).startsWith("file:"))) {
             const files = attachmentPicker.files(incomingMedia.localFiles(event.urls))
             if (files.length) uploadRequested(files)
         } else incomingMedia.receive(event.urls)

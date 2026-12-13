@@ -11,7 +11,7 @@ Item {
     required property color panel
     signal notice(string message)
     signal openLink(string raw, var pointer)
-    signal imageRequested()
+    signal imageRequested(var image, bool upload)
     signal composeRequested(var files, bool upload)
     property var waiting: []
     property string pendingLink: ""
@@ -83,7 +83,7 @@ Item {
         function onImagePasted() {
             if (inbox.session.editing) inbox.session.pasteImage()
             else if (inbox.canCompose && inbox.session.pubkey && !inbox.session.busy)
-                inbox.imageRequested()
+                inbox.imageRequested(null, backend.uploadOnPick)
         }
         function onReceived(urls) {
             inbox.activate()
@@ -96,7 +96,9 @@ Item {
         enabled: inbox.acceptsDrops
         panel: inbox.panel
         blue: inbox.blue
-        allowUpload: inbox.canCompose && !inbox.session.busy && !!inbox.session.pubkey
+        acceptPixels: inbox.canCompose && !inbox.session.busy && !!inbox.session.pubkey
+        allowUpload: acceptPixels
+        onImageDropped: (image, upload) => inbox.imageRequested(image, upload)
         onUploadRequested: files => inbox.composeRequested(files, true)
     }
 }

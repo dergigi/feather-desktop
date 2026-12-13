@@ -152,12 +152,12 @@ Item {
     property int pasting: 0
     property int privatePastes: 0
     onCancellingChanged: if (cancelling) privatePastes = pasting
-    function pasteImage() {
+    function pasteImage(image = null, upload = backend.uploadOnPick) {
         if (!draftRequest || cancelling) return
         if (pasting >= 2) { warning(qsTr("Wait for the picture to load.")); return }
         if (ready && attachments.length + pasting >= fileLimit) { warning(limitMessage); return }
         ++pasting
-        attachmentPicker.pasteImage(draftRequest, account, target, backend.uploadOnPick)
+        attachmentPicker.pasteImage(draftRequest, account, target, upload && backend.uploadOnPick, image || {clipboard: true})
     }
     function openDraft(key, id, selected = "", person = {}, reference = "") {
         pasting = privatePastes = 0
@@ -439,7 +439,7 @@ Item {
             --self.pasting
             const approved = upload && !self.privatePastes
             if (self.privatePastes) --self.privatePastes
-            if (!url.toString()) { self.warning(qsTr("Could not paste this picture.")); return }
+            if (!url.toString()) { self.warning(qsTr("Could not add this picture.")); return }
             self.receive(attachmentPicker.files([url]), approved)
         }
         function onSelected(files, upload) { self.add(files, upload) }
@@ -499,7 +499,9 @@ Item {
                 enabled: self.canWrite
                 blue: self.blue
                 panel: self.surface
+                acceptPixels: !self.cancelling
                 allowUpload: self.canSave && !self.cancelling
+                onImageDropped: (image, upload) => self.pasteImage(image, upload)
                 onUploadRequested: files => self.add(files, true)
             }
             GridLayout {

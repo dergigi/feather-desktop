@@ -10,7 +10,9 @@
 #include <QStringTokenizer>
 #include <QUrl>
 
+#include <QBuffer>
 #include <QClipboard>
+#include <QImageReader>
 #include <QGuiApplication>
 #include <QImageWriter>
 #include <QMimeData>
@@ -361,20 +363,44 @@ void AttachmentPicker::handleResponse(uint response, const QVariantMap &results)
     else emit selected(list, uploadSelection);
 }
 
-void AttachmentPicker::pasteImage(uint request, const QString &account, const QString &target, bool upload) {
+void AttachmentPicker::pasteImage(uint request, const QString &account, const QString &target, bool upload, const QVariantMap &drop) {
     const auto path = draftPath(account, target);
-    const auto *clipboard = QGuiApplication::clipboard();
-    const auto *data = clipboard->mimeData();
-    // Wayland screenshot tools can offer only the raw PNG MIME type.
-    const auto image = data && data->hasFormat("image/png")
-        ? QImage::fromData(data->data("image/png"), "PNG") : clipboard->image();
-    if (path.isEmpty() || image.isNull() || image.sizeInBytes() > 128 * 1024 * 1024) {
-        // Keep completions in paste order. A failed paste must never consume
-        // the private slot of an earlier screenshot still being encoded.
-        QMetaObject::invokeMethod(storage, [this, request] { emit imageReady(request, {}, false); });
-        return;
+    // Copy bytes while the drag or clipboard offer is alive. Decode on the
+    // storage thread so a second image cannot finish ahead of the first.
+    QByteArray bytes, format;
+    QImage pixels;
+    if (!drop.value("clipboard").toBool()) {
+        const auto mime = drop.value("format").toString();
+        if (mime == "image/png") format = "png";
+        else if (mime == "image/jpeg") format = "jpeg";
+        bytes = drop.value("bytes").toByteArray();
+    } else {
+        const auto *clipboard = QGuiApplication::clipboard();
+        const auto *data = clipboard->mimeData();
+        if (data && data->hasFormat("image/png")) {
+            format = "png";
+            bytes = data->data("image/png");
+        } else pixels = clipboard->image();
     }
-    QMetaObject::invokeMethod(storage, [this, image, path, request, upload] {
+    constexpr qint64 limit = 128 * 1024 * 1024;
+    if (bytes.size() > limit) bytes.clear();
+    QMetaObject::invokeMethod(storage, [this, pixels, bytes, format, path, request, upload] {
+        QImage image = pixels;
+        if (!format.isEmpty() && !bytes.isEmpty()) {
+            QBuffer buffer;
+            buffer.setData(bytes);
+            buffer.open(QIODevice::ReadOnly);
+            QImageReader reader(&buffer, format);
+            reader.setAutoDetectImageFormat(false);
+            reader.setAutoTransform(true);
+            const auto size = reader.size();
+            if (!size.isEmpty() && qint64(size.width()) * size.height() <= limit / 4)
+                image = reader.read();
+        }
+        if (path.isEmpty() || image.isNull() || image.sizeInBytes() > limit) {
+            emit imageReady(request, {}, false);
+            return;
+        }
         const QString folder = path + ".media";
         QTemporaryFile file(folder + "/Screenshot-XXXXXX.png");
         if (!QDir().mkpath(folder) || QFileInfo(folder).isSymLink()

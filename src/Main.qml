@@ -697,9 +697,9 @@ ApplicationWindow {
         // Reader overlays can yield immediately. Let the user finish any
         // account action or issue draft before opening a new composer.
         canCompose: available && !account.active && !issueForm.visible
-        onImageRequested: {
+        onImageRequested: (image, upload) => {
             dismissOverlays()
-            account.pasteImage()
+            account.pasteImage(image, upload)
         }
         onComposeRequested: (files, upload) => {
             dismissOverlays()
