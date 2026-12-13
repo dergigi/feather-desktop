@@ -11,7 +11,8 @@
 
 namespace {
 constexpr int batch = 256;
-constexpr int perEvent = 12;
+// Leave room for inboxes and reader observations alongside write receipts.
+constexpr int perEvent = 24;
 
 QString source(const QUrl &url) {
     return RelayPlan::canonical(url).toString(QUrl::FullyEncoded);
@@ -62,8 +63,9 @@ QStringList EventRelays::value(const QString &id) const {
     QStringList result;
     if (db.isOpen()) {
         QSqlQuery query(db);
-        query.prepare("SELECT relay FROM sources WHERE event=? ORDER BY seq DESC LIMIT 12");
+        query.prepare("SELECT relay FROM sources WHERE event=? ORDER BY seq DESC LIMIT ?");
         query.addBindValue(id);
+        query.addBindValue(perEvent);
         if (!query.exec()) return {};
         while (query.next()) {
             const auto url = source(QUrl(query.value(0).toString(), QUrl::StrictMode));
@@ -101,12 +103,13 @@ bool EventRelays::flush() {
     if (!db.transaction()) return false;
     QSqlQuery insert(db);
     insert.prepare("INSERT OR IGNORE INTO sources(event,relay) SELECT ?,? "
-                   "WHERE (SELECT COUNT(*) FROM sources WHERE event=?) < 12");
+                   "WHERE (SELECT COUNT(*) FROM sources WHERE event=?) < ?");
     int added = 0;
     for (const auto &record : records) {
         insert.bindValue(0, record.first);
         insert.bindValue(1, record.second);
         insert.bindValue(2, record.first);
+        insert.bindValue(3, perEvent);
         if (!insert.exec()) {
             db.rollback();
             return false;

@@ -28,7 +28,7 @@ Column {
 
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
-    readonly property var relays: (note.relays || []).slice(0, 12)
+    readonly property var relays: note.relays || []
     readonly property string client: (note.client || "").trim().slice(0, 128)
     readonly property int perPage: 6
     property int page: 0
