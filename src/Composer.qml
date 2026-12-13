@@ -102,7 +102,7 @@ Item {
                 tile.linked ? tile.source !== media[i].source : tile !== media[i]))
             media = orderedMedia
     }
-    property var incoming: []
+    property int checkingFiles: 0
     property bool pickWhenReady: false
     property var progress: ({})
     readonly property int percent: progress.percent ?? -1
@@ -170,7 +170,7 @@ Item {
         attachmentPicker.pasteImage(draftRequest, account, target, upload && backend.uploadOnPick, image)
     }
     function openDraft(key, id, selected = "", person = {}, reference = "") {
-        pasting = privatePastes = 0
+        checkingFiles = pasting = privatePastes = 0
         picked = []
         preview.index = 0
         completed = false
@@ -188,14 +188,13 @@ Item {
     }
     function finish(sent) {
         batch = []
-        incoming = []
         picked = []
         pickWhenReady = false
         attachmentPicker.cancel()
         if (sent) attachmentPicker.save(account, target, {})
         else save()
         if (target) attachmentPicker.cleanImages(account, target)
-        pasting = privatePastes = 0
+        checkingFiles = pasting = privatePastes = 0
         completed = false
         ready = false
         draftRequest = 0
@@ -209,17 +208,23 @@ Item {
         gifPicker.close()
         preview.close()
     }
-    // Draft restoration runs on a worker. Append only after its text, mentions
-    // and saved attachments are back, even for an already open reply.
+    // File inspection and draft restoration share a worker. Results
+    // arrive in order, and only the draft that requested them can add them.
     function receive(files, upload = false) {
-        if (busy && !uploadingDraft) return
-        if (ready) { add(files, upload); return }
-        const pending = incoming.slice()
-        for (const file of files)
-            if (!pending.some(item => item.source === file.source)) pending.push(file)
-        if (pending.length > incomingMedia.maxFiles) { warning(qsTr("Queue at most %1 files.").arg(incomingMedia.maxFiles)); return }
-        incoming = pending
-        if (upload) queuePicked(files)
+        if (!draftRequest || cancelling || (busy && !uploadingDraft) || !files.length) return
+        if (checkingFiles + files.length > incomingMedia.maxFiles) {
+            warning(qsTr("Queue at most %1 files.").arg(incomingMedia.maxFiles))
+            return
+        }
+        checkingFiles += files.length
+        ++pasting
+        attachmentPicker.inspectFiles(draftRequest, files, upload && backend.uploadOnPick)
+    }
+    function finishPaste(upload) {
+        --pasting
+        const approved = upload && !privatePastes
+        if (privatePastes) --privatePastes
+        return approved
     }
     function queuePicked(files) {
         const approved = new Set(picked)
@@ -443,11 +448,6 @@ Item {
             mentions.editedAt = -1
             field.cursorPosition = Math.max(0, field.length - (draft.tailLength || 0))
             field.forceActiveFocus()
-            if (self.incoming.length) {
-                if (!self.add(self.incoming)) self.picked = []
-                self.incoming = []
-                if (self.picked.length) self.uploadPicked()
-            }
             if (self.pickWhenReady) {
                 self.pickWhenReady = false
                 attachmentPicker.open(self.picture, backend.uploadOnPick)
@@ -455,13 +455,18 @@ Item {
         }
         function onImageReady(request, url, upload) {
             if (request !== self.draftRequest) return
-            --self.pasting
-            const approved = upload && !self.privatePastes
-            if (self.privatePastes) --self.privatePastes
+            const approved = self.finishPaste(upload)
             if (!url.toString()) { self.warning(qsTr("Could not add this picture.")); return }
-            self.receive(attachmentPicker.files([url]), approved)
+            self.add(attachmentPicker.files([url]), approved)
         }
-        function onSelected(files, upload) { self.add(files, upload) }
+        function onFilesReady(request, count, files, upload) {
+            if (request !== self.draftRequest) return
+            self.checkingFiles -= count
+            const approved = self.finishPaste(upload)
+            if (!files.length) { self.warning(qsTr("Choose local pictures or videos up to 250 MB each.")); return }
+            self.add(files, approved)
+        }
+        function onSelected(files, upload) { self.receive(files, upload) }
         function onFailed(message) { self.warning(message) }
         function onStorageError(message) { if (self.visible) self.warning(message) }
     }
@@ -521,7 +526,7 @@ Item {
                 acceptPixels: !self.cancelling
                 allowUpload: self.canSave && !self.cancelling
                 onImageDropped: (image, upload) => self.pasteImage(image, upload)
-                onUploadRequested: files => self.add(files, true)
+                onUploadRequested: files => self.receive(files, true)
             }
             GridLayout {
                 anchors.fill: parent

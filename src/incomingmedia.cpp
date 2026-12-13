@@ -10,7 +10,6 @@
 #include <QImage>
 #include <algorithm>
 #include <QFileInfo>
-#include <QSet>
 
 namespace {
 const auto service = QStringLiteral("org.dergigi.Feather.Desktop");
@@ -148,17 +147,13 @@ QList<QUrl> IncomingMedia::localFiles(const QList<QUrl> &urls) {
         emit rejected(tr("Queue at most %1 files.").arg(queueLimit));
         return {};
     }
-    static const QSet<QString> formats = {
-        "jpeg", "jpg", "png", "apng", "gif", "webp", "heic", "heif", "avif",
-        "mp4", "m4v", "mov", "webm", "mkv"
-    };
     QList<QUrl> local;
     for (const auto &url : urls) {
         const auto file = url.toLocalFile();
         const QFileInfo info(file);
         if (!url.isLocalFile() || !url.host().isEmpty() || url.hasQuery() || url.hasFragment()
             || !QDir::isAbsolutePath(file) || file.size() > 4096 || file.contains(QChar::Null)
-            || !formats.contains(info.suffix().toLower()) || info.isSymLink() || !info.isFile()
+            || info.isSymLink() || !info.isFile()
             || !info.isReadable() || !info.size() || info.size() > 250 * 1024 * 1024) {
             emit rejected(tr("Choose local pictures or videos up to 250 MB each."));
             return {};

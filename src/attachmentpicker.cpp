@@ -27,6 +27,11 @@
 #include <QFileInfo>
 #include <QRandomGenerator>
 #include <QStandardPaths>
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace {
 struct PortalFilterRule {
@@ -344,12 +349,56 @@ QVariantList AttachmentPicker::files(const QList<QUrl> &urls) const {
         const QString path = url.toLocalFile();
         if (!QDir::isAbsolutePath(path) || path.size() > 4096) continue;
         const QFileInfo info(path);
-        const bool video = QStringList{"mov", "mp4", "webm", "m4v", "mkv"}.contains(info.suffix().toLower());
-        result.append(QVariantMap{{"source", url.toString(QUrl::FullyEncoded)}, {"name", info.fileName()},
-                                  {"video", video}});
+        result.append(QVariantMap{{"source", url.toString(QUrl::FullyEncoded)}, {"name", info.fileName()}});
         if (result.size() > IncomingMedia::queueLimit) break;
     }
     return result;
+}
+
+// Use the same signatures as Blossom preparation. A file manager may
+// supply a generic name or a suffix that belongs to a different format.
+// The upload worker still validates the complete file before signing.
+static QByteArray mediaHeader(const QString &path) {
+    constexpr qint64 limit = 250 * 1024 * 1024;
+    QFile file(path);
+#ifdef Q_OS_UNIX
+    const int fd = ::open(QFile::encodeName(path), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return {};
+    struct stat status;
+    if (::fstat(fd, &status) || !S_ISREG(status.st_mode) || status.st_size <= 0 || status.st_size > limit
+        || !file.open(fd, QIODevice::ReadOnly | QIODevice::Unbuffered, QFileDevice::AutoCloseHandle)) {
+        ::close(fd);
+        return {};
+    }
+#else
+    const QFileInfo info(path);
+    if (!info.isFile() || info.isSymLink() || info.size() > limit
+        || !file.open(QIODevice::ReadOnly | QIODevice::Unbuffered)) return {};
+#endif
+    return file.read(12);
+}
+
+void AttachmentPicker::inspectFiles(uint request, const QVariantList &files, bool upload) {
+    QMetaObject::invokeMethod(storage, [this, request, files, upload] {
+        QVariantList result;
+        for (const auto &entry : files) {
+            auto item = entry.toMap();
+            const auto header = mediaHeader(QUrl(item.value("source").toString()).toLocalFile());
+            const bool container = header.mid(4, 4) == "ftyp";
+            const auto brand = header.mid(8, 4);
+            const bool image = header.startsWith("\xff\xd8\xff") || header.startsWith("\x89PNG\r\n\x1a\n")
+                || header.startsWith("GIF87a") || header.startsWith("GIF89a")
+                || (header.startsWith("RIFF") && brand == "WEBP")
+                || (container && (brand == "avif" || brand == "heic" || brand == "heix" || brand == "mif1"));
+            if (header.size() < 12 || (!image && !container && !header.startsWith("\x1a\x45\xdf\xa3"))) {
+                emit filesReady(request, files.size(), {}, false);
+                return;
+            }
+            item.insert("video", !image);
+            result.append(item);
+        }
+        emit filesReady(request, files.size(), result, upload);
+    });
 }
 
 void AttachmentPicker::handleResponse(uint response, const QVariantMap &results) {
