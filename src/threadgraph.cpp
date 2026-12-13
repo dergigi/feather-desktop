@@ -18,7 +18,7 @@ bool openGap(const QString &reason) {
 
 Projection build(const QString &selected, const QHash<QString, Event> &cache,
                  const QHash<QString, QString> &parents, const QSet<QString> &hidden,
-                 const QSet<QString> &deleted, int ancestorLimit,
+                 const QSet<QString> &deleted, const QSet<QString> &mutedRows, int ancestorLimit,
                  const QStringList &expanded, int focus) {
     Projection out;
     auto &rows = out.rows;
@@ -29,6 +29,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     };
     const auto gap = [&](const QString &id, const Event *child = nullptr) -> QString {
         if (deleted.contains(id)) return "deleted";
+        if (mutedRows.contains(id)) return "muted";
         if (hidden.contains(id)) return "hidden";
         if (const auto *event = lookup(id))
             return Content::displayable(*event) ? QString{} : QStringLiteral("unsupported");
@@ -44,7 +45,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     };
     const auto *note = lookup(selected);
     const auto reason = gap(selected);
-    if (!reason.isEmpty() && reason != "deleted") {
+    if (!reason.isEmpty() && reason != "deleted" && reason != "muted") {
         rows.append(Row{selected, reason});
         if (reason == "missing") discover(selected);
         return out;
@@ -61,13 +62,15 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             chain.append(cursor);
             const auto id = parents.value(cursor->id);
             if (id.isEmpty() || used.contains(id)) return {};
+            if (mutedRows.contains(id) && parents.value(id) == selected && used.contains(selected)) return {};
             if (seen.contains(id)) return {"cycle:" + cursor->id, "cycle"};
-            if (chain.size() > ancestorLimit && !deleted.contains(id) && !hidden.contains(id)) {
+            const auto why = gap(id, cursor);
+            if (!why.isEmpty() && why != "muted" && why != "missing") return {id, why};
+            if (chain.size() > ancestorLimit) {
                 if (ancestorLimit == 255) return {};
                 return {"earlier:" + cursor->id, "earlier"};
             }
-            const auto why = gap(id, cursor);
-            if (!why.isEmpty()) return {id, why};
+            if (why == "missing") return {id, why};
             cursor = lookup(id);
         }
     };
@@ -84,9 +87,10 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     if (!boundary.id.isEmpty()) append(boundary, false);
     bool connect = openGap(boundary.gap);
     for (auto i = chain.crbegin(); i != chain.crend(); ++i) {
-        append({(*i)->id, {}}, connect);
+        append({(*i)->id, gap((*i)->id)}, connect);
         connect = true;
     }
+    if (reason == "muted") return out;
     const int firstReply = rows.size();
     QHash<QString, QList<const Event *>> children;
     QList<const Event *> orphans;
@@ -126,7 +130,7 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
             continuation = continuation && note && next->author == note->author;
             if (rows.size() - start >= std::max(extended, continuation ? 24 : 3)) break;
             const auto why = gap(next->id);
-            const bool connected = why.isEmpty() || why == "deleted";
+            const bool connected = why.isEmpty() || why == "deleted" || why == "muted";
             append({next->id, why}, join && connected);
             if (!connected) break;
             if (opened.contains(next->id)) extended = rows.size() - start + 3;
@@ -167,7 +171,14 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
     }
     for (auto child : direct) {
         if (rows.size() >= MaxRows) break;
-        if (!used.contains(child->id)) branch(branch, child, false, 0);
+        if (!used.contains(child->id) && !mutedRows.contains(child->id)) branch(branch, child, false, 0);
+    }
+    // A direct muted reply stands alone, even if it had been expanded before muting.
+    for (auto child : direct) {
+        if (rows.size() >= MaxRows) break;
+        if (used.contains(child->id) || !mutedRows.contains(child->id)) continue;
+        append({child->id, "muted"}, false);
+        rows.last().mutedSection = true;
     }
 
     QSet<QString> replies;

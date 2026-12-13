@@ -3,6 +3,7 @@
 #include "threadgraph.h"
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <algorithm>
 
 namespace {
 constexpr int lookupTimeout = 12000;
@@ -36,16 +37,48 @@ void Reader::expandThread(QString id) {
     update();
 }
 
+// Muted authors skip the ordinary word filter. Use the same check before
+// offering a cached copy, including replies restored from activity history.
+bool Reader::matchesWord(const Nostr::Event &event, const QSet<QString> &words) {
+    if (words.isEmpty()) return false;
+    if (mutedText.contains(event.id)) return mutedText.value(event.id);
+    const auto body = event.text.toLower();
+    QString title;
+    for (const auto &entry : event.raw["tags"].toArray()) {
+        const auto tag = entry.toArray();
+        if (tag.at(0) == "title" || (event.kind == 1621 && tag.at(0) == "subject")) {
+            title = tag.at(1).toString().toLower();
+            break;
+        }
+    }
+    const bool match = std::any_of(words.cbegin(), words.cend(), [&](const QString &phrase) {
+        return body.contains(phrase) || title.contains(phrase);
+    });
+    if (cache.contains(event.id)) mutedText.insert(event.id, match);
+    return match;
+}
+
 QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
-                              const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted,
+                              const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                               QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                               RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) {
     const auto selected = versions.value(target, target);
-    if (!Nostr::isId(target) && selected != target) filters.insert("address", addressRequest(target));
+    if (!Nostr::isId(target) && selected != target && !muted.contains(target.section(':', 1, 1)))
+        filters.insert("address", addressRequest(target));
+    QSet<QString> mutedRows;
+    const auto timestamp = QDateTime::currentSecsSinceEpoch();
+    for (const auto &id : hidden) {
+        const auto event = view.constFind(id);
+        if (event == view.cend() || deleted.contains(id) || !muted.contains(event->author)
+            || (!sensitive && event->sensitive) || (event->expires && event->expires <= timestamp)
+            || Content::collection(event->kind) || !Content::displayable(*event)) continue;
+        mutedRows.insert(id);
+    }
     const auto &state = visits[target];
-    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted,
+    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows,
                                                 state.depth, state.branches, focus);
     QStringList members, missing;
+    bool firstMuted = true;
     gapActions.clear();
     for (const auto &row : projection.rows) {
         const auto &id = row.id;
@@ -67,12 +100,28 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
                 const auto pointer = Nostr::isId(id) ? Nostr::encode(id, false) : Nostr::encodeAddress(id, true);
                 if (!pointer.isEmpty()) data["externalUrl"] = "https://njump.me/" + pointer;
             }
-            if (row.gap == "deleted") {
+            if (row.gap == "muted") {
+                members << id;
+                if (row.mutedSection) {
+                    data["mutedSection"] = true;
+                    data["mutedStart"] = firstMuted;
+                    firstMuted = false;
+                }
+            }
+            if (row.gap == "deleted" || row.gap == "muted") {
                 const auto original = view.constFind(id);
                 if (original != view.cend() && Content::readable(original->kind) && !Content::collection(original->kind)
-                    && !muted.contains(original->author) && !mutedText.value(id) && (sensitive || !original->sensitive)
-                    && (!original->expires || original->expires > QDateTime::currentSecsSinceEpoch()))
-                    data["deletedText"] = original->text;
+                    && (row.gap == "muted" || !muted.contains(original->author)) && (sensitive || !original->sensitive)
+                    && (!original->expires || original->expires > timestamp) && !original->text.trimmed().isEmpty()
+                    && !matchesWord(*original, words)) {
+                    if (original->expires) data["expires"] = original->expires;
+                    if (row.gap == "deleted") data["deletedText"] = original->text;
+                    else {
+                        data["mutedAuthor"] = original->author;
+                        data["mutedName"] = identity(original->author).value("name");
+                        data["mutedText"] = original->text;
+                    }
+                }
             }
         }
         attributes.insert(id, data);
@@ -135,7 +184,7 @@ QString Reader::projectThread(const ActivityStore::Events &view, const QHash<QSt
         children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {"#E", roots}, {"limit", 128}});
     }
     const auto address = scope.address.isEmpty() ? scope.rootAddress : scope.address;
-    if (!address.isEmpty() && !hidden.contains(selected)) {
+    if (!address.isEmpty() && !hidden.contains(selected) && !muted.contains(address.section(':', 1, 1))) {
         for (const auto &key : {"#a", "#A"})
             children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {key, QJsonArray{address}}, {"limit", 160}});
     }
