@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.124.2] - 2026-12-13
+
+### Fixed
+
+- Incoming posts no longer rebuild the whole column. Feather keeps the selected note in place and lets you keep scrolling as updates arrive.
+- Fixed a loop that repeatedly loaded and discarded a note just outside the window.
+- Opening a reply’s parent now carries its relay hint into the thread lookup. This also works for articles.
+
 ## [0.124.1] - 2026-12-13
 
 ### Fixed
@@ -1385,7 +1393,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...HEAD
+[0.124.2]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...v0.124.2
 [0.124.1]: https://github.com/dergigi/feather-desktop/compare/v0.124.0...v0.124.1
 [0.124.0]: https://github.com/dergigi/feather-desktop/compare/v0.123.0...v0.124.0
 [0.123.0]: https://github.com/dergigi/feather-desktop/compare/v0.122.0...v0.123.0
