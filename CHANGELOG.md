@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-13
+
+### Added
+
+- Play a voice note inside a quote. Feather shows the title, artwork, waveform and duration when the author includes them.
+- Click **1×** to choose a speed or press `Ctrl+Shift+Space` to cycle through eight speeds. Your choice follows you from a podcast to a voice note and back.
+- Linux media controls now show audio artwork. You can change speed there too.
+
+### Changed
+
+- Drag the audio slider to preview a time. Playback jumps when you let go.
+- Recordings longer than an hour show hours, minutes and seconds.
+
 ## [0.36.0] - 2026-12-13
 
 ### Added
@@ -436,7 +449,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/dergigi/feather-desktop/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/dergigi/feather-desktop/compare/v0.35.0...v0.36.0
 [0.35.0]: https://github.com/dergigi/feather-desktop/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/dergigi/feather-desktop/compare/v0.33.0...v0.34.0

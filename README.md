@@ -163,11 +163,15 @@ Fullscreen and unmuted videos stay available in Linux media controls when you sw
 
 Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save or copy a video. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder. Stay in fullscreen until the copy finishes.
 
-## Links and podcasts
+## Voice notes, links and podcasts
 
 Feather shows [a preview](docs/previews.png) where a link sits on its own line or ends a paragraph. If the site doesn’t supply a preview, the link stays clickable.
 
-Press `Ctrl+2` for podcasts and `Ctrl+Space` to play or pause an episode. Switch feeds and the player follows you. Click the title to return to the post. The arrows skip back 10 seconds or ahead 30. Linux media controls can also pause and resume playback.
+Press `9` for [voice notes](docs/voice-note.png) or `Ctrl+2` for podcasts. Press `Ctrl+Space` to play or pause. You can play a quoted voice note right inside the post. When the author includes a waveform or duration, Feather shows it before you download the recording.
+
+Click **1×** to pick a speed or press `Ctrl+Shift+Space` to cycle from 0.75× to 3×. You can choose a speed before you press play. Voice notes and podcasts share that speed until you quit or sign out.
+
+Switch feeds and the player follows you. Click the title to return to the post. The arrows skip back 10 seconds or ahead 30. Linux media controls can also pause, resume and change speed. Other apps on the session bus can see the track title, artist and a temporary copy of the artwork.
 
 Automatic previews are on by default. Sites you scroll past can see your IP address. YouTube supplies video details. For podcasts, Feather can send public identifiers to Fountain and lookup.wherever.audio and read the show’s RSS feed. Turn off **Load link and podcast previews** in Settings to skip those requests. This setting stays on your device.
 
@@ -286,6 +290,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Ctrl+8` / `Ctrl+9` | Attestations / recipes |
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `S` | In the gallery, change photo, zoom or save the original |
+| `Ctrl+Shift+Space` | Cycle audio speed |
 | `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
 | `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |
