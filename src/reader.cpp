@@ -1,4 +1,6 @@
 #include "reader.h"
+#include "engagement.h"
+#include "reactionchoices.h"
 #include "content.h"
 #include "polls.h"
 
@@ -87,6 +89,10 @@ bool newer(const Nostr::Event &a, const Nostr::Event &b) {
 }
 
 Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
+    verifier = new ZapVerifier(this);
+    connect(verifier, &ZapVerifier::changed, this, [this] {
+        if (!batch->isActive()) batch->start(65);
+    });
     flush = new QTimer(this);
     flush->setSingleShot(true);
     connect(flush, &QTimer::timeout, this, &Reader::save);
@@ -109,6 +115,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
         reconcile({});
     }
     if (page == "home") ++discoveryPage;
+    expanded.clear();
     mode = page;
     target = argument;
     focus = 0;
@@ -117,7 +124,20 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
     update();
 }
 
+void Reader::inspectNote(QString id) {
+    expanded = cache.contains(id) ? id : QString();
+    if (!account.isEmpty()) update();
+}
+
+void Reader::foreground(bool enabled) {
+    active = enabled;
+    if (!enabled) verifier->pause();
+    else if (!account.isEmpty() && !batch->isActive()) batch->start(250);
+}
+
 void Reader::stop() {
+    expanded.clear();
+    verifier->reset();
     batch->stop();
     for (auto *socket : std::as_const(sockets)) {
         socket->disconnect(this);
@@ -490,7 +510,8 @@ void Reader::update() {
     following = {account};
     QHash<QString, QList<Nostr::Event>> replies;
     QSet<QString> hidden;
-    QHash<QString, QList<const Nostr::Event *>> engagement;
+    QHash<QString, Engagement::Events> engagement;
+    Engagement::Events myReactions;
     for (const auto &deletion : std::as_const(cache)) {
         if (deletion.kind != 5) continue;
         for (const auto &item : deletion.raw["tags"].toArray()) {
@@ -611,6 +632,8 @@ void Reader::update() {
     for (const auto &e : std::as_const(cache)) {
         if (hidden.contains(e.id)) continue;
         if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
+        if (e.kind == 7 && e.author == account) myReactions << &e;
+        if (e.kind == 9735) engagement[e.zap.value("id").toString()].append(&e);
         if (e.kind == 10002 && e.author == account && !relays.isEmpty()) {
             for (const auto &entry : e.raw["tags"].toArray()) {
                 const auto tag = entry.toArray();
@@ -635,6 +658,7 @@ void Reader::update() {
     QHash<QString, QJsonArray> filters;
 
     filters.insert("relays", {QJsonObject{{"kinds", QJsonArray{10002}}, {"authors", QJsonArray{account}}, {"limit", 1}}});
+    filters.insert("my-reactions", {QJsonObject{{"kinds", QJsonArray{7}}, {"authors", QJsonArray{account}}, {"limit", 60}}});
     QJsonArray listFilters;
     for (int kind : {3, 10000, 10015, 30000}) {
         QJsonObject request{{"kinds", QJsonArray{kind}}, {"authors", QJsonArray{account}}, {"limit", 1}};
@@ -1069,46 +1093,34 @@ void Reader::update() {
                 {"name", identity(cited.author)["name"]}, {"text", cited.text.left(440)}});
         }
         item.insert("quotes", previews);
-        item.insert("replies", replies.value(e.id).size());
+        const bool inspect = expanded == e.id;
         const bool nearby = e.zap.isEmpty() && !Content::collection(e.kind) && items.size() >= first && activity.size() < 2 * activityStep;
         if (nearby) activity.append(e.id);
-        QSet<QString> repostAuthors;
-        QSet<QPair<QString, QString>> reactions;
-        auto events = engagement.value(e.id);
-        std::sort(events.begin(), events.end(), [](const auto *a, const auto *b) { return newer(*a, *b); });
-        QStringList repostIds, reactionIds;
-        QString emoji;
-        int repostKind = 0;
-        for (const auto *event : std::as_const(events)) {
-            const bool own = event->author == account;
-            if (nearby) (own ? ownIds : otherIds).append(event->id);
-            if (event->kind == 7) {
-                reactions.insert({event->author, event->text});
-                if (!own) continue;
-                if (reactionIds.isEmpty()) emoji = event->text;
-                if (emoji == event->text) reactionIds.append(event->id);
-            } else {
-                repostAuthors.insert(event->author);
-                if (!own) continue;
-                if (repostIds.isEmpty()) repostKind = event->kind;
-                repostIds.append(event->id);
-            }
+        const auto events = engagement.value(e.id);
+        if (nearby || inspect) {
+            for (const auto *event : events) (event->author == account ? ownIds : otherIds).append(event->id);
         }
-        item.insert("reactions", reactions.size());
-        item.insert("reposts", repostAuthors.size());
-        item.insert("ownRepost", repostIds.value(0));
-        item.insert("ownRepostKind", repostKind);
-        item.insert("ownRepostIds", repostIds);
-        item.insert("ownReaction", reactionIds.value(0));
-        item.insert("ownReactionIds", reactionIds);
-        item.insert("ownEmoji", emoji);
+        const Engagement::Context context{account, verifier, profiles, [this](const QString &key) { return identity(key); }};
+        Engagement::populate(item, e, context, events, replies.value(e.id),
+            active && (expanded.isEmpty() ? nearby : inspect), inspect, people);
         items.append(item);
         if (e.zap.isEmpty() && people.size() < 160 && !people.contains(e.author))
             people.append(e.author);
     }
+    if (!expanded.isEmpty() && cache.contains(expanded)) {
+        QJsonArray detail;
+        for (const auto &kinds : {QJsonArray{1, 1111, 1244}, QJsonArray{6, 16}, QJsonArray{7}, QJsonArray{9735}})
+            detail.append(QJsonObject{{"kinds", kinds}, {"#e", QJsonArray{expanded}}, {"limit", 80}});
+        const auto address = cache.value(expanded).address;
+        if (!address.isEmpty())
+            detail.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {"#a", QJsonArray{address}}, {"limit", 80}});
+        filters.insert("details", detail);
+    }
     if (!activity.isEmpty()) {
         // Keep the signed-in user's activity visible even on busy notes.
         filters.insert("activity", {
+            QJsonObject{{"kinds", QJsonArray{1, 1111, 1244}}, {"#e", activity}, {"limit", 80}},
+            QJsonObject{{"kinds", QJsonArray{9735}}, {"#e", activity}, {"limit", 64}},
             QJsonObject{{"kinds", QJsonArray{5, 6, 7, 16}}, {"#e", activity}, {"limit", 160}},
             QJsonObject{{"kinds", QJsonArray{6, 7, 16}}, {"authors", QJsonArray{account}},
                         {"#e", activity}, {"limit", 128}}
@@ -1135,6 +1147,8 @@ void Reader::update() {
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
         [this](auto *socket) { return !pollRoutes.contains(socket->requestUrl()) && socket->state() == QAbstractSocket::ConnectedState; });
     auto header = identity(profile ? target : account);
+    header["suggestions"] = ReactionChoices::suggestions(myReactions);
+    header["recentReactions"] = ReactionChoices::recent(myReactions);
     header["threadId"] = threadId;
     header["lists"] = lists;
     header["locked"] = locked;

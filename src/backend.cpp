@@ -18,6 +18,11 @@ Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)
     connect(&thread, &QThread::finished, reader, &QObject::deleteLater);
     reader->moveToThread(&thread);
     thread.start();
+    auto foreground = [worker = reader](Qt::ApplicationState state) {
+        QMetaObject::invokeMethod(worker, [worker, state] { worker->foreground(state == Qt::ApplicationActive); });
+    };
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, foreground);
+    foreground(QGuiApplication::applicationState());
 }
 
 Backend::~Backend() {
@@ -124,6 +129,10 @@ void Backend::visit(QString view, QString target) {
         worker->visit(serial, key, view, target);
     });
     emit changed();
+}
+
+void Backend::inspectNote(QString id) {
+    if (loggedIn()) QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->inspectNote(id); });
 }
 
 void Backend::focusIndex(int index) {

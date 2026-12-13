@@ -1,6 +1,7 @@
 #pragma once
 
 #include "nostr.h"
+#include "zapverifier.h"
 #include <QHash>
 #include <QJsonArray>
 #include <QMap>
@@ -25,6 +26,8 @@ public:
     void focusIndex(int index);
     void bookmark(QString id);
     void stop();
+    void inspectNote(QString id);
+    void foreground(bool active);
 
 signals:
     void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError);
@@ -57,6 +60,9 @@ private:
     PollRoutes pollRoutes;
     QHash<QString, Ballots> ballots;
     QStringList pollOrder;
+    ZapVerifier *verifier;
+    QString expanded;
+    bool active = false;
     int focus = 0;
     bool trackingPolls = false;
     QHash<QString, Nostr::Event> cache;

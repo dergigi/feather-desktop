@@ -43,6 +43,7 @@ public:
     Q_INVOKABLE bool isAddress(QString link) const { return !Nostr::decode(link).address.isEmpty(); }
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
+    Q_INVOKABLE void inspectNote(QString id);
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void published(QVariantMap event);
     Q_INVOKABLE void more();
