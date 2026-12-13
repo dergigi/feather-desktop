@@ -135,7 +135,8 @@ Popup {
     Key { sequence: "S"; enabled: album.ready && !backend.exporting; onActivated: backend.savePhoto(album.current) }
     Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
-    Shortcut { sequence: "Z"; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
+    Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
+    Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
     Shortcut { sequence: "Ctrl+Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("choose", album.note) }
@@ -356,7 +357,10 @@ Popup {
                 symbol: "bolt"
                 icon.source: ""
                 hint: album.session.wallet ? galleryBolt.label : qsTr("Connect wallet")
-                onClicked: album.action("zap", album.note)
+                property string pressedNote: ""
+                onPressed: pressedNote = album.note.id
+                onClicked: if (pressedNote === album.note.id) album.action("zap", album.note)
+                onPressAndHold: if (pressedNote === album.note.id) album.action("chooseZap", album.note)
                 ZapBolt {
                     id: galleryBolt
                     anchors.centerIn: parent

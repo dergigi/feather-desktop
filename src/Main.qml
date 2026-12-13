@@ -836,7 +836,8 @@ ApplicationWindow {
     ActionKey { sequence: "Ctrl+Shift+V"; onActivated: account.react(actionPost) }
     ActionKey { sequence: ";"; onActivated: account.reactionMenu(actionPost) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
-    ActionKey { sequence: "Z"; onActivated: account.zap(actionPost) }
+    ActionKey { sequence: "Z"; onActivated: account.tapZap(actionPost) }
+    ActionKey { sequence: "Ctrl+Shift+Z"; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
         required property int direction
         readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
@@ -3166,7 +3167,10 @@ ApplicationWindow {
                                     glyph: "bolt"
                                     icon.source: ""
                                     hint: noteBolt.label
-                                    onClicked: account.zap(barActions.post)
+                                    property string pressedNote: ""
+                                    onPressed: pressedNote = barActions.post.id
+                                    onClicked: if (pressedNote === barActions.post.id) account.tapZap(barActions.post)
+                                    onPressAndHold: if (pressedNote === barActions.post.id) account.zap(barActions.post)
                                     ZapBolt {
                                         id: noteBolt
                                         visible: !gallery.visible
@@ -3479,7 +3483,8 @@ ApplicationWindow {
                         ["E", qsTr("Note activity · 1–4 to switch tabs")],
                         ["V", qsTr("React with 🧡 / remove latest reaction")],
                         ["Ctrl+⇧ V / T", qsTr("Review reaction / repost")],
-                        ["Z", qsTr("Zap")],
+                        ["Z", account.quickGrant ? qsTr("Quick zap · 21 sats") : qsTr("Zap")],
+                        ["Ctrl+Shift+Z", qsTr("Choose zap amount")],
                         ["Alt+S", qsTr("Select a zap recipient")],
                         [";", qsTr("Choose reaction · 1–6")],
                         ["⇧ V", qsTr("Search emoji")],
@@ -3537,7 +3542,8 @@ ApplicationWindow {
             win.jump(Math.floor(photoIndex / 3))
         }
         onAction: (command, row) => {
-            if (command === "zap") account.zap(row)
+            if (command === "zap") { gallery.reveal(); account.tapZap(row) }
+            else if (command === "chooseZap") account.zap(row)
             else if (command === "react") { gallery.reveal(); account.quickReaction(row) }
             else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
             else if (command === "profile") { close(); win.go("profile", row.author) }

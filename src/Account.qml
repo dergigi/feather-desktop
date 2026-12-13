@@ -12,6 +12,12 @@ Item {
     readonly property bool active: sheet.visible || reports.visible || reactions.visible
     property string pubkey: ""
     property bool wallet: false
+    property string quickGrant: ""
+    property bool changingQuickZaps: false
+    function resetQuickZaps() {
+        quickGrant = ""
+        changingQuickZaps = false
+    }
     property bool proofOfWork: true
     signal viewSettings()
     signal viewRecipient(string key)
@@ -45,6 +51,7 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
+        resetQuickZaps()
         reactions.close()
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
@@ -268,6 +275,21 @@ Item {
     }
     function logout() { open("logout"); send("logout") }
     function showWallet() { open(wallet ? "balance" : "wallet") }
+    function canQuickZap(target) {
+        return !!quickGrant && wallet && !!target?.id && target.original?.id === target.id
+            && target.author !== pubkey && !target.zapped && !history.unavailable
+            && !history.paid?.includes(target.id) && !history.pending?.some(item => item.note === target.id)
+            && target.original.tags != null && !Array.prototype.some.call(target.original.tags, tag => tag[0] === "zap")
+    }
+    function tapZap(target) {
+        if (active || busy || changingQuickZaps || !target?.id) return
+        if (!canQuickZap(target)) { zap(target); return }
+        if (!bridge || bridge.preview || pending("zap", target.id)) return
+        const request = {action: "zap", quickGrant, outbox: backend.profile.outbox || [],
+            row: {id: target.id, author: target.author, kind: target.kind,
+                  address: target.address || "", original: target.original}}
+        tasks.submit(request, "", target, "21")
+    }
     function zap(target) {
         if (pending("zap", target.id)) { actionNotice(qsTr("Zap in progress."), false, ""); return }
         open(wallet ? "zap" : "wallet", target)
@@ -374,6 +396,14 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
+            if (data.quickZaps) {
+                if (self.changingQuickZaps && data.quickZaps.owner === self.pubkey) {
+                    self.resetQuickZaps()
+                    if (data.quickZaps.error) self.message = qsTr("Couldn’t change quick zaps. Try again.")
+                    else if (self.wallet) self.quickGrant = data.quickZaps.grant || ""
+                }
+                return
+            }
             if (data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
@@ -425,7 +455,10 @@ Item {
                 self.restoreInterests()
             }
             if (data.remembered !== undefined) self.remembered = data.remembered
-            if (data.wallet !== undefined) self.wallet = data.wallet
+            if (data.wallet !== undefined) {
+                self.resetQuickZaps()
+                self.wallet = data.wallet
+            }
             if (self.mode === "wallet" && data.wallet) {
                 if (self.row.id) self.zap(self.row)
                 else self.showWallet()
@@ -865,6 +898,14 @@ Item {
                 visible: self.mode === "balance"
                 busy: self.busy
                 pendingZaps: tasks.zaps
+                quickZaps: !!self.quickGrant
+                changing: self.changingQuickZaps
+                onChangeQuickZaps: enabled => {
+                    if (!self.wallet || !self.pubkey || self.paying || self.changingQuickZaps || self.bridge.preview) return
+                    self.message = ""
+                    self.changingQuickZaps = true
+                    self.bridge.send({action: "quickZaps", owner: self.pubkey, enabled})
+                }
                 history: self.history
                 bridge: self.bridge
                 owner: sheet.opened && self.mode === "balance" && self.wallet && self.Window.window?.active ? self.pubkey : ""

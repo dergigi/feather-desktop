@@ -18,7 +18,10 @@ Item {
     readonly property string noteId: note.id || ""
     readonly property bool pending: !!noteId && session.pending("zap", noteId)
     readonly property bool confirmed: !!note.zapped || !!session.history.paid?.includes(noteId)
-    readonly property string label: pending ? qsTr("Zap in progress") : confirmed ? qsTr("Zapped") : qsTr("Zap")
+    readonly property bool quick: !pending && session.canQuickZap(note)
+    readonly property string label: pending ? qsTr("Zap in progress")
+        : quick ? qsTr("Quick zap · 21 sats") + " (Z) · " + qsTr("Hold to choose an amount")
+        : confirmed ? qsTr("Zapped") : qsTr("Zap")
     readonly property bool reduced: Application.styleHints.accessibility?.motionPreference === Qt.ReducedMotion
     function onScreen() {
         if (!foreground || !visible || !Window.active || reduced) return false
@@ -67,7 +70,7 @@ Item {
     }
 
     readonly property color base: pulsing ? Qt.tint("#ffb300", Qt.rgba(1, 244/255, 191/255, glow))
-        : confirmed ? "#ffb300" : tint
+        : confirmed ? "#ffb300" : quick ? session.blue : tint
     Shape {
         anchors.fill: parent
         preferredRendererType: Shape.CurveRenderer
