@@ -7,6 +7,9 @@ Item {
     required property var photos
     required property string noteId
     required property bool carousel
+    required property ListView viewport
+    required property Item delegateItem
+    required property bool foreground
     property string galleryNote: ""
     property string galleryUrl: ""
     property int currentIndex: 0
@@ -70,14 +73,31 @@ Item {
             color: theme.light ? "#f0f9ff" : "#172d3a"
             radius: 16
         }
-        Image {
-            id: picture
+        Item {
+            id: surface
             anchors.fill: parent
-            source: backend.imageSource(photo.modelData)
-            sourceSize: Qt.size(1440, 1920)
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
             visible: photo.ready
+            Image {
+                id: picture
+                anchors.fill: parent
+                source: backend.imageSource(photo.modelData)
+                sourceSize: Qt.size(1440, 1920)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                visible: !animation.ready
+            }
+            GifOverlay {
+                id: animation
+                poster: picture
+                playing: {
+                    if (!album.foreground || !album.viewport?.visible || !album.delegateItem?.height
+                        || (album.paging && photo.index !== pages.currentIndex)) return false
+                    // A long stack can have several pictures on either side of the window.
+                    const top = album.delegateItem.y + album.mapToItem(album.delegateItem, 0, 0).y
+                        + photo.y - album.viewport.contentY
+                    return top < album.viewport.height && top + photo.height > 0
+                }
+            }
             layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && visible && height < 2400
             layer.effect: MultiEffect {
                 maskEnabled: true
@@ -91,7 +111,7 @@ Item {
             anchors.fill: parent
             radius: 16
             visible: false
-            layer.enabled: picture.layer.enabled
+            layer.enabled: surface.layer.enabled
         }
         BusyIndicator {
             anchors.centerIn: parent

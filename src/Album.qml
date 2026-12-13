@@ -62,13 +62,23 @@ Popup {
         boundsBehavior: Flickable.StopAtBounds
         onContentWidthChanged: contentX = (contentWidth - width) / 2
         onContentHeightChanged: contentY = (contentHeight - height) / 2
-        Image {
+        Item {
             width: canvas.contentWidth
             height: canvas.contentHeight
-            source: album.visible ? backend.imageSource(album.current) : ""
-            asynchronous: true
-            sourceSize: Qt.size(4096,4096)
-            fillMode: Image.PreserveAspectFit
+            Image {
+                id: galleryPoster
+                anchors.fill: parent
+                source: album.visible ? backend.imageSource(album.current) : ""
+                asynchronous: true
+                sourceSize: Qt.size(4096,4096)
+                fillMode: Image.PreserveAspectFit
+                visible: !animation.ready
+            }
+            GifOverlay {
+                id: animation
+                poster: galleryPoster
+                playing: album.ready
+            }
             TapHandler {
                 onSingleTapped: album.controls ? album.controls = false : album.reveal()
                 onDoubleTapped: album.zoom = album.zoom > 1 ? 1 : 2.5
