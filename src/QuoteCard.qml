@@ -136,7 +136,7 @@ Rectangle {
         }
         Loader {
             width: parent.width
-            active: !!card.entry.photos?.length
+            active: !article.active && !!card.entry.photos?.length
             visible: active
             sourceComponent: Photos {
                 viewport: card.controller.viewport
