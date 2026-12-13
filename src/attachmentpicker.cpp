@@ -217,8 +217,9 @@ void AttachmentPicker::open(bool imagesOnly, bool upload) {
     PortalFilterRules rules{{1, "image/*"}};
     if (!imagesOnly) rules.append({1, "video/*"});
     const QString token = QStringLiteral("feather_%1").arg(QRandomGenerator::global()->generate());
+    const PortalFileFilters filters{{title, rules}, {tr("All files"), {{0, "*"}}}};
     QVariantMap options{{"handle_token", token}, {"multiple", true}, {"modal", true},
-                        {"filters", QVariant::fromValue(PortalFileFilters{{title, rules}})}};
+                        {"filters", QVariant::fromValue(filters)}, {"current_filter", QVariant::fromValue(filters.first())}};
     uploadSelection = upload;
     if (upload) options.insert("accept_label", tr("Upload publicly"));
     // Listen before the portal can answer, including portals that answer immediately.
