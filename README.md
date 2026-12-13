@@ -214,9 +214,11 @@ Each draft holds up to 32 attachments. Feather saves local file paths with the d
 
 Press `Ctrl+O` and choose **Upload publicly** to start uploading while you write. **The files become public on Blossom before you send the post.** Your signer approves uploads separately from the post. Pick more files during an upload and they go next.
 
-To wait until you send, turn off **Auto-upload picked files to Blossom (public)** in Settings. Feather remembers this choice for your account on this computer.
+You can also drag files over the reader or composer. Move the pointer onto **Upload publicly** and release when the button turns blue. Only those files upload. Drop elsewhere to attach them without uploading.
 
-Files you drop, paste, share from another app or restore from a draft wait for `Ctrl+U` or **Send**. To upload just one of them, select it again with `Ctrl+O` and choose **Upload publicly**.
+Files you paste, share from another app or restore from a draft wait for `Ctrl+U` or **Send**. To upload just one, select it again with `Ctrl+O` and choose **Upload publicly**.
+
+Turn off **Auto-upload picked files to Blossom (public)** in Settings to make all files wait for `Ctrl+U` or **Send**. This also hides the public drop target. Feather remembers your choice for this account on this computer.
 
 The ring shows the current file’s upload percentage. Click it or press `Esc` to cancel. Pending files stay in the draft. Feather saves confirmed uploads and reuses them when you send.
 

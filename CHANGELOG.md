@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-13
+
+### Added
+
+- Drag pictures or videos onto **Upload publicly** in the reader, a note or a reply to start uploading them to Blossom. Other files in the draft stay put. Drop anywhere else to attach files without uploading them.
+
 ## [0.125.0] - 2026-12-13
 
 ### Changed
@@ -1411,7 +1417,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.126.0...HEAD
+[0.126.0]: https://github.com/dergigi/feather-desktop/compare/v0.125.0...v0.126.0
 [0.125.0]: https://github.com/dergigi/feather-desktop/compare/v0.124.3...v0.125.0
 [0.124.3]: https://github.com/dergigi/feather-desktop/compare/v0.124.2...v0.124.3
 [0.124.2]: https://github.com/dergigi/feather-desktop/compare/v0.124.1...v0.124.2
