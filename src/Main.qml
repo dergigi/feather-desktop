@@ -871,10 +871,19 @@ ApplicationWindow {
         else if (profilePage) editPerson(backend.profile, false)
         else if (picked) editPerson(current, false)
     }
+    function muteSelection(note, passage, editor) {
+        const phrase = backend.mutePhrase(passage, note?.muteBody || "", note?.muteTitle || "")
+        if (!phrase) {
+            notify(passage.length > 256 ? qsTr("Select up to 256 characters")
+                : qsTr("Select a word or phrase from the original post."))
+            return
+        }
+        if (listEdits.enqueue(10000, "word", phrase, true, phrase))
+            editor?.deselect()
+    }
     function muteHere() {
-        const phrase = focusedCell?.selection?.trim().toLowerCase() || ""
-        if (phrase.length > 256) { notify(qsTr("Select up to 256 characters")); return }
-        if (phrase) listEdits.enqueue(10000, "word", phrase, true, phrase)
+        const post = focusedCell?.post
+        if (post?.selection) muteSelection(post.selectionRow, post.selection, post.selectedEditor)
         else if (profilePage) editPerson(backend.profile, true)
         else if (picked) editPerson(current, true)
     }
@@ -892,6 +901,7 @@ ApplicationWindow {
         id: passageMenu
         panel: win.panel
         blue: win.blue
+        onMute: (note, selection, editor) => win.muteSelection(note, selection, editor)
         onMore: (note, selection) => postMenu.openFor(note, true, selection)
         onReply: (note, selection) => account.reply(note, selection)
         onQuote: note => account.quote(note)

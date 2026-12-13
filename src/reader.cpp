@@ -404,6 +404,7 @@ void Reader::stop() {
     activeMuteList.clear();
     notificationQuery.clear();
     pendingMutes.clear();
+    pendingWords.clear();
     mutedText.clear();
     sensitive = false;
     categories.clear();
@@ -800,6 +801,12 @@ QVariantMap Reader::identity(QString key) const {
 // the same verified scope and public hints, without duplicating raw events.
 QVariantMap Reader::replyContext(const Nostr::Event &event) const {
     QVariantMap result{{"address", event.address}};
+    // Use the same fields as matchesWord, even for translated text and
+    // compact quotes whose display copy has already lost its links.
+    if (Content::readable(event.kind) && !Content::collection(event.kind)) {
+        result.insert("muteBody", event.text);
+        result.insert("muteTitle", muteTitle(event));
+    }
     result.insert("root", event.root);
     const auto observed = sources.value(event.id);
     // Paths can carry secrets. Keep them out of public hints even when a
@@ -1005,7 +1012,14 @@ void Reader::update() {
     for (const auto &group : std::as_const(ballots))
         for (const auto &vote : group.events)
             if (deletions.hides(vote)) hidden.insert(vote.id);
-    const auto scope = audience(view, hidden);
+    auto scope = audience(view, hidden);
+    // Keep the signed words separate for list reconciliation. Only the
+    // visibility pass should see the latest queued intent for each word.
+    const auto signedWords = scope.words;
+    for (auto it = pendingWords.cbegin(); it != pendingWords.cend(); ++it) {
+        if (it.value()) scope.words.insert(it.key());
+        else scope.words.remove(it.key());
+    }
     const auto &[own, contacts, muted, words, hashtags, lists, locked] = scope;
     following.unite(contacts);
     const auto unavailableEvents = hidden;
@@ -1816,7 +1830,7 @@ void Reader::update() {
     header["locked"] = locked;
     header["following"] = sorted(contacts);
     header["muted"] = sorted(muted);
-    header["words"] = sorted(words);
+    header["words"] = sorted(signedWords);
     header["hashtags"] = sorted(hashtags);
     QVariantList directoryEntries;
     // Lists.qml already has the full keys. Only send display data for known profiles.
@@ -1877,6 +1891,14 @@ void Reader::bookmark(QString id) {
     if (!saved.remove(id) && saved.size() < 100)
         saved.insert(id);
     flush->start(100);
+    update();
+}
+
+void Reader::previewWords(QString owner, QHash<QString, bool> changes) {
+    if (owner != account || account.isEmpty() || changes == pendingWords) return;
+    pendingWords = std::move(changes);
+    mutedText.clear();
+    categories.clear();
     update();
 }
 

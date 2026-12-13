@@ -38,6 +38,8 @@ public:
     bool loggedIn() const { return !account.isEmpty(); }
     bool sensitive() const { return allowSensitive; }
     void setSensitive(bool enabled);
+    Q_INVOKABLE void previewWords(QString owner, QStringList additions, QStringList removals);
+    Q_INVOKABLE QString mutePhrase(QString selection, QString body, QString title) const;
     Q_INVOKABLE void previewMute(QString key, int state);
     Q_INVOKABLE QString npub(QString key) const;
     Q_INVOKABLE void copyNpub(QString key, bool webLink);

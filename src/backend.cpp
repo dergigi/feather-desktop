@@ -550,6 +550,23 @@ void Backend::cancelPreview(int token) {
     if (media && token > 0) media->cancelPreview(token);
 }
 
+QString Backend::mutePhrase(QString selection, QString body, QString title) const {
+    if (!loggedIn() || selection.size() > 256) return {};
+    const auto phrase = selection.trimmed().toLower();
+    if (phrase.isEmpty() || phrase.size() > 256 || phrase.contains("nsec1")) return {};
+    return body.toLower().contains(phrase) || title.toLower().contains(phrase) ? phrase : QString();
+}
+
+void Backend::previewWords(QString owner, QStringList additions, QStringList removals) {
+    if (!loggedIn() || owner != account) return;
+    QHash<QString, bool> changes;
+    for (const auto &word : std::as_const(additions)) changes.insert(word, true);
+    for (const auto &word : std::as_const(removals)) changes.insert(word, false);
+    QMetaObject::invokeMethod(reader, [worker = reader, owner, changes] {
+        worker->previewWords(owner, changes);
+    });
+}
+
 void Backend::previewMute(QString key, int state) {
     if (!loggedIn() || key == account || !Nostr::isId(key)) return;
     QMetaObject::invokeMethod(reader, [worker = reader, key, state, owner = account] {

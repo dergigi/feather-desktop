@@ -37,20 +37,23 @@ void Reader::expandThread(QString id) {
     update();
 }
 
+QString Reader::muteTitle(const Nostr::Event &event) {
+    for (const auto &entry : event.raw["tags"].toArray()) {
+        const auto tag = entry.toArray();
+        if (tag.at(0) == "title" || (event.kind == 1621 && tag.at(0) == "subject")) {
+            return tag.at(1).toString();
+        }
+    }
+    return {};
+}
+
 // Muted authors skip the ordinary word filter. Use the same check before
 // offering a cached copy, including replies restored from activity history.
 bool Reader::matchesWord(const Nostr::Event &event, const QSet<QString> &words) {
     if (words.isEmpty()) return false;
     if (mutedText.contains(event.id)) return mutedText.value(event.id);
     const auto body = event.text.toLower();
-    QString title;
-    for (const auto &entry : event.raw["tags"].toArray()) {
-        const auto tag = entry.toArray();
-        if (tag.at(0) == "title" || (event.kind == 1621 && tag.at(0) == "subject")) {
-            title = tag.at(1).toString().toLower();
-            break;
-        }
-    }
+    const auto title = muteTitle(event).toLower();
     const bool match = std::any_of(words.cbegin(), words.cend(), [&](const QString &phrase) {
         return body.contains(phrase) || title.contains(phrase);
     });

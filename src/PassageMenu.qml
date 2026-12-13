@@ -13,6 +13,7 @@ Menu {
     property bool canReply: false
     property bool canTranslate: false
     signal reply(var note, string selection)
+    signal mute(var note, string selection, var field)
     signal quote(var note)
     signal translate(var note, string selection)
     signal more(var note, string selection)
@@ -71,9 +72,15 @@ Menu {
     }
     Entry {
         visible: actions.canTranslate
-        text: qsTr("Translate selection offline")
+        text: qsTr("Translate offline")
         icon.source: "qrc:/icons/translate.svg"
         onTriggered: actions.translate(actions.row, actions.passage)
+    }
+    Entry {
+        visible: !!backend.mutePhrase(actions.passage, actions.row?.muteBody || "", actions.row?.muteTitle || "")
+        text: qsTr("Mute")
+        icon.source: "qrc:/icons/muted-word.svg"
+        onTriggered: actions.mute(actions.row, actions.passage, actions.editor)
     }
     Entry {
         visible: actions.canReply

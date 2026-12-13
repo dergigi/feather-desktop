@@ -34,6 +34,7 @@ public:
     Blossom::Directory *blossomDirectory() const { return blossom; }
     void visit(int generation, QString key, QString mode, QString target, Nostr::Reference ref, bool allowSensitive);
     void unlock(QString eventId, QJsonArray privateTags);
+    void previewWords(QString owner, QHash<QString, bool> changes);
     void previewMute(QString owner, QString key, int state);
     void searchNotifications(QString query);
     void requestContacts(QStringList keys);
@@ -124,6 +125,7 @@ private:
     QSet<QString> exhausted;
     QElapsedTimer lookupClock;
     QTimer *lookupDeadline;
+    static QString muteTitle(const Nostr::Event &event);
     bool matchesWord(const Nostr::Event &event, const QSet<QString> &words);
     QString projectThread(const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                           const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
@@ -159,7 +161,7 @@ private:
     QHash<QString, QJsonArray> decrypted;
     bool sensitive = false;
     QString activeMuteList, notificationQuery;
-    QHash<QString, bool> mutedText, pendingMutes;
+    QHash<QString, bool> mutedText, pendingMutes, pendingWords;
     QTimer *feedDiscovery;
     bool feedDirty = false;
     QString activeHashtagList;

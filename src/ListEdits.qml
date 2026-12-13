@@ -22,6 +22,19 @@ Item {
     readonly property var pendingFollows: queue.filter(e => e.kind === 3).map(e => e.target)
     readonly property var pendingMutes: queue.filter(e => e.kind === 10000 && e.tag === "p").map(e => e.target)
     readonly property var following: contacts?.keys || backend.profile.following || []
+    // Send only the most recent intent per phrase. Keep signed list data
+    // independent so an optimistic preview cannot confirm its own edit.
+    function previewWords() {
+        if (!owner) return
+        const intents = new Map()
+        for (const edit of committed.concat(queue))
+            if (edit.tag === "word") intents.set(edit.target, edit.add)
+        const additions = [], removals = []
+        intents.forEach((add, word) => (add ? additions : removals).push(word))
+        backend.previewWords(owner, additions, removals)
+    }
+    onQueueChanged: Qt.callLater(previewWords)
+    onCommittedChanged: Qt.callLater(previewWords)
     readonly property var words: {
         const entries = new Set(backend.profile.words || [])
         for (const edit of committed.concat(queue)) {
@@ -75,6 +88,7 @@ Item {
             notice(qsTr("Choose a shorter phrase without a private key."), true, "", null)
             return false
         }
+        if (tag === "word" && words.includes(target) === add) return true
         if (tag === "p" && (kind === 3 ? pendingFollows : pendingMutes).includes(target)) return false
         const name = tag === "word" ? NoticeContext.preview(target) || qsTr("private phrase")
             : NoticeContext.profileName(target, label === target ? "" : label)
