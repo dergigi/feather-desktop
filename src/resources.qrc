@@ -43,6 +43,7 @@
         <file>ListStatus.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
+        <file>MediaCorners.qml</file>
         <file>MentionPicker.qml</file>
         <file>MiniPlayer.qml</file>
         <file>NoteDetails.qml</file>
@@ -129,6 +130,7 @@
         <file>icons/link.svg</file>
         <file>icons/login.svg</file>
         <file>icons/logout.svg</file>
+        <file>icons/media-corner.svg</file>
         <file>icons/mute.svg</file>
         <file>icons/muted-person.svg</file>
         <file>icons/muted-word.svg</file>

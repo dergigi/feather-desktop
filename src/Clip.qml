@@ -11,6 +11,7 @@ Item {
     required property bool audioOnly
     required property bool selected
     required property string poster
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     property string description: ""
     property string noteId: ""
     property string avatar: ""
@@ -375,7 +376,7 @@ Item {
         parent: self.expanded ? self.controller.stage : self
         anchors.fill: parent
         color: self.audioOnly ? (theme.light ? "#e1f2fc" : "#203846") : "#10171c"
-        radius: self.expanded ? 0 : self.audioOnly ? 20 : 14
+        radius: self.expanded ? 0 : self.audioOnly ? 20 : 12
         clip: true
         readonly property color ink: self.audioOnly && theme.light ? "#293945" : "#e5edf2"
         readonly property var gestures: gestureLoader.item
@@ -785,6 +786,10 @@ Item {
             color: "white"
             padding: 10
             background: Rectangle { color: "#b8000000"; radius: 12 }
+        }
+        MediaCorners {
+            visible: !self.expanded && !self.audioOnly
+            surround: self.surround
         }
     }
 }

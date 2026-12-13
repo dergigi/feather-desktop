@@ -11,6 +11,7 @@ Column {
     required property var controller
     required property bool selected
     required property real unit
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     property var mentions: ({})
     property var quotes: []
     property Component quoteBuilder
@@ -329,6 +330,7 @@ Column {
                 active: !!segment.part.reference && (body.previews || !segment.part.text)
                 sourceComponent: PreviewCard {
                     id: view
+                    surround: body.surround
                     noteId: body.noteId
                     reference: segment.part.reference || ({})
                     metadata: segment.metadata

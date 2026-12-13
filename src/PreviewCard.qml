@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Item {
     id: card
@@ -11,6 +10,7 @@ Item {
     required property var reference
     required property var controller
     required property bool selected
+    required property color surround
     property string audioUrl: ""
     property string noteId: ""
     property string original: ""
@@ -111,19 +111,12 @@ Item {
         asynchronous: true
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(1200, 900)
-        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && ready
-        layer.effect: MultiEffect {
-            maskEnabled: true
-            maskSource: corners
-            maskThresholdMin: 0.5
-            maskSpreadAtMin: 1
-        }
-        Rectangle {
-            id: corners
-            anchors.fill: parent
-            visible: false
-            radius: 12
-            layer.enabled: picture.layer.enabled
+        property color topColor: card.surround
+        property color bottomColor: topColor
+        MediaCorners {
+            visible: picture.ready
+            surround: picture.topColor
+            lowerSurround: picture.bottomColor
         }
     }
 
@@ -197,6 +190,7 @@ Item {
                 height: controls.height
                 Artwork {
                     id: cover
+                    topColor: card.surface
                     visible: !!url && !failed && playerRow.width >= 276
                     width: visible ? Math.min(72, playerRow.width / 4) : 0
                     height: controls.height
@@ -289,6 +283,7 @@ Item {
             Accessible.description: qsTr("Ctrl+C copies this link")
             Artwork {
                 id: banner
+                bottomColor: card.surface
                 width: parent.width
                 height: url && !failed ? width / 1.91 : 0
                 url: card.imageUrl
@@ -357,6 +352,7 @@ Item {
             implicitHeight: width / movie.ratio
             Clip {
                 id: movie
+                surround: card.surround
                 width: parent.width
                 hls: card.playlist
                 sourceUrl: card.destination

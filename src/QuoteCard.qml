@@ -123,6 +123,7 @@ Rectangle {
             active: !article.active && !quotedClaim.active && !catalogView.active && !!card.entry.parts?.length
             visible: active
             sourceComponent: LinkBody {
+                surround: card.color
                 onTextSelected: editor => card.textSelected(card.entry, editor)
                 onContextHandled: card.contextHandled()
                 onContextRequested: (editor, link) => card.contextRequested(card.entry, editor, link)
@@ -167,6 +168,7 @@ Rectangle {
                 Component {
                     id: photosFactory
                     Photos {
+                        surround: card.color
                         viewport: card.controller.viewport
                         delegateItem: card.delegateItem
                         foreground: card.controller.available
@@ -187,6 +189,7 @@ Rectangle {
                 Component {
                     id: clipFactory
                     Clip {
+                        surround: card.color
                         noteId: card.entry.id
                         audioOnly: slot.block.type === "audio"
                         hls: !!slot.block.hls

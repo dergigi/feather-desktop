@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 
 Item {
     id: album
@@ -10,6 +9,7 @@ Item {
     required property ListView viewport
     required property Item delegateItem
     required property bool foreground
+    property color surround: theme.light ? "#ffffff" : "#10171c"
     property var mediaInfo: ({})
     property int startIndex: 0
     property int total: count
@@ -76,14 +76,12 @@ Item {
             album.open(index)
         }
         Rectangle {
-            id: outline
             anchors.fill: parent
-            visible: !photo.ready
+            visible: !album.paging
             color: theme.light ? "#f0f9ff" : "#172d3a"
             radius: 12
         }
         Item {
-            id: surface
             anchors.fill: parent
             visible: photo.ready
             Image {
@@ -107,20 +105,10 @@ Item {
                     return top < album.viewport.height && top + photo.height > 0
                 }
             }
-            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && visible && height < 2400
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: mask
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1
-            }
         }
-        Rectangle {
-            id: mask
-            anchors.fill: parent
-            radius: 12
-            visible: false
-            layer.enabled: surface.layer.enabled
+        MediaCorners {
+            visible: !album.paging && photo.ready
+            surround: album.surround
         }
         BusyIndicator {
             anchors.centerIn: parent
@@ -150,7 +138,7 @@ Item {
     Column {
         id: stack
         width: parent.width
-        spacing: 8
+        spacing: 12
         visible: !album.paging
         Repeater {
             model: album.paging ? [] : album.photos
@@ -158,6 +146,12 @@ Item {
         }
     }
 
+    Rectangle {
+        anchors.fill: pages
+        visible: album.paging
+        color: theme.light ? "#f0f9ff" : "#172d3a"
+        radius: 12
+    }
     ListView {
         id: pages
         property real targetHeight: album.width * 9 / 16
@@ -188,6 +182,11 @@ Item {
             fit()
         }
         onCurrentItemChanged: fit()
+    }
+    MediaCorners {
+        anchors.fill: pages
+        visible: album.paging
+        surround: album.surround
     }
     component Step: ToolButton {
         required property int direction
