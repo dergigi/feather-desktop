@@ -802,6 +802,7 @@ ApplicationWindow {
         onActivated: {
             if (current.highlight?.key) win.openReference(current.highlight.key)
             else if (current.highlight?.url) Qt.openUrlExternally(current.highlight.url)
+            else if (current.attestation?.pending) win.openQuote(current.attestation.pending)
             else if (current.attestation?.subject) win.openReference(current.attestation.subject)
             else win.openQuote(current.quotes?.[0])
         }

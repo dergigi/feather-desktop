@@ -151,7 +151,31 @@ Rectangle {
         }
         SubjectLink {
             width: content.width
-            key: card.assertion ? "" : card.claim.subject || ""
+            key: card.assertion || card.claim.pending ? "" : card.claim.subject || ""
+        }
+        Loader {
+            width: content.width
+            active: !!card.claim.pending
+            visible: active
+            sourceComponent: AbstractButton {
+                padding: 16
+                implicitHeight: implicitContentHeight + 2 * padding
+                Accessible.name: qsTr("View attested note")
+                background: Rectangle {
+                    radius: 20
+                    color: theme.light ? "#ffffff" : "#10171c"
+                }
+                contentItem: PendingQuote {
+                    entry: card.claim.pending || ({})
+                    accent: card.blue
+                    unit: card.unit
+                }
+                onClicked: {
+                    const ref = card.claim.pending
+                    if (ref?.token) card.link("nostr:" + ref.token)
+                    else if (ref?.key) card.navigate(ref.key)
+                }
+            }
         }
         Loader {
             width: content.width

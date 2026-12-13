@@ -51,6 +51,7 @@
         <file>NotificationFilters.qml</file>
         <file>OwnReaction.qml</file>
         <file>PassageMenu.qml</file>
+        <file>PendingQuote.qml</file>
         <file>PhotoRow.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>

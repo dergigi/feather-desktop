@@ -55,8 +55,15 @@ void Embeds::attach(QVariantMap &item, const Nostr::Event &event, bool nested) {
     card["subject"] = key;
     if (!nested) {
         const auto it = view.constFind(versions.value(key, key));
-        if (it == view.cend()) request(key, true, {event.assertionHint});
-        else if (Content::readable(it->kind) && !Content::collection(it->kind) && it->id != event.id)
+        if (it == view.cend()) {
+            const bool exact = Nostr::isId(key);
+            const int kind = exact ? -1 : key.section(':', 0, 0).toInt();
+            if (exact || Content::readable(kind)) {
+                request(key, true, {event.assertionHint});
+                const auto hints = event.assertionHint.isEmpty() ? QStringList{} : QStringList{event.assertionHint};
+                card["pending"] = missing(key, event.assertionAuthor, kind, {}, hints);
+            }
+        } else if (Content::readable(it->kind) && !Content::collection(it->kind) && it->id != event.id)
             card["preview"] = preview(*it, key, true);
     }
     item["attestation"] = card;

@@ -1,7 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.impl as ControlsImpl
 
 Rectangle {
     id: card
@@ -47,42 +45,10 @@ Rectangle {
             sourceComponent: card.entry.unresolved ? missing : card.heading
             Component {
                 id: missing
-                Row {
-                    id: placeholder
-                    spacing: 12
-                    // A relay refresh can replace the entry object without
-                    // changing its target. Only a new article starts the clock.
-                    readonly property string articleKey: card.entry.articleHint ? card.entry.key : ""
-                    onArticleKeyChanged: {
-                        if (articleKey) deadline.restart()
-                        else deadline.stop()
-                    }
-                    Timer { id: deadline; interval: 12000 }
-                    Item {
-                        width: 20; height: 20
-                        anchors.verticalCenter: parent.verticalCenter
-                        BusyIndicator {
-                            anchors.fill: parent
-                            running: deadline.running
-                            visible: running
-                            Accessible.name: qsTr("Loading original…")
-                        }
-                        ControlsImpl.IconImage {
-                            anchors.fill: parent
-                            visible: !deadline.running
-                            source: placeholder.articleKey ? "qrc:/icons/article.svg" : "qrc:/icons/chat.svg"
-                            color: card.accent
-                        }
-                    }
-                    Text {
-                        width: Math.max(0, parent.width - 32)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: card.entry.name || ""
-                        textFormat: Text.PlainText
-                        elide: Text.ElideMiddle
-                        color: card.accent
-                        font.pixelSize: card.unit
-                    }
+                PendingQuote {
+                    entry: card.entry
+                    accent: card.accent
+                    unit: card.unit
                 }
             }
         }
