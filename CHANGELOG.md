@@ -4,6 +4,21 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-13
+
+### Added
+
+- Select a phrase in a note or quote and choose **Mute** from the selection menu. Feather checks that the phrase appears in the original text or title.
+
+### Changed
+
+- Muted words now filter posts and quotes while your signer handles the request. If the change fails, Feather restores the previous filter and keeps any later changes you queued.
+
+### Fixed
+
+- A hidden quote no longer leaves a shortened link in the surrounding post.
+- Arrow keys skip hidden actions in the text selection menu.
+
 ## [0.59.0] - 2026-12-13
 
 ### Added
@@ -670,7 +685,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/dergigi/feather-desktop/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/dergigi/feather-desktop/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...v0.57.0

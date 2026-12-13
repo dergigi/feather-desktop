@@ -296,11 +296,13 @@ Home shows a badge next to the timestamp when a post matches a hashtag you follo
 
 Press `0` for the most common tags in a sample of up to 600 posts from the past day. On a profile, `0` shows tags from that person’s posts, including older ones. Pick one with `Enter` to keep browsing that author. In a [hashtag feed](docs/hashtag.png), `0` shows tags that appear alongside the one you opened.
 
-Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Muted words, type a phrase and press `Ctrl+Enter` to add it. Keep typing to add another while your signer handles the first. In Hashtags, the same shortcut opens a review sheet. To mute a phrase from a post, select the text and press `Shift+M`.
+Press `Ctrl+L` to manage lists. Cycle through them with `Ctrl+Tab`. In Muted words, type a phrase and press `Ctrl+Enter` to add it. Keep typing to add another while your signer handles the first. In Hashtags, the same shortcut opens a review sheet.
+
+Select text in a post or quote and press `Shift+M`, or right-click the selection and choose **Mute**. The phrase must appear in the original post or title and fit within 256 characters. For a translated phrase or a generated link label, use Muted words to enter the text you want to filter.
 
 Your signer encrypts new mutes. A blue dot on your avatar means a list has private entries. Press `A` to unlock them. Private mutes stay in memory until you sign out. If you remember your session, unlocking private hashtags saves up to 256 names and the list ID in your desktop keyring. Feather uses them only for the same signed list. Signing out clears the saved connection and its tags. Relays can see the hashtags Feather requests, including tags from an unlocked list.
 
-Feather queues up to 16 profile changes and 16 muted-word changes at a time. Muted words appear in the list immediately. If a change fails, Feather rolls it back and keeps later edits. Unsent changes stay in memory and disappear when you quit or sign out.
+Feather queues up to 16 profile changes and 16 muted-word changes at a time. Matching posts and quotes disappear as soon as you mute a phrase, even while your signer is waiting for approval. If a change fails, Feather rolls it back and keeps later edits. Unsent changes stay in memory and disappear when you quit or sign out.
 
 Before changing a list, Feather checks the latest version on your relays. It checks again after signing. At least two relays must finish the refresh, and one must return the latest known list. Feather asks before creating your first public follow list. If another client changed the list, review the new version before trying again. Two simultaneous edits can still conflict.
 
