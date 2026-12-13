@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@noble/curves": "2.0.1",
     "@scure/base": "2.5.1",
-    "light-bolt11-decoder": "3.2.0",
     "nostr-tools": "2.26.1",
     "qrcode-generator": "2.0.4"
   }

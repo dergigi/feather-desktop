@@ -1,113 +1,370 @@
-import { createHash } from 'node:crypto'
+// Adapted from Feather's NwcWallet, WalletConnection and ZapWallet (MIT, Gigi).
+import { createHash, randomUUID } from 'node:crypto'
+import { lookup as resolve } from 'node:dns/promises'
+import { get } from 'node:https'
+import { BlockList } from 'node:net'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { bech32 } from '@scure/base'
-import bolt from 'light-bolt11-decoder'
 import { finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools/pure'
 import * as legacy from 'nostr-tools/nip04'
 import * as nip44 from 'nostr-tools/nip44'
-import { approve, defaults, hex, now, secureRelays } from './signer.js'
+import { approve, hex, now } from './signer.js'
+import { defaults, signerRoutes } from './relays.js'
 
 const hash = data => createHash('sha256').update(data).digest('hex')
-const amount = '21000'
+const hex32 = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value)
+function requireValid(condition) {
+  if (!condition) throw Error('Invalid wallet data')
+}
+
+function msats(sats) {
+  requireValid(typeof sats === 'string' && /^[1-9][0-9]{0,15}$/.test(sats) && BigInt(sats) <= 2100000000000000n)
+  return BigInt(sats) * 1000n
+}
+
+// Keep JSON integer tokens exact, including balances beyond Number.MAX_SAFE_INTEGER.
+function parse(text) {
+  return JSON.parse(text, (_, value, context) =>
+    typeof value === 'number' ? context.source : value)
+}
+
+function integer(value) {
+  requireValid(typeof value === 'string' && /^(0|[1-9][0-9]{0,19})$/.test(value))
+  return BigInt(value)
+}
+
+function routes(urls) {
+  const valid = []
+  for (const raw of urls) {
+    if (typeof raw !== 'string' || raw.length > 2048 || !/^wss:\/\//i.test(raw) || /[\s\\#]/.test(raw)) continue
+    const url = URL.parse(raw)
+    if (!url?.hostname || url.username || url.password || url.port === '0') continue
+    valid.push(url.href)
+  }
+  return signerRoutes([...new Set(valid)])
+}
 
 export function parseWallet(uri) {
-  if (!uri.startsWith('nostr+walletconnect://')) throw Error('Invalid NWC link')
-  const { hostname: pubkey, searchParams, pathname } = new URL(uri)
-  if (pathname && pathname !== '/') throw Error('Invalid NWC path')
-  const relays = searchParams.getAll('relay')
-  const secret = searchParams.get('secret')
-  if (!hex.test(pubkey) || !hex.test(secret)) throw Error('Invalid NWC key')
-  const key = Buffer.from(secret, 'hex')
-  return { pubkey, relays: secureRelays(relays), key, client: getPublicKey(key) }
+  requireValid(typeof uri === 'string' && uri.length <= 8192)
+  const input = uri.trim()
+  requireValid(/^nostr\+?walletconnect:\/\/[a-f0-9]{64}\/?\?/i.test(input) && !/[\s#]/.test(input))
+  const { hostname, searchParams } = new URL(input)
+  const pubkey = hostname.toLowerCase()
+  const secrets = searchParams.getAll('secret')
+  const relays = routes(searchParams.getAll('relay')).slice(0, 3)
+  requireValid(relays.length && secrets.length === 1 && hex32(secrets[0]) &&
+    secp256k1.utils.isValidPublicKey(Buffer.from('02' + pubkey, 'hex')))
+  const key = Buffer.from(secrets[0], 'hex')
+  return { pubkey, relays, key, client: getPublicKey(key) }
+}
+
+// Both the profile and LNURL callback are untrusted. Resolve the host once
+// inside the TLS connection's lookup and allow only public network addresses.
+const blocked = new BlockList()
+for (const [network, bits] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3]
+]) blocked.addSubnet(network, bits)
+const globalV6 = new BlockList()
+globalV6.addSubnet('2000::', 3, 'ipv6')
+blocked.addSubnet('2001::', 23, 'ipv6')
+blocked.addSubnet('2001:db8::', 32, 'ipv6')
+blocked.addSubnet('2002::', 16, 'ipv6')
+
+function publicLookup(host, options, done) {
+  resolve(host, { all: true, family: options.family || 0 }).then(records => {
+    const safe = records.filter(({ address, family }) => family === 4 ? !blocked.check(address)
+      : globalV6.check(address, 'ipv6') && !blocked.check(address, 'ipv6'))
+    if (!safe.length) return done(Error('Unsafe payment endpoint'))
+    if (options.all) done(null, safe)
+    else done(null, safe[0].address, safe[0].family)
+  }, done)
+}
+
+function endpoint(raw) {
+  requireValid(typeof raw === 'string' && raw.length <= 4096 && /^https:\/\//i.test(raw) && !/[\s\\#]/.test(raw))
+  const url = new URL(raw)
+  requireValid(!url.username && !url.password && !url.port && url.hostname.length <= 253 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(url.hostname) &&
+    !/\.(local|internal|localhost|onion|invalid|test)$/.test(url.hostname))
+  return url
+}
+
+const lightningAddress = /^[a-z0-9._+-]{1,128}@[a-z0-9.-]+$/i
+function destination({ lud16, lud06 }) {
+  const address = lud16?.trim()
+  if (address && lightningAddress.test(address)) {
+    const [name, host] = address.split('@')
+    requireValid(name !== '.' && name !== '..')
+    return endpoint('https://' + host + '/.well-known/lnurlp/' + encodeURIComponent(name))
+  }
+  const input = lud06?.trim() || address
+  requireValid(typeof input === 'string')
+  const { prefix, words } = bech32.decode(input, 8192)
+  requireValid(prefix === 'lnurl')
+  return endpoint(new TextDecoder('utf-8', { fatal: true }).decode(bech32.fromWords(words)))
+}
+
+export function displayDestination(row) {
+  try {
+    const url = destination(row)
+    const address = row.lud16?.trim()
+    return address && lightningAddress.test(address) ? address.split('@')[0] + '@' + url.hostname : url.href
+  } catch {
+    const publicMessage = 'This recipient has an invalid Lightning address.'
+    throw Object.assign(Error(publicMessage), { publicMessage })
+  }
 }
 
 async function json(url) {
-  if (url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(url.hostname) || /\.(local|internal|localhost)$/.test(url.hostname))
-    throw Error('Invalid provider URL')
-  const response = await fetch(url, { signal: AbortSignal.timeout(10000), redirect: 'error' })
-  if (!response.ok) throw Error('Provider unavailable')
+  // Never forward signed zap requests or LNURL tokens to a redirect target.
+  const response = await new Promise((resolve, reject) => {
+    get(url, { agent: false, lookup: publicLookup, signal: AbortSignal.timeout(15000),
+      headers: { Accept: 'application/json' } }, resolve).on('error', reject)
+  })
+  if (response.statusCode !== 200) {
+    response.destroy()
+    throw Error('Provider unavailable')
+  }
   const chunks = []
   let length = 0
-  for await (const chunk of response.body) {
+  for await (const chunk of response) {
     length += chunk.length
-    if (length > 65536) throw Error('Response too large')
+    requireValid(length <= 131072)
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString())
+  const result = parse(Buffer.concat(chunks).toString())
+  requireValid(result && result.status !== 'ERROR')
+  return result
 }
 
-export function checkInvoice(pr, request) {
-  if (typeof pr !== 'string' || pr.length > 8192 || !/^lnbc[0-9]/i.test(pr)) throw Error('Invalid invoice')
-  const sections = bolt.decode(pr).sections
-  function field(name) {
-    const values = sections.filter(t => t.name === name)
-    if (values.length !== 1) throw Error('Missing or duplicate invoice field')
-    return values[0].value
+function decodeInvoice(pr, requestHash, sats) {
+  requireValid(typeof pr === 'string' && pr.length <= 8192)
+  const { prefix, words } = bech32.decode(pr, 8192)
+  const hrp = /^lnbc([1-9][0-9]{0,19})([munp]?)$/.exec(prefix)
+  // Compare integer pico-bitcoins to avoid rounding even sub-msat invoices.
+  const factors = { '': 1000000000000n, m: 1000000000n, u: 1000000n, n: 1000n, p: 1n }
+  requireValid(hrp && BigInt(hrp[1]) * factors[hrp[2]] === msats(sats) * 10n && words.length >= 111)
+  const body = words.slice(0, -104)
+  const signature = bech32.fromWords(words.slice(-104))
+  const number = digits => digits.reduce((n, d) => n * 32 + d, 0)
+  const timestamp = number(body.slice(0, 7))
+  const fields = new Map()
+  for (let i = 7; i < body.length;) {
+    requireValid(i + 3 <= body.length)
+    const type = body[i], length = body[i + 1] * 32 + body[i + 2]
+    i += 3
+    requireValid(i + length <= body.length)
+    if ([1, 6, 13, 16, 19, 23].includes(type)) {
+      requireValid(!fields.has(type))
+      fields.set(type, body.slice(i, i + length))
+    }
+    i += length
   }
-  if (field('amount') !== amount || field('description_hash') !== hash(request) ||
-      !hex.test(field('payment_hash'))) throw Error('Invoice does not match zap')
-  return field('payment_hash')
+  function bytes(type, size) {
+    const data = Buffer.from(bech32.fromWords(fields.get(type)))
+    requireValid(data.length === size)
+    return data
+  }
+  const paymentHash = bytes(1, 32).toString('hex')
+  bytes(16, 32) // BOLT 11 payment secret
+  requireValid(!fields.has(13) && bytes(23, 32).toString('hex') === requestHash)
+  const expiry = fields.has(6) ? number(fields.get(6)) : 3600
+  const expiresAt = timestamp + expiry
+  requireValid(timestamp <= now() + 300 && expiry > 0 && Number.isSafeInteger(expiresAt) && expiresAt > now())
+
+  // BOLT 11 signs the HRP and the 5-bit data padded to a whole byte. Noble
+  // expects the recovery byte first, while invoices append it to r and s.
+  const padded = body.concat(Array((8 - body.length % 8) % 8).fill(0))
+  const data = bech32.fromWords(padded).slice(0, Math.ceil(body.length * 5 / 8))
+  const message = Buffer.concat([Buffer.from(prefix), data])
+  const compact = signature.slice(0, 64)
+  requireValid(signature[64] <= 3)
+  const payee = fields.has(19) ? bytes(19, 33)
+    : secp256k1.recoverPublicKey(Uint8Array.of(signature[64], ...compact), message, { prehash: true })
+  requireValid(secp256k1.verify(compact, message, payee, { prehash: true, lowS: fields.has(19) }))
+  return { paymentHash, expiresAt }
 }
 
-export async function invoice(account, row) {
-  if (!hex.test(row.id) || !hex.test(row.author) ||
-      !/^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+$/.test(row.lud16)) throw Error('Invalid recipient')
-  const [name, host] = row.lud16.split('@')
-  const endpoint = new URL('https://' + host + '/.well-known/lnurlp/' + encodeURIComponent(name))
-  const info = await json(endpoint)
-  if (info.allowsNostr !== true || !hex.test(info.nostrPubkey) ||
-      !(info.minSendable <= Number(amount) && info.maxSendable >= Number(amount))) throw Error('Unsupported zap')
-  const callback = new URL(info.callback)
-  const lnurl = bech32.encode('lnurl', bech32.toWords(Buffer.from(endpoint.href)), 2000)
-  const event = await approve(account, {
-    kind: 9734, created_at: now(), content: '',
-    tags: [['relays', ...defaults], ['amount', amount], ['lnurl', lnurl], ['p', row.author], ['e', row.id]]
-  })
+export function checkInvoice(pr, request, sats) {
+  return decodeInvoice(pr, hash(request), sats).paymentHash
+}
+
+export async function invoice(account, row, sats, comment = '', relays = []) {
+  const amount = msats(sats)
+  const recipient = row.recipient ?? row.author
+  requireValid(hex.test(recipient) && hex.test(row.author) && hex.test(row.id) &&
+    Number.isInteger(row.kind) && row.kind > 0 && row.kind <= 65535)
+  const message = comment.trimEnd()
+  requireValid([...message].length <= 280 && !/nsec1|(?:nostr\+?walletconnect|bunker|nostrconnect):\/\//i.test(message))
+  const provider = destination(row)
+  const info = await json(provider)
+  requireValid(info.tag === 'payRequest' && info.allowsNostr === true && hex32(info.nostrPubkey) &&
+    integer(info.minSendable) <= amount && integer(info.maxSendable) >= amount)
+  const callback = endpoint(info.callback)
+  const lnurl = bech32.encode('lnurl', bech32.toWords(Buffer.from(provider.href)), 8192)
+  const tags = [['p', recipient], ['e', row.id], ['k', String(row.kind)], ['amount', String(amount)],
+    ['lnurl', lnurl], ['relays', ...routes([...relays, ...defaults]).slice(0, 6)]]
+  if (row.address && row.kind >= 30000 && row.kind < 40000) {
+    requireValid(row.address.startsWith(row.kind + ':' + row.author + ':') && row.address.length <= 2200)
+    tags.push(['a', row.address])
+  }
+  const event = await approve(account, { kind: 9734, created_at: now(), content: message, tags })
   const request = JSON.stringify(event)
-  callback.searchParams.set('amount', amount)
+  const requestHash = hash(request)
+  callback.searchParams.set('amount', String(amount))
   callback.searchParams.set('nostr', request)
   callback.searchParams.set('lnurl', lnurl)
   const { pr } = await json(callback)
-  return { pr, paymentHash: checkInvoice(pr, request) }
+  try {
+    return { pr, requestHash, sats, ...decodeInvoice(pr, requestHash, sats) }
+  } catch {
+    const publicMessage = 'The Lightning invoice expired or could not be verified. No payment sent for this share.'
+    throw Object.assign(Error(publicMessage), { publicMessage })
+  }
 }
 
-export async function pay(pool, wallet, { pr, paymentHash }) {
-  const { pubkey, key, relays, client } = wallet
-  // Choose one responsive route before sending any payment request.
-  const { info, route } = await Promise.any(relays.map(async relay => {
-    const info = await pool.get([relay], { kinds: [13194], authors: [pubkey] }, { maxWait: 6000 })
-    if (!info || !verifyEvent(info) || info.kind !== 13194 || info.pubkey !== pubkey ||
-        !info.content.split(/\s+/).includes('pay_invoice')) throw Error('Wallet unavailable')
-    return { info, route: [relay] }
-  }))
-  const modern = info.tags.some(t => t[0] === 'encryption' && t[1]?.split(' ').includes('nip44_v2'))
-  const mode = modern ? 'nip44_v2' : 'nip04'
-  const shared = nip44.getConversationKey(key, pubkey)
-  const payload = JSON.stringify({ method: 'pay_invoice', params: { invoice: pr } })
-  const content = modern ? nip44.encrypt(payload, shared) : await legacy.encrypt(key, pubkey, payload)
-  const request = finalizeEvent({
-    kind: 23194, created_at: now(), content, tags: [['p', pubkey], ['encryption', mode]]
-  }, key)
-
-  // Subscribe before publishing. A timeout is ambiguous, even if the relay never acknowledged.
-  const filter = { kinds: [23195], authors: [pubkey], '#e': [request.id], '#p': [client] }
-  const answer = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { sub.close(); reject(Error('Check wallet')) }, 60000)
-    const sub = pool.subscribe(route, filter, {
-      onevent(event) {
-        if (!verifyEvent(event) || event.pubkey !== pubkey || event.kind !== 23195 ||
-            !event.tags.some(t => t[0] === 'e' && t[1] === request.id) ||
-            !event.tags.some(t => t[0] === 'p' && t[1] === client)) return
-        clearTimeout(timer)
-        sub.close()
-        resolve(event)
-      }
-    })
+// Dedicated sockets isolate the wallet's connection key and relay auth from
+// the account's relay pool. Only capability discovery races multiple routes.
+function connect(wallet, url, method, sockets) {
+  const { pubkey, key } = wallet
+  const socket = new WebSocket(url)
+  sockets.push(socket)
+  const id = randomUUID()
+  const subscribe = JSON.stringify(['REQ', id, { kinds: [13194], authors: [pubkey], limit: 1 }])
+  return new Promise((resolve, reject) => {
+    let authId, count = 0
+    const fail = () => {
+      clearTimeout(timer)
+      reject(Error('Wallet relay unavailable'))
+    }
+    const timer = setTimeout(fail, 15000)
+    socket.onopen = () => socket.send(subscribe)
+    socket.onerror = fail
+    socket.onclose = fail
+    socket.onmessage = ({ data }) => {
+      if (++count > 64 || typeof data !== 'string' || data.length > 131072) return fail()
+      try {
+        const [type, ref, event] = JSON.parse(data)
+        if (type === 'AUTH' && !authId && typeof ref === 'string' && ref.length && ref.length <= 1024) {
+          const auth = finalizeEvent({ kind: 22242, created_at: now(), content: '',
+            tags: [['relay', url], ['challenge', ref]] }, key)
+          authId = auth.id
+          socket.send(JSON.stringify(['AUTH', auth]))
+        } else if (type === 'OK' && authId && ref === authId) {
+          if (event !== true) return fail()
+          socket.send(subscribe)
+        } else if (type === 'EVENT' && ref === id && event.kind === 13194 &&
+            event.pubkey === pubkey && verifyEvent(event) && event.created_at <= now() + 300) {
+          if (!event.content.split(/\s+/).includes(method)) return fail()
+          const encryption = event.tags.filter(t => t[0] === 'encryption')
+          const modes = encryption.flatMap(t => t.slice(1).join(' ').split(/\s+/))
+          const modern = modes.includes('nip44_v2')
+          if (encryption.length && !modern && !modes.includes('nip04')) return fail()
+          socket.send(JSON.stringify(['CLOSE', id]))
+          clearTimeout(timer)
+          resolve({ socket, modern })
+        }
+      } catch { fail() }
+    }
   })
-  await Promise.all([Promise.any(pool.publish(route, request, { maxWait: 10000 })), answer])
-  const event = await answer
-  const reply = JSON.parse(modern ? nip44.decrypt(event.content, shared) : await legacy.decrypt(key, pubkey, event.content))
-  const proof = reply.result?.preimage
-  if (reply.result_type !== 'pay_invoice' || reply.error || !hex.test(proof) ||
-      hash(Buffer.from(proof, 'hex')) !== paymentHash) throw Error('Check wallet')
+}
+
+function response(socket, wallet, request, method) {
+  const id = randomUUID()
+  const filter = { kinds: [23195], authors: [wallet.pubkey], '#e': [request.id], '#p': [wallet.client] }
+  const matches = (event, name, value) => {
+    const tags = event.tags.filter(tag => tag[0] === name)
+    return tags.length === 1 && tags[0][1] === value
+  }
+  return new Promise((resolve, reject) => {
+    let count = 0
+    const fail = () => { clearTimeout(timer); reject(Error('Wallet response unconfirmed')) }
+    const timer = setTimeout(fail, method === 'pay_invoice' ? 90000 : 20000)
+    socket.onclose = socket.onerror = fail
+    socket.onmessage = ({ data }) => {
+      if (++count > 128 || typeof data !== 'string' || data.length > 131072) return fail()
+      try {
+        const [type, ref, event] = JSON.parse(data)
+        if ((type === 'CLOSED' && ref === id) || (type === 'OK' && ref === request.id && event === false))
+          return fail()
+        if (type !== 'EVENT' || ref !== id || event.kind !== 23195 || event.pubkey !== wallet.pubkey ||
+            !verifyEvent(event) || !matches(event, 'e', request.id) || !matches(event, 'p', wallet.client)) return
+        clearTimeout(timer)
+        resolve(event)
+      } catch { fail() }
+    }
+    try {
+      requireValid(socket.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify(['REQ', id, filter]))
+      // This is the only request publication. Neither a disconnect nor a
+      // missing acknowledgement is evidence that the payment failed.
+      socket.send(JSON.stringify(['EVENT', request]))
+    } catch { fail() }
+  })
+}
+
+async function rpc(wallet, method, params, expiresAt = Infinity) {
+  const { key, pubkey, relays } = wallet
+  const sockets = []
+  let shared
+  try {
+    const { socket, modern } = await Promise.any(relays.map(url => connect(wallet, url, method, sockets)))
+    for (const other of sockets) if (other !== socket) other.close()
+    const plain = JSON.stringify({ method, params })
+    if (modern) shared = nip44.getConversationKey(key, pubkey)
+    const content = modern ? nip44.encrypt(plain, shared) : await legacy.encrypt(key, pubkey, plain)
+    const created_at = now()
+    const expiration = Math.min(created_at + 90, expiresAt)
+    requireValid(expiration > created_at)
+    const tags = [['p', pubkey], ['expiration', String(expiration)], ['encryption', modern ? 'nip44_v2' : 'nip04']]
+    const request = finalizeEvent({ kind: 23194, created_at, tags, content }, key)
+    const event = await response(socket, wallet, request, method)
+    const reply = parse(modern ? nip44.decrypt(event.content, shared) : await legacy.decrypt(key, pubkey, event.content))
+    requireValid(reply.result_type === method && reply.error == null && reply.result && typeof reply.result === 'object')
+    return reply.result
+  } finally {
+    shared?.fill(0)
+    for (const socket of sockets) socket.close()
+  }
+}
+
+function proof(result, paymentHash) {
+  return hex32(result.preimage) && hash(Buffer.from(result.preimage, 'hex')) === paymentHash
+}
+
+export async function pay(_pool, wallet, { pr, paymentHash, requestHash, sats }) {
+  const invoice = decodeInvoice(pr, requestHash, sats)
+  requireValid(invoice.paymentHash === paymentHash)
+  const result = await rpc(wallet, 'pay_invoice', { invoice: pr }, invoice.expiresAt)
+  requireValid(proof(result, paymentHash))
+  return true
+}
+
+export async function lookup(_pool, wallet, paymentHash, sats) {
+  requireValid(hex.test(paymentHash))
+  const amount = msats(sats)
+  const result = await rpc(wallet, 'lookup_invoice', { payment_hash: paymentHash })
+  if (result.type !== 'outgoing' || result.payment_hash?.toLowerCase() !== paymentHash ||
+      integer(result.amount) !== amount || !proof(result, paymentHash)) return false
+  if (result.state != null && result.state !== 'settled') return false
+  if (result.settled_at == null) return result.state === 'settled'
+  const settled = integer(result.settled_at)
+  return settled > 0n && settled <= BigInt(now() + 300)
+}
+
+export async function details(_pool, wallet) {
+  const info = await rpc(wallet, 'get_info', {})
+  requireValid(Array.isArray(info.methods) && info.methods.includes('pay_invoice'))
+  const name = typeof info.alias === 'string'
+    ? info.alias.replace(/[\p{Cc}\p{Cf}]/gu, '').trim().slice(0, 80) : ''
+  let balanceSats = null
+  if (info.methods.includes('get_balance')) {
+    try {
+      const result = await rpc(wallet, 'get_balance', {})
+      balanceSats = String(integer(result.balance) / 1000n)
+    } catch { /* The wallet may grant payments without balance access. */ }
+  }
+  return { name, balanceSats }
 }
