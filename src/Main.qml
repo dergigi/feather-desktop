@@ -34,15 +34,17 @@ ApplicationWindow {
     }
     property bool pollOverlay: false
     property var places: ({})
-    readonly property bool profilePage: !!backend.profile.isProfile && backend.mode !== "thread"
-    readonly property string hashtag: backend.mode === "search" && /^#[^\s#]{1,128}$/.test(backend.target)
-                                      ? backend.target.slice(1).toLowerCase() : ""
+    readonly property bool profilePage: backend.mode !== "thread" && backend.mode !== "search"
+        && /^[a-f0-9]{64}$/.test(backend.target)
+    readonly property string hashtag: backend.target.startsWith("#") && backend.mode !== "search"
+        ? backend.target.slice(1).split(" ")[0] : ""
+    readonly property string topicAuthor: hashtag ? backend.target.split(" ")[1] || "" : ""
     readonly property bool tagFollowed: !!hashtag && !!backend.profile.hashtags?.includes(hashtag)
-    readonly property bool quiet: !(alerts.visible && alerts.editing) && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
+    readonly property bool quiet: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
     readonly property var focusedCell: list.currentItem
     readonly property var current: focusedCell?.note || ({})
-    readonly property bool picked: reading && !!current.id && !current.gap
+    readonly property bool picked: reading && !!current.id && !current.gap && !current.tag
     readonly property color rail: theme.light ? "#b9cdd8" : "#425864"
     readonly property bool animate: Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
     property var history: []
@@ -63,7 +65,11 @@ ApplicationWindow {
     function canAct(row) {
         return !row.gap && !row.collection && !row.zap && ![6, 7, 16, 17, 30030].includes(row.kind)
     }
+    function openTopic(tag, author = "") {
+        go("home", "#" + tag + (author ? " " + author : ""))
+    }
     function openNote(row) {
+        if (row.tag) { openTopic(row.tag, row.tagAuthor); return }
         if (row.gap) return
         if (row.zap) {
             if (row.zap.id) go("thread", row.zap.id)
@@ -84,13 +90,21 @@ ApplicationWindow {
     }
     function selectFeed(name) {
         if (name === "search") { search.show(true); return }
-        const key = name === "notifications" ? sync.filterArg : profilePage ? backend.target : ""
-        const pageId = key && name === "home" ? "profile" : name
+        const key = name === "notifications" ? sync.filterArg : name === "saved" ? ""
+            : profilePage || hashtag ? backend.target : ""
+        const pageId = profilePage && name === "home" ? "profile" : name
         if (pageId === backend.mode && key === backend.target) { jump(0); return }
-        const here = position()
-        places[here.page + here.arg] = here
-        restore = places[pageId + key] || {top: true}
-        if (backend.mode === "thread" || backend.mode === "search" || backend.mode === "home") history = history.slice(-23).concat([here])
+        const here = restore ? Object.assign({}, restore, {page: backend.mode, arg: backend.target}) : position()
+        const previous = here.page + "/" + here.arg
+        const saved = Object.assign({}, places)
+        delete saved[previous]
+        saved[previous] = here
+        const keys = Object.keys(saved)
+        if (keys.length > 64) delete saved[keys[0]]
+        places = saved
+        restore = places[pageId + "/" + key] || {top: true}
+        bar.hidden = 0
+        if (backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) history = history.slice(-23).concat([here])
         backend.visit(pageId, key)
     }
     function go(page, arg = "") {
@@ -205,7 +219,8 @@ ApplicationWindow {
             win.history = []
             win.restore = null
             gallery.close()
-            search.close()
+            search.clearSession()
+            sources.close()
             win.expandedId = ""
             engagement.close()
             settingsSheet.close()
@@ -220,6 +235,14 @@ ApplicationWindow {
         }
         onPublished: event => backend.published(event)
         onViewSettings: settingsSheet.open()
+    }
+    SourcePicker {
+        id: sources
+        panel: win.panel
+        accent: win.blue
+        ink: win.ink
+        onTopic: tag => win.openTopic(tag)
+        onProfile: key => win.go("profile", key)
     }
     Engagement {
         id: engagement
@@ -266,7 +289,7 @@ ApplicationWindow {
         onOpenSource: id => win.go("thread", id)
         viewport: list
         identity: account.pubkey
-        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
+        suspended: !backend.loggedIn || postMenu.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -275,7 +298,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Shortcut { sequence: "Shift+T"; enabled: win.reading || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
@@ -293,11 +316,29 @@ ApplicationWindow {
     Key { sequence: "Left"; onActivated: back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: search.show(true) }
-    Key { sequence: "Ctrl+F"; onActivated: alerts.visible ? alerts.focusSearch() : search.show(false) }
+    Key { sequence: "Ctrl+F"; onActivated: alerts.visible ? alerts.focusSearch() : search.show(true) }
+    Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
+    Shortcut { sequence: "Ctrl+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(1) }
+    Shortcut { sequence: "Ctrl+Shift+Tab"; enabled: win.reading && categories.visible; onActivated: selector.cycle(-1) }
+    Shortcut {
+        sequences: ["Return", "Enter", "L", "Right"]
+        enabled: win.reading && !!win.current.tag
+        onActivated: win.openNote(win.current)
+    }
+    Shortcut {
+        sequence: "Shift+P"
+        enabled: win.reading && !!win.current.reposters?.length
+        onActivated: sources.show(win.current.reposters, false)
+    }
+    Shortcut {
+        sequence: "Shift+H"
+        enabled: win.reading && !!win.current.matchedTags?.length
+        onActivated: sources.show(win.current.matchedTags, true)
+    }
     Key { sequence: "Ctrl+L"; onActivated: lists.show("following") }
     Key { sequence: "Shift+F"; onActivated: win.followHere() }
     Key { sequence: "Shift+M"; onActivated: win.muteHere() }
-    Key { sequence: "0"; onActivated: go("hashtags") }
+    Key { sequence: "0"; onActivated: selectFeed("hashtags") }
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
     component FilterKey: Shortcut { enabled: win.reading && alerts.visible }
     FilterKey { sequence: "Alt+1"; onActivated: alerts.toggle(1) }
@@ -312,17 +353,17 @@ ApplicationWindow {
     Key { sequence: "Ctrl+4"; onActivated: selectFeed("people") }
     Key { sequence: "Ctrl+5"; onActivated: selectFeed("apps") }
     Key { sequence: "Ctrl+6"; onActivated: selectFeed("emoji") }
-    Key { sequence: "1"; onActivated: go("home") }
-    Key { sequence: "2"; onActivated: go("photos") }
+    Key { sequence: "1"; onActivated: selectFeed("home") }
+    Key { sequence: "2"; onActivated: selectFeed("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
     Key { sequence: "4"; onActivated: go("saved") }
     Key { sequence: "["; onActivated: selector.move(-1) }
     Key { sequence: "]"; onActivated: selector.move(1) }
-    Key { sequence: "5"; onActivated: go("videos") }
-    Key { sequence: "6"; onActivated: go("articles") }
-    Key { sequence: "7"; onActivated: go("highlights") }
-    Key { sequence: "8"; onActivated: go("polls") }
-    Key { sequence: "9"; onActivated: go("voice") }
+    Key { sequence: "5"; onActivated: selectFeed("videos") }
+    Key { sequence: "6"; onActivated: selectFeed("articles") }
+    Key { sequence: "7"; onActivated: selectFeed("highlights") }
+    Key { sequence: "8"; onActivated: selectFeed("polls") }
+    Key { sequence: "9"; onActivated: selectFeed("voice") }
     Key { sequence: "C"; onActivated: {
         preferences.carousel = !preferences.carousel
         notify(preferences.carousel ? qsTr("Carousel") : qsTr("Stacked photos"))
@@ -426,6 +467,38 @@ ApplicationWindow {
             height: visible ? implicitHeight : 0
             text: qsTr("Delete post")
             onTriggered: account.removePost(postMenu.row)
+        }
+    }
+
+    component Attribution: AbstractButton {
+        id: byline
+        required property var people
+        readonly property string label: {
+            if (!people.length) return ""
+            if (people.length === 1) return qsTr("Reposted by %1").arg(people[0].name)
+            if (people.length === 2) return qsTr("Reposted by %1 and %2").arg(people[0].name).arg(people[1].name)
+            return qsTr("Reposted by %1, %2 and %3 more").arg(people[0].name).arg(people[1].name).arg(people.length - 2)
+        }
+        visible: people.length > 0
+        implicitHeight: 24
+        focusPolicy: Qt.NoFocus
+        Accessible.name: label
+        onClicked: sources.show(people, false)
+        contentItem: RowLayout {
+            spacing: 8
+            ControlsImpl.IconImage {
+                source: "qrc:/icons/repost.svg"
+                sourceSize: Qt.size(16, 16)
+                color: byline.hovered ? win.blue : win.muted
+            }
+            Text {
+                Layout.fillWidth: true
+                text: byline.label
+                textFormat: Text.PlainText
+                color: byline.hovered ? win.blue : win.muted
+                font.pixelSize: win.unit * 0.86
+                elide: Text.ElideRight
+            }
         }
     }
 
@@ -545,10 +618,41 @@ ApplicationWindow {
                     onRouteChanged: bar.hidden = 0
                 }
                 width: parent.width
-                height: 76
+                height: win.hashtag ? 120 : 76
+                RowLayout {
+                    visible: !!win.hashtag
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(parent.width - 8, 460)
+                    y: 66
+                    spacing: 6
+                    Avatar {
+                        visible: !!win.topicAuthor
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        person: backend.profile.topicAuthor || ({})
+                        TapHandler { onTapped: win.go("profile", win.topicAuthor) }
+                        Accessible.name: backend.profile.topicAuthor?.name || ""
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        font.pixelSize: win.unit * 1.14
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        textFormat: Text.PlainText
+                        text: "#" + win.hashtag
+                    }
+                    IconButton {
+                        selected: win.tagFollowed
+                        glyph: selected ? "check" : "plus"
+                        hint: selected ? qsTr("Unfollow hashtag") : qsTr("Follow hashtag")
+                        onClicked: win.followHere()
+                    }
+                }
                 Image {
                     visible: !win.history.length && !win.profilePage && backend.mode !== "thread"
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 8
                     source: "qrc:/feather-desktop.svg"
@@ -556,12 +660,14 @@ ApplicationWindow {
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
                     visible: !!win.history.length || win.profilePage || backend.mode === "thread"
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
                     anchors.left: parent.left
                     anchors.leftMargin: 58
                     width: parent.width - 172
@@ -577,6 +683,7 @@ ApplicationWindow {
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: win.hashtag ? -22 : 0
                     spacing: 6
                     IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
                     IconButton {
@@ -608,7 +715,7 @@ ApplicationWindow {
             Rectangle {
                 id: categories
                 width: parent.width
-                height: win.profilePage ? 64 : bar.height
+                height: win.profilePage ? 64 : 76
                 z: 2
                 visible: backend.mode !== "thread"
                 color: win.profilePage ? win.color : "transparent"
@@ -622,6 +729,7 @@ ApplicationWindow {
                     tint: win.blue
                     secondary: win.muted
                     page: backend.mode
+                    topic: !!win.hashtag
                     profile: win.profilePage
                     discovered: backend.profile.categories || []
                     onNavigate: page => win.selectFeed(page)
@@ -756,12 +864,12 @@ ApplicationWindow {
                         }
                     }
                     Row {
-                        visible: win.profilePage || !!win.hashtag
+                        visible: win.profilePage
                         spacing: 8
                         Button {
                             flat: true
-                            visible: !!win.hashtag || backend.target !== account.pubkey
-                            readonly property bool active: win.hashtag ? win.tagFollowed : win.following(backend.target)
+                            visible: backend.target !== account.pubkey
+                            readonly property bool active: win.following(backend.target)
                             text: active ? qsTr("Unfollow") : qsTr("Follow")
                             icon.source: active ? "qrc:/icons/person-check.svg" : "qrc:/icons/plus.svg"
                             Material.foreground: win.blue
@@ -819,7 +927,52 @@ ApplicationWindow {
                     readonly property var directory: post?.directory || null
                     readonly property int photoIndex: post?.photoIndex || 0
                     width: list.width
-                    sourceComponent: note.gap ? gapDelegate : postDelegate
+                    sourceComponent: note.tag ? topicDelegate : note.gap === "repost" ? repostDelegate
+                        : note.gap ? gapDelegate : postDelegate
+                    Component {
+                        id: topicDelegate
+                        ItemDelegate {
+                            implicitHeight: 56
+                            leftPadding: 24
+                            rightPadding: 24
+                            focusPolicy: Qt.NoFocus
+                            Accessible.name: "#" + threadDelegate.note.tag
+                            contentItem: Text {
+                                text: "#" + threadDelegate.note.tag
+                                textFormat: Text.PlainText
+                                font.pixelSize: win.unit * 1.05
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                                verticalAlignment: Text.AlignVCenter
+                                color: win.blue
+                            }
+                            onClicked: {
+                                list.currentIndex = threadDelegate.index
+                                win.openNote(threadDelegate.note)
+                            }
+                        }
+                    }
+                    Component {
+                        id: repostDelegate
+                        Column {
+                            topPadding: 16
+                            bottomPadding: 16
+                            spacing: 8
+                            function activate() { win.go("thread", threadDelegate.note.id) }
+                            Attribution {
+                                x: 22
+                                width: parent.width - 44
+                                people: threadDelegate.note.reposters || []
+                            }
+                            ItemDelegate {
+                                width: parent.width
+                                leftPadding: 52
+                                focusPolicy: Qt.NoFocus
+                                text: threadDelegate.note.loading ? qsTr("Loading original…") : qsTr("Open original")
+                                onClicked: parent.activate()
+                            }
+                        }
+                    }
                     Component { id: gapDelegate; GapRow { host: threadDelegate } }
                     Component { id: postDelegate; PostRow { host: threadDelegate } }
                     function expand() {
@@ -830,7 +983,7 @@ ApplicationWindow {
                     }
                     Rectangle {
                         width: 3
-                        height: Math.max(22, parent.height - 44)
+                        height: threadDelegate.note.tag ? 30 : Math.max(22, parent.height - 44)
                         anchors.verticalCenter: parent.verticalCenter
                         color: win.blue
                         radius: 1
@@ -1010,6 +1163,10 @@ ApplicationWindow {
                         width: parent.width - 44
                         visible: cell.article
                         spacing: 16
+                        Attribution {
+                            width: tile.width
+                            people: cell.note.reposters || []
+                        }
                         RowLayout {
                             width: parent.width
                             spacing: 18
@@ -1075,26 +1232,9 @@ ApplicationWindow {
                         y: 16
                         width: parent.width - 44
                         spacing: 11
-                        Row {
-                            visible: !!cell.note.reposter
-                            spacing: 8
-                            IconButton {
-                                glyph: "repost"
-                                hint: cell.note.reposter || ""
-                                width: 22
-                                height: 22
-                                padding: 2
-                                onClicked: win.go("profile", cell.note.reposterKey)
-                            }
-                            Text {
-                                text: cell.note.reposter || ""
-                                textFormat: Text.PlainText
-                                color: win.muted
-                                font.pixelSize: win.unit * 0.86
-                                width: content.width - 32
-                                elide: Text.ElideRight
-                                TapHandler { onTapped: win.go("profile", cell.note.reposterKey) }
-                            }
+                        Attribution {
+                            width: content.width
+                            people: cell.note.reposters || []
                         }
                         Loader {
                             width: content.width
@@ -1128,6 +1268,42 @@ ApplicationWindow {
                                 font.weight: Font.DemiBold
                                 color: win.ink
                                 TapHandler { onTapped: win.go("profile", cell.note.author) }
+                            }
+                            AbstractButton {
+                                id: badge
+                                readonly property var matches: cell.note.matchedTags || []
+                                visible: matches.length > 0
+                                implicitHeight: 24
+                                implicitWidth: Math.min(112, badgeTitle.implicitWidth + extra.implicitWidth + 16)
+                                Layout.maximumWidth: 112
+                                padding: 6
+                                verticalPadding: 3
+                                focusPolicy: Qt.NoFocus
+                                Accessible.name: matches.join(", ")
+                                onClicked: sources.show(matches, true)
+                                background: Rectangle {
+                                    radius: 6
+                                    color: win.blue
+                                    opacity: badge.hovered ? 0.2 : 0.1
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 4
+                                    Text {
+                                        id: badgeTitle
+                                        Layout.fillWidth: true
+                                        text: "#" + (badge.matches[0] || "")
+                                        textFormat: Text.PlainText
+                                        color: win.blue
+                                        font.pixelSize: win.unit * 0.8
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        id: extra
+                                        text: badge.matches.length > 1 ? "+" + (badge.matches.length - 1) : ""
+                                        color: win.blue
+                                        font.pixelSize: win.unit * 0.8
+                                    }
+                                }
                             }
                             Loader {
                                 active: !!cell.note.pending
@@ -1615,7 +1791,7 @@ ApplicationWindow {
                         ["O", qsTr("Open first quote")],
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, notifications, saved")],
-                        ["/  Ctrl+F", qsTr("Search profiles / cached notes")],
+                        ["Ctrl+F / Ctrl+⇧ F", qsTr("Search profiles / cached notes")],
                         ["[  /  ]", qsTr("Previous / next feed")],
                         ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
                         ["C", qsTr("Carousel / stacked photos")],
@@ -1638,7 +1814,9 @@ ApplicationWindow {
                         ["V / Z", qsTr("React / zap")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Review deletion of your post")],
-                        ["0", qsTr("Followed hashtags")],
+                        ["0", qsTr("Browse hashtags")],
+                        ["⇧ H / ⇧ P", qsTr("Matching hashtags / reposted by")],
+                        ["Ctrl+Tab / Ctrl+⇧ Tab", qsTr("Cycle feed tabs")],
                         ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],

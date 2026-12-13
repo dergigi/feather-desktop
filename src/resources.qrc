@@ -30,6 +30,7 @@
         <file>Preferences.qml</file>
         <file>PreviewCard.qml</file>
         <file>Search.qml</file>
+        <file>SourcePicker.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
@@ -45,6 +46,7 @@
         <file>icons/bookmark.svg</file>
         <file>icons/bug-report.svg</file>
         <file>icons/chat.svg</file>
+        <file>icons/check.svg</file>
         <file>icons/close.svg</file>
         <file>icons/compose.svg</file>
         <file>icons/contrast.svg</file>

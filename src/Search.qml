@@ -51,7 +51,9 @@ Popup {
 
     function show(people) {
         sheet.people = people
+        field.text = people ? onlineDraft : localDraft
         open()
+        schedule()
     }
     function cancel() {
         delay.stop()
@@ -105,6 +107,12 @@ Popup {
     onOpened: field.forceActiveFocus()
     onAboutToHide: cancel()
     onClosed: {
+        if (people) onlineDraft = secret ? "" : field.text
+        else localDraft = secret ? "" : field.text
+        field.text = ""
+    }
+    function clearSession() {
+        close()
         field.text = ""
         localDraft = ""
         onlineDraft = ""
