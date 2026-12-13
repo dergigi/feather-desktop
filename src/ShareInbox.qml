@@ -27,8 +27,15 @@ Item {
     function navigate() {
         if (!canOpen) return
         const raw = pendingLink
-        pendingLink = ""
         const pointer = backend.incomingLink(raw)
+        if (pointer.key !== undefined && !pointer.blocked && !pointer.external
+                && session.editing && session.uploadingDraft) {
+            // Keep the latest pointer until the bridge acknowledges cancellation
+            // and the composer has saved any receipts already on their way.
+            session.closeDraft()
+            return
+        }
+        pendingLink = ""
         if (pointer.blocked) { notice(qsTr("Your content filters hide this link.")); return }
         if (pointer.key !== undefined) openLink(raw, pointer)
     }

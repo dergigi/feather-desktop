@@ -11,10 +11,10 @@ Item {
     required property bool signingIssue
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
     readonly property bool active: sheet.visible || reports.visible || reactions.visible
-    // Closing a normal editor saves its draft. Keep unsavable input and
-    // active approvals in place until the user finishes them.
-    readonly property bool linkReady: !sheet.visible || (!busy
-        && (!writing || (editor.canSave && !editor.composing))
+    // Let file inspection and clipboard encoding finish before saving the
+    // draft. Only an upload started separately from Send can be cancelled.
+    readonly property bool linkReady: !sheet.visible || ((!busy || uploadingDraft) && !closingDraft
+        && (!writing || (editor.canSave && !editor.composing && !editor.pasting))
         && (mode !== "wallet" || (!secret.text && !qrScanner.scanning))
         && mode !== "review" && mode !== "zap")
     function closeForLink() {
