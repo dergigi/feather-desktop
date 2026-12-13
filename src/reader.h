@@ -56,6 +56,9 @@ private:
     QHash<QString, Nostr::Event> cache;
     QHash<QString, QJsonObject> profiles;
     QSet<QString> following, saved;
+    QHash<QString, QStringList> categories;
+    QStringList recentProfiles;
+    int discoveryPage = 0;
     QList<QString> order;
     QTimer *flush, *batch;
     int generation = 0, limit = 80;

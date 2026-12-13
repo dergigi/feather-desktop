@@ -55,6 +55,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument) {
     } else {
         reconcile({});
     }
+    if (page == "home") ++discoveryPage;
     mode = page;
     target = argument;
     focus = 0;
@@ -84,6 +85,9 @@ void Reader::stop() {
     bytesHeld = 0;
     profiles.clear();
     following.clear();
+    categories.clear();
+    recentProfiles.clear();
+    discoveryPage = 0;
     saved.clear();
     order.clear();
     cacheError = false;
@@ -359,6 +363,7 @@ void Reader::update() {
         return;
     prune();
     profiles.clear();
+    const auto previousFollowing = following;
     following = {account};
     QHash<QString, QList<Nostr::Event>> replies;
     QSet<QString> hidden;
@@ -434,6 +439,33 @@ void Reader::update() {
     QHash<QString, QString> repostedBy;
     QStringList authors = following.values();
     authors.sort();
+    // Retain discovered tabs while the ordinary event cache turns over.
+    if (previousFollowing != following) categories.remove(QString());
+    const QString owner = profile ? target : QString();
+    if (profile) {
+        recentProfiles.removeOne(target);
+        recentProfiles.append(target);
+        if (recentProfiles.size() > 16) categories.remove(recentProfiles.takeFirst());
+    }
+    auto &discovered = categories[owner];
+    if (discovered.isEmpty()) {
+        discovered << "home";
+        if (!profile) discovered << "photos" << "videos";
+    }
+    static const QStringList tabs{"photos", "videos", "voice", "polls", "highlights",
+        "articles", "recipes", "replies", "reposts", "issues", "projects", "attestations"};
+    auto missing = tabs;
+    for (const auto &tab : std::as_const(discovered)) missing.removeOne(tab);
+    for (const auto &e : std::as_const(cache)) {
+        if (missing.isEmpty()) break;
+        if (profile ? target != e.author : !following.contains(e.author)) continue;
+        if (hidden.contains(e.id) || (!e.address.isEmpty() && latestVersion.value(e.address) != e.id)) continue;
+        if ((e.kind == 6 || e.kind == 16) && hidden.contains(e.parent)) continue;
+        for (int i = missing.size() - 1; i >= 0; --i) {
+            if (Content::matches(e, missing.at(i))) discovered << missing.takeAt(i);
+        }
+    }
+
     QJsonObject filter{{"kinds", Content::kinds(mode)}, {"limit", 80}};
     if (mode == "thread") {
         QString id = target;
@@ -475,6 +507,33 @@ void Reader::update() {
             appendChildren(appendChildren, target);
     } else {
         if (profile) authors = {target};
+        if (mode == "home" || mode == "profile") {
+            // Give less frequent kinds their own limits. Bound both the number of
+            // subscriptions and each REQ's wire size, even for large follow lists.
+            auto sample = authors;
+            if (!profile && authors.size() > 200) {
+                // Rotate through all follows on successive visits, always including self.
+                sample.removeOne(account);
+                const int pages = (sample.size() + 198) / 199;
+                sample = sample.mid((discoveryPage % pages) * 199, 199);
+                sample << account;
+            }
+            const auto scope = QJsonArray::fromStringList(sample);
+            const QList<QJsonArray> groups{
+                {20}, {21, 22, 34235, 34236}, {1222, 1244}, {1068},
+                {9802}, {30023}, {1111}, {6, 16}, {1621}, {30617}, {31871}
+            };
+            QJsonArray requests;
+            for (const auto &kinds : groups)
+                requests.append(QJsonObject{{"kinds", kinds}, {"authors", scope}, {"limit", 4}});
+            requests.append(QJsonObject{{"kinds", QJsonArray{30023}}, {"authors", scope},
+                {"#t", QJsonArray{"zapcooking", "nostrcooking"}}, {"limit", 3}});
+            for (int i = 0; i < requests.size(); i += 4) {
+                QJsonArray group;
+                for (int j = i; j < qMin(i + 4, int(requests.size())); ++j) group.append(requests.at(j));
+                filters.insert("discover-" + QString::number(i / 4), group);
+            }
+        }
         if (mode == "recipes") filter["#t"] = QJsonArray{"zapcooking", "nostrcooking"};
         if (mode == "notifications")
             filter["#p"] = QJsonArray{account};
@@ -631,6 +690,7 @@ void Reader::update() {
     const bool online = std::any_of(sockets.cbegin(), sockets.cend(),
         [this](auto *socket) { return !pollRoutes.contains(socket->requestUrl()) && socket->state() == QAbstractSocket::ConnectedState; });
     auto header = identity(profile ? target : account);
+    header["categories"] = discovered;
     header["isProfile"] = profile;
     header["self"] = identity(account);
     header.insert("outbox", outbox);
