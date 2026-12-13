@@ -28,6 +28,10 @@ Column {
     readonly property string selectedText: selection?.plainSelection || ""
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     signal activated()
+    signal copied()
+    signal contextHandled()
+    signal contextRequested(var editor, string link)
+    signal textSelected(var editor)
     signal navigate(string link)
     signal gallery(string url)
     spacing: 8
@@ -66,7 +70,18 @@ Column {
                 width: segment.width
                 readOnly: true
                 selectByMouse: true
-                activeFocusOnTab: false
+                activeFocusOnTab: text.includes("href=")
+                readonly property string ownerId: body.noteId
+                Accessible.description: activeFocusOnTab ? qsTr("Ctrl+C copies the link at the cursor") : ""
+                function linkAtCursor() {
+                    const r = positionToRectangle(cursorPosition)
+                    return linkAt(r.x + 1, r.y + r.height / 2) || linkAt(r.x - 1, r.y + r.height / 2)
+                }
+                function copyLink(link) {
+                    if (!link) return
+                    backend.copySelection(link)
+                    body.copied()
+                }
                 wrapMode: TextEdit.Wrap
                 color: theme.light ? "#293945" : "#e5edf2"
                 selectionColor: body.blue
@@ -89,9 +104,28 @@ Column {
                     }
                     return result
                 }
+                Keys.onShortcutOverride: event => {
+                    if (event.key === Qt.Key_Escape && selectedText) event.accepted = true
+                }
                 Keys.onPressed: event => {
-                    if ((hasButton || positions.length) && selectedText && event.matches(StandardKey.Copy)) {
-                        if (plainSelection) backend.copySelection(plainSelection)
+                    if (event.key === Qt.Key_Escape && selectedText) {
+                        deselect()
+                        event.accepted = true
+                    } else if (event.matches(StandardKey.Copy)) {
+                        if (selectedText) {
+                            if (!hasButton && !positions.length) return
+                            if (plainSelection) backend.copySelection(plainSelection)
+                            event.accepted = true
+                        } else {
+                            const link = linkAtCursor()
+                            if (link) {
+                                copyLink(link)
+                                event.accepted = true
+                            }
+                        }
+                    } else if (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier) {
+                        body.contextHandled()
+                        body.contextRequested(prose, linkAtCursor())
                         event.accepted = true
                     }
                 }
@@ -127,8 +161,11 @@ Column {
                     ToolTip.visible: hovered
                     onClicked: body.toggleText()
                 }
-                onSelectedTextChanged: if (selectedText) body.selection = prose
-                onLinkActivated: link => body.navigate(link)
+                onSelectedTextChanged: if (selectedText) {
+                    body.selection = prose
+                    body.textSelected(prose)
+                }
+                onLinkActivated: link => { if (!press.suppressed) body.navigate(link) }
                 Repeater {
                     model: prose.positions.length
                     delegate: Item {
@@ -184,7 +221,31 @@ Column {
                     }
                 }
                 TapHandler {
+                    acceptedButtons: Qt.RightButton
                     onTapped: point => {
+                        body.contextHandled()
+                        body.contextRequested(prose, prose.linkAt(point.position.x, point.position.y))
+                    }
+                }
+                TapHandler {
+                    id: press
+                    // A passive grab lets the text editor select prose and the
+                    // list steal a drag. TextEdit emits linkActivated separately.
+                    gesturePolicy: TapHandler.DragThreshold
+                    property string initial: ""
+                    property bool suppressed: false
+                    onPressedChanged: if (pressed) {
+                        suppressed = false
+                        initial = prose.linkAt(point.position.x, point.position.y)
+                    }
+                    onCanceled: suppressed = true
+                    onLongPressed: {
+                        if (!initial || prose.linkAt(point.position.x, point.position.y) !== initial) return
+                        suppressed = true
+                        prose.copyLink(initial)
+                    }
+                    onTapped: point => {
+                        if (suppressed || initial) return
                         if (chevron.visible && chevron.contains(chevron.mapFromItem(prose, point.position))) return
                         if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText) {
                             if (body.biography) body.toggleText()
@@ -205,6 +266,9 @@ Column {
                     audioUrl: segment.repeated ? "" : segment.stream
                     controller: body.controller
                     selected: body.selected
+                    original: segment.part.text || ""
+                    onCopied: body.copied()
+                    onContextHandled: body.contextHandled()
                     onThread: body.activated()
                     onGallery: url => body.gallery(url)
 

@@ -13,6 +13,9 @@ Item {
     required property bool selected
     property string audioUrl: ""
     property string noteId: ""
+    property string original: ""
+    signal copied()
+    signal contextHandled()
     signal thread()
     signal gallery(string url)
 
@@ -20,7 +23,12 @@ Item {
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color surface: theme.light ? "#f0f9ff" : "#172d3a"
+    // Preview lookups normalize URLs and drop fragments. Copy the full
+    // published link, including a timestamp or heading anchor.
+    readonly property string published: /^https?:\/\//i.test(original)
+        ? original.replace(/[.,)\]!?…]+$/, "") : ""
     readonly property string destination: secure(metadata.source) || secure(reference.url)
+    readonly property string copyTarget: published || destination || audioUrl || identifier
     readonly property string host: destination.split("/")[2] || ""
     readonly property string imageUrl: secure(metadata.image)
     readonly property string type: (metadata.mediaType || "").toLowerCase()
@@ -36,11 +44,8 @@ Item {
     }
     function copy(text) {
         if (!text) return
-        clipboard.text = text
-        clipboard.selectAll()
-        clipboard.copy()
-        clipboard.clear()
-        copied.restart()
+        backend.copySelection(text)
+        copied()
     }
     function duration(ms) {
         const s = Math.floor(ms / 1000)
@@ -60,10 +65,50 @@ Item {
             : card.destination && card.resolved ? web
             : card.identifier ? fallback : null
     }
-    TextEdit { id: clipboard; visible: false; readOnly: true; textFormat: TextEdit.PlainText }
-    Timer { id: copied; interval: 1100 }
-    ToolTip.visible: copied.running
-    ToolTip.text: qsTr("Copied")
+    function showMenu(keyboard) {
+        if (!copyTarget) return
+        contextHandled()
+        const menu = copyMenu.createObject(card, {link: copyTarget}) as Menu
+        if (keyboard) menu.popup(card, 0, 0)
+        else menu.popup()
+    }
+    Component {
+        id: copyMenu
+        Menu {
+            id: destinationMenu
+            required property string link
+            onClosed: destinationMenu.destroy()
+            MenuItem {
+                text: qsTr("Copy link")
+                icon.source: "qrc:/icons/copy.svg"
+                onTriggered: card.copy(destinationMenu.link)
+            }
+        }
+    }
+    TapHandler {
+        enabled: !!card.copyTarget
+        acceptedButtons: Qt.RightButton
+        onTapped: card.showMenu(false)
+    }
+    activeFocusOnTab: !!copyTarget && height > 0
+    Keys.onPressed: event => {
+        if (event.matches(StandardKey.Copy)) {
+            copy(copyTarget)
+            event.accepted = true
+        } else if (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier) {
+            showMenu(true)
+            event.accepted = true
+        }
+    }
+    Rectangle {
+        anchors.fill: parent
+        z: 1
+        radius: 12
+        color: "transparent"
+        border.color: card.blue
+        border.width: 2
+        visible: card.activeFocus
+    }
 
     component Artwork: Image {
         id: picture
@@ -108,7 +153,7 @@ Item {
         }
         property bool held: false
         onPressed: held = false
-        onPressAndHold: { held = true; card.copy(card.destination) }
+        onPressAndHold: { held = true; card.copy(card.copyTarget) }
         onClicked: if (!held) card.openSource()
     }
 
@@ -249,7 +294,7 @@ Item {
                     icon.color: card.blue
                     focusPolicy: Qt.NoFocus
                     Accessible.name: qsTr("Copy podcast identifier")
-                    ToolTip.visible: hovered && !copied.running
+                    ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                     onClicked: card.copy(card.identifier)
                 }
@@ -266,6 +311,7 @@ Item {
             Accessible.role: Accessible.Link
             Accessible.name: [card.metadata.title, card.host].filter(Boolean).join(" · ")
             Accessible.onPressAction: card.openSource()
+            Accessible.description: qsTr("Ctrl+C copies this link")
             Artwork {
                 id: banner
                 width: parent.width
@@ -309,10 +355,23 @@ Item {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                property bool held: false
-                onPressed: held = false
-                onPressAndHold: { held = true; card.copy(card.destination) }
-                onClicked: if (!held) card.openSource()
+                property point start
+                property bool cancelled: false
+                onPressed: mouse => {
+                    start = Qt.point(mouse.x, mouse.y)
+                    cancelled = false
+                }
+                onPositionChanged: mouse => {
+                    if (Math.hypot(mouse.x - start.x, mouse.y - start.y) > Application.styleHints.startDragDistance)
+                        cancelled = true
+                }
+                onCanceled: cancelled = true
+                onPressAndHold: {
+                    if (cancelled) return
+                    cancelled = true
+                    card.copy(card.copyTarget)
+                }
+                onClicked: if (!cancelled) card.openSource()
             }
         }
     }
@@ -356,7 +415,12 @@ Item {
             Accessible.role: Accessible.Button
             Accessible.name: card.metadata.title || card.host
             Accessible.onPressAction: image.failed ? card.openSource() : card.gallery(card.destination)
-            TapHandler { onTapped: image.failed ? card.openSource() : card.gallery(card.destination) }
+            TapHandler {
+                property bool held: false
+                onPressedChanged: if (pressed) held = false
+                onLongPressed: { held = true; card.copy(card.copyTarget) }
+                onTapped: if (!held) image.failed ? card.openSource() : card.gallery(card.destination)
+            }
         }
     }
 }
