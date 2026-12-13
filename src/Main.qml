@@ -441,6 +441,30 @@ ApplicationWindow {
         }
     }
 
+    component SocialButton: IconButton {
+        id: social
+        required property Item row
+        required property bool pending
+        required property bool publishing
+        readonly property string deliveryLabel: (delivery.item as DeliveryIndicator)?.label || ""
+        Accessible.description: deliveryLabel
+        ToolTip.text: deliveryLabel ? hint + " · " + deliveryLabel : hint
+        Loader {
+            id: delivery
+            active: social.pending
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            sourceComponent: DeliveryIndicator {
+                badge: true
+                row: social.row
+                viewport: list
+                publishing: social.publishing
+                foreground: win.reading
+                tint: win.muted
+            }
+        }
+    }
+
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: win.rtl
@@ -902,6 +926,18 @@ ApplicationWindow {
                                 color: win.ink
                                 TapHandler { onTapped: win.go("profile", cell.note.author) }
                             }
+                            Loader {
+                                active: !!cell.note.pending
+                                visible: active
+                                Layout.rightMargin: -6
+                                sourceComponent: DeliveryIndicator {
+                                    row: cell
+                                    viewport: list
+                                    publishing: !!cell.note.publishing
+                                    foreground: win.reading
+                                    tint: win.muted
+                                }
+                            }
                             Text {
                                 text: win.stamp(cell.note.time)
                                 color: win.muted
@@ -1141,7 +1177,10 @@ ApplicationWindow {
                             IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
                             ActivityCount { note: cell.note; category: "replies"; label: qsTr("Replies") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
-                            IconButton {
+                            SocialButton {
+                                row: cell
+                                pending: !!cell.note.pendingRepost
+                                publishing: !!cell.note.publishingRepost
                                 glyph: "repost"
                                 selected: !!cell.note.ownRepost
                                 hint: selected ? qsTr("Undo repost") : qsTr("Repost")
@@ -1159,7 +1198,10 @@ ApplicationWindow {
                                 onClicked: win.toggleDetails(cell.note)
                             }
                             Item { Layout.fillWidth: true }
-                            IconButton {
+                            SocialButton {
+                                row: cell
+                                pending: !!cell.note.pendingReaction
+                                publishing: !!cell.note.publishingReaction
                                 glyph: "heart"
                                 selected: !!cell.note.ownReaction
                                 hint: selected ? qsTr("Undo reaction") : qsTr("React")
