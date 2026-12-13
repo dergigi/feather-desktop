@@ -16,6 +16,7 @@
         <file>Collection.qml</file>
         <file>Composer.qml</file>
         <file>DeliveryIndicator.qml</file>
+        <file>DocumentFigure.qml</file>
         <file>EmojiPicker.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
@@ -57,6 +58,7 @@
         <file>ZapActivity.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
+        <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
         <file>icons/apps.svg</file>
         <file>icons/article.svg</file>

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Effects
 import QtCore
 
 ApplicationWindow {
@@ -2104,6 +2105,20 @@ ApplicationWindow {
                                 Layout.alignment: Qt.AlignTop
                                 clip: true
                                 fillMode: Image.PreserveAspectCrop
+                                layer.enabled: visible && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
+                                layer.effect: MultiEffect {
+                                    maskEnabled: true
+                                    maskSource: articleCorners
+                                    maskThresholdMin: 0.5
+                                    maskSpreadAtMin: 1
+                                }
+                                Rectangle {
+                                    id: articleCorners
+                                    visible: false
+                                    anchors.fill: parent
+                                    radius: 12
+                                    layer.enabled: parent.layer.enabled
+                                }
                             }
                         }
                         RecipeDetails {

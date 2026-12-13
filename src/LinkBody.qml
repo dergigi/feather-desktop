@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import "DocumentStyle.js" as DocumentStyle
 
 Column {
     id: body
@@ -91,7 +92,17 @@ Column {
                 readonly property int box: Math.round(body.unit * 1.5)
                 property var failed: []
                 readonly property var matches: (segment.part.emoji || []).filter(e => !failed.includes(e.url))
-                readonly property var positions: matches.length && text
+                readonly property var figures: segment.part.figures || []
+                property var ratios: ({})
+                onOwnerIdChanged: ratios = ({})
+                function measure(url, ratio) {
+                    if (url && ratios[url] !== ratio && figures.some(f => f.url === url))
+                        ratios = Object.assign({}, ratios, {[url]: ratio})
+                }
+                readonly property int figureWidth: Math.max(1, Math.floor(width) - 2)
+                readonly property var heights: figures.map(f => Math.max(56,
+                    Math.round(figureWidth * Math.min(1.6, ratios[f.url] ?? 0.625))))
+                readonly property var positions: (matches.length || figures.length) && text
                     ? backend.emojiPositions(textDocument).slice(0, hasButton ? -1 : undefined) : []
                 readonly property string plainSelection: {
                     let result = String(selectedText)
@@ -99,8 +110,9 @@ Column {
                     if (hasButton && selectionEnd === length) result = result.slice(0, -1).trimEnd()
                     for (let i = positions.length - 1; i >= 0; --i) {
                         const at = positions[i] - selectionStart
-                        if (at >= 0 && at < selectionEnd - selectionStart && matches[i])
-                            result = result.slice(0, at) + String(matches[i].code) + result.slice(at + 1)
+                        const label = matches[i]?.code || figures[i]?.alt || figures[i]?.url
+                        if (at >= 0 && at < selectionEnd - selectionStart && label)
+                            result = result.slice(0, at) + label + result.slice(at + 1)
                     }
                     return result
                 }
@@ -129,7 +141,9 @@ Column {
                         event.accepted = true
                     }
                 }
-                readonly property string original: segment.part.rich || (segment.part.text ?
+                readonly property string original: segment.part.markdown
+                    ? DocumentStyle.render(segment.part.rich, body.unit, body.blue, theme.light, figureWidth, heights)
+                    : segment.part.rich || (segment.part.text ?
                     backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")
                 readonly property string folded: body.previewLines && !segment.part.rich && original
                     ? backend.foldText(original, font, width, body.previewLines, body.expanded, body.interactiveFold) : ""
@@ -167,7 +181,15 @@ Column {
                 }
                 onLinkActivated: link => { if (!press.suppressed) body.navigate(link) }
                 Repeater {
-                    model: prose.positions.length
+                    id: illustrations
+                    model: prose.figures.length
+                    delegate: DocumentFigure {
+                        editor: prose
+                        controller: body.controller
+                    }
+                }
+                Repeater {
+                    model: prose.matches.length ? prose.positions.length : 0
                     delegate: Item {
                         id: symbol
                         required property int index
@@ -247,6 +269,13 @@ Column {
                     onTapped: point => {
                         if (suppressed || initial) return
                         if (chevron.visible && chevron.contains(chevron.mapFromItem(prose, point.position))) return
+                        for (let i = 0; i < illustrations.count; ++i) {
+                            const figure = illustrations.itemAt(i)
+                            if (figure && figure.contains(figure.mapFromItem(prose, point.position))) {
+                                body.gallery(prose.figures[i].url)
+                                return
+                            }
+                        }
                         if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText) {
                             if (body.biography) body.toggleText()
                             else body.activated()
