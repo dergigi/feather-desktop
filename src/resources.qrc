@@ -14,6 +14,7 @@
         <file>Composer.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
+        <file>LinkBody.qml</file>
         <file>Lists.qml</file>
         <file>Main.qml</file>
         <file>NoteDetails.qml</file>
@@ -21,9 +22,9 @@
         <file>NotificationFilters.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
-        <file>Podcast.qml</file>
         <file>Poll.qml</file>
         <file>Preferences.qml</file>
+        <file>PreviewCard.qml</file>
         <file>Search.qml</file>
         <file>WalletPanel.qml</file>
         <file>ZapActivity.qml</file>

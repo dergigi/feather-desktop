@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
@@ -978,44 +979,49 @@ ApplicationWindow {
                                 onGallery: (photos, index) => win.showAlbum({photos: photos}, index)
                             }
                         }
-                        TextEdit {
+                        RowLayout {
+                            width: parent.width
+                            visible: !!cell.note.podcast?.reaction
+                            spacing: 8
+                            ControlsImpl.IconImage {
+                                source: "qrc:/icons/heart.svg"
+                                sourceSize: Qt.size(18, 18)
+                                color: win.blue
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                color: win.muted
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                text: !cell.note.podcast?.emoji || cell.note.podcast.emoji === "+" ? qsTr("Liked") : cell.note.podcast.emoji
+                                font.weight: Font.Medium
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Open profile")
+                            Accessible.onPressAction: win.go("profile", cell.note.podcast.author)
+                            TapHandler { onTapped: win.go("profile", cell.note.podcast.author) }
+                        }
+                        LinkBody {
                             id: body
+                            noteId: cell.note.id
                             x: cell.branch ? 50 : 0
                             width: parent.width - x
-                            readOnly: true
-                            selectByMouse: true
-                            activeFocusOnTab: false
-                            wrapMode: TextEdit.Wrap
-                            color: win.ink
-                            selectionColor: win.blue
-                            selectedTextColor: win.color
-                            textFormat: TextEdit.RichText
-                            onLinkActivated: link => {
+                            visible: parts.length > 0
+                            unit: win.unit * (cell.focusNote ? 1.16 : 1)
+                            parts: cell.article || alertRow.active ? [] : cell.note.parts || []
+                            mentions: cell.note.mentions || ({})
+                            selected: cell.ListView.isCurrentItem
+                            controller: playback
+                            onActivated: {
+                                list.currentIndex = cell.index
+                                win.openNote(cell.note)
+                            }
+                            onGallery: url => win.showAlbum({photos: [url]}, 0)
+                            onNavigate: link => {
                                 if (link.startsWith("https://") && backend.isAddress(link)) win.go("search", link)
-                                else if (link.startsWith("https://")) Qt.openUrlExternally(link)
+                                else if (/^https?:\/\//i.test(link)) Qt.openUrlExternally(link)
                                 else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
                             }
-                            TapHandler {
-                                onTapped: point => {
-                                    if (!body.linkAt(point.position.x, point.position.y) && !body.selectedText) {
-                                        list.currentIndex = cell.index
-                                        win.openNote(cell.note)
-                                    }
-                                }
-                            }
-                            font.pixelSize: win.unit * (cell.focusNote ? 1.16 : 1)
-                            text: {
-                                if (cell.article || alertRow.active || cell.note.zap) return ""
-                                if (cell.note.rich) return cell.note.rich
-                                let s = cell.note.text
-                                for (const url of (cell.note.photos || []).concat([cell.note.clip, cell.note.audio])) {
-                                    if (url) s = s.replace(url, "").trim()
-                                }
-                                if (!cell.focusNote && s.length > 720) s = s.slice(0,720) + "…"
-                                for (const quote of cell.note.quotes || []) s = s.replace(quote.token, "").trim()
-                                return s ? backend.format(s, win.blue, cell.note.mentions || {}) : ""
-                            }
-                            visible: !!text
                         }
                         Repeater {
                             model: cell.note.quotes || []
@@ -1029,7 +1035,6 @@ ApplicationWindow {
                                 radius: 16
                                 Accessible.role: Accessible.Button
                                 Accessible.name: modelData.name + " " + modelData.text
-                                TapHandler { onTapped: win.go("thread", preview.modelData.id) }
                                 Column {
                                     id: excerpt
                                     x: 16; y: 14
@@ -1042,16 +1047,18 @@ ApplicationWindow {
                                         color: win.muted
                                         font.weight: Font.DemiBold
                                         elide: Text.ElideRight
+                                        TapHandler { onTapped: win.go("thread", preview.modelData.id) }
                                     }
-                                    Text {
+                                    LinkBody {
                                         width: parent.width
-                                        textFormat: Text.PlainText
-                                        text: preview.modelData.text
-                                        wrapMode: Text.Wrap
-                                        color: win.ink
-                                        font.pixelSize: win.unit
-                                        maximumLineCount: 5
-                                        elide: Text.ElideRight
+                                        unit: win.unit
+                                        parts: preview.modelData.parts || []
+                                        noteId: preview.modelData.id
+                                        controller: playback
+                                        selected: cell.ListView.isCurrentItem
+                                        onActivated: win.go("thread", preview.modelData.id)
+                                        onGallery: url => body.gallery(url)
+                                        onNavigate: link => body.navigate(link)
                                     }
                                 }
                             }
@@ -1064,16 +1071,6 @@ ApplicationWindow {
                             elide: Text.ElideRight
                             color: win.blue
                             TapHandler { onTapped: Qt.openUrlExternally(cell.note.source) }
-                        }
-                        Loader {
-                            width: content.width
-                            active: !alertRow.active && !!cell.note.podcast
-                            visible: active
-                            sourceComponent: Podcast {
-                                podcast: cell.note.podcast || ({})
-                                onThread: id => win.go("thread", id)
-                                onProfile: key => win.go("profile", key)
-                            }
                         }
                         Photos {
                             id: pictures
@@ -1092,6 +1089,7 @@ ApplicationWindow {
                             active: !alertRow.active && (!!cell.note.clip || !!cell.note.audio)
                             visible: active
                             sourceComponent: Clip {
+                                noteId: cell.note.id
                                 sourceUrl: cell.note.clip || cell.note.audio || ""
                                 audioOnly: !cell.note.clip
                                 poster: backend.imageSource(cell.note.poster || "")
