@@ -51,6 +51,7 @@ void scanReferences(Event &e) {
     static const QRegularExpression pointer(
         R"((?:https?://|blossom:)[^\s<>"']+|(?<![\w/])(?:nostr:)?(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|#\[[0-9]{1,4}\])",
         QRegularExpression::CaseInsensitiveOption);
+    QSet<QString> selected;
     int scanned = 0;
     for (auto it = pointer.globalMatch(e.text); it.hasNext() && scanned < 24;) {
         auto token = it.next().captured();
@@ -65,7 +66,9 @@ void scanReferences(Event &e) {
             || ref.address.startsWith("30030:") || ref.address.startsWith("32267:") ? ref.address : ref.key;
         if (target.isEmpty()) continue;
         if (ref.profile) e.mentions.insert(token, ref.key);
-        else if (e.quotes.size() < 3) {
+        else if (target != e.parent && target != e.parentAddress && target != e.id
+                 && (selected.size() < 3 || selected.contains(target))) {
+            selected.insert(target);
             e.quotes.insert(token, target);
             if (!ref.author.isEmpty()) e.quoteAuthors.insert(token, ref.author);
         }

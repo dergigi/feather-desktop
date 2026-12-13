@@ -11,7 +11,7 @@ bool Embeds::allowed(const QString &key, const QString &author) const {
         && !muted.contains(key.section(':', 1, 1));
 }
 
-void Embeds::request(const QString &key, bool assertion, const QString &hint) {
+void Embeds::request(const QString &key, bool assertion, const QStringList &hints) {
     if (cacheError || pending >= 24 || (assertion && assertions >= 8)) return;
     const bool exact = Nostr::isId(key);
     // Use the thread parent's subscription name to share outstanding lookups.
@@ -31,9 +31,10 @@ void Embeds::request(const QString &key, bool assertion, const QString &hint) {
     }
     ++pending;
     if (assertion) ++assertions;
-    if (!hint.isEmpty() && special.size() < 2) {
+    for (const auto &hint : hints) {
+        if (hint.isEmpty()) continue;
         const auto urls = RelayPlan::parse({QJsonArray{"r", hint}}).read;
-        if (!urls.isEmpty()) special[urls.first()].insert(name);
+        if (!urls.isEmpty() && (special.size() < 2 || special.contains(urls.first()))) special[urls.first()].insert(name);
     }
 }
 
@@ -54,7 +55,7 @@ void Embeds::attach(QVariantMap &item, const Nostr::Event &event, bool nested) {
     card["subject"] = key;
     if (!nested) {
         const auto it = view.constFind(versions.value(key, key));
-        if (it == view.cend()) request(key, true, event.assertionHint);
+        if (it == view.cend()) request(key, true, {event.assertionHint});
         else if (Content::readable(it->kind) && !Content::collection(it->kind) && it->id != event.id)
             card["preview"] = preview(*it, key, true);
     }
@@ -123,31 +124,72 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             previews.append(card);
         }
     }
-    QSet<QString> shown;
-    QStringList suppressed;
+    const bool ordinary = event.kind == 1 || event.kind == 20 || event.kind == 1111 || event.kind == 1068;
+    struct Reference {
+        QString key, token, author;
+        QStringList hints;
+    };
+    QList<Reference> references;
+    auto add = [&](const QString &key, const QString &token, const QString &author, const QStringList &hints) {
+        if (key == event.id || key == event.parent || key == event.parentAddress) return;
+        auto found = std::find_if(references.begin(), references.end(),
+                                  [&](const Reference &ref) { return ref.key == key; });
+        if (found == references.end()) {
+            if (ordinary && references.size() >= 3) return;
+            references.append(Reference{key, token, {}, {}});
+            found = references.end() - 1;
+        }
+        if (found->author.isEmpty() && Nostr::isId(author)) found->author = author;
+        for (const auto &hint : hints) {
+            if (found->hints.size() >= 2) break;
+            const auto url = RelayPlan::canonical(QUrl(hint)).toString();
+            if (!url.isEmpty() && !found->hints.contains(url)) found->hints.append(url);
+        }
+    };
     auto tokens = event.quotes.keys();
-    // Ordinary notes have at most three tokens. Markdown already has exact
-    // rendered spans and orders its cards after resolving references.
     if (tokens.size() > 1 && !item.value("markdown").toBool())
         std::stable_sort(tokens.begin(), tokens.end(), [&](const QString &a, const QString &b) {
             return event.text.indexOf(a) < event.text.indexOf(b);
         });
-    for (const auto &token : std::as_const(tokens)) {
-        const auto key = event.quotes.value(token);
-        if (!allowed(key, event.quoteAuthors.value(token))) {
+    for (const auto &token : std::as_const(tokens))
+        add(event.quotes.value(token), token, event.quoteAuthors.value(token),
+            Nostr::tokenReference(token, event).relays);
+    // Signed q tags can supply missing hints or quote a post without a body link.
+    if (ordinary) {
+        int count = 0;
+        for (const auto &value : event.raw["tags"].toArray()) {
+            const auto tag = value.toArray();
+            if (tag.at(0) != "q" || !Nostr::isId(tag.at(1).toString())) continue;
+            add(tag.at(1).toString(), {}, tag.at(3).toString(), {tag.at(2).toString()});
+            if (++count == 3) break;
+        }
+    }
+    QStringList suppressed;
+    for (const auto &ref : std::as_const(references)) {
+        const auto &key = ref.key;
+        if (!allowed(key, ref.author)) {
             suppressed.append(key);
             continue;
         }
-        if (shown.contains(key)) continue;
-        shown.insert(key);
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
-            request(key, false, Nostr::tokenReference(token, event).relays.value(0));
+            request(key, false, ref.hints);
+            if (ordinary && Nostr::isId(key)) {
+                QByteArray pointer("\x00\x20", 2);
+                pointer += QByteArray::fromHex(key.toLatin1());
+                for (const auto &hint : ref.hints) {
+                    const auto bytes = hint.toUtf8();
+                    if (bytes.size() <= 255) pointer.append(char(1)).append(char(bytes.size())).append(bytes);
+                }
+                if (!ref.author.isEmpty()) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(ref.author.toLatin1()));
+                previews.append(QVariantMap{{"key", key}, {"unresolved", true},
+                    {"name", key.left(8) + "…" + key.right(4)}, {"token", Nostr::encodeBech32("nevent", pointer)}});
+            }
             continue;
         }
         if (cited->id == event.id || !Content::readable(cited->kind) || Content::collection(cited->kind)) continue;
         auto card = preview(*cited, key, false);
-        card["token"] = token;
+        card["token"] = ref.token;
         previews.append(card);
     }
     if (!suppressed.isEmpty()) item["hiddenQuotes"] = suppressed;

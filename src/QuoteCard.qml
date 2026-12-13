@@ -1,10 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.impl as ControlsImpl
 
 Rectangle {
     id: card
     required property Item delegateItem
     required property var entry
+    required property color accent
     required property Component heading
     property Component footer: null
     property string translated: ""
@@ -40,7 +42,27 @@ Rectangle {
         spacing: 12
         Loader {
             width: parent.width
-            sourceComponent: card.heading
+            sourceComponent: card.entry.unresolved ? missing : card.heading
+            Component {
+                id: missing
+                Row {
+                    spacing: 12
+                    ControlsImpl.IconImage {
+                        width: 20; height: 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: "qrc:/icons/chat.svg"
+                        color: card.accent
+                    }
+                    Text {
+                        width: Math.max(0, parent.width - 32)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: card.entry.name || ""
+                        elide: Text.ElideMiddle
+                        color: card.accent
+                        font.pixelSize: card.unit
+                    }
+                }
+            }
         }
         Loader {
             id: quotedClaim

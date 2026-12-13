@@ -26,7 +26,7 @@ struct Embeds {
     QString notificationText(const Nostr::Event &event, bool collect);
     bool allowed(const QString &key, const QString &author) const;
     QVariantMap preview(const Nostr::Event &event, const QString &key, bool nested);
-    void request(const QString &key, bool assertion, const QString &hint);
+    void request(const QString &key, bool assertion, const QStringList &hints);
 private:
     void attach(QVariantMap &item, const Nostr::Event &event, bool nested);
 };

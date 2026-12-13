@@ -37,7 +37,7 @@ struct Preview {
         if (!context.allowed(key, ref.author)) return "↗ …";
         const auto *target = post(key);
         if (!target && collect && excerpt && !context.view.contains(context.versions.value(key, key)))
-            context.request(key, false, ref.relays.value(0));
+            context.request(key, false, ref.relays.mid(0, 2));
         const auto author = target ? target->author : ref.author;
         auto label = "↗ " + (author.isEmpty() ? shortKey(key) : "@" + name(author));
         if (target && excerpt) {

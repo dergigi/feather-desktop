@@ -56,11 +56,11 @@ Popup {
                 color: option.highlighted || option.hovered ? picker.wash : "transparent"
             }
             readonly property string summary: modelData.title || modelData.catalog?.title ||
-                modelData.text?.slice(0, 300).trim().replace(/\s+/g, " ") || modelData.id.slice(0, 12)
+                modelData.text?.slice(0, 300).trim().replace(/\s+/g, " ") || (modelData.unresolved ? "" : modelData.id.slice(0, 12))
             Accessible.name: modelData.name + " " + summary
             contentItem: RowLayout {
                 spacing: 12
-                Avatar { person: option.modelData; Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
+                Avatar { visible: !option.modelData.unresolved; person: option.modelData; Layout.preferredWidth: 36; Layout.preferredHeight: 36 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
@@ -74,6 +74,7 @@ Popup {
                     }
                     Text {
                         Layout.fillWidth: true
+                        visible: !option.modelData.unresolved
                         text: option.summary
                         textFormat: Text.PlainText
                         elide: Text.ElideRight

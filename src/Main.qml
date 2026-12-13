@@ -1227,6 +1227,7 @@ ApplicationWindow {
     }
 
     component ReaderQuote: QuoteCard {
+        accent: win.blue
         id: quote
         required property string ownerToken
         color: win.wash
