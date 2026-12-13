@@ -37,14 +37,19 @@ bool readList(const Nostr::Event &event, QVariantMap *result) {
             const auto first = value.indexOf(':');
             const auto second = value.indexOf(':', first + 1);
             if (first < 1 || second != first + 65) continue;
-            const auto kind = value.left(first).toInt();
-            if (kind < 30000 || kind > 39999 || !Content::readable(kind)) continue;
+            bool valid = false;
+            const auto kind = value.left(first).toInt(&valid);
+            if (!valid || QString::number(kind) != value.left(first)) continue;
             author = value.mid(first + 1, 64).toLower();
             if (!Nostr::isId(author)) continue;
             const auto identifier = value.mid(second + 1);
             if (identifier.size() > 2048 || (kind == 30000 && identifier.trimmed().toLower() == "mute")) continue;
-            type = "address";
             key = QString::number(kind) + ":" + author + ":" + identifier;
+            // Keep external references only when the entire address fits a
+            // public pointer. Never truncate an identifier to make it fit.
+            if ((kind < 30000 || kind > 39999 || !Content::readable(kind))
+                && Nostr::bookmarkPointer(key, {}).isEmpty()) continue;
+            type = "address";
             label = identifier.simplified().left(200);
         } else {
             continue;
@@ -58,6 +63,8 @@ bool readList(const Nostr::Event &event, QVariantMap *result) {
         }
         QVariantMap item{{"key", key}, {"type", type}, {"author", author}, {"label", label}};
         if (!people && tag.at(2).isString()) item["hint"] = tag.at(2).toString();
+        if (type == "address" && !key.startsWith("32267:") && key.section(':', 2).toUtf8().size() <= 255)
+            item["browser"] = true; // Cleared when the reader has a verified local copy.
         entries << item;
         if (entries.size() == 5000) break;
     }

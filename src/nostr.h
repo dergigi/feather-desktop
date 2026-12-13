@@ -49,6 +49,7 @@ struct Reference {
 };
 QString encodeBech32(QByteArray hrp, const QByteArray &data);
 QString publicPointer(const Event &event, const QString &relayHint);
+QString bookmarkPointer(const QString &key, const QString &hint);
 QString encodeAddress(const QString &address, bool allowUnsupported = false);
 QString encode(const QString &hex, bool profile);
 Reference decode(QString text);

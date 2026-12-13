@@ -1,6 +1,7 @@
 #include "nostr.h"
 #include "content.h"
 #include "issues.h"
+#include "relayplan.h"
 #include "zapactivity.h"
 
 #include <QCryptographicHash>
@@ -305,6 +306,28 @@ QString publicPointer(const Event &event, const QString &relayHint) {
         }
     }
     return pointer(false, QByteArray::fromHex(event.id.toLatin1()), event.author, event.kind, relayHint.toUtf8());
+}
+
+// Encode the public tag only when opened. A bookmark can point to an
+// event kind outside the reader, or name a replaceable event with no d tag.
+QString bookmarkPointer(const QString &key, const QString &hint) {
+    const auto relay = RelayPlan::canonical(QUrl(hint)).toEncoded();
+    if (isId(key)) {
+        if (relay.isEmpty() || relay.size() > 255) return encode(key, false);
+        QByteArray data;
+        data.append(char(0)).append(char(32)).append(QByteArray::fromHex(key.toLatin1()));
+        data.append(char(1)).append(char(relay.size())).append(relay);
+        return encodeBech32("nevent", data);
+    }
+    bool ok = false;
+    const auto kind = key.section(':', 0, 0).toUInt(&ok);
+    const auto author = key.section(':', 1, 1);
+    const auto identifier = key.section(':', 2).toUtf8();
+    if (!ok || key.count(':') < 2 || !isId(author) || identifier.size() > 255) return {};
+    if (kind < 30000 || kind > 39999) {
+        if (!identifier.isEmpty() || !(kind == 0 || kind == 3 || (kind >= 10000 && kind < 20000))) return {};
+    }
+    return pointer(true, identifier, author, kind, relay);
 }
 
 QString encodeAddress(const QString &address, bool allowUnsupported) {
