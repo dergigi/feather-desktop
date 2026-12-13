@@ -93,6 +93,7 @@
         <file>Clients.js</file>
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
+        <file>ReadingSession.js</file>
         <file>icons/ahead10.svg</file>
         <file>icons/ahead30.svg</file>
         <file>icons/apps.svg</file>

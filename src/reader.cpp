@@ -265,7 +265,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
         activityStore.open(directory, account);
         sources.open(directory, account);
         delivery->open(directory, account);
-        read(pane, page == "home" && argument.isEmpty());
+        read(pane, page == "home" && argument.isEmpty() && !depth);
         for (const auto &event : delivery->records()) {
             const auto context = delivery->context(event.id);
             if (!context.isEmpty() && !cache.contains(context["id"].toString())) {

@@ -99,7 +99,8 @@ public:
     bool online() const { return connected; }
     bool cacheError() const { return failed; }
     QVariantMap profile() const { return currentColumn()->profile(); }
-    Q_INVOKABLE void login(QString key);
+    Q_INVOKABLE QString login(QString key, bool resume);
+    Q_INVOKABLE void saveReader(QString value) const;
     Q_INVOKABLE void logout();
     Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
     Q_INVOKABLE QString bookmarkLink(QString key, QString hint) const { return Nostr::bookmarkPointer(key, hint); }
@@ -188,6 +189,7 @@ private:
     int nextPreview = 0;
     QPointer<MediaProvider> media;
     ProfileSearch search;
+    const QString sessionPath;
     Reader *reader;
     QThread thread;
 };

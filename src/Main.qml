@@ -4,6 +4,7 @@ import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
+import "ReadingSession.js" as ReadingSession
 
 ApplicationWindow {
     id: win
@@ -34,10 +35,15 @@ ApplicationWindow {
         property bool welcomed: false
         property bool feedHintSeen: false
     }
+    function saveReader() {
+        issueForm.flush()
+        if (!backend.loggedIn || !account.remembered || !account.pubkey) return
+        backend.saveReader(ReadingSession.capture(win, account.pubkey, backend))
+    }
     onClosing: issueForm.flush()
     Connections {
         target: Qt.application
-        function onAboutToQuit() { issueForm.flush() }
+        function onAboutToQuit() { win.saveReader() }
     }
     // A resize can hide a column, but never the one being read. Keep the
     // other views alive so widening restores their history and scroll offsets.
@@ -288,7 +294,7 @@ ApplicationWindow {
             win.pane.restore.toolbar = here.toolbar ?? bar.fraction
         }
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
-        backend.visit(pageId, key)
+        backend.visit(pageId, key, win.pane.restore.depth || 0)
     }
     function go(page, arg = "") {
         actionsFor = ""
@@ -311,7 +317,7 @@ ApplicationWindow {
         if (!win.pane.history.length) return
         win.pane.restore = win.pane.history[win.pane.history.length - 1]
         win.pane.history = win.pane.history.slice(0, -1)
-        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg)
+        backend.visit(win.pane.restore.page, win.pane.restore.page === "notifications" ? sync.filterArg : win.pane.restore.arg, win.pane.restore.depth || 0)
     }
     function focusThread() {
         const index = backend.locate(backend.profile.threadId || "")
@@ -527,8 +533,10 @@ ApplicationWindow {
             win.pane.reset()
             win.createdColumns = 1
             if (pubkey && !win.introducing) preferences.welcomed = true
-            if (pubkey) backend.login(pubkey)
-            else backend.logout()
+            if (pubkey) {
+                const session = backend.login(pubkey, remembered && resuming)
+                if (!ReadingSession.restore(win, pubkey, backend, session)) backend.visit("home")
+            } else backend.logout()
             sync.session(pubkey)
             win.layoutColumns()
         }
@@ -1918,7 +1926,7 @@ ApplicationWindow {
                 if (i < 0) i = list.currentIndex
                 const first = list.itemAtIndex(i)
                 const note = lane.view.get(list.currentIndex)
-                const saved = {page: lane.view.mode, arg: lane.view.target,
+                const saved = {page: lane.view.mode, arg: lane.view.target, depth: lane.view.profile.pageLimit || 0,
                                id: note.grid?.[lane.gridColumn]?.key || note.id || "",
                                first: first ? lane.view.get(i).id || "" : "", offset: first ? list.contentY - first.y : 0,
                                top: list.atYBeginning, toolbar: bar.fraction}

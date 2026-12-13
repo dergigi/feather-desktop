@@ -12,6 +12,8 @@
 #include <QGuiApplication>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QSaveFile>
+#include <QDir>
 #include <QUrl>
 
 namespace {
@@ -24,7 +26,8 @@ Backend::Backend(QObject *parent)
     setParent(parent);
 }
 
-Backend::Backend(QString path, QList<QUrl> urls) : reader(new Reader(path, urls)) {
+Backend::Backend(QString path, QList<QUrl> urls)
+    : sessionPath(QDir(path).filePath("reading-session.json")), reader(new Reader(path, urls)) {
     for (int i = 0; i < initialFeeds.size(); ++i) {
         auto *model = new FeedColumn(this);
         columns.append(model);
@@ -197,9 +200,8 @@ void Backend::setNotificationFilter(QString filter) {
             navigate(index, "notifications", filter);
 }
 
-void Backend::login(QString key) {
-    if (account == key)
-        return;
+QString Backend::login(QString key, bool resume) {
+    if (account == key) return {};
     logout();
     if (Nostr::isId(key)) {
         account = key;
@@ -207,8 +209,23 @@ void Backend::login(QString key) {
         if (media) media->session(key);
         finishOnClose = QSettings("dergigi", "feather-desktop").value("finishDelivery/" + key, false).toBool();
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
-        visit("home");
+        if (!resume) QFile::remove(sessionPath);
+        else {
+            QFile snapshot(sessionPath);
+            if (snapshot.open(QIODevice::ReadOnly) && snapshot.size() <= 2 * 1024 * 1024)
+                return QString::fromUtf8(snapshot.readAll());
+        }
     }
+    return {};
+}
+
+void Backend::saveReader(QString value) const {
+    if (!loggedIn() || value.isEmpty() || value.size() > 524288) return;
+    if (!QDir().mkpath(QFileInfo(sessionPath).absolutePath())) return;
+    QSaveFile file(sessionPath);
+    const auto bytes = value.toUtf8();
+    if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
+        && file.write(bytes) == bytes.size()) file.commit();
 }
 
 void Backend::setFinishDelivery(bool enabled) {
@@ -219,6 +236,7 @@ void Backend::setFinishDelivery(bool enabled) {
 }
 
 void Backend::logout() {
+    if (loggedIn()) QFile::remove(sessionPath);
     ++reportSession;
     search.session({});
     if (media) media->session({});

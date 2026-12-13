@@ -500,12 +500,12 @@ Item {
                 if (!sheet.visible) sheet.open()
                 return
             }
+            if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.pubkey !== undefined) {
                 self.interests = data.interests || null
                 self.pubkey = data.pubkey
                 self.restoreInterests()
             }
-            if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) {
                 self.resetQuickZaps()
                 self.wallet = data.wallet
