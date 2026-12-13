@@ -116,7 +116,7 @@ private:
         QHash<QString, QJsonObject> profiles;
         RelayPlan::List personal;
     };
-    Projection project(Column &pane, RelayPool::Routes &routes);
+    Projection project(Column &pane, RelayPool::Routes &routes, QHash<QString, QStringList> &threadMembers);
     void present(Projection &result);
     struct Audience {
         QHash<int, const Nostr::Event *> own;
@@ -165,7 +165,7 @@ private:
     QElapsedTimer lookupClock;
     static QString muteTitle(const Nostr::Event &event);
     bool matchesWord(const Nostr::Event &event, const QSet<QString> &words);
-    QString projectThread(Column &pane, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+    QString projectThread(Column &pane, QStringList &members, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                           const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                           QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                           RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special);

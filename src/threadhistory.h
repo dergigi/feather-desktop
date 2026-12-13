@@ -9,6 +9,7 @@ class ThreadHistory {
 public:
     void load(const QJsonArray &recent);
     QJsonArray save() const;
+    bool touch(const QString &selected);
     bool remember(const QString &selected, QStringList ids);
     QSet<QString> protectedIds(const QHash<QString, Nostr::Event> &cache) const;
     void forget(const QSet<QString> &deleted);

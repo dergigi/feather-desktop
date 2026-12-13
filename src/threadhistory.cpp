@@ -2,15 +2,16 @@
 
 void ThreadHistory::load(const QJsonArray &recent) {
     visits.clear();
-    for (const auto &entry : recent) {
-        const auto row = entry.toObject();
+    for (qsizetype i = qMax<qsizetype>(0, recent.size() - 8); i < recent.size(); ++i) {
+        const auto row = recent.at(i).toObject();
+        const auto target = row["selected"].toString();
+        touch(target);
         QStringList ids;
         for (const auto &value : row["members"].toArray()) {
             if (Nostr::isId(value.toString())) ids.append(value.toString());
             if (ids.size() == 320) break;
         }
-        remember(row["selected"].toString(), ids);
-        if (visits.size() == 8) break;
+        remember(target, ids);
     }
 }
 
@@ -21,20 +22,34 @@ QJsonArray ThreadHistory::save() const {
     return result;
 }
 
-bool ThreadHistory::remember(const QString &selected, QStringList ids) {
-    if (!Nostr::isId(selected) || ids.isEmpty()) return false;
+// Only navigation changes recency. A relay update projects every visible
+// column, including threads the reader hasn't touched in a long time.
+bool ThreadHistory::touch(const QString &selected) {
+    if (!visits.isEmpty() && visits.constLast().selected == selected) return false;
+    if (!Nostr::isId(selected) && (selected.size() > 1024 || Nostr::encodeAddress(selected, true).isEmpty()))
+        return false;
     for (int i = 0; i < visits.size(); ++i) {
         if (visits.at(i).selected != selected) continue;
-        ids += visits.at(i).ids;
-        ids.removeDuplicates();
-        ids = ids.mid(0, 320);
-        if (i == visits.size() - 1 && visits.at(i).ids == ids) return false;
-        visits.removeAt(i);
-        break;
+        visits.move(i, visits.size() - 1);
+        return true;
     }
-    visits.append({selected, ids.mid(0, 320)});
+    visits.append({selected, {}});
     if (visits.size() > 8) visits.removeFirst();
     return true;
+}
+
+bool ThreadHistory::remember(const QString &selected, QStringList ids) {
+    if (ids.isEmpty()) return false;
+    for (auto &visit : visits) {
+        if (visit.selected != selected) continue;
+        ids += visit.ids;
+        ids.removeDuplicates();
+        ids = ids.mid(0, 320);
+        if (ids == visit.ids) return false;
+        visit.ids = std::move(ids);
+        return true;
+    }
+    return false;
 }
 
 void ThreadHistory::forget(const QSet<QString> &deleted) {

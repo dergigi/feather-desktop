@@ -317,6 +317,7 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     pane.missingSince.clear();
     pane.exhausted.clear();
     if (page == "thread") {
+        if (threads.touch(argument) && !flush->isActive()) flush->start(1800);
         if (argument.contains(':')) {
             const auto retained = activityStore.lookup({argument}, cache, deletions);
             for (const auto &event : retained) retain(event);
@@ -1063,18 +1064,23 @@ void Reader::update() {
     prune();
     RelayPool::Routes routes;
     QList<Projection> results;
+    QHash<QString, QStringList> threadMembers;
     // Plan the focused column first so it has first choice of relay slots.
     auto priority = visibleColumns;
     priority.move(priority.indexOf(focusedColumn), 0);
     for (const int id : priority) {
         auto &pane = column(id);
-        if (!pane.mode.isEmpty()) results.append(project(pane, routes));
+        if (!pane.mode.isEmpty()) results.append(project(pane, routes, threadMembers));
     }
+    // Two columns can show different branches of the same conversation.
+    // Merge once per refresh so the branches don't overwrite each other.
+    for (auto it = threadMembers.cbegin(); it != threadMembers.cend(); ++it)
+        if (threads.remember(it.key(), it.value()) && !flush->isActive()) flush->start(1800);
     if (!results.isEmpty()) reconcile(routes, results.constFirst().personal);
     for (auto &result : results) present(result);
 }
 
-Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
+Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHash<QString, QStringList> &threadMembers) {
     const auto &mode = pane.mode;
     const auto &target = pane.target;
     const auto &expanded = pane.expanded;
@@ -1309,7 +1315,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes) {
                       Engagement::populate(card, post, engagementContext, engagement.value(post.id), {}, false, false, people);
                   }, highlights, cacheError()};
     if (mode == "thread") {
-        threadId = projectThread(pane, view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
+        threadId = projectThread(pane, threadMembers[target], view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else if (mode == "lookup") {
         // Vertex owns the profile results. Retain the account and discovered
         // tabs here without subscribing to another timeline or routing a name.

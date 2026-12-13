@@ -62,7 +62,7 @@ bool Reader::matchesWord(const Nostr::Event &event, const QSet<QString> &words) 
     return match;
 }
 
-QString Reader::projectThread(Column &pane, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+QString Reader::projectThread(Column &pane, QStringList &members, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                               const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                               QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                               RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) {
@@ -82,7 +82,7 @@ QString Reader::projectThread(Column &pane, const ActivityStore::Events &view, c
     const auto &state = pane.visits[target];
     const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following,
                                                 state.depth, state.branches, pane.focus);
-    QStringList members, missing;
+    QStringList missing;
     bool firstMuted = true;
     pane.gapActions.clear();
     for (const auto &row : projection.rows) {
@@ -137,7 +137,6 @@ QString Reader::projectThread(Column &pane, const ActivityStore::Events &view, c
         attributes.insert(id, data);
     }
     if (members.removeOne(selected)) members.prepend(selected);
-    if (threads.remember(selected, members) && !flush->isActive()) flush->start(1800);
 
     // Share exact lookups with quotes and stop waiting after EOSE or a deadline.
     // The explicitly requested gap gets first choice of the eight parent slots.
