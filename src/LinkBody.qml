@@ -11,7 +11,7 @@ Column {
     required property real unit
     property var mentions: ({})
     property var selection: null
-    readonly property string selectedText: selection?.selectedText || ""
+    readonly property string selectedText: selection?.plainSelection || ""
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     signal activated()
     signal navigate(string link)
@@ -58,11 +58,72 @@ Column {
                 selectedTextColor: theme.light ? "#ffffff" : "#10171c"
                 textFormat: TextEdit.RichText
                 font.pixelSize: body.unit
+                readonly property int box: Math.round(body.unit * 1.5)
+                property var failed: []
+                readonly property var matches: (segment.part.emoji || []).filter(e => !failed.includes(e.url))
+                readonly property var positions: matches.length && text ? backend.emojiPositions(textDocument) : []
+                readonly property string plainSelection: {
+                    let result = String(selectedText)
+                    if (!result) return ""
+                    for (let i = positions.length - 1; i >= 0; --i) {
+                        const at = positions[i] - selectionStart
+                        if (at >= 0 && at < selectionEnd - selectionStart && matches[i])
+                            result = result.slice(0, at) + String(matches[i].code) + result.slice(at + 1)
+                    }
+                    return result
+                }
+                Keys.onPressed: event => {
+                    if (positions.length && plainSelection && event.matches(StandardKey.Copy)) {
+                        backend.copySelection(plainSelection)
+                        event.accepted = true
+                    }
+                }
                 text: segment.part.rich || (segment.part.text ?
-                    backend.format(segment.part.text, body.blue, body.mentions) : "")
+                    backend.format(segment.part.text, body.blue, body.mentions, matches, box) : "")
                 visible: !!text && !card.height
                 onSelectedTextChanged: if (selectedText) body.selection = prose
                 onLinkActivated: link => body.navigate(link)
+                Repeater {
+                    model: prose.positions.length
+                    delegate: Item {
+                        id: symbol
+                        required property int index
+                        readonly property var entry: prose.matches[index] || ({})
+                        readonly property rect cursor: {
+                            // Recompute after reflow, including live window resizing.
+                            if (!prose.width || !prose.contentHeight || index >= prose.positions.length)
+                                return Qt.rect(0, 0, 0, 0)
+                            return prose.positionToRectangle(prose.positions[index])
+                        }
+                        width: prose.box; height: width
+                        x: cursor.x
+                        y: cursor.y + (cursor.height - height) / 2
+                        Accessible.name: entry.code || ""
+                        Accessible.role: Accessible.Graphic
+                        Text {
+                            anchors.centerIn: parent
+                            visible: icon.status !== Image.Ready
+                            text: "…"
+                            color: prose.color
+                            font: prose.font
+                        }
+                        Image {
+                            id: icon
+                            anchors.fill: parent
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectFit
+                            sourceSize: Qt.size(prose.box * 2, prose.box * 2)
+                            source: visible && symbol.entry.url ? backend.imageSource(symbol.entry.url) : ""
+                            // The shared image provider returns a transparent pixel on failure.
+                            onStatusChanged: if (status === Image.Error || (status === Image.Ready && implicitWidth <= 1))
+                                Qt.callLater(restore, symbol.entry.url)
+                            function restore(url) {
+                                if (url && symbol.entry.url === url && !prose.failed.includes(url))
+                                    prose.failed = [...prose.failed, url]
+                            }
+                        }
+                    }
+                }
                 TapHandler {
                     onTapped: point => {
                         if (!prose.linkAt(point.position.x, point.position.y) && !prose.selectedText)

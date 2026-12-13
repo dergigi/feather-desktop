@@ -1,5 +1,6 @@
 #include "backend.h"
 #include <QClipboard>
+#include <QTextBlock>
 #include <QNetworkInformation>
 #include <QGuiApplication>
 #include <QStandardPaths>
@@ -237,16 +238,35 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
     if (reset) emit updated();
 }
 
-QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions) const {
+QString Backend::format(QString text, QColor linkColor, const QVariantMap &mentions,
+                        const QVariantList &emoji, int box) const {
     // Escape the entire note, including link captions and attributes. Rich text must
     // never turn relay-provided markup into images, styling or local file links.
     static const QRegularExpression link(
         R"((?:https?://[^\s<>"']+|nostr:(?:npub|note|nevent|nprofile|naddr)1[0-9a-z]+|(?<!\S)#[\p{L}\p{N}_]+))");
     QString html = "<div style=\"line-height:135%; white-space:pre-wrap\">";
-    int last = 0;
+    int last = 0, index = 0;
+    auto prose = [&](int end) {
+        while (index < emoji.size()) {
+            const auto entry = emoji.at(index).toMap();
+            const auto start = entry.value("start").toInt();
+            if (start >= end) break;
+            ++index;
+            const auto code = entry.value("code").toString();
+            if (start < last || start + code.size() > end) continue;
+            html += text.mid(last, start - last).toHtmlEscaped();
+            // The text document only sees a local transparent spacer. The
+            // account's media provider handles the actual image in LinkBody.
+            html += QStringLiteral("<img src='qrc:/icons/inline-box.svg' width='%1' height='%1' "
+                                   "style='vertical-align:middle' alt='%2'>")
+                .arg(box).arg(code.toHtmlEscaped());
+            last = start + code.size();
+        }
+        html += text.mid(last, end - last).toHtmlEscaped();
+    };
     for (auto it = link.globalMatch(text); it.hasNext();) {
         const auto match = it.next();
-        html += text.mid(last, match.capturedStart() - last).toHtmlEscaped();
+        prose(match.capturedStart());
         const auto url = match.captured();
         const auto ref = Nostr::decode(url);
         const auto caption = mentions.contains(url) ? "@" + mentions.value(url).toString()
@@ -255,8 +275,29 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
             + url.toHtmlEscaped() + "\">" + caption.toHtmlEscaped() + "</a>";
         last = match.capturedEnd();
     }
-    html += text.mid(last).toHtmlEscaped();
+    prose(text.size());
     return html.replace('\n', "<br>") + "</div>";
+}
+
+QVariantList Backend::emojiPositions(QQuickTextDocument *document) const {
+    // Mention captions, paragraph breaks and HTML entities change offsets.
+    // Read real document positions so adjacent images copy as separate codes.
+    QVariantList positions;
+    const auto *doc = document ? document->textDocument() : nullptr;
+    if (!doc) return positions;
+    for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+        for (auto i = block.begin(); !i.atEnd(); ++i) {
+            const auto fragment = i.fragment();
+            if (!fragment.charFormat().isImageFormat()) continue;
+            for (int j = 0; j < fragment.length(); ++j)
+                positions.append(fragment.position() + j);
+        }
+    }
+    return positions;
+}
+
+void Backend::copySelection(QString text) const {
+    if (loggedIn() && !text.isEmpty()) QGuiApplication::clipboard()->setText(text);
 }
 
 void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
