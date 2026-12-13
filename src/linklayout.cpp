@@ -47,6 +47,7 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
         if (!media.contains(token) && (key.isEmpty() || !keys.contains(key))) continue;
         result += QStringView(text).sliced(start, match.capturedStart() - start);
         start = match.capturedStart() + token.size();
+        if (result.endsWith(' ') && start < text.size() && text.at(start) == ' ') ++start;
     }
     return result + text.mid(start);
 }

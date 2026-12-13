@@ -4,7 +4,7 @@
 
 namespace {
 QString key(const QString &raw) {
-    if (raw.size() > 4096) return {};
+    if (raw.size() > 2048) return {};
     QUrl url(raw, QUrl::StrictMode);
     if (!url.isValid() || url.scheme() != "https" || url.host().isEmpty()
         || !url.userInfo().isEmpty() || url.port(443) != 443) return {};
@@ -44,25 +44,31 @@ void DetectedMedia::project(QHash<QString, Nostr::Event> &view) const {
         if (original.untyped.isEmpty()) continue;
         Nostr::Event event;
         for (const auto &url : original.untyped) {
-            const auto *entry = entries.object(url.second);
+            const auto *entry = entries.object(url.lookup);
             if (!entry) continue;
             if (event.id.isEmpty()) event = original;
             const auto &source = entry->source;
             if (entry->mime.startsWith("image/")) {
                 if (!event.photos.contains(source)) {
                     if (event.photos.size() >= 32) continue;
-                    event.photos.append(source);
-                    if (event.photo.isEmpty()) event.photo = source;
+                    // Preserve the published order even when previews finish
+                    // in reverse or the album also contains ordinary JPEGs.
+                    const int inserted = event.photos.size() - original.photos.size();
+                    event.photos.insert(url.precedingPhotos + inserted, source);
+                    event.photo = event.photos.first();
                 }
             } else if (entry->mime.startsWith("audio/")) {
                 if (!event.audio.isEmpty() && event.audio != source) continue;
                 event.audio = source;
+                if (event.video.isEmpty() && !url.poster.isEmpty()) event.poster = url.poster;
             } else {
                 if (!event.video.isEmpty() && event.video != source) continue;
                 event.video = source;
+                event.videoRatio = url.videoRatio;
+                if (!url.poster.isEmpty()) event.poster = url.poster;
                 event.hls = Content::hlsMime(entry->mime);
             }
-            event.resolvedLinks.insert(url.first, source);
+            event.resolvedLinks.insert(url.published, source);
         }
         if (!event.resolvedLinks.isEmpty()) changed.append(std::move(event));
     }
