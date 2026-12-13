@@ -12,21 +12,26 @@ function references(tags, text) {
   for (const [token] of text.matchAll(tokens)) {
     if (token.startsWith('#')) add('t', token.slice(1).toLowerCase())
   }
-  for (const match of text.matchAll(/\b(?:nostr:((?:note|nevent)1[a-z0-9]{6,2048})|(?:nostr:)?((?:npub|nprofile)1[a-z0-9]{6,2048}))\b/gi)) {
+  // Use Android's separate windows for mentions and quotes. As in the
+  // editor, a pointer inside a web URL is part of the link.
+  let mentions = 0, quotes = 0
+  const pointers = /(?:https?:\/\/|blossom:)[^\s<>"']+|\b(?:nostr:((?:note|nevent)1[a-z0-9]{6,2048})|(?:nostr:)?((?:npub|nprofile)1[a-z0-9]{6,2048}))\b/gi
+  for (const match of text.matchAll(pointers)) {
+    if (!match[1] && !match[2]) continue
+    if (match[1] ? ++quotes > 16 : ++mentions > 32) continue
     try {
       const { type, data } = decode(match[1] || match[2])
       if (type === 'npub') add('p', data)
       if (type === 'nprofile') add('p', data.pubkey)
-      if (type === 'note') add('q', data)
+      if (type === 'note') add('q', data, '', '')
       if (type === 'nevent') {
+        if (tags.some(tag => tag[0] === 'q' && tag[1] === data.id)) continue
         const hint = data.relays?.find(raw => {
           const url = URL.parse(raw)
           return url?.protocol === 'wss:' && url.hostname && !url.username && !url.password &&
             !url.search && !url.hash && url.pathname === '/' && !/(^|\.)damus\.io\.?$/i.test(url.hostname)
         })
-        if (data.author) add('q', data.id, hint || '', data.author)
-        else if (hint) add('q', data.id, hint)
-        else add('q', data.id)
+        add('q', data.id, hint || '', data.author || '')
         if (data.author) add('p', data.author)
       }
     } catch { /* Leave unrecognized links as ordinary text. */ }
