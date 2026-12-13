@@ -14,6 +14,7 @@
         <file>Collection.qml</file>
         <file>Composer.qml</file>
         <file>DeliveryIndicator.qml</file>
+        <file>EmojiPicker.qml</file>
         <file>Engagement.qml</file>
         <file>FeedSelector.qml</file>
         <file>GifOverlay.qml</file>
@@ -30,6 +31,7 @@
         <file>NoteTimestamp.qml</file>
         <file>Notification.qml</file>
         <file>NotificationFilters.qml</file>
+        <file>OwnReaction.qml</file>
         <file>PhotoRow.qml</file>
         <file>Photos.qml</file>
         <file>Playback.qml</file>
@@ -48,11 +50,13 @@
         <file>icons/attach.svg</file>
         <file>icons/attest.svg</file>
         <file>icons/back.svg</file>
+        <file>icons/ball.svg</file>
         <file>icons/bell.svg</file>
         <file>icons/birdhouse.svg</file>
         <file>icons/bolt.svg</file>
         <file>icons/bookmark.svg</file>
         <file>icons/bug-report.svg</file>
+        <file>icons/bulb.svg</file>
         <file>icons/chat.svg</file>
         <file>icons/check.svg</file>
         <file>icons/close.svg</file>
@@ -76,6 +80,7 @@
         <file>icons/issue-draft.svg</file>
         <file>icons/issue-resolved.svg</file>
         <file>icons/issue.svg</file>
+        <file>icons/leaf.svg</file>
         <file>icons/link.svg</file>
         <file>icons/login.svg</file>
         <file>icons/logout.svg</file>
@@ -88,6 +93,7 @@
         <file>icons/person-check.svg</file>
         <file>icons/person.svg</file>
         <file>icons/photo.svg</file>
+        <file>icons/plane.svg</file>
         <file>icons/play.svg</file>
         <file>icons/plus.svg</file>
         <file>icons/podcast.svg</file>
@@ -113,5 +119,7 @@
         <file>icons/volume.svg</file>
         <file>icons/wallet.svg</file>
         <file>icons/warning.svg</file>
+        <file>emoji/UNICODE-LICENSE.txt</file>
+        <file>emoji/emoji-search.tsv</file>
     </qresource>
 </RCC>

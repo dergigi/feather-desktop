@@ -189,8 +189,9 @@ Item {
         return {content: target.ownEmoji || "+", image: target.ownEmojiImage || ""}
     }
     function showEmojiPicker() {
-        if (busy || !sheet.visible || mode !== "react" || emojiPicker.visible) return
-        emojiPicker.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
+        if (busy || !sheet.visible || mode !== "react" || self.pickingEmoji) return
+        fullPicker.active = true
+        fullPicker.picker?.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
                          row.ownChoices || [], {content: emoji, image: emojiImage})
     }
     function react(target, full = false) {
@@ -314,17 +315,26 @@ Item {
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: sheet.visible && !emojiPicker.visible && (self.social || self.managing || self.mode === "zap") && !self.busy
+        enabled: sheet.visible && !self.pickingEmoji && (self.social || self.managing || self.mode === "zap") && !self.busy
         onActivated: self.submit()
     }
 
-    EmojiPicker {
-        id: emojiPicker
-        onChosen: choice => self.chooseReaction(choice)
+    readonly property bool pickingEmoji: !!fullPicker.picker?.visible
+    Loader {
+        id: fullPicker
+        active: false
+        readonly property EmojiPicker picker: item as EmojiPicker
+        sourceComponent: EmojiPicker {
+            onChosen: choice => self.chooseReaction(choice)
+            onClosed: Qt.callLater(fullPicker.unload)
+        }
+        function unload() {
+            if (!self.pickingEmoji) active = false
+        }
     }
     Shortcut {
         sequence: "Ctrl+F"
-        enabled: sheet.visible && self.mode === "react" && !self.busy && !emojiPicker.visible
+        enabled: sheet.visible && self.mode === "react" && !self.busy && !self.pickingEmoji
         onActivated: self.showEmojiPicker()
     }
 
@@ -389,12 +399,13 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(self.writing ? 640 : 456, parent ? parent.width - 24 : 456)
-        height: Math.min(self.writing ? 490 : body.implicitHeight + 44, parent ? parent.height - 24 : 580)
+        readonly property bool compactReaction: self.mode === "react" && !!parent && parent.height < 450
+        height: Math.min(self.writing ? 490 : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        padding: 22
-        closePolicy: emojiPicker.visible ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        padding: compactReaction ? 12 : 22
+        closePolicy: self.pickingEmoji ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
             if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
@@ -404,7 +415,7 @@ Item {
             }
             self.code = ""
             self.suggestions = []
-            if (emojiPicker.visible) emojiPicker.close()
+            if (self.pickingEmoji) fullPicker.picker.close()
             self.emojiImage = ""
             if (!self.busy) self.row = ({})
             self.review = ({})
@@ -418,7 +429,7 @@ Item {
         background: Rectangle { radius: 22; color: theme.light ? "#f5fafd" : "#18232b" }
         contentItem: ColumnLayout {
             id: body
-            spacing: 12
+            spacing: sheet.compactReaction ? 5 : 12
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
@@ -445,7 +456,7 @@ Item {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: self.row.text || self.row.title || self.row.photo || ""
-                visible: text.length > 0 && (self.writing || self.social)
+                visible: text.length > 0 && (self.writing || self.social) && !(sheet.compactReaction && sheet.parent.height < 370)
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -473,7 +484,7 @@ Item {
                         Layout.preferredWidth: 46
                         Shortcut {
                             sequence: "Alt+" + (suggestion.index + 1)
-                            enabled: sheet.visible && self.mode === "react" && !self.busy && !emojiPicker.visible
+                            enabled: sheet.visible && self.mode === "react" && !self.busy && !self.pickingEmoji
                             onActivated: self.chooseReaction(suggestion.modelData)
                         }
                     }

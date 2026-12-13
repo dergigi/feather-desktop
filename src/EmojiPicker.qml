@@ -220,8 +220,17 @@ Dialog {
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 48
                 maximumLength: 100
-                placeholderText: qsTr("Search emojis")
-                Accessible.name: placeholderText
+                Accessible.name: qsTr("Search emojis")
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: field.leftPadding
+                    width: Math.max(0, field.width - field.leftPadding - field.rightPadding)
+                    visible: !field.text && !field.preeditText
+                    text: field.Accessible.name
+                    color: picker.muted
+                    font: field.font
+                    elide: Text.ElideRight
+                }
                 selectByMouse: true
                 leftPadding: 42
                 rightPadding: clearButton.visible ? 42 : 12
