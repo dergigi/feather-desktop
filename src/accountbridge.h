@@ -1,0 +1,50 @@
+#pragma once
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+
+class AccountBridge : public QObject {
+    Q_OBJECT
+public:
+    AccountBridge() {
+        connect(&process, &QProcess::readyReadStandardOutput, this, [this] {
+            while (process.canReadLine()) {
+                const auto message = QJsonDocument::fromJson(process.readLine()).object();
+                if (!message.isEmpty()) emit result(message.toVariantMap());
+            }
+        });
+        connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) failed();
+        });
+        connect(&process, &QProcess::finished, this, [this] { failed(); });
+        process.setStandardErrorFile(QProcess::nullDevice());
+    }
+
+    ~AccountBridge() override {
+        process.disconnect(this);
+        process.closeWriteChannel();
+        if (process.state() != QProcess::NotRunning && !process.waitForFinished(500)) process.kill();
+    }
+
+    Q_INVOKABLE void send(const QVariantMap &message) {
+        if (process.state() == QProcess::NotRunning) {
+            const QString dir = QCoreApplication::applicationDirPath();
+            const auto script = dir + "/../share/feather-desktop/bridge/main.js";
+            process.start("node", {QFileInfo::exists(script) ? script : dir + "/bridge/main.js"});
+        }
+        process.write(QJsonDocument::fromVariant(message).toJson(QJsonDocument::Compact) + '\n');
+    }
+
+signals:
+    void result(const QVariantMap &message);
+
+private:
+    void failed() {
+        emit result({{"pubkey", ""}, {"wallet", false},
+                     {"error", QStringLiteral("Signer helper stopped. Check Node.js and the bridge dependencies. Check your wallet for pending payments.")}});
+    }
+    QProcess process;
+};

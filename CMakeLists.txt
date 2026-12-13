@@ -40,3 +40,10 @@ install(TARGETS feather-desktop RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES share/feather-desktop.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES share/feather-desktop.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/feather-desktop)
+
+# Keep the helper and its locked runtime dependencies next to the development binary.
+file(CREATE_LINK "${CMAKE_CURRENT_SOURCE_DIR}/bridge" "${CMAKE_CURRENT_BINARY_DIR}/bridge" SYMBOLIC)
+install(DIRECTORY bridge DESTINATION ${CMAKE_INSTALL_DATADIR}/feather-desktop
+        PATTERN "*.test.js" EXCLUDE PATTERN "node_modules/ws" EXCLUDE)
+find_program(NODE_EXECUTABLE node REQUIRED)
+add_test(NAME bridge_tests COMMAND ${NODE_EXECUTABLE} --test WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bridge")

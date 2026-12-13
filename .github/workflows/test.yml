@@ -12,7 +12,7 @@ jobs:
   test:
     name: Build and test
     runs-on: ubuntu-latest
-    # The app ships as an Arch package built against Arch's Qt, so it's tested there.
+    # Match the Qt packages available on Omarchy.
     container: archlinux:latest
     defaults:
       run:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install the package's dependencies
-        run: pacman -S --noconfirm --needed base-devel cmake dbus qt6-base qt6-declarative qt6-svg qt6-websockets libsecp256k1 ttf-dejavu
+        run: pacman -S --noconfirm --needed base-devel cmake dbus qt6-base qt6-declarative qt6-svg qt6-websockets libsecp256k1 ttf-dejavu nodejs npm
 
       - name: Set up a user and a locale like a desktop's
         # Root can read any file, so tests about unreadable ones need an ordinary user, with a second group for tests that change a file's group; and the container generates no locale.
@@ -35,6 +35,9 @@ jobs:
           chown -R tester .
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
+
+      - name: Install signer and wallet dependencies
+        run: su tester -c "cd bridge && npm ci --ignore-scripts"
 
       - name: Build
         run: su tester -c bin/build

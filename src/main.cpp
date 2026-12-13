@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include "backend.h"
+#include "accountbridge.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -34,8 +35,10 @@ int main(int argc, char *argv[]) {
 
     Theme theme;
     Backend backend;
+    AccountBridge accountBridge;
 
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("accountBridge", &accountBridge);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
