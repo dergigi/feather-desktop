@@ -2,3 +2,10 @@ Feather Desktop uses Material Icons from Google, licensed under the Apache
 License 2.0. Utility icons are adapted from Feather for Android. The bolt
 in ZapBolt.qml adapts the Android vector path to Qt Quick.
 https://github.com/google/material-design-icons
+
+Client marks identify the app named in a post. The catalog and artwork come
+from Feather for Android at commit 738b508. Desktop converts vector paths
+to SVG and renders detailed marks in grayscale. See client-icons/ for each
+source and its terms. Fountain and Shosho have no identified asset-specific
+redistribution license. All marks belong to their respective owners.
+https://github.com/dergigi/feather/blob/738b508/docs/CLIENT_ICONS.md

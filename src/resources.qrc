@@ -68,6 +68,7 @@
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
         <file>ZapSplitRow.qml</file>
+        <file>Clients.js</file>
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
         <file>icons/apps.svg</file>
@@ -156,5 +157,38 @@
         <file>icons/zap-split.svg</file>
         <file>emoji/UNICODE-LICENSE.txt</file>
         <file>emoji/emoji-search.tsv</file>
+        <file>clients/amber.svg</file>
+        <file>clients/amethyst.svg</file>
+        <file>clients/ants.png</file>
+        <file>clients/boris.png</file>
+        <file>clients/coracle.png</file>
+        <file>clients/damus.png</file>
+        <file>clients/ditto.png</file>
+        <file>clients/feather.svg</file>
+        <file>clients/flotilla.png</file>
+        <file>clients/fountain.png</file>
+        <file>clients/gossip.png</file>
+        <file>clients/halo.png</file>
+        <file>clients/iris.png</file>
+        <file>clients/jumble.png</file>
+        <file>clients/lume.png</file>
+        <file>clients/nos.png</file>
+        <file>clients/nosotros.png</file>
+        <file>clients/nostr_build.png</file>
+        <file>clients/nostria.png</file>
+        <file>clients/nostrich.png</file>
+        <file>clients/nostrudel.png</file>
+        <file>clients/nostter.png</file>
+        <file>clients/nostur.png</file>
+        <file>clients/olas.png</file>
+        <file>clients/primal.svg</file>
+        <file>clients/satellite.png</file>
+        <file>clients/shosho.png</file>
+        <file>clients/snort.png</file>
+        <file>clients/voyage.png</file>
+        <file>clients/wisp.svg</file>
+        <file>clients/yakihonne.png</file>
+        <file>clients/zapstore.png</file>
+        <file>clients/zapstream.png</file>
     </qresource>
 </RCC>
