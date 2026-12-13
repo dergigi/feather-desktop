@@ -1385,6 +1385,9 @@ ApplicationWindow {
                         }
                         Photos {
                             id: pictures
+                            viewport: list
+                            delegateItem: cell.host
+                            foreground: win.reading
                             x: body.x
                             width: body.width
                             photos: cell.article || alertRow.active ? [] : cell.note.photos || []

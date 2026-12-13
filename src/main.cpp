@@ -12,6 +12,7 @@
 
 #include "backend.h"
 #include "blocktime.h"
+#include "media.h"
 #include "mpris.h"
 #include "accountbridge.h"
 #include "attachmentpicker.h"
@@ -53,6 +54,7 @@ int main(int argc, char *argv[]) {
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);
+    engine.rootContext()->setContextProperty("imageMedia", qobject_cast<MediaProvider *>(engine.imageProvider("media")));
     engine.rootContext()->setContextProperty("blockTime", &blockTime);
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
