@@ -278,6 +278,10 @@ void Backend::copyPhoto(QString url) {
     startExport({url}, ExportMode::Copy);
 }
 
+void Backend::openPhoto(QString url) {
+    startExport({url}, ExportMode::Open);
+}
+
 void Backend::startExport(QStringList urls, ExportMode mode) {
     if (!media || !loggedIn() || exporting()) return;
     // The largest gallery is the photo grid with 200 rows of three.
@@ -286,9 +290,10 @@ void Backend::startExport(QStringList urls, ExportMode mode) {
         return;
     }
     photoExport.mode = mode;
+    if (mode == ExportMode::Open) photoExport.key = "image:" + urls.first();
     photoExport.total = urls.size();
     photoExport.remaining = std::move(urls);
-    media->savePhoto(account, photoExport.remaining.takeFirst(), mode == ExportMode::Copy);
+    media->savePhoto(account, photoExport.remaining.takeFirst(), mode == ExportMode::Copy || mode == ExportMode::Open);
     emit exportingChanged();
 }
 
@@ -302,7 +307,8 @@ void Backend::exportedPhoto(const QString &path) {
     }
     const auto result = photoExport;
     photoExport = {};
-    if (result.mode == ExportMode::Copy) {
+    if (result.mode == ExportMode::Open) emit photoPrepared(result.key, path);
+    else if (result.mode == ExportMode::Copy) {
         // A slow download must never replace a more recent clipboard selection.
         const bool ok = !path.isEmpty() && !result.clipboardChanged;
         if (ok) {

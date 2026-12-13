@@ -78,7 +78,7 @@ int main(int argc, char *argv[]) {
     char *qtArgv[] = {argv[0], nullptr};
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.69.0");
+    app.setApplicationVersion("0.70.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -128,6 +128,8 @@ int main(int argc, char *argv[]) {
     AttachmentPicker attachmentPicker;
     GifSearch gifSearch(gifKey);
     StreamCache streamCache(backend.blossomDirectory());
+    QObject::connect(&backend, &Backend::photoPrepared, &incoming, &IncomingMedia::offerFile);
+    QObject::connect(&streamCache, &StreamCache::videoPrepared, &incoming, &IncomingMedia::offerFile);
 
     QQmlApplicationEngine engine;
     backend.setupMedia(engine);

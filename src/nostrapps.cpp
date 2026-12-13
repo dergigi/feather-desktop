@@ -9,6 +9,7 @@
 #include <QDBusPendingReply>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QMimeDatabase>
 #include <QtConcurrentRun>
 
 namespace {
@@ -21,18 +22,69 @@ bool publicLink(const QString &uri) {
 // Resolve the association again after selection. Never execute a command
 // string supplied by the UI or let the default handler route back to us.
 template<typename Visit>
-void handlers(Visit visit) {
-    GList *apps = g_app_info_get_all_for_type("x-scheme-handler/nostr");
+void handlers(const QString &mime, Visit visit) {
+    const auto type = mime.isEmpty() ? QByteArray("x-scheme-handler/nostr") : mime.toUtf8();
+    GList *apps = g_app_info_get_all_for_type(type.constData());
     for (auto *it = apps; it; it = it->next) {
         auto *app = G_APP_INFO(it->data);
         const auto id = QString::fromUtf8(g_app_info_get_id(app));
         const auto binary = QFileInfo(QString::fromUtf8(g_app_info_get_executable(app))).fileName();
         if (id.isEmpty() || id == "feather-desktop.desktop" || binary == "feather-desktop"
-            || !g_app_info_supports_uris(app)) continue;
+            || (!g_app_info_supports_uris(app) && (mime.isEmpty() || !g_app_info_supports_files(app)))) continue;
         if (visit(app, id)) break;
     }
     g_list_free_full(apps, g_object_unref);
 }
+
+QString mediaType(const QString &path) {
+    const QFileInfo file(path);
+    if (!file.isFile() || file.isSymLink() || !file.isReadable()) return {};
+    if (file.suffix() == "ts") return "video/mp2t";
+    if (file.suffix() == "ogg") return "video/ogg";
+    const auto mime = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchExtension).name();
+    return mime.startsWith("image/") || mime.startsWith("video/") ? mime : QString{};
+}
+
+QVariantList applications(const QString &mime = {}) {
+    QVariantList choices;
+    handlers(mime, [&](GAppInfo *app, const QString &id) {
+        const auto name = QString::fromUtf8(g_app_info_get_display_name(app));
+        choices.append(QVariantMap{{"id", id}, {"name", name.isEmpty() ? id : name}});
+        return false;
+    });
+    return choices;
+}
+#endif
+}
+
+void IncomingMedia::dismissFile() {
+    ++fileGeneration;
+    fileKey.clear();
+    filePath.clear();
+}
+
+// Only export workers supply paths. The picker sees an image URL or a
+// playback token and can select an application for that one export.
+void IncomingMedia::offerFile(const QString &key, const QString &path) {
+#ifdef Q_OS_LINUX
+    dismissFile();
+    const auto generation = fileGeneration;
+    if (path.isEmpty()) return emit applicationsFound(key, {});
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher, generation, key, path] {
+        watcher->deleteLater();
+        if (generation != fileGeneration) return;
+        fileKey = key;
+        filePath = path;
+        emit applicationsFound(key, watcher->result());
+    });
+    watcher->setFuture(QtConcurrent::run([path] {
+        const auto mime = mediaType(path);
+        return mime.isEmpty() ? QVariantList{} : applications(mime);
+    }));
+#else
+    Q_UNUSED(key)
+    Q_UNUSED(path)
 #endif
 }
 
@@ -44,15 +96,7 @@ void IncomingMedia::chooseApp(const QString &uri) {
         watcher->deleteLater();
         emit applicationsFound(uri, watcher->result());
     });
-    watcher->setFuture(QtConcurrent::run([] {
-        QVariantList choices;
-        handlers([&](GAppInfo *app, const QString &id) {
-            const auto name = QString::fromUtf8(g_app_info_get_display_name(app));
-            choices.append(QVariantMap{{"id", id}, {"name", name.isEmpty() ? id : name}});
-            return false;
-        });
-        return choices;
-    }));
+    watcher->setFuture(QtConcurrent::run([] { return applications(); }));
 #else
     auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
         "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI");
@@ -68,19 +112,32 @@ void IncomingMedia::chooseApp(const QString &uri) {
 
 void IncomingMedia::openApp(const QString &uri, const QString &id) {
 #ifdef Q_OS_LINUX
-    if (id.isEmpty() || !publicLink(uri) || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    if (id.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return;
+    const auto path = uri == fileKey ? filePath : QString{};
+    if (path.isEmpty() && !publicLink(uri)) return;
+    dismissFile();
     auto *watcher = new QFutureWatcher<bool>(this);
-    connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher] {
+    connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher, path] {
         watcher->deleteLater();
-        if (!watcher->result()) emit rejected(tr("Could not open the selected Nostr app."));
+        if (!watcher->result()) emit rejected(path.isEmpty() ? tr("Could not open the selected Nostr app.")
+                                                             : tr("Could not open the file in that app."));
     });
-    watcher->setFuture(QtConcurrent::run([uri, id] {
+    watcher->setFuture(QtConcurrent::run([uri, id, path] {
+        const auto mime = path.isEmpty() ? QString{} : mediaType(path);
+        if (!path.isEmpty() && mime.isEmpty()) return false;
         bool launched = false;
-        handlers([&](GAppInfo *app, const QString &candidate) {
+        handlers(mime, [&](GAppInfo *app, const QString &candidate) {
             if (candidate != id) return false;
-            auto encoded = uri.toUtf8();
-            GList links{encoded.data(), nullptr, nullptr};
-            launched = g_app_info_launch_uris(app, &links, nullptr, nullptr);
+            if (!path.isEmpty()) {
+                auto *file = g_file_new_for_path(QFile::encodeName(path).constData());
+                GList files{file, nullptr, nullptr};
+                launched = g_app_info_launch(app, &files, nullptr, nullptr);
+                g_object_unref(file);
+            } else {
+                auto encoded = uri.toUtf8();
+                GList links{encoded.data(), nullptr, nullptr};
+                launched = g_app_info_launch_uris(app, &links, nullptr, nullptr);
+            }
             return true;
         });
         return launched;

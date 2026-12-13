@@ -762,8 +762,10 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     connect(worker, &StreamWorker::progress, this, &StreamCache::progress);
     connect(worker, &StreamWorker::finishedExport, this, [this](int id, quint64 serial, bool sharing, QString path) {
         // A queued result must never replace the clipboard after cancellation.
-        if (exports.value(id) != serial) return;
+        const auto pending = exports.value(id);
+        if (pending.serial != serial) return;
         exports.remove(id);
+        if (pending.open) return emit videoPrepared("video:" + QString::number(id), path);
         if (!sharing) return emit exported(id, path);
         if (!path.isEmpty()) {
             auto *data = new QMimeData;
@@ -826,10 +828,14 @@ void StreamCache::share(int id) {
     startExport(id, false, true);
 }
 
-void StreamCache::startExport(int id, bool audio, bool sharing) {
+void StreamCache::openVideo(int id) {
+    startExport(id, false, true, true);
+}
+
+void StreamCache::startExport(int id, bool audio, bool sharing, bool open) {
     if (!id || exports.contains(id)) return;
     const ExportRequest request{id, ++exportSerial, audio, sharing, qMin(512, budgetMiB) * MiB};
-    exports.insert(id, request.serial);
+    exports.insert(id, {request.serial, open});
     QMetaObject::invokeMethod(worker, [this, request] { worker->enqueue(request); });
 }
 

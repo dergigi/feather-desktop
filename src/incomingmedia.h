@@ -15,6 +15,8 @@ public:
     void start(const QStringList &files, const QString &link);
     Q_INVOKABLE bool pasteFiles();
     Q_INVOKABLE bool pasteShared();
+    void offerFile(const QString &key, const QString &path);
+    Q_INVOKABLE void dismissFile();
     Q_INVOKABLE void chooseApp(const QString &uri);
     Q_INVOKABLE void openApp(const QString &uri, const QString &id);
     Q_INVOKABLE void receive(const QList<QUrl> &urls);
@@ -29,6 +31,8 @@ signals:
     void linkReceived(const QString &raw);
     void rejected(const QString &message);
 private:
+    QString fileKey, filePath;
+    quint64 fileGeneration = 0;
     bool ready = false;
     QStringList waiting;
     QString waitingLink;

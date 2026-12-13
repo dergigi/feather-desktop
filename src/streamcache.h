@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE void release(int token);
     Q_INVOKABLE void save(int token, bool audio);
     Q_INVOKABLE void share(int token);
+    Q_INVOKABLE void openVideo(int token);
     Q_INVOKABLE void cancelExport(int token);
     void setExportBudget(int mib) { budgetMiB = mib; }
     Q_INVOKABLE void copy(QString source);
@@ -38,9 +39,11 @@ signals:
     void progress(int token, qreal fraction);
     void exported(int token, QString path);
     void shared(int token, bool success);
+    void videoPrepared(QString key, QString path);
 private:
-    void startExport(int id, bool audio, bool sharing);
-    QHash<int, quint64> exports;
+    void startExport(int id, bool audio, bool sharing, bool open = false);
+    struct PendingExport { quint64 serial = 0; bool open = false; };
+    QHash<int, PendingExport> exports;
     quint64 exportSerial = 0;
     int budgetMiB = 512;
     QSet<int> active;

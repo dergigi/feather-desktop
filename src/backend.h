@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE void savePhoto(const QString &url);
     Q_INVOKABLE void savePhotos(QStringList urls);
     Q_INVOKABLE void copyPhoto(QString url);
+    Q_INVOKABLE void openPhoto(QString url);
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     Q_INVOKABLE void sendReport(QString target, QString reason, QString content, QVariantMap event);
     Q_INVOKABLE void published(QVariantMap event, QUrl accepted = {});
@@ -103,13 +104,15 @@ signals:
     void photoSaved(QString path);
     void photosSaved(int saved, int total);
     void photoCopied(bool ok);
+    void photoPrepared(QString key, QString path);
     void exportingChanged();
     void beforeUpdate();
     void updated();
 private:
-    enum class ExportMode { One, All, Copy };
+    enum class ExportMode { One, All, Copy, Open };
     struct PhotoExport {
         QStringList remaining;
+        QString key;
         ExportMode mode = ExportMode::One;
         int total = 0, saved = 0;
         bool clipboardChanged = false, stopping = false;
