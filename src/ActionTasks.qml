@@ -11,6 +11,7 @@ Item {
     signal notice(string message, bool warning, string details)
     signal voted(var event)
     signal payments(var history)
+    signal zapConfirmed(string id)
     property int serial: 0
     property var jobs: []
     readonly property var zaps: jobs.filter(job => job.lane === "zap").map(job => job.id)
@@ -92,6 +93,7 @@ Item {
             } else if (result.sent) {
                 if (job.lane === "vote" && result.event?.kind === 1018 && result.event.pubkey === tasks.owner)
                     tasks.voted(result.event)
+                if (job.lane === "zap") tasks.zapConfirmed(job.id)
                 tasks.notice(result.sent, false, "")
             } else tasks.failure(job.target, qsTr("Couldn’t confirm the action."))
         }

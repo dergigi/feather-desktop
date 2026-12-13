@@ -4,6 +4,7 @@ import QtQuick.Controls.Material
 
 Popup {
     id: album
+    required property Account session
     parent: Overlay.overlay
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
@@ -64,7 +65,11 @@ Popup {
     onClosed: { gridKeys = []; pictures = []; note = ({}); zoom = 1 }
     onCoveredChanged: if (!covered) reveal()
     background: Rectangle { color: album.light ? "white" : "black" }
-    Timer { id: hide; interval: 3000; onTriggered: if (!album.covered) album.controls = false }
+    Timer {
+        id: hide
+        interval: 3000
+        onTriggered: if (!album.covered && !galleryBolt.pending) album.controls = false
+    }
     Shortcut { sequence: "Left"; enabled: album.ready; onActivated: album.step(-1) }
     Shortcut { sequence: "Right"; enabled: album.ready; onActivated: album.step(1) }
     Shortcut { sequence: "Space"; enabled: album.ready; onActivated: album.controls ? album.controls = false : album.reveal() }
@@ -168,7 +173,21 @@ Popup {
             anchors.bottom: parent.bottom
             visible: !!album.note.id
             spacing: 10
-            Tool { symbol: "bolt"; hint: qsTr("Zap"); onClicked: album.action("zap", album.note) }
+            Tool {
+                symbol: "bolt"
+                icon.source: ""
+                hint: galleryBolt.label
+                onClicked: album.action("zap", album.note)
+                ZapBolt {
+                    id: galleryBolt
+                    anchors.centerIn: parent
+                    session: album.session
+                    note: album.note
+                    tint: "white"
+                    foreground: album.ready && album.controls
+                    onPendingChanged: if (!pending && album.ready && album.controls) hide.restart()
+                }
+            }
             Tool {
                 symbol: "heart"
                 icon.source: album.note.ownReaction ? "" : "qrc:/icons/heart.svg"

@@ -2758,16 +2758,22 @@ ApplicationWindow {
                             }
                             ActivityCount { note: cell.note; category: "reactions"; label: qsTr("Reactions") }
                             Item { Layout.preferredWidth: content.width < 404 ? 2 : 18 }
-                            SocialButton {
-                                row: cell.host
-                                pending: account.pending("zap", cell.note.id)
-                                publishing: false
-                                progress: qsTr("Zap in progress")
+                            IconButton {
+                                id: zapButton
                                 glyph: "bolt"
-                                selected: !!cell.note.zapped || (account.history.paid || []).includes(cell.note.id)
-                                tint: selected ? (theme.light ? "#966200" : "#ffb300") : hovered ? win.blue : win.muted
-                                hint: selected ? qsTr("Zapped") : qsTr("Zap")
+                                icon.source: ""
+                                hint: noteBolt.label
                                 onClicked: account.zap(cell.note)
+                                ZapBolt {
+                                    id: noteBolt
+                                    anchors.centerIn: parent
+                                    session: account
+                                    note: cell.note
+                                    tint: zapButton.tint
+                                    foreground: win.reading
+                                    viewport: list
+                                    row: cell.host
+                                }
                             }
                             ActivityCount { note: cell.note; category: "zaps"; label: qsTr("sats in verified receipts") }
                         }
@@ -3099,6 +3105,7 @@ ApplicationWindow {
     }
     Album {
         id: gallery
+        session: account
         covered: account.active || issueForm.visible
         onMoved: photoIndex => {
             win.gridColumn = photoIndex % 3
