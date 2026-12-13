@@ -134,7 +134,7 @@ Your signer can sync three preferences with Feather on Android. They cover sensi
 
 Proof of work is on by default. Feather uses one CPU worker to find a 21-bit proof for posts and replies or a 12-bit proof for reactions. This can add a delay before the approval prompt.
 
-Photo layout and cache size stay on this device. The default cache holds up to 1 GiB across accounts, with a quarter reserved for images. Click the storage icon to clear cached media. Clips in use stay available until playback releases them.
+Photo layout and cache size stay on this device. The default cache holds up to 1 GiB across accounts, with a quarter reserved for images. The colored bar shows how much space you’re using. It turns from green to orange to red as you approach the limit. Drag the marker or use the arrow keys to change the limit. Click the storage icon to clear cached media. Clips in use stay available until playback releases them.
 
 Feather keeps a 256×256 thumbnail for each profile picture in the image cache. It checks for a new picture each week as you browse. If the image server is slow or offline, Feather shows the last cached thumbnail. Opening the picture on a profile still loads the full image.
 

@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-13
+
+### Added
+
+- Settings shows media usage and the cache limit on one slider, like Feather for Android. The bar changes color as the cache fills. Use the arrow keys to move one step at a time between 128 MB and 2 GB.
+
 ## [0.136.0] - 2026-12-13
 
 ### Added
@@ -1550,7 +1556,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.137.0...HEAD
+[0.137.0]: https://github.com/dergigi/feather-desktop/compare/v0.136.0...v0.137.0
 [0.136.0]: https://github.com/dergigi/feather-desktop/compare/v0.135.1...v0.136.0
 [0.135.1]: https://github.com/dergigi/feather-desktop/compare/v0.135.0...v0.135.1
 [0.135.0]: https://github.com/dergigi/feather-desktop/compare/v0.134.2...v0.135.0
