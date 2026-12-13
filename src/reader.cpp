@@ -6,7 +6,7 @@
 #include "delivery.h"
 #include "reportdelivery.h"
 #include "linklayout.h"
-#include "podcasts.h"
+#include "embeds.h"
 #include "engagement.h"
 #include "reactionchoices.h"
 #include "content.h"
@@ -584,7 +584,7 @@ void Reader::prune() {
     const auto now = QDateTime::currentSecsSinceEpoch();
     qint64 bytes = 0;
     int count = 0, podcastReactions = 0;
-    QHash<int, int> issueCounts;
+    QHash<int, int> boundedCounts;
     const auto recent = threads.protectedIds(cache);
     // Preserve signed list versions even if saved notes fill the cache.
     for (int pass : {0, 1, 2, 3}) {
@@ -599,8 +599,8 @@ void Reader::prune() {
                 ++count;
                 continue;
             }
-            const bool issue = event.kind == 1621 || event.kind == 30617 || Issues::isStatus(event.kind);
-            if ((issue && ++issueCounts[event.kind] > 300)
+            const bool bounded = event.kind == 1621 || event.kind == 30617 || event.kind == 31871 || Issues::isStatus(event.kind);
+            if ((bounded && ++boundedCounts[event.kind] > 300)
                 || (event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
                 bytesHeld -= size;
                 decrypted.remove(id);
@@ -795,7 +795,8 @@ void Reader::update() {
 
     QHash<QString, QString> latestVersion;
     for (const auto &event : std::as_const(view)) {
-        if (event.address.isEmpty() || hidden.contains(event.id)) continue;
+        // A hidden revocation must not resurrect an earlier "valid" claim.
+        if (event.address.isEmpty() || (event.kind != 31871 && hidden.contains(event.id))) continue;
         const auto previous = latestVersion.value(event.address);
         if (previous.isEmpty() || newer(event, view.value(previous)))
             latestVersion.insert(event.address, event.id);
@@ -1251,12 +1252,13 @@ void Reader::update() {
     }
     if (mode == "home" || mode == "profile" || mode == "reposts")
         resolveReposts(visible, first, 2 * activityStep, threadRows, filters);
-    int pendingQuotes = 0;
     QStringList people{account};
     if (profile) people << target;
     if (!topicAuthor.isEmpty()) people << topicAuthor;
     QSet<QString> publicDirectory;
     QJsonArray reactionTargets, bookmarkTargets;
+    Embeds embeds{view, versions, hidden, muted, filters, special, people,
+                  [this](const QString &key) { return identity(key); }, cacheError};
     for (const auto &e : std::as_const(visible)) {
         auto attributes = threadRows.value(e.id);
         const auto reposters = repostedBy.value(e.id);
@@ -1366,44 +1368,7 @@ void Reader::update() {
             if (profiles.contains(it.value())) mentions.insert(it.key(), identity(it.value())["name"]);
         }
         item.insert("mentions", mentions);
-        QVariantList previews;
-        if (e.kind == 7 || e.kind == 6 || e.kind == 16) {
-            const auto cited = view.value(e.parent);
-            if (cited.id.isEmpty()) {
-                if (reactionTargets.size() < 160) reactionTargets.append(e.parent);
-            } else if (Content::readable(cited.kind) && !Content::collection(cited.kind)) {
-                if (people.size() < 160 && !people.contains(cited.author)) people << cited.author;
-                item["excerpt"] = cited.tags.value("title", cited.text).simplified().left(320);
-                previews.append(QVariantMap{{"id", cited.id}, {"token", ""},
-                    {"name", identity(cited.author)["name"]}, {"text", cited.tags.value("title", cited.text)}});
-            }
-        }
-        for (auto it = e.quotes.cbegin(); it != e.quotes.cend(); ++it) {
-            const auto id = it.value();
-            if (hidden.contains(id) || muted.contains(e.quoteAuthors.value(it.key()))) continue;
-            if (!view.contains(id)) {
-                if (!cacheError && !filters.contains(id) && pendingQuotes < 24) {
-                    filters.insert(id, {QJsonObject{{"ids", QJsonArray{id}}}});
-                    ++pendingQuotes;
-                }
-                continue;
-            }
-            const auto cited = view.value(id);
-            if (cited.kind != 1) continue;
-            if (people.size() < 160 && !people.contains(cited.author)) people.append(cited.author);
-            previews.append(QVariantMap{{"id", id}, {"token", it.key()},
-                {"name", identity(cited.author)["name"]}, {"text", cited.text}});
-        }
-        for (auto &value : previews) {
-            auto quote = value.toMap();
-            const auto cited = view.value(quote.value("id").toString());
-            quote["author"] = cited.author;
-            quote["avatar"] = identity(cited.author).value("avatar");
-            if (cited.kind == 1) quote["podcast"] = Podcasts::presentation(cited);
-            LinkLayout::prepare(quote, cited, LinkLayout::View::Quote);
-            value = quote;
-        }
-        item.insert("quotes", previews);
+        item.insert("quotes", embeds.project(item, e, reactionTargets));
         if (e.zap.isEmpty() && mode != "notifications")
             LinkLayout::prepare(item, e, mode == "thread" && e.id == threadId
                 ? LinkLayout::View::Thread : LinkLayout::View::Feed);
@@ -1459,7 +1424,14 @@ void Reader::update() {
     for (int i = first; i < items.size() && i < first + 2 * activityStep; ++i) {
         const auto item = items.at(i).toMap();
         watch(item.value("id").toString());
-        for (const auto &quote : item.value("quotes").toList()) watch(quote.toMap().value("id").toString());
+        auto watchAssertion = [&](const QVariantMap &entry) {
+            watch(entry.value("attestation").toMap().value("preview").toMap().value("id").toString());
+        };
+        watchAssertion(item);
+        for (const auto &quote : item.value("quotes").toList()) {
+            watch(quote.toMap().value("id").toString());
+            watchAssertion(quote.toMap());
+        }
         watch(item.value("zap").toMap().value("id").toString());
     }
     if (!watched.isEmpty()) {

@@ -1,0 +1,28 @@
+#pragma once
+
+#include "nostr.h"
+#include "relayfilters.h"
+#include <QSet>
+#include <QUrl>
+#include <functional>
+
+// One projection pass shares lookup limits across ordinary quotes, reposts
+// and assertions. Nothing here outlives the reader's verified event view.
+struct Embeds {
+    const QHash<QString, Nostr::Event> &view;
+    const QHash<QString, QString> &versions;
+    const QSet<QString> &hidden, &muted;
+    RelayFilters::Filters &filters;
+    QHash<QUrl, QSet<QString>> &special;
+    QStringList &people;
+    std::function<QVariantMap(QString)> identity;
+    bool cacheError;
+    int pending = 0, assertions = 0;
+
+    QVariantList project(QVariantMap &item, const Nostr::Event &event, QJsonArray &reactionTargets);
+private:
+    bool allowed(const QString &key, const QString &author) const;
+    void request(const QString &key, bool assertion, const QString &hint);
+    void attach(QVariantMap &item, const Nostr::Event &event, bool nested);
+    QVariantMap preview(const Nostr::Event &event, const QString &key, bool nested);
+};
