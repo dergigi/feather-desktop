@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-13
+
+### Changed
+
+- Each feed now has its own column. Scroll sideways through them in the same order as the feed switcher. Use a touchpad, `Shift` and the mouse wheel, or the scrollbar at the bottom.
+- Open a thread and it stays in that column. Narrow the window below 920 pixels and the switcher returns when you’re browsing a feed.
+
 ## [0.119.0] - 2026-12-13
 
 ### Added
@@ -1341,7 +1348,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.119.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.120.0...HEAD
+[0.120.0]: https://github.com/dergigi/feather-desktop/compare/v0.119.0...v0.120.0
 [0.119.0]: https://github.com/dergigi/feather-desktop/compare/v0.118.0...v0.119.0
 [0.118.0]: https://github.com/dergigi/feather-desktop/compare/v0.117.0...v0.118.0
 [0.117.0]: https://github.com/dergigi/feather-desktop/compare/v0.116.1...v0.117.0
