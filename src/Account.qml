@@ -731,15 +731,18 @@ Item {
         readonly property bool reply: self.mode === "reply"
         x: parent ? (parent.width - width) / 2 : 0
         y: parent ? (reply ? parent.height - height : (parent.height - height) / 2) : 0
-        width: standalone ? (parent?.width || 640) : Math.min(reply ? 640 : 456, parent ? parent.width - 24 : 456)
+        width: standalone ? (parent?.width || 640) : reply ? Math.min(640, parent?.width || 640)
+            : Math.min(456, parent ? parent.width - 24 : 456)
+        readonly property int replyHeight: 388 + (editor.media.length ? 124 : 0)
+        readonly property bool shortReply: reply && !!parent && parent.height - 24 < replyHeight
         readonly property bool compactReaction: self.mode === "react" && !!parent && parent.height < 450
         height: standalone ? (parent?.height || 580)
-            : Math.min(reply ? 440 + (editor.media.length ? 116 : 0) : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
-        horizontalPadding: standalone ? Math.max(22, (width - 704) / 2) : padding
+            : Math.min(reply ? replyHeight : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
+        horizontalPadding: standalone ? Math.max(24, (width - 704) / 2) : reply ? 24 : padding
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        padding: compactReaction || (reply && height < 440) ? 12 : reply ? 24 : 22
+        padding: compactReaction || shortReply ? 12 : reply ? 24 : 22
         closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onAboutToHide: if (self.writing) editor.cancelling = true
@@ -771,7 +774,7 @@ Item {
             radius: sheet.standalone ? 0 : 22
             bottomLeftRadius: sheet.reply ? 0 : radius
             bottomRightRadius: sheet.reply ? 0 : radius
-            color: theme.light ? "#f5fafd" : "#18232b"
+            color: self.writing ? editor.surface : theme.light ? "#f5fafd" : "#18232b"
         }
         contentItem: ColumnLayout {
             id: body
@@ -786,7 +789,7 @@ Item {
                 onActivated: self.useLink()
             }
 
-            spacing: sheet.compactReaction || (sheet.reply && sheet.height < 440) ? 5 : 12
+            spacing: sheet.compactReaction || sheet.shortReply ? 5 : 12
             Shortcut {
                 sequence: "Ctrl+W"
                 autoRepeat: false
@@ -823,6 +826,7 @@ Item {
             ReplyContext {
                 Layout.fillWidth: true
                 visible: sheet.reply
+                textSize: 12
                 authorName: self.row.name || NoticeContext.shortKey(self.row.author)
                 excerpt: self.row.replyExcerpt ?? NoticeContext.preview(self.row.title || self.row.text)
                 glyph: self.row.replyIcon || "reply"

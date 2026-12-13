@@ -8,7 +8,11 @@ Item {
     id: self
     signal previewNotice(string message)
     required property IdentityDetails identityDetails
-    readonly property color surface: theme.light ? "#f5fafd" : "#18232b"
+    readonly property color surface: theme.light ? "#ffffff" : "#10171c"
+    readonly property color secondary: theme.light ? "#e1f2fc" : "#203846"
+    readonly property color buttonInk: theme.light ? "#293945" : "#dceffb"
+    readonly property int actionSize: target === "compose" || picture ? 56 : 48
+    readonly property bool compact: height < 320
     required property color ink
     required property color blue
     required property bool busy
@@ -513,6 +517,7 @@ Item {
     }
     ColumnLayout {
         anchors.fill: parent
+        spacing: self.compact ? 5 : 12
         Item {
             id: dropZone
             Layout.fillWidth: true
@@ -531,14 +536,15 @@ Item {
             GridLayout {
                 anchors.fill: parent
                 columns: 1
+                rowSpacing: self.compact ? 5 : 12
                 Item {
                     id: tray
                     Layout.column: 0
                     Layout.row: self.picture ? 0 : 1
                     Layout.fillWidth: true
-                    readonly property int overhang: strip.count && height >= 56 ? 14 : 0
+                    readonly property int overhang: strip.count && height >= 56 ? (self.compact ? 14 : 24) : 0
                     readonly property real side: height - overhang
-                    Layout.preferredHeight: self.picture ? (strip.count ? 214 : 180) : 102
+                    Layout.preferredHeight: self.picture ? (strip.count ? 224 : 180) : 112
                     Layout.maximumHeight: self.picture ? dropZone.height * 0.62 : Math.min(dropZone.height * 0.45, Math.max(48, dropZone.height - 110))
                     visible: self.picture || strip.count > 0
                     ListView {
@@ -573,7 +579,7 @@ Item {
                                 anchors.bottom: parent.bottom
                                 height: tray.side
                                 width: parent.width
-                                color: Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
+                                color: tile.modelData.video ? self.secondary : Qt.rgba(self.ink.r, self.ink.g, self.ink.b, 0.07)
                                 radius: 16
                                 Image {
                                     id: thumb
@@ -613,8 +619,7 @@ Item {
                                     visible: !!tile.modelData.video || (!!tile.modelData.linked && !thumb.loaded)
                                     source: tile.modelData.video ? "icons/play.svg" : "icons/link.svg"
                                     sourceSize: Qt.size(32, 32)
-                                    opacity: 0.9
-                                    color: self.ink
+                                    color: self.buttonInk
                                 }
                                 Label {
                                     anchors.centerIn: parent
@@ -670,7 +675,7 @@ Item {
                                 ToolButton {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
-                                    anchors.topMargin: -tray.overhang
+                                    anchors.topMargin: Math.max(-14, -tray.overhang)
                                     anchors.rightMargin: -strip.spacing
                                     implicitHeight: 28
                                     implicitWidth: 28
@@ -678,8 +683,8 @@ Item {
                                     Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
                                     icon.source: "icons/close.svg"
                                     icon.color: "white"
-                                    icon.width: 16
-                                    icon.height: 16
+                                    icon.width: 18
+                                    icon.height: 18
                                     background: Rectangle { color: "#8c1d18"; radius: width / 2 }
                                     onClicked: self.remove(tile.index)
                                 }
@@ -741,7 +746,7 @@ Item {
                     Layout.fillHeight: true
                     background: Rectangle {
                         radius: 20
-                        color: theme.light ? "#e9f2f8" : "#20303b"
+                        color: theme.light ? "#eaf4fa" : "#20303b"
                     }
                     TextArea {
                         id: field
@@ -834,20 +839,20 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
-            spacing: 12
+            spacing: width < 400 ? 8 : 12
             ToolButton {
                 visible: !self.picture && (!self.busy || self.uploadingDraft)
                 enabled: self.canWrite
                 Accessible.name: qsTr("Add a GIF")
                 ToolTip.text: Accessible.name + " (Ctrl+G)"
                 ToolTip.visible: hovered
-                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitWidth: self.actionSize
                 implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                background: Rectangle { radius: width / 2; color: self.secondary }
                 contentItem: Label {
                     text: qsTr("GIF")
                     font.bold: true
-                    color: self.blue
+                    color: self.buttonInk
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -872,11 +877,11 @@ Item {
                 Accessible.description: qsTr("Files become public on Blossom when you upload or send.")
                 ToolTip.text: Accessible.name + " (Ctrl+U)\n" + Accessible.description
                 ToolTip.visible: hovered || visualFocus
-                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitWidth: self.actionSize
                 implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                background: Rectangle { radius: width / 2; color: self.secondary }
                 icon.source: "icons/upload.svg"
-                icon.color: self.blue
+                icon.color: self.buttonInk
                 onClicked: {
                     field.forceActiveFocus()
                     self.uploadNow(self.attachments.filter(file => !file.upload))
@@ -888,11 +893,11 @@ Item {
                 Accessible.name: backend.uploadOnPick ? qsTr("Upload publicly") : qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
                 ToolTip.visible: hovered
-                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitWidth: self.actionSize
                 implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: theme.light ? "#e1f2fc" : "#203846" }
+                background: Rectangle { radius: width / 2; color: self.secondary }
                 icon.source: "icons/photo.svg"
-                icon.color: self.blue
+                icon.color: self.buttonInk
                 onClicked: attachmentPicker.open(false, backend.uploadOnPick)
             }
             ToolButton {
@@ -903,11 +908,11 @@ Item {
                 Accessible.description: self.status()
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.text: qsTr("Cancel") + " (Esc)"
-                implicitWidth: self.target === "compose" ? 56 : 48
+                implicitWidth: self.actionSize
                 implicitHeight: implicitWidth
                 background: Rectangle {
                     radius: width / 2
-                    color: theme.light ? "#e1f2fc" : "#203846"
+                    color: self.secondary
                     border.color: cancelButton.visualFocus ? self.blue : "transparent"
                 }
                 UploadRing {
@@ -938,10 +943,10 @@ Item {
                     }
                 }
                 icon.source: self.busy && !self.uploading ? "" : "icons/send.svg"
-                icon.color: theme.light ? "#ffffff" : "#18232b"
-                implicitWidth: self.target === "compose" ? 56 : 48
+                icon.color: self.canSend ? (theme.light ? "#ffffff" : "#082f46") : Qt.alpha(self.ink, 0.38)
+                implicitWidth: self.actionSize
                 implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: self.blue; opacity: self.canSend ? 1 : 0.35 }
+                background: Rectangle { radius: width / 2; color: self.canSend ? self.blue : Qt.alpha(self.ink, 0.12) }
                 onClicked: self.mining ? self.cancelUpload() : self.submit()
             }
         }
