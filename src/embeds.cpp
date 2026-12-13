@@ -124,6 +124,7 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         }
     }
     QSet<QString> shown;
+    QStringList suppressed;
     auto tokens = event.quotes.keys();
     // Ordinary notes have at most three tokens. Markdown already has exact
     // rendered spans and orders its cards after resolving references.
@@ -133,7 +134,11 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         });
     for (const auto &token : std::as_const(tokens)) {
         const auto key = event.quotes.value(token);
-        if (!allowed(key, event.quoteAuthors.value(token)) || shown.contains(key)) continue;
+        if (!allowed(key, event.quoteAuthors.value(token))) {
+            suppressed.append(key);
+            continue;
+        }
+        if (shown.contains(key)) continue;
         shown.insert(key);
         const auto cited = view.constFind(versions.value(key, key));
         if (cited == view.cend()) {
@@ -145,5 +150,6 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
         card["token"] = token;
         previews.append(card);
     }
+    if (!suppressed.isEmpty()) item["hiddenQuotes"] = suppressed;
     return previews;
 }

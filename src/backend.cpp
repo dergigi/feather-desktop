@@ -426,6 +426,7 @@ QVariantList Backend::translatedParts(const QVariantMap &row, const QString &tex
             translated.id = row.value("id").toString();
             links.scan(part, translated);
             auto cards = row.value("quotes").toList();
+            part.insert("hiddenQuotes", row.value("hiddenQuotes"));
             links.render(part, row.value("mentions").toMap(), cards, true);
         }
         return {part};

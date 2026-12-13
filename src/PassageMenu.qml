@@ -39,6 +39,7 @@ Menu {
     }
     onClosed: Qt.callLater(() => { if (!actions.visible) actions.clear() })
     component Entry: MenuItem {
+        enabled: visible
         height: visible ? implicitHeight : 0
         icon.color: actions.blue
     }

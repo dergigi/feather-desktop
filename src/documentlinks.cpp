@@ -68,6 +68,7 @@ void DocumentLinks::render(QVariantMap &document, const QVariantMap &mentions, Q
     if (spans.isEmpty()) return;
     const auto html = document.value("rich").toString();
     const auto pictures = document.value("figures").toList();
+    const auto hidden = document.value("hiddenQuotes").toStringList();
     const QString box = "<img src='qrc:/icons/inline-box.svg'>";
     QVariantList figures, ordered;
     QHash<QString, QVariantMap> available;
@@ -85,6 +86,7 @@ void DocumentLinks::render(QVariantMap &document, const QVariantMap &mentions, Q
     for (const auto &span : spans) {
         append(span.start);
         cursor = span.end;
+        if (span.embed && hidden.contains(span.key)) continue;
         auto href = span.token;
         if (!href.startsWith("https://", Qt::CaseInsensitive)) {
             if (href.startsWith("nostr:", Qt::CaseInsensitive)) href.remove(0, 6);

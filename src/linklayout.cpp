@@ -70,7 +70,8 @@ QVariantList orderedBlocks(const Nostr::Event &event, const QVariantMap &note) {
 }
 
 // A server hint can itself be a media URL. Remove only entire references
-// backed by a rendered attachment or card, preserving surrounding punctuation.
+// backed by an attachment, a card or an explicit visibility decision.
+// Unresolved references remain clickable while the reader looks them up.
 QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVariantMap &note) {
     const auto photos = note.value("photos").toStringList();
     QSet<QString> media(photos.cbegin(), photos.cend());
@@ -87,8 +88,9 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
         if (media.contains(it.value())) media.insert(it.key());
     for (const auto &token : note.value("resolvedTokens").toStringList()) media.insert(token);
     const auto cards = note.value("quotes").toList();
-    if (media.isEmpty() && (cards.isEmpty() || event.quotes.isEmpty())) return text;
-    QSet<QString> keys;
+    const auto hidden = note.value("hiddenQuotes").toStringList();
+    if (media.isEmpty() && ((cards.isEmpty() && hidden.isEmpty()) || event.quotes.isEmpty())) return text;
+    QSet<QString> keys(hidden.cbegin(), hidden.cend());
     for (const auto &card : cards) keys.insert(card.toMap().value("key").toString());
     QString result;
     qsizetype start = 0;
