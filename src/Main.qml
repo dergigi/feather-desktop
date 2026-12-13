@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Effects
+import QtCore
 
 ApplicationWindow {
     id: win
@@ -23,15 +24,25 @@ ApplicationWindow {
     Material.accent: blue
     Material.foreground: ink
     Material.background: color
+    Overlay.modal: Rectangle { color: "#85000000" }
 
     readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property bool quiet: !account.active && !search.visible && !help.visible && !gallery.visible
+    Settings {
+        id: preferences
+        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/preferences.ini"
+        property bool carousel: false
+    }
+    property bool pollOverlay: false
+    property var places: ({})
+    readonly property bool profilePage: !!backend.profile.isProfile && backend.mode !== "thread"
+    readonly property bool quiet: !pollOverlay && !playback.fullscreen && !account.active && !search.visible && !help.visible && !gallery.visible
     readonly property bool reading: quiet && backend.loggedIn
-    readonly property var current: list.currentItem ? backend.get(list.currentIndex) : ({})
+    readonly property var focusedCell: list.currentItem
+    readonly property var current: focusedCell?.note || ({})
     readonly property bool picked: reading && !!current.id
     property var history: []
     property var restore: null
-    property string picture: ""
+    property string feedback: ""
     property bool keyboard: false
 
     function position() {
@@ -40,6 +51,17 @@ ApplicationWindow {
         const first = list.itemAtIndex(i)
         return {page: backend.mode, arg: backend.target, id: current.id || "", first: first ? backend.get(i).id || "" : "",
                 offset: first ? list.contentY - first.y : 0, top: list.atYBeginning}
+    }
+    function selectFeed(name) {
+        if (name === "search") { search.open(); return }
+        const key = profilePage ? backend.target : ""
+        const pageId = key && name === "home" ? "profile" : name
+        if (pageId === backend.mode && key === backend.target) { jump(0); return }
+        const here = position()
+        places[here.page + here.arg] = here
+        restore = places[pageId + key] || {top: true}
+        if (backend.mode === "thread" || backend.mode === "search") history = history.slice(-23).concat([here])
+        backend.visit(pageId, key)
     }
     function go(page, arg = "") {
         if (!backend.loggedIn || (page === "search" && (!arg.trim() || /nsec1/i.test(arg)))) return
@@ -69,12 +91,16 @@ ApplicationWindow {
         const i = list.indexAt(10, list.contentY + 20)
         if (i >= 0) list.currentIndex = i
     }
-    function openPhoto(url) {
-        if (url) { picture = url; gallery.open() }
+    function showAlbum(row, at = 0) {
+        if (row && row.photos?.length) gallery.show(row, at)
+    }
+    function notify(value) {
+        feedback = value
+        copied.restart()
     }
     function copy(id, profile) {
         backend.copy(id, profile)
-        copied.restart()
+        notify(qsTr("Copied"))
     }
     function stamp(seconds) {
         const lang = translator.language
@@ -87,6 +113,7 @@ ApplicationWindow {
 
     Connections {
         target: backend
+        function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable")) }
         function onBeforeUpdate() {
             if (!win.restore) win.restore = win.position()
         }
@@ -116,12 +143,20 @@ ApplicationWindow {
             win.history = []
             win.restore = null
             gallery.close()
-            win.picture = ""
+            win.places = ({})
             if (pubkey) backend.login(pubkey)
             else backend.logout()
         }
+        onPublished: event => backend.published(event)
         onViewProfile: key => win.go("profile", key)
         onViewFollows: key => win.go("home")
+    }
+
+    Playback {
+        id: playback
+        viewport: list
+        identity: account.pubkey
+        suspended: !backend.loggedIn || account.active || gallery.visible || search.visible || help.visible || win.pollOverlay
     }
 
     component Key: Shortcut { enabled: win.reading }
@@ -129,7 +164,7 @@ ApplicationWindow {
     Shortcut { sequence: "Q"; enabled: win.quiet; onActivated: Qt.quit() }
     Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut { sequence: "Return"; enabled: win.quiet && !backend.loggedIn; onActivated: account.showAccount() }
-    Shortcut { sequence: "?"; enabled: !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
+    Shortcut { sequence: "?"; enabled: !win.pollOverlay && !playback.fullscreen && !account.active && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
     Key { sequence: "J"; onActivated: jump(list.currentIndex+1) }
     Key { sequence: "K"; onActivated: jump(list.currentIndex-1) }
     Key { sequence: "Down"; onActivated: jump(list.currentIndex+1) }
@@ -150,6 +185,17 @@ ApplicationWindow {
     Key { sequence: "2"; onActivated: go("photos") }
     Key { sequence: "3"; onActivated: go("notifications") }
     Key { sequence: "4"; onActivated: go("saved") }
+    Key { sequence: "["; onActivated: selector.move(-1) }
+    Key { sequence: "]"; onActivated: selector.move(1) }
+    Key { sequence: "5"; onActivated: go("videos") }
+    Key { sequence: "6"; onActivated: go("articles") }
+    Key { sequence: "7"; onActivated: go("highlights") }
+    Key { sequence: "8"; onActivated: go("polls") }
+    Key { sequence: "9"; onActivated: go("voice") }
+    Key { sequence: "C"; onActivated: {
+        preferences.carousel = !preferences.carousel
+        notify(preferences.carousel ? qsTr("Carousel") : qsTr("Stacked photos"))
+    } }
     Key { sequence: "Ctrl+R"; onActivated: backend.visit(backend.mode, backend.target) }
     Key { sequence: "N"; onActivated: account.compose() }
     NoteKey { sequence: "L"; onActivated: go("thread", current.id) }
@@ -157,10 +203,10 @@ ApplicationWindow {
     NoteKey { sequence: "Return"; onActivated: go("thread", current.id) }
     NoteKey { sequence: "O"; onActivated: if (current.quotes?.length) go("thread", current.quotes[0].id) }
     NoteKey { sequence: "P"; onActivated: go("profile", current.author) }
-    NoteKey { sequence: "R"; onActivated: account.reply(current) }
+    NoteKey { sequence: "R"; onActivated: account.reply(current, focusedCell?.selection || "") }
     NoteKey { sequence: "V"; onActivated: account.react(current) }
     NoteKey { sequence: "Z"; onActivated: account.zap(current) }
-    NoteKey { sequence: "M"; onActivated: openPhoto(current.photo) }
+    NoteKey { sequence: "M"; onActivated: showAlbum(current, focusedCell?.photoIndex || 0) }
     NoteKey { sequence: "B"; onActivated: backend.bookmark(current.id) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
@@ -207,7 +253,7 @@ ApplicationWindow {
             asynchronous: true
             sourceSize: Qt.size(96,96)
             fillMode: Image.PreserveAspectCrop
-            layer.enabled: status === Image.Ready
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && status === Image.Ready
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: mask
@@ -254,7 +300,7 @@ ApplicationWindow {
                 width: parent.width
                 height: 76
                 Image {
-                    visible: !win.history.length
+                    visible: !win.history.length && !win.profilePage && backend.mode !== "thread"
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 8
@@ -263,31 +309,36 @@ ApplicationWindow {
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: !!win.history.length
+                    visible: !!win.history.length || win.profilePage || backend.mode === "thread"
                     glyph: "back"; hint: qsTr("Back"); tint: win.blue
                     onClicked: win.back()
                 }
-                Rectangle {
+                FeedSelector {
+                    id: selector
                     anchors.centerIn: parent
-                    height: 48
-                    width: tabs.width + 8
-                    radius: height/2
+                    visible: backend.mode !== "thread"
                     color: win.panel
-                    Row {
-                        id: tabs
-                        anchors.centerIn: parent
-                        IconButton { glyph: "search"; hint: qsTr("Search"); selected: backend.mode === "search"; onClicked: search.open() }
-                        IconButton { glyph: "bell"; hint: qsTr("Mentions"); selected: backend.mode === "notifications"; onClicked: go("notifications") }
-                        IconButton { glyph: "birdhouse"; hint: qsTr("Home"); selected: backend.mode === "home"; onClicked: go("home") }
-                        IconButton { glyph: "photo"; hint: qsTr("Photos"); selected: backend.mode === "photos"; onClicked: go("photos") }
-                        IconButton { glyph: "bookmark"; hint: qsTr("Saved"); selected: backend.mode === "saved"; onClicked: go("saved") }
-                    }
+                    tint: win.blue
+                    secondary: win.muted
+                    page: backend.mode
+                    profile: win.profilePage
+                    discovered: backend.profile.categories || []
+                    onNavigate: page => win.selectFeed(page)
                 }
                 Row {
                     anchors.right: parent.right
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 440; onClicked: help.open() }
-                    IconButton { glyph: "person"; hint: qsTr("Account"); tint: win.blue; onClicked: account.showAccount() }
+                    spacing: 6
+                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: page.width > 488; onClicked: help.open() }
+                    Avatar {
+                        width: 36
+                        anchors.verticalCenter: parent.verticalCenter
+                        person: backend.profile.self || ({})
+                        Accessible.name: qsTr("Account")
+                        Accessible.role: Accessible.Button
+                        TapHandler { onTapped: account.showAccount() }
+                    }
                 }
             }
 
@@ -304,6 +355,7 @@ ApplicationWindow {
                 displayMarginEnd: 200
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
+                onCurrentIndexChanged: if (currentIndex >= 0) backend.focusIndex(currentIndex)
                 onMovementStarted: win.keyboard = false
                 onContentYChanged: if (moving && atYEnd) backend.more()
                 onMovementEnded: {
@@ -314,27 +366,67 @@ ApplicationWindow {
                 header: Column {
                     width: list.width - 44
                     x: 22
-                    visible: backend.mode === "profile" || backend.mode === "search"
+                    visible: win.profilePage || backend.mode === "search"
                     height: visible ? implicitHeight : 0
                     spacing: 10
-                    Avatar { visible: backend.mode === "profile"; person: backend.profile; width: 64 }
-                    Text {
+                    Image {
                         width: parent.width
-                        font.pixelSize: win.unit * 1.3
-                        font.weight: Font.DemiBold
-                        color: win.ink
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: backend.mode === "profile" ? backend.profile.name || "" : backend.target
+                        height: visible ? Math.round(width / 3) : 0
+                        visible: win.profilePage && !!backend.profile.banner
+                        source: visible ? backend.imageSource(backend.profile.banner) : ""
+                        sourceSize: Qt.size(1440,480)
+                        asynchronous: true
+                        fillMode: Image.PreserveAspectCrop
+                        TapHandler { onTapped: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)}, backend.profile.avatar ? 1 : 0) }
+                    }
+                    RowLayout {
+                        width: parent.width
+                        spacing: 14
+                        Avatar {
+                            visible: win.profilePage
+                            person: backend.profile
+                            Layout.preferredWidth: 64
+                            Layout.preferredHeight: 64
+                            TapHandler { onTapped: win.showAlbum({photos: [backend.profile.avatar,backend.profile.banner].filter(Boolean)}) }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Text {
+                                Layout.fillWidth: true
+                                font.pixelSize: win.unit * 1.3
+                                font.weight: Font.DemiBold
+                                color: win.ink
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: win.profilePage ? backend.profile.name || "" : backend.target
+                            }
+                            Text {
+                                visible: win.profilePage && !!backend.profile.handle
+                                text: "@" + (backend.profile.handle || "")
+                                textFormat: Text.PlainText
+                                color: win.muted
+                            }
+                        }
+                        IconButton {
+                            glyph: "copy"; hint: qsTr("Copy profile link")
+                            visible: win.profilePage
+                            onClicked: win.copy(backend.target, true)
+                        }
                     }
                     Text {
                         width: parent.width
-                        visible: backend.mode === "profile"
-                        color: win.muted
+                        visible: win.profilePage && !!text
+                        color: win.ink
                         font.pixelSize: win.unit
                         wrapMode: Text.Wrap
+                        lineHeight: 1.18
                         textFormat: Text.PlainText
                         text: backend.profile.about || ""
+                        property bool expanded: false
+                        maximumLineCount: expanded ? 100 : 3
+                        elide: Text.ElideRight
+                        TapHandler { onTapped: parent.expanded = !parent.expanded }
                     }
                     Item { width: 1; height: 18 }
                 }
@@ -344,8 +436,11 @@ ApplicationWindow {
                     required property var note
                     readonly property bool focusNote: backend.mode === "thread" && backend.target === note.id
                     readonly property bool branch: backend.mode === "thread" && !focusNote
+                    readonly property bool article: note.kind === 30023 && !focusNote
+                    readonly property string selection: body.selectedText
+                    readonly property int photoIndex: pictures.currentIndex
                     width: list.width
-                    height: content.height + 32
+                    height: article ? tile.height + 32 : content.height + 32
                     Rectangle {
                         width: 3
                         height: parent.height - 44
@@ -370,7 +465,66 @@ ApplicationWindow {
                         }
                     }
                     Column {
+                        id: tile
+                        x: 22; y: 16
+                        width: parent.width - 44
+                        visible: cell.article
+                        spacing: 16
+                        RowLayout {
+                            width: parent.width
+                            spacing: 18
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    textFormat: Text.PlainText
+                                    text: cell.note.title || ""
+                                    font.pixelSize: win.unit * 1.13
+                                    font.weight: Font.DemiBold
+                                    color: win.ink
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: cell.article ? cell.note.text : ""
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: win.unit
+                                    lineHeight: 1.18
+                                    color: win.muted
+                                    wrapMode: Text.Wrap
+                                    maximumLineCount: 3
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Image {
+                                visible: cell.article && !!cell.note.photo
+                                source: visible ? backend.imageSource(cell.note.photo) : ""
+                                asynchronous: true
+                                sourceSize: Qt.size(256,256)
+                                Layout.preferredWidth: 100; Layout.preferredHeight: 100
+                                fillMode: Image.PreserveAspectCrop
+                            }
+                        }
+                        RowLayout {
+                            width: parent.width
+                            spacing: 10
+                            Avatar { Layout.preferredWidth: 26; Layout.preferredHeight: 26; person: cell.article ? cell.note : ({}); TapHandler { onTapped: win.go("profile", cell.note.author) } }
+                            Text {
+                                Layout.fillWidth: true
+                                text: cell.note.name; textFormat: Text.PlainText; elide: Text.ElideRight
+                                color: win.muted
+                                TapHandler { onTapped: win.go("profile", cell.note.author) }
+                            }
+                            Text { color: win.muted; text: cell.note.minutes ? qsTr("%1m").arg(cell.note.minutes) : "" }
+                            Text { color: win.muted; text: win.stamp(cell.note.time) }
+                        }
+                    }
+                    Column {
                         id: content
+                        visible: !cell.article
                         x: 22
                         y: 16
                         width: parent.width - 44
@@ -419,6 +573,25 @@ ApplicationWindow {
                                 font.pixelSize: win.unit * 0.82
                             }
                         }
+                        Text {
+                            width: parent.width
+                            visible: !!text
+                            text: cell.note.title || ""
+                            textFormat: Text.PlainText
+                            font.pixelSize: win.unit * (cell.focusNote ? 1.65 : 1.18)
+                            font.weight: Font.DemiBold
+                            color: win.ink; wrapMode: Text.Wrap
+                        }
+                        Text {
+                            width: parent.width
+                            visible: !!text
+                            textFormat: Text.PlainText
+                            text: [cell.note.comment, cell.note.status, cell.note.prep ? qsTr("Prep %1").arg(cell.note.prep) : "",
+                                cell.note.cook ? qsTr("Cook %1").arg(cell.note.cook) : "",
+                                cell.note.servings ? qsTr("Serves %1").arg(cell.note.servings) : ""].filter(Boolean).join("  ·  ")
+                            font.pixelSize: win.unit
+                            color: win.muted; wrapMode: Text.Wrap
+                        }
                         TextEdit {
                             id: body
                             x: cell.branch ? 50 : 0
@@ -433,7 +606,7 @@ ApplicationWindow {
                             textFormat: TextEdit.RichText
                             onLinkActivated: link => {
                                 if (link.startsWith("https://")) Qt.openUrlExternally(link)
-                                else win.go("search", link)
+                                else if (link.startsWith("nostr:") || link.startsWith("#")) win.go("search", link)
                             }
                             TapHandler {
                                 onTapped: point => {
@@ -445,8 +618,12 @@ ApplicationWindow {
                             }
                             font.pixelSize: win.unit * (cell.focusNote ? 1.16 : 1)
                             text: {
+                                if (cell.article) return ""
+                                if (cell.note.rich) return cell.note.rich
                                 let s = cell.note.text
-                                if (media.height > 0) s = s.replace(cell.note.photo, "").trim()
+                                for (const url of (cell.note.photos || []).concat([cell.note.clip, cell.note.audio])) {
+                                    if (url) s = s.replace(url, "").trim()
+                                }
                                 if (!cell.focusNote && s.length > 720) s = s.slice(0,720) + "…"
                                 for (const quote of cell.note.quotes || []) s = s.replace(quote.token, "").trim()
                                 return backend.format(s, win.blue, cell.note.mentions || {})
@@ -492,24 +669,59 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Image {
-                            id: media
+                        Text {
+                            width: parent.width
+                            text: cell.note.source || ""
+                            visible: !!text
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: win.blue
+                            TapHandler { onTapped: Qt.openUrlExternally(cell.note.source) }
+                        }
+                        Photos {
+                            id: pictures
                             x: body.x
                             width: body.width
-                            height: status === Image.Ready && implicitWidth > 1 ? Math.min(380, width * implicitHeight/implicitWidth) : 0
-                            visible: height > 0
-                            source: backend.imageSource(cell.note.photo)
-                            asynchronous: true
-                            sourceSize: Qt.size(1200, 900)
-                            fillMode: Image.PreserveAspectFit
-                            horizontalAlignment: Image.AlignLeft
-                            TapHandler { onTapped: win.openPhoto(cell.note.photo) }
+                            photos: cell.article ? [] : cell.note.photos || []
+                            noteId: cell.note.id
+                            carousel: preferences.carousel
+                            galleryNote: gallery.note.id || ""
+                            galleryUrl: gallery.current
+                            onOpen: index => win.showAlbum(cell.note, index)
+                        }
+                        Loader {
+                            x: body.x
+                            width: body.width
+                            active: !!cell.note.clip || !!cell.note.audio
+                            visible: active
+                            sourceComponent: Clip {
+                                sourceUrl: cell.note.clip || cell.note.audio || ""
+                                audioOnly: !cell.note.clip
+                                poster: backend.imageSource(cell.note.poster || "")
+                                controller: playback
+                                selected: cell.ListView.isCurrentItem
+                            }
+                        }
+                        Loader {
+                            x: body.x
+                            width: body.width
+                            active: cell.note.kind === 1068
+                            visible: active
+                            sourceComponent: Poll {
+                                poll: cell.note.poll || ({})
+                                busy: account.busy
+                                current: win.picked && cell.ListView.isCurrentItem
+                                onVote: choices => account.sendPoll(cell.note, choices)
+                                onProfile: key => win.go("profile", key)
+                                onVotersOpenChanged: win.pollOverlay = votersOpen
+                                Component.onDestruction: if (votersOpen) win.pollOverlay = false
+                            }
                         }
                         RowLayout {
                             x: body.x - 12
                             width: body.width + 24
                             spacing: 2
-                            IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note) }
+                            IconButton { glyph: "chat"; hint: qsTr("Reply"); onClicked: account.reply(cell.note, cell.selection) }
                             Text { text: cell.note.replies || ""; color: win.muted }
                             Item { Layout.fillWidth: true }
                             IconButton { glyph: "copy"; hint: qsTr("Copy note link"); onClicked: win.copy(cell.note.id, false) }
@@ -538,6 +750,9 @@ ApplicationWindow {
                 anchors.rightMargin: win.width >= page.width + 140 ? -62 : 8
                 anchors.bottomMargin: 16
                 glyph: "compose"; hint: qsTr("Write a note")
+                icon.source: "qrc:/feather-desktop.svg"
+                icon.color: "transparent"
+                icon.width: 33; icon.height: 33
                 selected: true
                 width: 52; height: 52
                 onClicked: account.compose()
@@ -550,7 +765,8 @@ ApplicationWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 10
-        text: qsTr("Copied")
+        text: win.feedback
+        textFormat: Text.PlainText
         color: win.blue
         padding: 10
         visible: copied.running
@@ -606,10 +822,20 @@ ApplicationWindow {
                         ["P / M", qsTr("Author / photo")],
                         ["1  2  3  4", qsTr("Home, photos, mentions, saved")],
                         ["/  Ctrl+F", qsTr("Search")],
+                        ["[  /  ]", qsTr("Previous / next feed")],
+                        ["5  6  7  8  9", qsTr("Videos, articles, highlights, polls, voice")],
+                        ["C", qsTr("Carousel / stacked photos")],
+                        ["← / →   + / −", qsTr("Gallery navigation / zoom")],
+                        ["S / Y / D", qsTr("Save image / copy link / change background")],
+                        ["Ctrl+Space", qsTr("Play or pause")],
+                        ["F / U", qsTr("Fullscreen / sound")],
+                        ["Alt+1…9", qsTr("Choose poll options")],
+                        ["Alt+Enter / Alt+V", qsTr("Vote / see voters")],
                         ["B", qsTr("Toggle local bookmark")],
                         ["Y / ⇧ Y", qsTr("Copy note / author link")],
                         ["Ctrl+R", qsTr("Refresh")],
                         ["N / R", qsTr("New note / reply")],
+                        ["Ctrl+O", qsTr("Attach photos or video")],
                         ["Ctrl+Enter", qsTr("Send draft")],
                         ["V / Z", qsTr("React / zap")],
                         ["A", qsTr("Account")],
@@ -625,22 +851,13 @@ ApplicationWindow {
             }
         }
     }
-    Popup {
+    Album {
         id: gallery
-        parent: Overlay.overlay
-        width: win.width
-        height: win.height
-        modal: true
-        focus: true
-        background: Rectangle { color: win.color }
-        Image {
-            anchors.fill: parent
-            source: gallery.visible ? backend.imageSource(win.picture) : ""
-            asynchronous: true
-            sourceSize: Qt.size(2048,2048)
-            fillMode: Image.PreserveAspectFit
-            TapHandler { onTapped: gallery.close() }
+        covered: account.active
+        onAction: (command, row) => {
+            if (command === "zap") account.zap(row)
+            else if (command === "react") account.react(row)
+            else { close(); win.go("thread", row.id) }
         }
-        IconButton { anchors.right: parent.right; glyph: "close"; hint: qsTr("Close"); onClicked: gallery.close() }
     }
 }

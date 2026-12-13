@@ -78,7 +78,7 @@ Item {
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             visible: photo.ready
-            layer.enabled: visible && height < 2400
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && visible && height < 2400
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: mask
