@@ -28,7 +28,6 @@
 #include <QTimer>
 #include <QUuid>
 #include <memory>
-#include <limits>
 
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
@@ -812,7 +811,7 @@ private:
             if (reader.position < reader.oldest || reader.position > track.elapsedMs + 15000) {
                 track.seekCaptions(reader.position);
                 reader.oldest = track.elapsedMs;
-                reader.timeline.trim(std::numeric_limits<qint64>::max());
+                reader.timeline.clear();
             }
             reader.waiting = track.done() || track.elapsedMs > reader.position + 15000;
             if (reader.waiting) return;

@@ -49,11 +49,11 @@ bool Hls::WebVtt::append(const QByteArray &data, bool init, qint64 start, qint64
     if (!text.startsWith("WEBVTT")) text.prepend(header);
     if (!text.startsWith("WEBVTT") || (text.size() > 6 && !text[6].isSpace())) return false;
     const auto lines = text.split('\n');
-    qint64 shift = 0;
+    qint64 shift = 0, local = -1, pts = -1;
     int i = 1;
     for (; i < lines.size() && !lines[i].trimmed().isEmpty(); ++i) {
         if (!lines[i].startsWith("X-TIMESTAMP-MAP=")) continue;
-        qint64 local = -1, pts = -1;
+        local = pts = -1;
         for (const auto &field : QStringView(lines[i]).mid(16).split(',')) {
             const auto part = field.trimmed();
             if (part.startsWith(u"LOCAL:")) local = timestamp(part.mid(6));
@@ -64,12 +64,8 @@ bool Hls::WebVtt::append(const QByteArray &data, bool init, qint64 start, qint64
             }
         }
         if (local < 0 || pts < 0 || pts >= wrap) return false;
-        // Unwrap the 90 kHz clock near the expected segment time. With no
-        // transport clock, use the playlist's timebase for the first map.
-        if (origin < 0) origin = (pts - (local ? local : start) * 90) & (wrap - 1);
-        const auto delta = (pts - origin - start * 90 + wrap / 2) & (wrap - 1);
-        shift = start + (delta - wrap / 2) / 90 - local;
     }
+    bool mapped = pts < 0;
     while (i < lines.size()) {
         if (lines[i].trimmed().isEmpty()) { ++i; continue; }
         const int first = i;
@@ -80,7 +76,20 @@ bool Hls::WebVtt::append(const QByteArray &data, bool init, qint64 start, qint64
         const auto time = lines[timing].simplified().split(' ');
         if (time.size() < 3 || time[1] != "-->") continue;
         const auto a = timestamp(time[0]), b = timestamp(time[2]);
-        if (a < 0 || b <= a || b + shift <= start || a + shift >= start + duration) continue;
+        if (a < 0 || b <= a) continue;
+        if (!mapped) {
+            // Fragmented MP4 has no TS packet clock. A shared header may
+            // describe absolute cues, even when the first request is a seek.
+            if (origin < 0) {
+                const bool absolute = a < start + duration && b > start;
+                origin = (pts - (local + (absolute ? 0 : start)) * 90) & (wrap - 1);
+            }
+            // Unwrap the 90 kHz clock near the expected segment time.
+            const auto delta = (pts - origin - start * 90 + wrap / 2) & (wrap - 1);
+            shift = start + (delta - wrap / 2) / 90 - local;
+            mapped = true;
+        }
+        if (b + shift <= start || a + shift >= start + duration) continue;
         QString cue;
         for (int j = timing + 1; j < i && cue.size() < 2048; ++j) cue += lines[j].left(2048) + '\n';
         cue = plain(cue.left(2048));
