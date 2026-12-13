@@ -22,7 +22,7 @@ Item {
     property string message: ""
     property string code: ""
     property bool busy: false
-    property var drafts: ({})
+    property bool preparingQr: false
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -32,34 +32,44 @@ Item {
     function send(action, value = "") {
         if (!bridge || busy) return
         busy = true
+        preparingQr = action === "qr"
+        if (writing) {
+            editor.save()
+            editor.progress = ({})
+            editor.cancelling = false
+        }
         message = ""
-        bridge.send({action: action, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [], row: {id: row.id || "", root: row.root || "",
+        bridge.send({action: action, remember: pubkey ? remembered : remember.checked, value: value, outbox: backend.profile.outbox || [],
+            attachments: writing ? editor.attachments : [], picture: writing && editor.picture,
+            choices: action === "vote" ? value : [],
+            row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
+            poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
             author: row.author || "", kind: row.kind || 1, lud16: row.lud16 || ""}})
     }
-    function open(action, target = {}) {
+    function open(action, target = {}, selected = "") {
         if (busy) return
         mode = action
         row = target
         message = ""
         code = ""
         secret.clear()
-        if (writing) {
-            editor.text = drafts[row.id || "compose"] || ""
-            editor.cursorPosition = editor.length
-        }
+        if (writing) editor.openDraft(pubkey, row.id || (backend.mode === "photos" ? "picture" : "compose"), selected)
         sheet.open()
-        if (writing) editor.forceActiveFocus()
-        else if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
+        if (mode === "login" || mode === "wallet") secret.forceActiveFocus()
     }
     function showAccount() { open(pubkey ? "account" : "login") }
     function zap(target) { open(wallet ? "zap" : "wallet", target) }
-    function reply(target) { open("reply", target) }
+    function reply(target, selected = "") { open("reply", target, selected) }
+    function sendPoll(target, choices) {
+        open("vote", target)
+        send("vote", choices)
+    }
     function compose() { open("compose") }
     function react(target) { open("react", target) }
     function submit() {
         if (busy) return
-        if (writing && editor.text.trim()) send(mode, editor.text)
+        if (writing && editor.canSend) send(mode, editor.text)
         else if (mode === "zap" || mode === "react") send(mode)
         else if ((mode === "login" || mode === "wallet") && secret.text.trim()) {
             send(mode, secret.text.trim())
@@ -71,10 +81,16 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
+            if (data.progress) {
+                if (self.writing) editor.updateUpload(data.progress)
+                return
+            }
+            self.preparingQr = false
             self.busy = false
             if (data.image) { self.code = data.image; return }
             self.code = ""
             if (data.error) {
+                if (self.writing && data.pubkey !== undefined) editor.finish(false)
                 if (data.pubkey !== undefined) { self.pubkey = data.pubkey; self.wallet = false; self.mode = "login" }
                 self.message = data.error
                 if (!sheet.visible) sheet.open()
@@ -83,8 +99,7 @@ Item {
             if (data.pubkey !== undefined) self.pubkey = data.pubkey
             if (data.remembered !== undefined) self.remembered = data.remembered
             if (data.wallet !== undefined) self.wallet = data.wallet
-            if (!self.pubkey) self.drafts = ({})
-            if (self.writing) { delete self.drafts[self.row.id || "compose"]; editor.clear() }
+            if (self.writing && data.sent) editor.finish(true)
             if (data.temporary) {
                 self.mode = "done"
                 self.message = qsTr("Keyring unavailable. Connected for this session.")
@@ -109,18 +124,22 @@ Item {
         id: sheet
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(456, parent ? parent.width - 24 : 456)
-        height: Math.min(body.implicitHeight + 44, parent ? parent.height - 24 : 580)
+        width: Math.min(self.writing ? 640 : 456, parent ? parent.width - 24 : 456)
+        height: Math.min(self.writing ? 490 : body.implicitHeight + 44, parent ? parent.height - 24 : 580)
         modal: true
         focus: true
         padding: 22
-        closePolicy: self.busy ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        closePolicy: self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+                               : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onClosed: {
-            if (self.code && self.bridge) self.bridge.send({action: "cancel"})
+            if (self.mode === "login" && (self.code || self.busy) && self.bridge) {
+                self.bridge.send({action: "cancel"})
+                self.busy = false
+                self.preparingQr = false
+            }
             self.code = ""
             secret.clear()
-            if (self.writing) self.drafts[self.row.id || "compose"] = editor.text
-            editor.clear()
+            if (self.writing) editor.finish(false)
         }
         Material.accent: self.blue
         Material.foreground: self.ink
@@ -137,7 +156,8 @@ Item {
                 text: self.mode === "login" ? qsTr("Connect your signer")
                     : self.mode === "wallet" ? qsTr("Nostr Wallet Connect")
                     : self.mode === "account" ? qsTr("Account")
-                    : self.mode === "compose" ? qsTr("New note")
+                    : self.mode === "compose" ? (editor.picture ? qsTr("New photo post") : qsTr("New note"))
+                    : self.mode === "vote" ? qsTr("Vote")
                     : self.mode === "reply" ? qsTr("Reply to %1").arg(self.row.name || "")
                     : self.mode === "react" ? qsTr("Send 🧡 to %1?").arg(self.row.name || "")
                     : self.mode === "zap" ? qsTr("Zap %1?").arg(self.row.name || "") : ""
@@ -167,7 +187,7 @@ Item {
             TextField {
                 id: secret
                 Layout.fillWidth: true
-                visible: !self.code && (self.mode === "login" || self.mode === "wallet")
+                visible: !self.code && !self.preparingQr && (self.mode === "login" || self.mode === "wallet")
                 placeholderText: self.mode === "login" ? "bunker://" : "nostr+walletconnect://"
                 echoMode: TextInput.Password
                 enabled: !self.busy
@@ -179,34 +199,38 @@ Item {
                 checked: !!self.bridge && self.bridge.canRemember
                 text: qsTr("Remember in desktop keyring")
             }
-            ScrollView {
+            Composer {
+                id: editor
                 Layout.fillWidth: true
-                Layout.preferredHeight: 160
-                Layout.minimumHeight: 50
+                Layout.fillHeight: true
                 visible: self.writing
-                TextArea {
-                    id: editor
-                    readOnly: self.busy
-                    wrapMode: TextEdit.Wrap
-                    textFormat: TextEdit.PlainText
-                    placeholderText: qsTr("Write a note")
-                    Keys.onReturnPressed: event => {
-                        if (event.modifiers & Qt.ControlModifier) self.submit()
-                        else event.accepted = false
-                    }
+                busy: self.busy
+                ink: self.ink
+                blue: self.blue
+                onSubmit: self.submit()
+                onWarning: message => self.message = message
+                onCancelUpload: {
+                    editor.cancelling = true
+                    self.bridge.send({action: "cancelUpload"})
                 }
+            }
+            BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                visible: self.preparingQr
+                running: visible
             }
             Label {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
-                text: self.busy ? qsTr("Waiting for approval…") : self.message
+                text: self.preparingQr ? qsTr("Finding available relays…")
+                    : self.busy && !self.writing ? qsTr("Waiting for approval…") : self.message
                 visible: text.length > 0
                 wrapMode: Text.Wrap
                 color: self.ink
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: !self.busy && !self.code && self.mode !== "done"
+                visible: !self.writing && !self.busy && !self.code && self.mode !== "done" && self.mode !== "vote"
                 Button {
                     visible: self.mode === "login" || self.mode === "account"
                     text: self.mode === "login" ? qsTr("Scan QR") : qsTr("Profile")
@@ -225,8 +249,7 @@ Item {
                 Item { Layout.fillWidth: true }
                 Button {
                     highlighted: self.mode !== "account"
-                    enabled: self.writing ? editor.text.trim().length > 0
-                        : self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
+                    enabled: self.mode === "login" || self.mode === "wallet" ? secret.text.trim().length > 0
                         : self.mode !== "zap" || !!self.row.lud16
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
                         : self.mode === "account" ? qsTr("Log out")
