@@ -25,6 +25,7 @@ public:
     Q_INVOKABLE bool attach(int token, QObject *player);
     Q_INVOKABLE void waitForFile(int token);
     Q_INVOKABLE int acquire(QString account, QString source);
+    Q_INVOKABLE int switchAudio(int token, int index);
     Q_INVOKABLE void release(int token);
     Q_INVOKABLE void save(int token, bool audio);
     Q_INVOKABLE void share(int token);
@@ -34,6 +35,7 @@ public:
     Q_INVOKABLE void copy(QString source);
     MediaDisk *disk() const;
 signals:
+    void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live);
     void available(int token, QUrl local, QString error);
     void progress(int token, qreal fraction);

@@ -59,8 +59,11 @@ struct Transfer : QObject {
     std::unique_ptr<Hls::Playback> audio;
     std::unique_ptr<Hls::Mux> mux;
     bool encrypted = false;
+    // A flat cache hit would lose the audio menu and could serve a
+    // previously chosen language as the default on a later visit.
+    bool temporary() const { return encrypted || (hls && hls->tracks.urls.size() > 1); }
     QString playbackPath() const {
-        return encrypted && output ? output->fileName() : path;
+        return temporary() && output ? output->fileName() : path;
     }
     bool fetchingAudio = false;
     Hls::Playback &track() { return fetchingAudio ? *audio : *hls; }
@@ -184,7 +187,16 @@ public:
         warm.update(account, sources);
     }
 
-    void acquire(int id, const QString &account, const QString &source) {
+    void switchAudio(int id, int previous, int index) {
+        const auto *job = leases.value(previous);
+        if (!job || !job->hls || index < 0 || index >= job->hls->tracks.urls.size())
+            return emit available(id, {}, tr("Audio track unavailable"));
+        auto tracks = job->hls->tracks;
+        tracks.selected = index;
+        acquire(id, job->account, job->source, tracks);
+    }
+
+    void acquire(int id, const QString &account, const QString &source, const Hls::Soundtracks &tracks = {}) {
         const QUrl url(source, QUrl::StrictMode);
         Blossom::Source blob(source);
         if (!Nostr::isId(account) || (!blob.valid() && !mediaUrl(url))) {
@@ -195,12 +207,16 @@ public:
             emit available(id, {}, tr("Clip exceeds 512 MiB"));
             return;
         }
-        const auto path = blob.valid() ? disk.path(account, source) : disk.path(account, url);
+        const bool switching = !tracks.urls.isEmpty();
+        const auto path = switching ? disk.path(account, QStringLiteral("hls:%1:").arg(id) + source)
+            : blob.valid() ? disk.path(account, source) : disk.path(account, url);
         warm.takeOver(account, source);
         auto *job = downloads.value(path);
         if (job) {
             leases.insert(id, job);
             job->tokens.insert(id);
+            if (job->hls && job->hls->tracks.urls.size() > 1)
+                emit soundtracks(id, job->hls->tracks.names, job->hls->tracks.selected);
             if (job->complete) emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             else if (job->failed) emit available(id, {}, tr("Media unavailable"));
             else if (job->growing && (!job->hls || job->started)) {
@@ -223,6 +239,14 @@ public:
         leases.insert(id, job);
         downloads.insert(path, job);
         disk.hold(path);
+        if (switching) {
+            job->hls = std::make_unique<Hls::Playback>();
+            job->hls->tracks = tracks;
+            job->hls->playlist = tracks.video;
+            job->hls->audio = tracks.urls.at(tracks.selected);
+            emit soundtracks(id, tracks.names, tracks.selected);
+            return begin(job, tracks.video);
+        }
         QFile cached(path);
         if (!QFileInfo(path).isSymLink() && cached.open(QIODevice::ReadOnly) && cached.size() <= fileLimit) {
             job->suffix = extension(cached.peek(564));
@@ -298,6 +322,7 @@ public:
     }
 
 signals:
+    void soundtracks(int token, QStringList names, int selected);
     void segmented(int token, bool live);
     void playable(int token, std::shared_ptr<ProgressiveFile> file);
     void available(int token, QUrl local, QString error);
@@ -573,7 +598,7 @@ private:
     void commit(Transfer *job) {
         if (!job->output->flush() || !disk.prepare(job->path))
             return fail(job, tr("Cannot write media cache"));
-        if (job->encrypted) {
+        if (job->temporary()) {
             // Keep a seekable, auto-removed file only until the last player
             // releases it. A later request must obtain the keys anew.
             if (job->output->fileName().isEmpty()) return fail(job, tr("Cannot write media cache"));
@@ -592,7 +617,7 @@ private:
                 emit available(id, QUrl::fromLocalFile(job->playbackPath()), {});
             if (waiting.contains(id)) enqueue(waiting.take(id));
         }
-        if (!job->encrypted) disk.stored(job->path, job->bytes);
+        if (!job->temporary()) disk.stored(job->path, job->bytes);
     }
 
     void fetchPart(Transfer *job, QNetworkRequest query) {
@@ -699,8 +724,12 @@ private:
             return lookup(job, track.part().url);
         }
         if (track.readingList()) {
+            const bool hadTracks = !video.tracks.urls.isEmpty();
             const auto error = track.load(bytes, base);
             if (!error.isEmpty()) return fail(job, error);
+            if (!hadTracks && video.tracks.urls.size() > 1)
+                for (int id : std::as_const(job->tokens))
+                    emit soundtracks(id, video.tracks.names, video.tracks.selected);
             if (video.live && !job->growing) {
                 job->output.reset();
                 job->growing = ProgressiveFile::live();
@@ -757,6 +786,7 @@ StreamCache::StreamCache(Blossom::Directory *directory, QObject *parent)
     : QObject(parent), worker(new StreamWorker(directory)) {
     worker->moveToThread(&thread);
     connect(&thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(worker, &StreamWorker::soundtracks, this, &StreamCache::soundtracks);
     connect(worker, &StreamWorker::segmented, this, &StreamCache::segmented);
     connect(worker, &StreamWorker::playable, this, [this](int id, std::shared_ptr<ProgressiveFile> file) {
         if (!active.contains(id)) return;
@@ -809,6 +839,13 @@ StreamCache::~StreamCache() {
     QMetaObject::invokeMethod(worker, &StreamWorker::shutdown, Qt::BlockingQueuedConnection);
     thread.quit();
     thread.wait();
+}
+
+int StreamCache::switchAudio(int token, int index) {
+    const auto id = ++serial;
+    active.insert(id);
+    QMetaObject::invokeMethod(worker, [this, id, token, index] { worker->switchAudio(id, token, index); });
+    return id;
 }
 
 int StreamCache::acquire(QString account, QString source) {
