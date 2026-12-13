@@ -144,6 +144,10 @@ Press `N` to write a note. On someone else’s profile, Feather starts the note 
 
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
+Press `Ctrl+M` while writing to preview your attachments. Use `←` and `→` to move between them. Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
+
+In regular notes and replies, Feather also lists direct HTTPS image and video links in the attachment strip. Opening a linked preview contacts the host unless Feather already has the file cached. The host can see your IP address. These links stay in the text and don’t get uploaded to Blossom. Press `Delete` in the preview to remove an attachment from the draft. For a pasted link, this removes every occurrence of that exact URL.
+
 Drafts stay on this computer. If you close the editor by mistake, press `Ctrl+Shift+N` while the draft notice is on screen.
 
 Select pictures or videos in your file manager and choose **Open With → Feather**. You can also drop files on the feed or copy them and press `Ctrl+V`. Feather adds the files to your open draft or reply. Otherwise it restores your regular note draft. If you’re signed out, the files wait in memory until you connect your signer, discard them or quit.
@@ -407,6 +411,8 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `↑` / `↓`, then `Enter` or `Tab` | Choose an @mention |
 | `Ctrl+O` / `Ctrl+V` | Choose photos or videos / paste files or a Nostr link |
 | `Ctrl+G` | Open the GIF picker while writing |
+| `Ctrl+M`, `←` / `→`, `Delete` | Preview draft attachments, switch files or remove one from the draft |
+| `Space`, `U`, `Shift+←` / `Shift+→` | Play or pause a video preview, mute or skip five seconds |
 | `Ctrl+Enter` | Ask the signer to sign the draft for delivery |
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |

@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-13
+
+### Added
+
+- Press `Ctrl+M` to preview draft attachments and use the arrow keys to switch files. Photos support zoom and pan. Videos have sound, a seek bar and playback controls.
+- Direct HTTPS image and video links in notes and replies now have preview tiles. Feather waits until you open a linked preview before fetching it.
+
+### Changed
+
+- The attachment strip now sits below the text in notes and replies. Photo posts still show pictures above the caption.
+- Press `Delete` in the preview to remove a file from the draft or all exact matches of a pasted link. Local files stay on disk.
+
 ## [0.56.0] - 2026-12-13
 
 ### Added
@@ -639,7 +651,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/dergigi/feather-desktop/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/dergigi/feather-desktop/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/dergigi/feather-desktop/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/dergigi/feather-desktop/compare/v0.53.0...v0.54.0
