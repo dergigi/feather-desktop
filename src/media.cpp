@@ -1,4 +1,5 @@
 #include "media.h"
+#include "avatarthumbnail.h"
 #include "blossom.h"
 #include "giflayer.h"
 #include "previewcache.h"
@@ -88,6 +89,8 @@ public:
     QString key, source;
     QSize size;
     int generation = 0;
+    bool avatar = false, placeholder = false;
+    QString thumbnail;
     QImage image;
     std::atomic_bool canceled{false};
 
@@ -96,6 +99,7 @@ public:
     }
     void cancel() override { canceled = true; }
     void finish() {
+        if (avatar && !image.isNull()) image = AvatarThumbnail::circle(image);
         // A missing avatar should leave the initials visible.
         if (image.isNull()) {
             image = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
@@ -111,10 +115,11 @@ public:
         if (format != "jpeg" && format != "png" && format != "webp" && format != "gif" && format != "avif")
             return false;
         const QSize pixels = reader.size();
-        if (!pixels.isValid() || qint64(pixels.width()) * pixels.height() > 24000000)
+        if (pixels.isEmpty() || qint64(pixels.width()) * pixels.height() > 24000000)
             return false;
         reader.setAutoTransform(true);
-        if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
+        if (avatar) AvatarThumbnail::prepare(reader, pixels);
+        else if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
             reader.setScaledSize(pixels.scaled(size, Qt::KeepAspectRatio));
         image = reader.read();
         if (suffix) *suffix = format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
@@ -298,6 +303,27 @@ public:
         return target;
     }
 
+    // Local placeholders must not wait behind four slow network requests.
+    bool cachedAvatar(Request *request) {
+        if (request->canceled || key.isEmpty() || request->key != key) return true;
+        const ImageSource source(request->source);
+        const auto original = source.path(disk, key);
+        if (original.isEmpty()) return true;
+        request->thumbnail = disk.path(key, "avatar-256-v1:" + request->source);
+        request->image = AvatarThumbnail::load(disk, request->thumbnail, request->placeholder);
+        if (!request->image.isNull()) return true;
+        if (!request->placeholder) return false;
+
+        // A full-size gallery image or a pre-thumbnail cache is still a
+        // useful placeholder. It does not establish this week's freshness.
+        QFile file(original);
+        if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly) && file.size() <= maxDownload) {
+            const auto bytes = file.read(maxDownload + 1);
+            if (source.verified(bytes) && request->decode(bytes)) disk.touch(file);
+        }
+        return true;
+    }
+
     void pump() {
         while (active.size() < 4 && !queue.isEmpty()) {
             auto *request = queue.dequeue();
@@ -307,7 +333,7 @@ public:
             }
             auto *job = new Fetch(this, request, disk);
             QFile file(job->file);
-            if (!job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
+            if (!request->avatar && !job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
                 && file.size() <= maxDownload) {
                 const auto bytes = file.read(maxDownload + 1);
                 if (job->source.verified(bytes) && request->decode(bytes)) {
@@ -402,8 +428,13 @@ public:
                 || reply->bytesAvailable() > maxDownload) return next(job);
             const auto bytes = reply->readAll();
             if (!job->source.verified(bytes)) return next(job);
-            if (request->decode(bytes) && request->generation == disk.generation())
+            if (request->decode(bytes) && request->generation == disk.generation()) {
                 save(job->file, bytes);
+                if (request->avatar) {
+                    const auto thumbnail = AvatarThumbnail::encode(request->image);
+                    if (!thumbnail.isEmpty()) save(request->thumbnail, thumbnail);
+                }
+            }
             finish(job);
         });
     }
@@ -416,7 +447,15 @@ public:
     }
 };
 
-MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : loader(new MediaLoader(path, directory)) {
+MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : week(AvatarThumbnail::week()), loader(new MediaLoader(path, directory)) {
+    auto *rollover = new QTimer(this);
+    connect(rollover, &QTimer::timeout, this, [this] {
+        const int current = AvatarThumbnail::week();
+        if (week == current) return;
+        week = current;
+        emit avatarWeekChanged();
+    });
+    rollover->start(60000);
     connect(&loader->previews, &PreviewCache::ready, this, &MediaProvider::previewReady);
     connect(&thread, &QThread::finished, loader, &QObject::deleteLater);
     loader->moveToThread(&thread);
@@ -464,9 +503,15 @@ void MediaProvider::savePhoto(QString account, QString url) {
 QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, const QSize &size) {
     auto *request = new Request;
     request->key = id.section('/', 0, 0);
-    request->source = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 1).toLatin1(), QByteArray::Base64UrlEncoding));
+    request->source = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 1, 1).toLatin1(), QByteArray::Base64UrlEncoding));
+    request->avatar = id.section('/', 2, 2) == "avatar";
+    request->placeholder = request->avatar && id.section('/', 3, 3) == "cached";
     request->size = size;
     QMetaObject::invokeMethod(loader, [this, request] {
+        if (request->avatar && loader->cachedAvatar(request)) {
+            request->finish();
+            return;
+        }
         if (loader->queue.size() >= 48)
             loader->queue.dequeue()->finish();
         request->generation = loader->disk.generation();

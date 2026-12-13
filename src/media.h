@@ -10,9 +10,11 @@ class MediaLoader;
 class QVideoFrame;
 class MediaProvider : public QQuickAsyncImageProvider {
     Q_OBJECT
+    Q_PROPERTY(int avatarWeek READ avatarWeek NOTIFY avatarWeekChanged)
 public:
     MediaProvider(const QString &path, Blossom::Directory *directory);
     ~MediaProvider() override;
+    int avatarWeek() const { return week; }
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);
     static QString source(QString key, QString url);
@@ -26,6 +28,7 @@ public:
     void cancelPreview(int token);
     Q_INVOKABLE QObject *gifLayer(QQuickItem *host);
 signals:
+    void avatarWeekChanged();
     void gifFrame(quint64 token, const QImage &frame, int delay);
     void previewReady(int token, QVariantMap metadata);
     void artworkReady(quint64 token, QString url);
@@ -35,6 +38,7 @@ private:
     quint64 startGif(const QUrl &source);
     void nextGif(quint64 token);
     void stopGif(quint64 token);
+    int week;
     quint64 serial = 0;
     MediaLoader *loader;
     QThread thread;
