@@ -53,6 +53,11 @@ Item {
     readonly property bool paying: tasks.zaps.length > 0
     function pending(lane, id) { return tasks.pending(lane, id) }
     signal reactionAdded(string id)
+    signal repostChanged(string id)
+    function repostPreview(note) {
+        const job = tasks.jobs.find(item => item.lane === "repost" && item.id === note.id)
+        return job ? job.target.action === "repost" : !!note.ownRepost
+    }
     // Keep the preview separate from signed choices used for undo requests.
     function reactionPreview(note) {
         const queued = tasks.jobs.filter(job => job.lane === "reaction" && job.id === note.id)
@@ -153,11 +158,46 @@ Item {
     }
     signal published(var event)
 
+    readonly property string queueError: qsTr("Can’t open the delivery queue. Check for another running copy of Feather or a storage error.")
+
+    // A quick action must never borrow the last sheet's target or emoji.
+    // Both paths use the same signer queue and durable delivery journal.
+    function submitSocial(target, action, content = "", image = "", ids = []) {
+        if (!pubkey || !bridge || busy || !target?.id || target.original?.id !== target.id) return false
+        if (backend.profile.deliveryUnavailable) {
+            actionNotice(queueError, true, "")
+            return false
+        }
+        const reaction = action === "react" || action === "undoReaction"
+        if (action === "undoReaction" && !ids.length) return false
+        const request = {action, durable: true, proofOfWork, remember: remembered,
+            outbox: backend.profile.outbox || [], value: action === "react" ? content : "",
+            row: {id: target.id, author: target.author, kind: target.kind, original: target.original,
+                hint: target.hints?.[0] || "", emojiImage: action === "react" ? image : undefined,
+                ownReaction: ids[0] || "", ownReactionIds: action === "undoReaction" ? ids : undefined,
+                ownRepost: target.ownRepost || "", ownRepostKind: target.ownRepostKind || 0,
+                ownRepostIds: action === "undoRepost" ? target.ownRepostIds : undefined}}
+        if (!tasks.submit(request, JSON.stringify([content, image]), target, 0)) return false
+        if (!reaction) repostChanged(target.id)
+        else if (action === "react") reactionAdded(target.id)
+        return true
+    }
+    function quickReaction(target) {
+        if (active || pending("reaction", target.id)) return
+        if (!target.ownReaction) submitSocial(target, "react", "🧡")
+        else {
+            const choice = previousReaction(target)
+            submitSocial(target, "undoReaction", choice.content, choice.image, target.ownReactionIds)
+        }
+    }
+    function quickRepost(target) {
+        if (active || pending("repost", target.id)) return
+        submitSocial(target, target.ownRepost ? "undoRepost" : "repost")
+    }
     function send(action, value = "") {
         if (!bridge || busy) return
-        if (backend.profile.deliveryUnavailable &&
-            ["compose", "reply", "react", "repost", "undoReaction", "undoRepost"].includes(action)) {
-            message = qsTr("Can’t open the delivery queue. Check for another running copy of Feather or a storage error.")
+        if (backend.profile.deliveryUnavailable && (action === "compose" || action === "reply")) {
+            message = queueError
             return
         }
         preparingQr = action === "qr"
@@ -173,18 +213,12 @@ Item {
             choices: action === "vote" ? value : [],
             row: {id: row.id || "", root: row.root || "", address: row.address || "", rootAddress: row.rootAddress || "",
             hint: row.hints?.[0] || "", rootHint: row.rootHint || "",
-            original: social || action === "reviewZap" ? row.original : undefined,
-            ownReaction: matchingIds[0] || "", ownRepost: row.ownRepost || "",
-            emojiImage: action === "react" ? emojiImage : undefined,
-            ownRepostKind: row.ownRepostKind || 0,
-            ownReactionIds: action === "undoReaction" ? matchingIds : undefined,
-            ownRepostIds: action === "undoRepost" ? row.ownRepostIds : undefined,
+            original: action === "reviewZap" ? row.original : undefined,
             poll: action === "vote" ? Object.assign({}, row.poll, {ballots: []}) : undefined,
             rootAuthor: row.rootAuthor || "", rootKind: row.rootKind || "",
             author: row.author || "", kind: row.kind || 1, lud06: row.lud06 || "", lud16: row.lud16 || ""}}
-        if (social || action === "zap" || action === "vote") {
-            if (tasks.submit(request, JSON.stringify([emoji, emojiImage]), row, picker.sats)) {
-                if (action === "react") reactionAdded(row.id)
+        if (action === "zap" || action === "vote") {
+            if (tasks.submit(request, "", row, picker.sats)) {
                 mode = "done"
                 sheet.close()
             }
@@ -297,12 +331,15 @@ Item {
                         allowCreate: createList, known: backend.profile.lists || {}})
         } else if (mode === "unlockList") send(mode, row)
         else if (writing && editor.canSend) send(mode, editor.text)
-        else if (mode === "react") {
-            if (undoReaction) send("undoReaction")
-            else if (emoji) send("react", emoji)
+        else if (social) {
+            const action = undoReaction ? "undoReaction" : mode
+            if (action === "react" && !emoji) return
+            if (submitSocial(row, action, emoji, emojiImage, matchingIds)) {
+                mode = "done"
+                sheet.close()
+            }
         } else if (mode === "zap" && picker.valid) send("reviewZap", {sats: picker.sats, comment: picker.comment})
         else if (mode === "review" && review.token) send("zap", review.token)
-        else if (social) send(mode)
         else if ((mode === "login" || mode === "wallet") && secret.text.trim()) {
             send(mode, secret.text.trim())
             secret.clear()
