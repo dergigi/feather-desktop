@@ -765,6 +765,93 @@ QVariantMap Reader::row(const Nostr::Event &event) {
     return result;
 }
 
+Reader::Audience Reader::audience(const ActivityStore::Events &view, QSet<QString> &hidden) {
+    Audience result;
+    auto &[own, contacts, muted, words, hashtags, lists, locked] = result;
+    for (const auto &e : std::as_const(view)) {
+        if (!Content::accountList(e) || e.author != account || hidden.contains(e.id)) continue;
+        own.insert(e.kind, &e);
+        // Keep read-only emoji lists out of both the editor and unlock flows.
+        if (e.kind == 10030) {
+            hidden.insert(e.id);
+            continue;
+        }
+        lists.insert(QString::number(e.kind), signedFields(e));
+    }
+
+    const auto *mute = own.value(10000, own.value(30000));
+    const auto muteId = mute ? mute->id : QString();
+    if (activeMuteList != muteId) {
+        activeMuteList = muteId;
+        categories.clear();
+        mutedText.clear();
+    }
+    for (const auto *list : {own.value(3), mute, own.value(10015)}) {
+        if (!list) continue;
+        if (list->kind != 3 && !list->text.trimmed().isEmpty() && !decrypted.contains(list->id))
+            locked << signedFields(*list);
+        for (const auto &tags : {list->raw["tags"].toArray(), decrypted.value(list->id)}) {
+            for (const auto &entry : tags) {
+                const auto tag = entry.toArray();
+                const auto key = tag.at(0).toString(), value = tag.at(1).toString();
+                if (list->kind == 10015) {
+                    if (key != "t" || hashtags.size() >= 256) continue;
+                    const auto name = Hashtags::normalize(value);
+                    if (!name.isEmpty()) hashtags.insert(name);
+                } else if (key == "p" && Nostr::isId(value.toLower())) {
+                    (list->kind == 3 ? contacts : muted).insert(value.toLower());
+                } else if (list == mute && key == "word" && words.size() < 5000) {
+                    const auto word = value.trimmed().toLower();
+                    if (!word.isEmpty()) words.insert(word);
+                }
+            }
+        }
+    }
+    // Keep the signed list and its decrypted entries intact until the signer
+    // and relays settle the edit. The override is local to this account.
+    for (auto it = pendingMutes.cbegin(); it != pendingMutes.cend(); ++it) {
+        if (it.value()) muted.insert(it.key());
+        else muted.remove(it.key());
+    }
+
+    return result;
+}
+
+void Reader::filter(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden) {
+    const auto &muted = scope.muted;
+    const auto &words = scope.words;
+    // All presentation paths, including search, quotes and saved notes,
+    // use the same local visibility decisions. Preserve metadata for unmuting.
+    const auto filterContent = [&](const Nostr::Event &e) {
+        if ((Content::accountList(e) && e.kind != 3) || e.kind == 5) return;
+        if ((e.kind != 0 && muted.contains(e.author)) || (!sensitive && e.sensitive)) {
+            hidden.insert(e.id);
+            return;
+        }
+        if (words.isEmpty() || !Content::readable(e.kind) || Content::collection(e.kind)) return;
+        if (matchesWord(e, words)) hidden.insert(e.id);
+    };
+    const auto filterReference = [&](const Nostr::Event &e) {
+        if (!e.zap.isEmpty()) {
+            if (muted.contains(e.zap.value("sender").toString()) || muted.contains(e.zap.value("recipient").toString())
+                || hidden.contains(e.zap.value("id").toString())) hidden.insert(e.id);
+            return;
+        }
+        if (e.kind != 6 && e.kind != 7 && e.kind != 16) return;
+        QString author;
+        for (const auto &entry : e.raw["tags"].toArray()) {
+            const auto tag = entry.toArray();
+            if (tag.at(0) == "p" && tag.size() >= 2) author = tag.at(1).toString();
+        }
+        if (hidden.contains(e.parent) || muted.contains(author.toLower())) hidden.insert(e.id);
+    };
+    for (const auto &e : std::as_const(view)) filterContent(e);
+    for (const auto &e : std::as_const(view)) filterReference(e);
+    for (const auto &group : std::as_const(ballots))
+        for (const auto &vote : group.events)
+            if (muted.contains(vote.author) || (!sensitive && vote.sensitive)) hidden.insert(vote.id);
+}
+
 void Reader::update() {
     if (account.isEmpty())
         return;
@@ -808,87 +895,10 @@ void Reader::update() {
     for (const auto &group : std::as_const(ballots))
         for (const auto &vote : group.events)
             if (deletions.hides(vote)) hidden.insert(vote.id);
-    QVariantMap lists;
-    QVariantList locked;
-    QHash<int, const Nostr::Event *> own;
-    for (const auto &e : std::as_const(view)) {
-        if (!Content::accountList(e) || e.author != account || hidden.contains(e.id)) continue;
-        own.insert(e.kind, &e);
-        // Keep read-only emoji lists out of both the editor and unlock flows.
-        if (e.kind == 10030) {
-            hidden.insert(e.id);
-            continue;
-        }
-        lists.insert(QString::number(e.kind), signedFields(e));
-    }
-
-    QSet<QString> contacts, muted, words, hashtags;
-    const auto *mute = own.value(10000, own.value(30000));
-    const auto muteId = mute ? mute->id : QString();
-    if (activeMuteList != muteId) {
-        activeMuteList = muteId;
-        categories.clear();
-        mutedText.clear();
-    }
-    for (const auto *list : {own.value(3), mute, own.value(10015)}) {
-        if (!list) continue;
-        if (list->kind != 3 && !list->text.trimmed().isEmpty() && !decrypted.contains(list->id))
-            locked << signedFields(*list);
-        for (const auto &tags : {list->raw["tags"].toArray(), decrypted.value(list->id)}) {
-            for (const auto &entry : tags) {
-                const auto tag = entry.toArray();
-                const auto key = tag.at(0).toString(), value = tag.at(1).toString();
-                if (list->kind == 10015) {
-                    if (key != "t" || hashtags.size() >= 256) continue;
-                    const auto name = Hashtags::normalize(value);
-                    if (!name.isEmpty()) hashtags.insert(name);
-                } else if (key == "p" && Nostr::isId(value.toLower())) {
-                    (list->kind == 3 ? contacts : muted).insert(value.toLower());
-                } else if (list == mute && key == "word" && words.size() < 5000) {
-                    const auto word = value.trimmed().toLower();
-                    if (!word.isEmpty()) words.insert(word);
-                }
-            }
-        }
-    }
+    const auto scope = audience(view, hidden);
+    const auto &[own, contacts, muted, words, hashtags, lists, locked] = scope;
     following.unite(contacts);
-    // Keep the signed list and its decrypted entries intact until the signer
-    // and relays settle the edit. The override is local to this account.
-    for (auto it = pendingMutes.cbegin(); it != pendingMutes.cend(); ++it) {
-        if (it.value()) muted.insert(it.key());
-        else muted.remove(it.key());
-    }
-
-    // All presentation paths, including search, quotes and saved notes,
-    // use the same local visibility decisions. Preserve metadata for unmuting.
-    const auto filterContent = [&](const Nostr::Event &e) {
-        if ((Content::accountList(e) && e.kind != 3) || e.kind == 5) return;
-        if ((e.kind != 0 && muted.contains(e.author)) || (!sensitive && e.sensitive)) {
-            hidden.insert(e.id);
-            return;
-        }
-        if (words.isEmpty() || !Content::readable(e.kind) || Content::collection(e.kind)) return;
-        if (matchesWord(e, words)) hidden.insert(e.id);
-    };
-    const auto filterReference = [&](const Nostr::Event &e) {
-        if (!e.zap.isEmpty()) {
-            if (muted.contains(e.zap.value("sender").toString()) || muted.contains(e.zap.value("recipient").toString())
-                || hidden.contains(e.zap.value("id").toString())) hidden.insert(e.id);
-            return;
-        }
-        if (e.kind != 6 && e.kind != 7 && e.kind != 16) return;
-        QString author;
-        for (const auto &entry : e.raw["tags"].toArray()) {
-            const auto tag = entry.toArray();
-            if (tag.at(0) == "p" && tag.size() >= 2) author = tag.at(1).toString();
-        }
-        if (hidden.contains(e.parent) || muted.contains(author.toLower())) hidden.insert(e.id);
-    };
-    for (const auto &e : std::as_const(view)) filterContent(e);
-    for (const auto &e : std::as_const(view)) filterReference(e);
-    for (const auto &group : std::as_const(ballots))
-        for (const auto &vote : group.events)
-            if (muted.contains(vote.author) || (!sensitive && vote.sensitive)) hidden.insert(vote.id);
+    filter(view, scope, hidden);
 
     QHash<QString, QString> latestVersion;
     for (const auto &event : std::as_const(view)) {

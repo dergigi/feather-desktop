@@ -56,6 +56,14 @@ signals:
                   QSet<QString> hidden);
 
 private:
+    struct Audience {
+        QHash<int, const Nostr::Event *> own;
+        QSet<QString> contacts, muted, words, hashtags;
+        QVariantMap lists;
+        QVariantList locked;
+    };
+    Audience audience(const ActivityStore::Events &view, QSet<QString> &hidden);
+    void filter(const ActivityStore::Events &view, const Audience &scope, QSet<QString> &hidden);
     void read();
     void save();
     void receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request);
