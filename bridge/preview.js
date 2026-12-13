@@ -45,7 +45,7 @@ async function addresses(hostname) {
 
 // Resolve inside the TLS dial. A preflight lookup alone would allow the
 // connection to resolve the same host a second time to a private address.
-function publicLookup(hostname, options, done) {
+export function publicLookup(hostname, options, done) {
   addresses(hostname).then(records => {
     const choices = records.filter(record => !options.family || record.family === options.family)
     if (!choices.length) return done(invalid())
