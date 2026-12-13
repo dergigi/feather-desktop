@@ -13,13 +13,13 @@ sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-websockets
 git clone https://github.com/dergigi/feather-desktop.git
 cd feather-desktop
 npm ci --prefix bridge --ignore-scripts
-bin/test
+bin/build
 ./build/feather-desktop
 ```
 
 To add Feather to the app launcher, run `cmake --install build --prefix ~/.local`.
 
-The reader uses C++ and Qt Quick. A local Node.js process handles signer and wallet requests. We test on Arch Linux. Other platforms haven't been tested.
+The reader uses C++ and Qt Quick. A local Node.js process handles signer and wallet requests. The current build targets Omarchy and Arch Linux.
 
 ## Sign in
 
@@ -55,7 +55,7 @@ On Linux, **Remember in desktop keyring** stores the signer connection and walle
 
 ## What still needs work
 
-The Android app has more feed types, video playback, media uploads, custom reactions and wallet controls. Desktop currently sends text posts and replies, shows one image per note and uses a fixed zap amount. The screenshot uses fictional accounts and signed test notes.
+The Android app has more feed types, video playback, media uploads, custom reactions and wallet controls. Desktop currently sends text posts and replies, shows one image per note and uses a fixed zap amount. The screenshot uses fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
