@@ -382,7 +382,9 @@ Feather checks NIP-05 addresses on visible profile headers, search results, ment
 
 ## Search
 
-Press `/` or `Ctrl+F` to look up a profile by name. Feather sends the name to Vertex after you pause typing. Use the arrow keys to choose a result and press `Enter` to open it. Feather checks the signature on each profile. The author supplies the display name and NIP-05 address.
+[Search](docs/profile-search.png) is the first tab on the main feed. Press `/` to go straight there. From a thread or profile, the same key opens a search dialog. `Ctrl+F` also works, except in Notifications, where it searches your alerts.
+
+Type a name and pause for a moment. Feather sends the name to Vertex and checks the signature on each profile it gets back. The author supplies the display name and NIP-05 address. Use the arrow keys to choose a person and press `Enter` to open their profile. If you started on the Search tab, press `Esc` to return to the results with that person selected.
 
 Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
 

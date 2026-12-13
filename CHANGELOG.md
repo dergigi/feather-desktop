@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-13
+
+### Added
+
+- Search has its own tab beside Notifications. Press `/` to find someone, then use the arrow keys and `Enter` to open their profile. Going back restores the query and selection.
+- Search now flags malformed Nostr links in the field and respects your content filters before opening a Nostr pointer.
+
+### Fixed
+
+- Switching feeds cancels pending photo carousel updates for rows that have already closed.
+
 ## [0.73.0] - 2026-12-13
 
 ### Added
@@ -795,7 +806,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...v0.71.0
