@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-13
+
+### Added
+
+- Apps now use compact cards. Open a listing to see screenshots, the full description, website and source links. Press `Alt+Z`, `Alt+W` or `Alt+G` to open Zapstore, the website or the repository.
+- You can react to an app or zap its publisher while viewing screenshots.
+
+### Fixed
+
+- App discussions now include older comments that reference only the app address. Feather checks Zapstore for missing parents, replies, reactions and public zap receipts.
+- Public replies and reactions in app discussions can reach Zapstore even if all four regular relay slots are full.
+
 ## [0.46.0] - 2026-12-13
 
 ### Added
@@ -536,7 +548,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.47.0...HEAD
+[0.47.0]: https://github.com/dergigi/feather-desktop/compare/v0.46.0...v0.47.0
 [0.46.0]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...v0.46.0
 [0.45.0]: https://github.com/dergigi/feather-desktop/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/dergigi/feather-desktop/compare/v0.43.0...v0.44.0

@@ -202,6 +202,14 @@ Switch feeds and the player follows you. Click the title to return to the post. 
 
 Automatic previews are on by default. Sites you scroll past can see your IP address. YouTube supplies video details. For podcasts, Feather can send public identifiers to Fountain and lookup.wherever.audio and read the show’s RSS feed. Turn off **Load link and podcast previews** in Settings to skip those requests. This setting stays on your device.
 
+## Apps
+
+Press `Ctrl+5` to browse apps, then `Enter` to open a [listing and its discussion](docs/app-listing.png). With the listing selected, press `Alt+Z` to open Zapstore, `Alt+W` for the app’s website or `Alt+G` for its source repository. The website and repository shortcuts work when the publisher includes those links.
+
+Press `M` to see the screenshots. Use the arrow keys to browse. The reaction and zap controls in this viewer apply to the app listing.
+
+Feather also asks `wss://relay.zapstore.dev` for app discussions and includes it when publishing public replies, reactions, reposts and their undos. The relay can receive public zap receipts. Your wallet connection still uses the relays in your NWC link.
+
 ## Note activity
 
 Press `D` for [details under the note](docs/note-details.png). You can see the zap split, who reposted or reacted, and which relays delivered the note. Click a relay to copy its address, or use `Alt+←` and `Alt+→` to move between relays and `Alt+Y` to copy the selected address.
@@ -316,6 +324,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
 | `Ctrl+1` / `Ctrl+2` | Reactions / podcasts |
 | `Ctrl+3` / `Ctrl+4` | Public bookmarks / people |
+| `Alt+Z` / `Alt+W` / `Alt+G` | On a listing, open Zapstore / website / source |
 | `Ctrl+5` / `Ctrl+6` / `Ctrl+7` | Apps / emoji packs / zap activity |
 | `Ctrl+8` / `Ctrl+9` | Attestations / recipes |
 | `C` | Switch between stacked photos and a carousel |
