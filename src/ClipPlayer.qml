@@ -29,7 +29,7 @@ Item {
     function open(owner, file) {
         ownerClip = owner
         if (file.toString()) player.source = file
-        else if (!streamCache.attach(owner.token, player)) owner.error = qsTr("Can't play this clip")
+        else if (!streamCache.attach(owner.token, player)) owner.playerFailed(view)
     }
     function play() { player.play() }
     function pause() { player.pause() }
@@ -69,6 +69,6 @@ Item {
                 view.ownerClip.watched = true
             }
         }
-        onErrorOccurred: if (view.ownerClip) view.ownerClip.error = qsTr("Can't play this clip")
+        onErrorOccurred: if (view.ownerClip) view.ownerClip.playerFailed(view)
     }
 }

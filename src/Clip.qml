@@ -82,6 +82,18 @@ Item {
         file = ""
         if (clearError) error = ""
     }
+    function playerFailed(view) {
+        if (!token || error || view !== player) return
+        if (file.toString()) { error = qsTr("Can't play this clip"); return }
+        // Some containers need a trailer before they can open. Keep the
+        // download and the resume point, then try the completed file once.
+        const lease = token
+        Qt.callLater(() => {
+            if (lease !== token || error || view !== player || !movie.active) return
+            streamCache.waitForFile(token)
+            movie.active = false
+        })
+    }
     function pause() {
         paused = true
         player?.pause()

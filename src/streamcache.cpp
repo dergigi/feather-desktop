@@ -34,7 +34,7 @@ using StreamFormat::mediaUrl;
 using StreamFormat::extension;
 
 struct Transfer : QObject {
-    QSet<int> tokens;
+    QSet<int> tokens, localOnly;
     QString path, suffix, account;
     Blossom::Source blob;
     QCryptographicHash digest{QCryptographicHash::Sha256};
@@ -231,10 +231,18 @@ public:
         } else begin(job, url);
     }
 
+    void waitForFile(int id) {
+        auto *job = leases.value(id);
+        if (!job || job->failed) return;
+        if (job->complete) emit available(id, QUrl::fromLocalFile(job->path), {});
+        else job->localOnly.insert(id);
+    }
+
     void release(int id) {
         auto *job = leases.take(id);
         if (!job) return;
         job->tokens.remove(id);
+        job->localOnly.remove(id);
         if (!job->tokens.isEmpty()) return;
         downloads.remove(job->path);
         cancel(job);
@@ -510,7 +518,8 @@ private:
             job->output.reset();
             job->complete = true;
             for (int id : std::as_const(job->tokens)) {
-                if (!job->growing) emit available(id, QUrl::fromLocalFile(job->path), {});
+                if (!job->growing || job->localOnly.contains(id))
+                    emit available(id, QUrl::fromLocalFile(job->path), {});
                 if (waiting.contains(id)) enqueue(waiting.take(id));
             }
             disk.stored(job->path, job->bytes);
@@ -570,6 +579,13 @@ bool StreamCache::attach(int id, QObject *object) {
     devices.insert(id, device);
     player->setSourceDevice(device);
     return true;
+}
+
+void StreamCache::waitForFile(int id) {
+    if (!active.contains(id)) return;
+    if (auto device = devices.take(id)) device->cancel();
+    streams.remove(id);
+    QMetaObject::invokeMethod(worker, [this, id] { worker->waitForFile(id); });
 }
 
 void StreamCache::release(int id) {
