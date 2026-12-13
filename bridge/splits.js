@@ -19,18 +19,16 @@ function relayHint(raw) {
   return signerRoutes(secureRelays([normalizeURL(url.href)]))[0]
 }
 
-function split(row, sats) {
-  if (!['string', 'number', 'bigint'].includes(typeof sats) ||
-      !/^[1-9][0-9]{0,15}$/.test(String(sats)) || BigInt(sats) > 2100000000000000n)
-    fail('Enter a positive whole number of sats.')
-  const total = BigInt(sats)
+// The picker and payment review both start with the signed event. The
+// preview needs no Lightning addresses, wallet, or relay connections.
+function splitWeights(row) {
   const { kind, id, pubkey, created_at, tags, content, sig } = row.original || {}
   if (!hex.test(pubkey) || row.id !== id || row.author !== pubkey || row.kind !== kind ||
       !verifyEvent({ kind, id, pubkey, created_at, tags, content, sig }))
     fail('Could not verify the original post.')
 
   const declared = tags.filter(tag => tag[0] === 'zap')
-  if (!declared.length) return { shares: [{ pubkey, sats: String(total) }], hints: new Map() }
+  if (!declared.length) return { pubkey }
   if (declared.length > 64) fail('This post has too many zap recipients.')
   const weighted = declared.some(tag => tag.length > 3)
   const weights = new Map(), hints = new Map()
@@ -53,6 +51,29 @@ function split(row, sats) {
     }
   }
   if (!sum) fail('This post has no positive zap weights.')
+
+  return { weights, hints, sum }
+}
+
+export function previewSplit(row) {
+  const { weights, sum } = splitWeights(row)
+  if (!weights) return []
+  return Array.from(weights, ([pubkey, weight]) => {
+    // Match Android's HALF_UP at one decimal place without binary floats.
+    const tenths = (weight * 2000n + sum) / (2n * sum)
+    const fraction = tenths % 10n
+    const percentage = String(tenths / 10n) + (fraction ? '.' + fraction : '') + '%'
+    return { pubkey, percentage }
+  })
+}
+
+function split(row, sats) {
+  if (!['string', 'number', 'bigint'].includes(typeof sats) ||
+      !/^[1-9][0-9]{0,15}$/.test(String(sats)) || BigInt(sats) > 2100000000000000n)
+    fail('Enter a positive whole number of sats.')
+  const total = BigInt(sats)
+  const { pubkey, weights, hints, sum } = splitWeights(row)
+  if (!weights) return { shares: [{ pubkey, sats: String(total) }], hints: new Map() }
 
   // Stable sort preserves original tag order when remainders tie.
   const parts = Array.from(weights, ([key, weight]) => ({

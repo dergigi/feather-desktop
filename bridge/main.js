@@ -11,6 +11,7 @@ import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, hex, invite, note, now, postDeletion, resume } from './signer.js'
 import { checkPayment, history, reviewZap, sendZap } from './payments.js'
+import { previewSplit } from './splits.js'
 import { parseWallet, details } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
@@ -432,6 +433,12 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.action === 'previewSplit') {
+    const { ticket, owner, row } = request
+    let recipients = []
+    try { recipients = previewSplit(row) } catch { /* Invalid signed split. */ }
+    return output({ splitPreview: { ticket, owner, recipients } })
+  }
   if (request.action === 'walletInfo') return readWallet(request)
   if (request.action === 'stopWalletInfo') return stopWalletRead()
   if (request.action === 'validateWalletQr') {
