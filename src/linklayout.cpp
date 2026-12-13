@@ -1,4 +1,5 @@
 #include "linklayout.h"
+#include "content.h"
 #include "nostr.h"
 #include "podcasts.h"
 #include <QJsonArray>
@@ -106,6 +107,15 @@ QList<Emoji> inlineEmoji(const QString &text, const Nostr::Event &event) {
 }
 
 void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view) {
+    // A voice note is a single URL, even when it ends in punctuation. Never
+    // trim it as prose or start a web preview for an unplayable recording.
+    if (Content::voice(event.kind)) {
+        QVariantList parts;
+        if (note.value("audio").toString().isEmpty() && !note.value("text").toString().isEmpty())
+            parts.append(QVariantMap{{"text", note.value("text")}});
+        note["parts"] = parts;
+        return;
+    }
     const int budget = view == View::Quote ? 1 : 2;
     if (note.contains("rich")) {
         QVariantMap part{{"rich", note.value("rich")}};

@@ -60,6 +60,9 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     if (event.kind == 31871) {
         result.insert(Content::presentation(event, false));
         attach(result, event, nested);
+    } else if (Content::voice(event.kind) && !nested && !event.audio.isEmpty()) {
+        result.insert(Content::presentation(event, false));
+        result["text"] = result.value("title");
     } else if (event.kind == 1) result["podcast"] = Podcasts::presentation(event);
     LinkLayout::prepare(result, event, LinkLayout::View::Quote);
     return result;
@@ -88,7 +91,8 @@ QVariantList Embeds::project(QVariantMap &item, const Nostr::Event &event, QJson
             request(key, false, Nostr::decode(it.key()).relays.value(0));
             continue;
         }
-        if (cited->kind != 1 && cited->kind != 31871) continue;
+        const bool voice = Content::voice(cited->kind) && !cited->audio.isEmpty();
+        if (cited->kind != 1 && cited->kind != 31871 && !voice) continue;
         auto card = preview(*cited, key, false);
         card["token"] = it.key();
         previews.append(card);

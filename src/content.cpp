@@ -7,8 +7,10 @@
 #include "relayplan.h"
 
 #include <QRegularExpression>
+#include <QStringTokenizer>
 #include <QUrl>
 #include <QXmlStreamReader>
+#include <cmath>
 #include <md4c-html.h>
 
 namespace {
@@ -36,6 +38,49 @@ QString https(const QString &source) {
 QString mediaSource(const QString &source) {
     if (source.startsWith("blossom:")) return Blossom::Source(source).valid() ? source : QString();
     return https(source);
+}
+
+// A voice note names exactly one recording. Match the complete signed URL,
+// including its query string, before using any metadata about that recording.
+void parseVoice(Nostr::Event &e) {
+    e.audio = mediaSource(e.text.trimmed());
+    const auto url = "url " + e.audio;
+    bool matched = false;
+    QString image, thumb;
+    for (const auto &value : e.raw["tags"].toArray()) {
+        const auto tag = value.toArray();
+        const auto key = tag.at(0).toString();
+        if (key == "imeta" && !matched && !e.audio.isEmpty() && tag.contains(url)) {
+            matched = true;
+            for (const auto &part : tag) {
+                const auto field = part.toString();
+                if (field.startsWith("duration ")) e.tags["duration"] = field.mid(9, 64);
+                if (field.startsWith("waveform ")) e.tags["waveform"] = field.mid(9, 4096);
+                if (field.startsWith("image ")) image = mediaSource(field.mid(6));
+                if (field.startsWith("thumb ")) thumb = mediaSource(field.mid(6));
+            }
+        } else if (key == "title" && !e.tags.contains(key)) {
+            e.tags.insert(key, tag.at(1).toString().left(300));
+        } else if (key == "duration" && !e.tags.contains(key)) {
+            e.tags.insert(key, tag.at(1).toString().left(64));
+        } else if (key == "image" && !e.tags.contains(key)) {
+            e.tags.insert(key, mediaSource(tag.at(1).toString()));
+        }
+    }
+    e.poster = e.tags.value("image");
+    if (e.poster.isEmpty()) e.poster = image.isEmpty() ? thumb : image;
+}
+
+QVariantList voiceWaveform(const QString &waveform) {
+    QVariantList samples;
+    int count = 0;
+    for (const auto token : QStringView(waveform).tokenize(u' ')) {
+        if (++count > 100) break;
+        bool ok = false;
+        const float amplitude = token.toFloat(&ok);
+        if (ok && std::isfinite(amplitude) && amplitude >= 0) samples.append(amplitude);
+    }
+    return samples;
 }
 
 double videoRatio(const QString &dim) {
@@ -185,6 +230,8 @@ QVariantMap markdown(const QString &text, const QVariantList *allowed) {
 
 bool video(int kind) { return kind == 21 || kind == 22 || kind == 34235 || kind == 34236; }
 
+bool voice(int kind) { return kind == 1222 || kind == 1244; }
+
 bool hlsMime(const QString &mime) {
     return mime == "application/x-mpegurl" || mime == "application/vnd.apple.mpegurl";
 }
@@ -249,11 +296,11 @@ void parse(Nostr::Event &e) {
     // no displayable body and only its public tags are used by the picker.
     if (e.kind == 10030) e.text.clear();
     if (!readable(e.kind)) return;
+    if (voice(e.kind)) return parseVoice(e);
     QStringList urls;
     QHash<QString, QString> types, posters;
     QHash<QString, double> ratios;
     const bool native = e.kind == 20 || video(e.kind);
-    const bool voice = e.kind == 1222 || e.kind == 1244;
     for (const auto &value : e.raw["tags"].toArray()) {
         const auto tag = value.toArray();
         const auto key = tag.at(0).toString(), data = tag.at(1).toString();
@@ -311,7 +358,7 @@ void parse(Nostr::Event &e) {
         e.minutes = qMax(1, (count + 199) / 200);
         return;
     }
-    if (e.kind != 1 && e.kind != 1068 && e.kind != 1111 && !native && !voice) return;
+    if (e.kind != 1 && e.kind != 1068 && e.kind != 1111 && !native) return;
     const auto legacyVideo = video(e.kind) && urls.isEmpty() ? e.tags.value("url") : QString();
     if (!legacyVideo.isEmpty()) urls << legacyVideo;
     // Consume every reference as a whole, including an unescaped https://
@@ -341,7 +388,7 @@ void parse(Nostr::Event &e) {
         const bool movie = mime.startsWith("video/") || playlist;
         const bool audio = mime.startsWith("audio/");
         const bool inferred = !image && !movie && !audio;
-        if (voice || audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
+        if (audio || (inferred && QStringList{"mp3","ogg","oga","m4a","aac","flac","opus","wav","aiff","aif","amr"}.contains(ext))) {
             if (e.audio.isEmpty()) e.audio = url;
         } else if (image || (inferred && QStringList{"png","webp","gif","jpg","jpeg","avif"}.contains(ext))) {
             if (e.photos.size() < 32) e.photos << url;
@@ -368,6 +415,13 @@ QVariantMap presentation(const Nostr::Event &e, bool detail) {
     if (e.hls) data.insert("hls", true);
     const auto &tags = e.tags;
     auto title = tags.value("title", tags.value("name", tags.value("subject")));
+    if (voice(e.kind)) {
+        const auto seconds = tags.value("duration").toDouble();
+        data["durationMs"] = seconds > 0 && seconds <= 604800 ? int(seconds * 1000) : 0;
+        data["waveform"] = voiceWaveform(tags.value("waveform"));
+        data["title"] = title;
+        return data;
+    }
     if (e.kind == 31871) {
         data["attestation"] = attestation(tags);
         data["text"] = e.text;
