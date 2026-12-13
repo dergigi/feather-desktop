@@ -24,12 +24,18 @@ Item {
     readonly property var subtitleTracks: [...(player?.subtitleTracks || []), ...captionNames]
     readonly property int subtitleTrack: externalCaption >= 0 ? (player?.subtitleTracks.length || 0) + externalCaption
         : player?.subtitleTrack ?? -1
-    onPositionChanged: if (captionRequest && token) streamCache.captionPosition(token, position)
+    onPositionChanged: {
+        if (captionRequest && token) streamCache.captionPosition(token, position)
+        if (pendingOffset >= 0 && position >= pendingOffset) Qt.callLater(adoptSegment)
+    }
+    onPausedChanged: if (paused && pendingDuration) prepareSegment()
     property var trackNames: []
     property int trackIndex: -1
     property int pendingTrack: -1
     property int pendingToken: 0
     property bool pendingLive: false
+    property int pendingDuration: 0
+    property int pendingOffset: -1
     property int trackPercent: 0
     readonly property var audioTracks: trackNames.length ? trackNames : player?.audioTracks || []
     readonly property int audioTrack: trackNames.length ? trackIndex : player?.audioTrack ?? -1
@@ -191,7 +197,9 @@ Item {
     }
     function seekTo(ms) {
         if (!token || (!recordingDuration && !player?.seekable)) return
+        pendingOffset = -1
         position = Math.round(Math.max(0, Math.min(ms, recordingDuration || player.duration)))
+        if (pendingDuration) prepareSegment()
         if (recordingDuration) {
             streamCache.seekRecording(token, position)
             movie.active = false
@@ -214,7 +222,51 @@ Item {
         pendingToken = 0
         pendingTrack = -1
         pendingLive = false
+        pendingDuration = 0
+        pendingOffset = -1
         trackPercent = 0
+    }
+    // Keep the current soundtrack playing while a replacement buffers.
+    // Aim a little ahead so we can cross at a segment boundary without
+    // skipping dialogue. Paused playback stays on its current segment.
+    function prepareSegment() {
+        pendingOffset = -1
+        const lead = paused ? 0 : Math.round(2000 * rate)
+        streamCache.seekRecording(pendingToken, Math.min(position + lead, pendingDuration - 1))
+    }
+    function adoptSegment() {
+        if (!pendingToken || pendingOffset < 0 || position < pendingOffset) return
+        // On a slow connection avoid replaying a long stretch. The complete
+        // file will still arrive and can start at the exact playhead.
+        if (position - pendingOffset > 4000) {
+            pendingOffset = -1
+            streamCache.waitForFile(pendingToken)
+            return
+        }
+        adoptTrack("")
+    }
+    function adoptTrack(local) {
+        const old = token
+        movie.active = false
+        token = pendingToken
+        pendingToken = 0
+        trackIndex = pendingTrack
+        live = pendingLive
+        segmented = !local.toString()
+        recordingDuration = segmented ? pendingDuration : 0
+        recordingBase = recordingDuration ? pendingOffset : 0
+        fraction = segmented ? trackPercent / 100 : 1
+        cancelTrack()
+        streamCache.release(old)
+        captionRequest = 0
+        if (segmented) position = recordingBase
+        if (externalCaption >= 0) {
+            captionLine = ""
+            captionRequest = streamCache.selectCaption(token, externalCaption, position)
+        }
+        file = local
+        movie.active = true
+        feedback(qsTr("Audio · %1").arg(trackNames[trackIndex]))
     }
     function setAudioTrack(index) {
         if (!trackNames.length) {
@@ -312,7 +364,11 @@ Item {
             self.trackIndex = selected
         }
         function onSegmented(id, live, duration) {
-            if (id === self.pendingToken) self.pendingLive = live
+            if (id === self.pendingToken) {
+                self.pendingLive = live
+                self.pendingDuration = live ? 0 : duration
+                return
+            }
             if (id !== self.token) return
             self.segmented = true
             self.live = live
@@ -320,6 +376,10 @@ Item {
             if (live) self.position = 0
         }
         function onRecordingStart(id, offset) {
+            if (id === self.pendingToken) {
+                self.pendingOffset = offset
+                return
+            }
             if (id !== self.token) return
             self.recordingBase = offset
             self.position = offset
@@ -332,25 +392,10 @@ Item {
                     self.feedback(qsTr("Audio track unavailable"))
                     return
                 }
-                // A recording needs a seekable file to resume at the current
-                // position. Keep the old decoder playing until that file exists.
-                if (!self.pendingLive && !local.toString()) return
-                const old = self.token
-                movie.active = false
-                self.token = id
-                self.pendingToken = 0
-                self.trackIndex = self.pendingTrack
-                self.recordingBase = self.recordingDuration = 0
-                self.live = self.segmented = self.pendingLive
-                if (self.live) self.position = 0
-                self.fraction = self.live ? 0 : 1
-                self.cancelTrack()
-                streamCache.release(old)
-                if (self.externalCaption >= 0) {
-                    self.captionLine = ""
-                    self.captionRequest = streamCache.selectCaption(id, self.externalCaption, self.position)
-                }
-                self.feedback(qsTr("Audio · %1").arg(self.trackNames[self.trackIndex]))
+                if (local.toString() || self.pendingLive) self.adoptTrack(local)
+                else if (self.pendingOffset >= 0) self.adoptSegment()
+                else if (self.pendingDuration) self.prepareSegment()
+                return
             }
             if (id !== self.token) return
             self.error = message
