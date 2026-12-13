@@ -1,5 +1,7 @@
 #include "crashnotice.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -34,6 +36,14 @@ void capture(int number) {
 }
 #endif
 
+// Two crashes can have the same signal and build. Keep their local drafts
+// distinct without including a timestamp in the public report.
+static QString recordId(const QFile &file, const QByteArray &record) {
+    const auto modified = QFileInfo(file).lastModified().toMSecsSinceEpoch();
+    return QString::fromLatin1(QCryptographicHash::hash(
+        record + "/" + QByteArray::number(modified), QCryptographicHash::Sha256).toHex());
+}
+
 CrashNotice::CrashNotice() {
 #ifdef Q_OS_LINUX
     const auto folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -45,10 +55,11 @@ CrashNotice::CrashNotice() {
     const QFileInfo info(path);
     if (info.exists() && info.isFile() && !info.isSymLink() && info.size() <= 96) {
         QFile file(path);
-        if (file.open(QFile::ReadOnly)) record = file.read(96);
+        const auto record = file.open(QFile::ReadOnly) ? file.read(96) : QByteArray{};
         static const QRegularExpression allowed(R"(\A(\d+\.\d+\.\d+) (\d+\.\d+\.\d+)\z)");
         const auto match = allowed.match(QString::fromLatin1(record.mid(1)));
         if (match.hasMatch()) {
+            identity = recordId(file, record);
             previous = QStringLiteral("Signal %1\nFeather Desktop %2\nQt %3 · Linux")
                 .arg(int(record.at(0))).arg(match.captured(1), match.captured(2));
         } else if (!qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) file.remove();
@@ -72,8 +83,9 @@ CrashNotice::CrashNotice() {
 void CrashNotice::dismiss() {
     if (previous.isEmpty()) return;
     QFile file(path);
-    if (!QFileInfo(path).isSymLink() && file.open(QFile::ReadOnly) && file.read(97) == record)
+    if (!QFileInfo(path).isSymLink() && file.open(QFile::ReadOnly) && recordId(file, file.read(97)) == identity)
         file.remove();
+    identity.clear();
     previous.clear();
     emit changed();
 }

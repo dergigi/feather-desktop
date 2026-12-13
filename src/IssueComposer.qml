@@ -130,6 +130,7 @@ Popup {
             sheet.stage = ""
             sheet.dirty = false
             sheet.published = url
+            if (sheet.kind === "crash") crashNotice.dismiss()
             viewIssue.forceActiveFocus()
         }
     }

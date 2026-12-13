@@ -540,7 +540,7 @@ ApplicationWindow {
             list.requesting = false
             gifSearch.forget()
             notices.clear()
-            readerStatus.close()
+            readerStatus.defer()
             playback.videoRatios = ({})
             issuePublisher.session(pubkey)
             win.actionsFor = ""
@@ -586,15 +586,16 @@ ApplicationWindow {
         onHandoffChanged: if (handoff && backend.loggedIn) preferences.welcomed = true
         linkReady: !startup.active && !shareDrag.active && account.linkReady && !firstFollow.visible
             && (!issueForm.visible || (!issueForm.busy && !issueForm.secret && !issueForm.tooLong && !issueForm.composing))
-            && !(readerStatus.visible && readerStatus.crash)
         onOpenLink: (raw, pointer) => {
             if (pointer.external) {
                 win.openExternalPointer(pointer.external)
                 return
             }
             account.closeForLink()
+            // An incoming link takes priority. Keep the crash for next launch.
+            if (crashNotice.details) readerStatus.offered = true
             issueForm.close()
-            readerStatus.close()
+            readerStatus.defer()
             win.closeReaderOverlays()
             // Pass the original pointer so scoped relay hints survive routing.
             win.go("search", raw)
@@ -4086,11 +4087,16 @@ ApplicationWindow {
         muted: win.muted
         accent: win.blue
         onRefresh: win.refreshFeed()
-        onDraftReport: details => issueForm.show(false, "", details)
+        onDraftReport: details => {
+            issueForm.show(false, "", details)
+            if (issueForm.visible) offered = false
+        }
         property bool offered: false
-        readonly property bool offerCrash: !!crashNotice.details && backend.loggedIn
+        readonly property bool offerCrash: !!crashNotice.details && backend.loggedIn && !!account.pubkey
             && !account.active && !issueForm.visible && !visible
-        onOfferCrashChanged: if (offerCrash && !offered) {
+        onOfferCrashChanged: if (offerCrash) Qt.callLater(offerNotice)
+        function offerNotice() {
+            if (!offerCrash || offered || shares.pendingLink) return
             offered = true
             showCrash(crashNotice.details)
         }

@@ -10,12 +10,13 @@
 #include <QSqlQuery>
 #include <QUuid>
 
-namespace {
-QString keyFor(const QString &repository, const QString &type) {
+QString IssuePublisher::keyFor(const QString &repository, const QString &type) const {
     if (!Issues::valid(repository) || (type != "bug" && type != "feature" && type != "crash")) return {};
+    if (type == "crash") return crashId.isEmpty() ? QString() : "crash/" + crashId + "/" + repository;
     return type + "/" + repository;
 }
 
+namespace {
 bool validText(const QString &title, const QString &body) {
     return title.size() <= 160 && body.size() <= 40000 && title.isValidUtf16() && body.isValidUtf16();
 }
@@ -36,8 +37,8 @@ QList<QUrl> destinations(const QString &repository, const QStringList &hints) {
 }
 }
 
-IssuePublisher::IssuePublisher(AccountBridge *helper)
-    : bridge(helper), publisher(new Publisher(this)) {
+IssuePublisher::IssuePublisher(AccountBridge *helper, const QString &id)
+    : crashId(id), bridge(helper), publisher(new Publisher(this)) {
     timeout.setSingleShot(true);
     connect(&timeout, &QTimer::timeout, this, [this] {
         fail(tr("The signer didn’t answer. Your issue draft is saved."));

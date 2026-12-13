@@ -7,10 +7,10 @@ class CrashNotice : public QObject {
 public:
     CrashNotice();
     QString details() const { return previous; }
+    QString draftId() const { return identity; }
     Q_INVOKABLE void dismiss();
 signals:
     void changed();
 private:
-    QString previous, path;
-    QByteArray record;
+    QString previous, path, identity;
 };

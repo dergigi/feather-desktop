@@ -129,7 +129,7 @@ int main(int argc, char *argv[]) {
     WalletQr walletQr(&accountBridge);
     PostDeletion postDeletion(&accountBridge);
     DeleteKey deleteKey;
-    IssuePublisher issuePublisher(&accountBridge);
+    IssuePublisher issuePublisher(&accountBridge, crashNotice.draftId());
     AttachmentPicker attachmentPicker;
     GifSearch gifSearch(gifKey);
     StreamCache streamCache(backend.blossomDirectory());

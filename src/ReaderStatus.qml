@@ -37,6 +37,11 @@ Popup {
         : offline ? qsTr("Offline")
         : !rows ? qsTr("No notes yet") : qsTr("Reader status")
     readonly property string glyph: problem ? "warning" : hidden ? "muted-person" : "info"
+    // Only an explicit dismissal should discard the crash record.
+    function defer() {
+        crash = false
+        close()
+    }
     function showCrash(details) {
         crash = true
         title = qsTr("Feather stopped unexpectedly")
@@ -141,7 +146,7 @@ Popup {
                 hint: qsTr("Draft a bug report")
                 onClicked: {
                     const details = sheet.captured
-                    sheet.close()
+                    sheet.defer()
                     sheet.draftReport(details)
                 }
             }

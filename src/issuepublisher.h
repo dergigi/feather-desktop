@@ -14,7 +14,7 @@ class Publisher;
 class IssuePublisher final : public QObject {
     Q_OBJECT
 public:
-    explicit IssuePublisher(AccountBridge *bridge);
+    IssuePublisher(AccountBridge *bridge, const QString &crashId);
     ~IssuePublisher() override;
     Q_INVOKABLE void session(QString key);
     Q_INVOKABLE QVariantMap load(QString repository, QString type);
@@ -30,6 +30,8 @@ signals:
     void sent(QString gitWorkshopUrl);
 
 private:
+    const QString crashId;
+    QString keyFor(const QString &repository, const QString &type) const;
     bool open();
     void close();
     void fail(const QString &message);

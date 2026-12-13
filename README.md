@@ -438,7 +438,7 @@ Press `Alt+D` to see why a feed is empty or a post is unavailable. The details s
 
 Press `Y` to copy the details. Review them before sharing. They can identify the profile, thread, repository or hashtag you’re reading. Feather leaves out search text, mute terms and relay addresses.
 
-After a crash on Linux, Feather can show the signal number and the versions of Feather and Qt. You can copy these details, dismiss them or open an editable report. Nothing goes to a relay until you send it.
+After a crash on Linux, Feather can show the signal number and the versions of Feather and Qt. Click the bug icon to draft a report. If you close the editor, click the bug again to resume the draft. The crash notice stays available until you dismiss it or a relay confirms your report. Nothing goes to a relay until you send it.
 
 ## Account actions
 
