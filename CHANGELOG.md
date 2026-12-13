@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.112.3] - 2026-12-13
+
+### Fixed
+
+- Switching to Saved in one column no longer makes an offline notifications feed in another column look empty.
+- Loading and status icons sit below the profile tabs or notification search field, clear of the text.
+
 ## [0.112.2] - 2026-12-13
 
 ### Fixed
@@ -1277,7 +1284,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.112.3...HEAD
+[0.112.3]: https://github.com/dergigi/feather-desktop/compare/v0.112.2...v0.112.3
 [0.112.2]: https://github.com/dergigi/feather-desktop/compare/v0.112.1...v0.112.2
 [0.112.1]: https://github.com/dergigi/feather-desktop/compare/v0.112.0...v0.112.1
 [0.112.0]: https://github.com/dergigi/feather-desktop/compare/v0.111.12...v0.112.0
