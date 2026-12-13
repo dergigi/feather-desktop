@@ -134,6 +134,7 @@ Popup {
     Key { sequence: "Shift+S"; onActivated: backend.albumTotal ? backend.stopAlbumSave() : album.saveAll() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
     Shortcut { sequence: "Z"; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
+    Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
     Shortcut { sequence: "Ctrl+Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("choose", album.note) }
     Shortcut { sequence: "V"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
@@ -358,11 +359,12 @@ Popup {
             }
             Tool {
                 social: true
+                id: heartButton
                 symbol: "heart"
                 icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
                 hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
                 onClicked: album.action("react", album.note)
-                onPressAndHold: album.action("choose", album.note)
+                onPressAndHold: album.session.reactionMenu(album.note, heartButton)
                 OwnReaction {
                     id: albumReaction
                     anchors.centerIn: parent

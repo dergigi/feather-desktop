@@ -9,7 +9,7 @@ Item {
     id: self
     required property IdentityDetails identityDetails
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
-    readonly property bool active: sheet.visible || reports.visible
+    readonly property bool active: sheet.visible || reports.visible || reactions.visible
     property string pubkey: ""
     property bool wallet: false
     property bool proofOfWork: true
@@ -44,6 +44,7 @@ Item {
     readonly property bool busy: awaitingBridge || deletingId.length > 0
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
+        reactions.close()
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
         postDeletion.session(pubkey)
@@ -183,7 +184,7 @@ Item {
         return true
     }
     function quickReaction(target) {
-        if (active || pending("reaction", target.id)) return
+        if (active || !target?.id || pending("reaction", target.id)) return
         if (!target.ownReaction) submitSocial(target, "react", "🧡")
         else {
             const choice = previousReaction(target)
@@ -191,7 +192,7 @@ Item {
         }
     }
     function quickRepost(target) {
-        if (active || pending("repost", target.id)) return
+        if (active || !target?.id || pending("repost", target.id)) return
         submitSocial(target, target.ownRepost ? "undoRepost" : "repost")
     }
     function send(action, value = "") {
@@ -301,14 +302,28 @@ Item {
         fullPicker.picker?.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
                          row.ownChoices || [], {content: emoji, image: emojiImage})
     }
-    function react(target, full = false) {
-        if (busy || active) return
+    function reactionOptions(target) {
         // Keep choices stable during review, even if a new event arrives.
         const sent = target.ownChoices || []
         const options = sent.concat(backend.profile.suggestions || [], backend.profile.recentReactions || [])
         const choices = options.filter((choice, index) => options.findIndex(item =>
             item.content === choice.content && item.image === choice.image) === index)
-        suggestions = choices.slice(0, 6)
+        return choices.slice(0, 6)
+    }
+    function reactionMenu(target, button) {
+        if (busy || active || !pubkey || !target?.id) return
+        reactions.owner = pubkey
+        reactions.post = target
+        reactions.options = reactionOptions(target)
+        const point = button ? button.mapToItem(reactions.parent, button.width / 2, 0) : null
+        reactions.x = point ? point.x - reactions.width / 2 : (reactions.parent.width - reactions.width) / 2
+        reactions.y = point ? (point.y > reactions.height + 12 ? point.y - reactions.height - 4
+            : point.y + button.height + 4) : reactions.parent.height - reactions.height - 24
+        reactions.open()
+    }
+    function react(target, full = false) {
+        if (busy || active) return
+        suggestions = reactionOptions(target)
         chooseReaction(target.ownReaction ? previousReaction(target) : {content: "🧡"})
         open("react", target)
         if (full) Qt.callLater(showEmojiPicker)
@@ -471,7 +486,12 @@ Item {
     component ReactionButton: ToolButton {
         id: choice
         required property var modelData
-        readonly property bool selected: self.emoji === modelData.content && self.emojiImage === (modelData.image || "")
+        property bool compact: false
+        readonly property bool selected: !compact && self.emoji === modelData.content && self.emojiImage === (modelData.image || "")
+        function pick() {
+            if (compact) reactions.pick(modelData)
+            else self.chooseReaction(modelData)
+        }
         implicitWidth: 46
         implicitHeight: 46
         padding: 5
@@ -487,8 +507,8 @@ Item {
             color: self.blue
             text: "✓"
         }
-        Keys.onReturnPressed: self.chooseReaction(modelData)
-        Keys.onEnterPressed: self.chooseReaction(modelData)
+        Keys.onReturnPressed: pick()
+        Keys.onEnterPressed: pick()
         contentItem: Item {
             Image {
                 id: picture
@@ -521,7 +541,73 @@ Item {
             color: self.blue
             opacity: choice.selected ? 0.3 : choice.hovered || choice.visualFocus ? 0.12 : 0
         }
-        onClicked: self.chooseReaction(modelData)
+        onClicked: pick()
+    }
+
+    Popup {
+        id: reactions
+        parent: Overlay.overlay
+        property string owner: ""
+        property bool searching: false
+        property var post: ({})
+        property var options: []
+        modal: true
+        focus: true
+        margins: 8
+        padding: 6
+        width: Math.min(348, parent.width - 16)
+        height: 60
+        background: Rectangle { radius: 20; color: theme.light ? "#f5fafd" : "#18232b" }
+        Overlay.modal: Rectangle { color: "#33000000" }
+        function pick(choice) {
+            if (!visible || searching || !post.id || !choice || owner !== self.pubkey) return
+            const target = post
+            post = ({})
+            close()
+            self.submitSocial(target, choice.ids?.length ? "undoReaction" : "react",
+                              choice.content, choice.image || "", choice.ids || [])
+        }
+        function more() {
+            searching = true
+            close()
+        }
+        onClosed: {
+            const target = post
+            post = ({})
+            options = []
+            if (searching && target.id && owner === self.pubkey) self.react(target, true)
+            searching = false
+        }
+        contentItem: RowLayout {
+            spacing: 0
+            Repeater {
+                model: reactions.options
+                ReactionButton {
+                    id: option
+                    required property int index
+                    compact: true
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 48
+                    Shortcut {
+                        sequence: String(option.index + 1)
+                        autoRepeat: false
+                        enabled: reactions.visible
+                        onActivated: option.pick()
+                    }
+                }
+            }
+            ToolButton {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 48
+                Layout.minimumWidth: 0
+                icon.source: "qrc:/icons/plus.svg"
+                icon.color: self.blue
+                Accessible.name: qsTr("Search emoji")
+                onClicked: reactions.more()
+                Shortcut { sequence: "Ctrl+F"; enabled: reactions.visible; onActivated: reactions.more() }
+            }
+        }
     }
 
     Popup {

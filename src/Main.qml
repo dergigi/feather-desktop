@@ -832,6 +832,7 @@ ApplicationWindow {
     ActionKey { sequence: "E"; onActivated: engagement.show(actionPost, "") }
     ActionKey { sequence: "V"; onActivated: account.quickReaction(actionPost) }
     ActionKey { sequence: "Ctrl+Shift+V"; onActivated: account.react(actionPost) }
+    ActionKey { sequence: ";"; onActivated: account.reactionMenu(actionPost) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
     ActionKey { sequence: "Z"; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
@@ -3137,12 +3138,13 @@ ApplicationWindow {
                                     progress: account.pending("reaction", barActions.post.id) ? qsTr("Waiting for approval") : ""
                                     pending: !!progress || !!barActions.post.pendingReaction
                                     publishing: !!barActions.post.publishingReaction
+                                    id: heartButton
                                     glyph: "heart"
                                     selected: !!feedReaction.note.ownReaction
                                     hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Hold to choose a reaction")
                                     icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                     onClicked: account.quickReaction(barActions.post)
-                                    onPressAndHold: account.react(barActions.post)
+                                    onPressAndHold: account.reactionMenu(barActions.post, heartButton)
                                     OwnReaction {
                                         id: feedReaction
                                         anchors.centerIn: parent
@@ -3471,6 +3473,7 @@ ApplicationWindow {
                         ["Ctrl+⇧ V / T", qsTr("Review reaction / repost")],
                         ["Z", qsTr("Zap")],
                         ["Alt+S", qsTr("Select a zap recipient")],
+                        [";", qsTr("Choose reaction · 1–6")],
                         ["⇧ V", qsTr("Search emoji")],
                         ["Menu", qsTr("Post actions")],
                         ["Delete", qsTr("Hold to request deletion of your post")],
