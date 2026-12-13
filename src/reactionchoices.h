@@ -22,6 +22,8 @@ struct Collection {
     QList<Pack> packs;
     QVariantList choices;
     QStringList sources;
+private:
+    QList<Pack> references;
 };
 
 struct Options {

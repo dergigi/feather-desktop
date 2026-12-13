@@ -24,8 +24,11 @@ bool matchesTag(const QJsonArray &tags, const QString &name, const QJsonArray &v
     if (allowed.isEmpty()) return false;
     for (const auto &entry : tags) {
         const auto tag = entry.toArray();
-        if (tag.at(0) == name && tag.at(1).isString() && allowed.contains(tag.at(1).toString()))
-            return true;
+        if (tag.at(0) != name) continue;
+        if (tag.at(1).isString() && allowed.contains(tag.at(1).toString())) return true;
+        // An address is identified by its first d tag. A decoy second tag
+        // must not satisfy a scoped pack or other address lookup.
+        if (name == "d") return false;
     }
     return false;
 }

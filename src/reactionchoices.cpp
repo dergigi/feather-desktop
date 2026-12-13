@@ -130,7 +130,7 @@ void ReactionChoices::Collection::refresh(const Nostr::Event *list,
         return;
     }
     if (sources.value(0) != list->id) {
-        packs.clear();
+        references.clear();
         QSet<QPair<QString, QString>> seen;
         for (const auto &entry : list->raw["tags"].toArray()) {
             const auto tag = entry.toArray();
@@ -142,14 +142,18 @@ void ReactionChoices::Collection::refresh(const Nostr::Event *list,
             if (identifier.size() > 2048) continue;
             if (!Nostr::isId(author) || seen.contains({author, identifier})) continue;
             seen.insert({author, identifier});
-            packs.append({author, identifier, RelayPlan::canonical(QUrl(tag.at(2).toString(), QUrl::StrictMode))});
-            if (packs.size() == 16) break;
+            const auto hint = tag.at(2).toString();
+            const auto relay = hint.size() <= 512 ? RelayPlan::canonical(QUrl(hint, QUrl::StrictMode)) : QUrl();
+            references.append({author, identifier, relay});
+            if (references.size() == 16) break;
         }
     }
 
     QStringList current{list->id};
-    for (const auto &pack : std::as_const(packs)) {
+    packs.clear();
+    for (const auto &pack : std::as_const(references)) {
         if (muted.contains(pack.author)) continue;
+        packs.append(pack);
         const auto id = versions.value("30030:" + pack.author + ":" + pack.identifier);
         if (!id.isEmpty()) current.append(id);
     }

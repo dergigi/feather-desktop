@@ -142,6 +142,40 @@ bool Reader::route(const RelayFilters::Filters &filters, const QHash<QUrl, QSet<
         }
     }
     blossom->routes(routes, lists, base, unavailable);
+
+    // Pack relays receive only the exact public sets they were named for.
+    // Allocate spare sockets last, so this cannot displace reading routes.
+    int spare = qBound(0, 12 - int(routes.size()), 2);
+    QHash<QUrl, QJsonArray> packs;
+    for (const auto &pack : std::as_const(emojiCollection.packs)) {
+        const auto request = pack.filter();
+        auto destinations = base;
+        if (!pack.hint.isEmpty()) destinations.append(pack.hint);
+        destinations.append(lists.value(pack.author).write.mid(0, 2));
+        QSet<QUrl> seen;
+        for (const auto &url : std::as_const(destinations)) {
+            if (seen.contains(url) || unavailable.contains(url) || url.host() == "purplepag.es") continue;
+            seen.insert(url);
+            if (!routes.contains(url) && !packs.contains(url)) {
+                if (!spare) continue;
+                --spare;
+            }
+            packs[url].append(request);
+        }
+    }
+    for (auto it = packs.cbegin(); it != packs.cend(); ++it) {
+        // Keep identifiers paired with their authors, never a cross-product.
+        QJsonArray group;
+        int number = 0;
+        for (const auto &request : it.value()) {
+            group.append(request);
+            if (group.size() == 4) {
+                routes[it.key()].insert("emoji-packs-" + QString::number(number++), group);
+                group = {};
+            }
+        }
+        if (!group.isEmpty()) routes[it.key()].insert("emoji-packs-" + QString::number(number), group);
+    }
     pool->reconcile(routes);
     return pool->online(base);
 }
