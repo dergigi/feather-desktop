@@ -134,7 +134,9 @@ Press `6` for articles or `Ctrl+9` for recipes. Open one with `Enter`. Click a p
 
 Articles show [quoted posts](docs/article-quotes.png) where the author mentioned them. Press `O` to open the first quote, or `Shift+O` to choose one. Move with `J` and `K` or the arrow keys, then press `Enter`. The list follows the order of the text. Feather can show up to 16 quotes in an article and three in an issue or app description. Further references stay clickable.
 
-Press `X` to expand a long note in place. Press it again to fold the note back to 12 lines. On a profile, `Shift+X` does the same for the bio. You can also click the little arrow at the end of the text. The arrow between the repost and heart buttons opens note details.
+Press `X` to expand a long note in place. Press it again to fold the note back to 12 lines. You can also click the little arrow at the end of the text. The arrow between the repost and heart buttons opens note details.
+
+Press `Shift+X` on a profile to [expand the bio](docs/biography.png). Up to three quoted posts appear where the author linked them. Press `Ctrl+Shift+O` to choose one with `J` and `K`, then press `Enter`. This also works while the bio is folded.
 
 A repost shares a card with the original note. Click the names above the card or press `Shift+P` to see who reposted it. The timestamp belongs to the original.
 
@@ -442,6 +444,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Shift+W` / `Shift+Z` | Open profile website / copy Lightning address |
 | `O` | Open the attested note or the first quote |
 | `Shift+O` | Choose a quoted post |
+| `Ctrl+Shift+O` | Choose a post quoted in the profile bio |
 | `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |

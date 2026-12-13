@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-13
+
+### Added
+
+- Profile bios show names for mentions and up to three quoted posts. Press `Shift+X` to read them in place or `Ctrl+Shift+O` to open one in its own thread.
+
 ## [0.72.0] - 2026-12-13
 
 ### Added
@@ -789,7 +795,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/dergigi/feather-desktop/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/dergigi/feather-desktop/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/dergigi/feather-desktop/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/dergigi/feather-desktop/compare/v0.69.0...v0.70.0
