@@ -4,6 +4,7 @@
 #include "podcasts.h"
 #include "relayplan.h"
 #include <QCryptographicHash>
+#include <QtEndian>
 #include <algorithm>
 
 bool Embeds::allowed(const QString &key, const QString &author) const {
@@ -128,20 +129,28 @@ QVariantMap Embeds::preview(const Nostr::Event &event, const QString &key, bool 
     return result;
 }
 
+static QString eventPointer(const QString &key, const QString &author, int kind, const QStringList &hints) {
+    QByteArray pointer("\x00\x20", 2);
+    pointer += QByteArray::fromHex(key.toLatin1());
+    for (const auto &hint : hints) {
+        const auto bytes = RelayPlan::canonical(QUrl(hint)).toEncoded();
+        if (!bytes.isEmpty() && bytes.size() <= 255)
+            pointer.append(char(1)).append(char(bytes.size())).append(bytes);
+    }
+    if (Nostr::isId(author)) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
+    if (kind >= 0 && kind <= 65535) {
+        const auto number = qToBigEndian(quint32(kind));
+        pointer.append(char(3)).append(char(4)).append(reinterpret_cast<const char *>(&number), 4);
+    }
+    return Nostr::encodeBech32("nevent", pointer);
+}
+
 // A placeholder carries a navigation key only. Never assign an event ID,
 // verified author, original or action target before signature verification.
 QVariantMap Embeds::missing(const QString &key, const QString &author, int kind, QString token, const QStringList &hints) {
     const bool article = kind == 30023;
-    if (Nostr::isId(key) && (!article || token.isEmpty())) {
-        QByteArray pointer("\x00\x20", 2);
-        pointer += QByteArray::fromHex(key.toLatin1());
-        for (const auto &hint : hints) {
-            const auto bytes = hint.toUtf8();
-            if (bytes.size() <= 255) pointer.append(char(1)).append(char(bytes.size())).append(bytes);
-        }
-        if (Nostr::isId(author)) pointer.append(char(2)).append(char(32)).append(QByteArray::fromHex(author.toLatin1()));
-        token = Nostr::encodeBech32("nevent", pointer);
-    }
+    if (Nostr::isId(key) && (!article || token.isEmpty()))
+        token = eventPointer(key, author, kind, hints);
     QString name = key.left(8) + "…" + key.right(4);
     if (article && Nostr::isId(author)) {
         if (people.size() < 160 && !people.contains(author)) people.append(author);
@@ -380,7 +389,14 @@ void Embeds::parentSummary(QVariantMap &item, const Nostr::Event &event, bool th
         if (pointer.isEmpty()) return;
         item["parentUrl"] = "https://njump.to/" + pointer;
     } else {
+        // Opening the parent replaces the feed's preview subscription. Carry
+        // its hint into the new thread's scoped lookup, including address tags.
         item["parentKey"] = key;
+        if (!event.parentHint.isEmpty() || (parent == view.cend() && (!author.isEmpty() || kind == 32267))) {
+            item["parentPointer"] = Nostr::isId(key)
+                ? eventPointer(key, author, known ? kind : -1, {event.parentHint})
+                : Nostr::bookmarkPointer(key, event.parentHint);
+        }
         // The thread graph owns its missing-parent deadline and retry budget.
         if (!thread && parent == view.cend()) request(key, false, {event.parentHint});
     }

@@ -511,6 +511,7 @@ ApplicationWindow {
     }
     function openParent(row) {
         if (row.parentUrl) Qt.openUrlExternally(row.parentUrl)
+        else if (row.parentPointer) go("search", row.parentPointer)
         else if (row.parentKey) openReference(row.parentKey)
     }
     function summary(row) {
