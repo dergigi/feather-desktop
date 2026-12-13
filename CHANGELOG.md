@@ -4,6 +4,18 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-13
+
+### Added
+
+- Press `Shift+V` in the feed or gallery to search 3,944 Unicode emoji by name or keyword. Browse nine categories, including skin tone variants.
+- Your public emoji and the packs you’ve added appear above the grid. Type a shortcode to find a custom emoji.
+- The gallery shows your latest reaction on each photo.
+
+### Changed
+
+- The quick reaction sheet starts with 🧡 on notes you haven’t reacted to. Press `V` to review the six suggestions and `Ctrl+Enter` to confirm.
+
 ## [0.23.0] - 2026-12-13
 
 ### Added
@@ -298,7 +310,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/dergigi/feather-desktop/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/dergigi/feather-desktop/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/dergigi/feather-desktop/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/dergigi/feather-desktop/compare/v0.20.0...v0.21.0

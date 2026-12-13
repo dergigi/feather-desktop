@@ -127,7 +127,11 @@ Press `E` or click a count to see the people behind it. Use `1` through `4` for 
 
 Counts reflect the events Feather has found. Feather keeps a separate cache of replies, reposts, reactions and zap receipts so a busy feed won’t push them out. To check a public zap receipt, Feather contacts the recipient’s Lightning provider for its public key. The provider can see your IP address. Only verified receipts contribute to the sat total under a note. Your wallet remains the place to check a payment.
 
-Press `V` to pick a reaction. Feather suggests recent and frequent choices, including custom emoji. Press `Alt+1` through `Alt+6` to select one and `Ctrl+Enter` to confirm. Choosing a checked emoji removes that reaction.
+Press `V` or click the heart to review a reaction. Feather starts with 🧡 or your latest reaction on that note. Press `Alt+1` through `Alt+6` to choose a suggestion. A check mark means you’ve already sent that reaction. Confirming a checked choice asks your signer to remove it.
+
+Press `Shift+V` in the feed or gallery to [browse all emoji](docs/emoji-picker.png). You can also hold the heart or click the plus in the review sheet. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Use the arrows and `Enter` to choose an emoji. Review your choice and press `Ctrl+Enter` to ask your signer.
+
+Search runs on your computer using the [Unicode catalog](src/emoji/emoji-search.tsv) bundled with Feather for Android. Feather reads the public tags on your emoji list and up to 16 packs it names. Private entries stay encrypted. Custom images load through Feather’s media cache, so their hosts can see your IP address when Feather needs to download them.
 
 ## Notifications and public lists
 
@@ -228,7 +232,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `X` / `Shift+X` | Expand or collapse the note / profile bio |
 | `D` / `E` | Expand note details / browse activity |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
-| `V` / `Z` | Choose or undo a reaction / zap |
+| `V` / `Shift+V` / `Z` | Review a reaction / search emoji / zap |
 | `T` / `Delete` | Review a repost or undo it / hold to request deletion |
 | `W` | Connect or disconnect a wallet, refresh the balance or check a payment |
 | `A` | Sign in or open your account |
