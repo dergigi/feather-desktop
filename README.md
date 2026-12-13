@@ -140,7 +140,7 @@ After you approve a post, Feather saves the signed event on this computer before
 
 The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. Quitting or signing out pauses delivery until the same account signs in again. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
-An hourglass beside a reaction or repost also appears while you wait for your signer. Hover over the button to see whether Feather is waiting for approval or delivering the signed event. Amber gets one request at a time. Quitting discards requests that still need approval.
+The feed and photo viewer show your choice as soon as you confirm a reaction or undo. If your signer declines, the previous emoji returns. An hourglass marks pending reactions and reposts. Hover over the button to see whether Feather is waiting for approval or delivering the signed event. Amber gets one request at a time. Quitting discards requests that still need approval.
 
 Right-click a post for its actions. You can also use the Menu key.
 

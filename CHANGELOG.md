@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-13
+
+### Added
+
+- The feed and photo viewer show your reaction while you wait for your signer. A new emoji briefly grows and settles into place, as on Android. If the request fails, Feather restores the previous reaction.
+
 ## [0.44.0] - 2026-12-13
 
 ### Added
@@ -523,7 +529,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.44.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.45.0...HEAD
+[0.45.0]: https://github.com/dergigi/feather-desktop/compare/v0.44.0...v0.45.0
 [0.44.0]: https://github.com/dergigi/feather-desktop/compare/v0.43.0...v0.44.0
 [0.43.0]: https://github.com/dergigi/feather-desktop/compare/v0.42.0...v0.43.0
 [0.42.0]: https://github.com/dergigi/feather-desktop/compare/v0.41.0...v0.42.0
