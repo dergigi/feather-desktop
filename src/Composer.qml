@@ -55,20 +55,31 @@ Item {
     property var gifs: []
     readonly property bool previewing: preview.visible
     readonly property bool pickingGif: gifPicker.visible
-    property var links: []
+    property var media: []
     readonly property var matches: ready && !picture && !sensitive && field.length <= 8000
         && field.text.toLowerCase().includes("https://")
         ? attachmentPicker.links(field.text).filter(link => !gifs.some(gif => gif.url === link.source)
             && !attachments.some(file => file.upload?.url === link.source)) : []
-    onMatchesChanged: {
-        // Editing text before a link moves its spans. Keep existing thumbnail
-        // delegates alive until the displayed URLs or their order change.
-        if (links.length !== matches.length || matches.some((item, i) => item.source !== links[i].source))
-            links = matches
+    readonly property var gifTiles: gifs.map(gif => ({name: gif.title || qsTr("GIF"), gif}))
+    readonly property var orderedMedia: {
+        const tiles = attachments.concat(gifTiles, matches)
+        // Photo captions don't contain the images. Keep their published order.
+        if (picture || tiles.length < 2 || (!attachments.length && !gifTiles.length)) return tiles
+        const positions = uploadPositions()
+        function offset(tile) {
+            if (tile.linked) return tile.positions[0]
+            // Pending files follow the text in the order they'll be uploaded.
+            return positions.get(tile.gif?.url || tile.upload?.url)?.[0] ?? field.length
+        }
+        return tiles.sort((a, b) => offset(a) - offset(b))
     }
-    readonly property var media: attachments.concat(gifs.map(gif => ({
-        name: gif.title || qsTr("GIF"), gif: gif
-    })), links)
+    onOrderedMediaChanged: {
+        // Typing before a link changes its offsets. Keep the thumbnails and
+        // scroll position until a file changes or moves relative to another.
+        if (media.length !== orderedMedia.length || orderedMedia.some((tile, i) =>
+                tile.linked ? tile.source !== media[i].source : tile !== media[i]))
+            media = orderedMedia
+    }
     property var incoming: []
     property bool pickWhenReady: false
     property var progress: ({})
@@ -206,7 +217,8 @@ Item {
         gifs = gifs.concat([gif])
         save()
         warning("")
-        strip.positionViewAtEnd()
+        const index = media.findIndex(tile => tile.gif?.url === gif.url)
+        if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
     function pruneGifs() {
         if (!picture && gifs.some(item => !text.includes(item.url)))
@@ -232,23 +244,14 @@ Item {
             field.forceActiveFocus()
             return
         }
-        if (index >= attachments.length) {
-            const item = gifs[index - attachments.length]
-            if (!item) return
-            gifs = gifs.filter(gif => gif.url !== item.url)
-            if (!picture) {
-                const at = field.text.lastIndexOf(item.url)
-                if (at >= 0) field.remove(at > 0 && field.text[at-1] === "\n" ? at-1 : at, at + item.url.length)
-            }
-            save()
-            warning("")
-            field.forceActiveFocus()
-            return
+        if (entry.gif) {
+            const url = entry.gif.url
+            gifs = gifs.filter(gif => gif.url !== url)
+            if (!picture) removeLinks(url, uploadPositions().get(url) || [])
+        } else {
+            localFiles = localFiles.filter(file => file.source !== entry.source)
+            if (entry.inText) removeLinks(entry.upload.url, uploadPositions().get(entry.upload.url) || [])
         }
-        const list = attachments.slice()
-        list.splice(index, 1)
-        localFiles = list
-        if (entry.inText) removeLinks(entry.upload.url, uploadPositions().get(entry.upload.url) || [])
         save()
         warning("")
         field.forceActiveFocus()
@@ -301,7 +304,7 @@ Item {
             localFiles = localFiles.map(file => file.source === source ? Object.assign({}, file, patch) : file)
             save()
         }
-        const index = attachments.findIndex(file => file.source === source)
+        const index = media.findIndex(file => file.source === source)
         if (index >= 0) strip.positionViewAtIndex(index, ListView.Contain)
     }
     function status() {
@@ -587,7 +590,7 @@ Item {
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
                         color: self.ink
-                        font.pixelSize: 17
+                        font.pixelSize: Math.max(14, Qt.application.font.pixelSize)
                         background: Item {}
                         Keys.onPressed: event => {
                             // A second compose shortcut must leave the current draft and caret alone.
