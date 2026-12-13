@@ -30,6 +30,7 @@ ApplicationWindow {
         id: preferences
         location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/preferences.ini"
         property bool carousel: false
+        property bool linkPreviews: true
     }
     property bool pollOverlay: false
     property var places: ({})
@@ -214,6 +215,8 @@ ApplicationWindow {
         id: settingsSheet
         state: sync
         carousel: preferences.carousel
+        linkPreviews: preferences.linkPreviews
+        onPreviewsChange: enabled => preferences.linkPreviews = enabled
         onLayoutChange: enabled => preferences.carousel = enabled
         onWallet: account.showWallet()
         onLogout: account.logout()
@@ -1008,6 +1011,7 @@ ApplicationWindow {
                             width: parent.width - x
                             visible: parts.length > 0
                             unit: win.unit * (cell.focusNote ? 1.16 : 1)
+                            previews: preferences.linkPreviews
                             parts: cell.article || alertRow.active ? [] : cell.note.parts || []
                             mentions: cell.note.mentions || ({})
                             selected: cell.ListView.isCurrentItem
@@ -1052,6 +1056,7 @@ ApplicationWindow {
                                     LinkBody {
                                         width: parent.width
                                         unit: win.unit
+                                        previews: preferences.linkPreviews
                                         parts: preview.modelData.parts || []
                                         noteId: preview.modelData.id
                                         controller: playback

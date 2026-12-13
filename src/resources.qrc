@@ -54,6 +54,7 @@
         <file>icons/help.svg</file>
         <file>icons/highlight.svg</file>
         <file>icons/issue.svg</file>
+        <file>icons/link.svg</file>
         <file>icons/login.svg</file>
         <file>icons/logout.svg</file>
         <file>icons/mute.svg</file>

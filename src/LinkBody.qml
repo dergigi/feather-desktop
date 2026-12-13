@@ -5,6 +5,7 @@ Column {
     id: body
     required property var parts
     required property string noteId
+    required property bool previews
     required property var controller
     required property bool selected
     required property real unit
@@ -16,6 +17,12 @@ Column {
     signal navigate(string link)
     signal gallery(string url)
     spacing: 8
+    onPreviewsChanged: if (!previews) {
+        for (let i = 0; i < segments.count; ++i) {
+            const item = segments.earlier(i)
+            if (item) item.metadata = ({})
+        }
+    }
 
     Repeater {
         id: segments
@@ -66,7 +73,7 @@ Column {
             Loader {
                 id: card
                 width: segment.width
-                active: !!segment.part.reference
+                active: !!segment.part.reference && (body.previews || !segment.part.text)
                 sourceComponent: PreviewCard {
                     id: view
                     noteId: body.noteId
@@ -87,7 +94,7 @@ Column {
                         token = 0
                     }
                     function schedule() {
-                        if (!visible || !body.controller.available) cancel()
+                        if (!body.previews || !visible || !body.controller.available) cancel()
                         else if (token || Date.now() >= retryAt) settle.start()
                     }
                     onRequestKeyChanged: {
@@ -98,11 +105,15 @@ Column {
                     Component.onCompleted: schedule()
                     Component.onDestruction: cancel()
                     onVisibleChanged: schedule()
+                    Connections {
+                        target: body
+                        function onPreviewsChanged() { view.retryAt = 0; view.schedule() }
+                    }
                     Timer {
                         id: settle
                         interval: 120
                         onTriggered: {
-                            if (!view || !view.visible || !body.controller.available) return
+                            if (!body.previews || !view || !view.visible || !body.controller.available) return
                             const y = segment.mapToItem(view.viewport, 0, 0).y
                             if (y >= view.viewport.height || y + segment.height < 0) view.cancel()
                             else if (!view.token && Date.now() >= view.retryAt && !segment.part.direct)

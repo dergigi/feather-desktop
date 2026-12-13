@@ -8,6 +8,8 @@ Popup {
     id: sheet
     required property AccountSettings state
     required property bool carousel
+    required property bool linkPreviews
+    signal previewsChange(bool enabled)
     signal layoutChange(bool enabled)
     signal wallet()
     signal logout()
@@ -146,6 +148,12 @@ Popup {
                 label: qsTr("Photo carousel")
                 selected: sheet.carousel
                 onChange: value => sheet.layoutChange(value)
+            }
+            Toggle {
+                glyph: "link"
+                label: qsTr("Load link and podcast previews")
+                selected: sheet.linkPreviews
+                onChange: value => sheet.previewsChange(value)
             }
             RowLayout {
                 Layout.fillWidth: true
