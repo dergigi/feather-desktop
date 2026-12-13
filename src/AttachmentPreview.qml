@@ -68,6 +68,11 @@ Popup {
         index += direction
         controls = true
     }
+    function copyReceipt(upload) {
+        if (!upload?.url?.startsWith("https://")) return
+        backend.copySelection(upload.url)
+        notice(qsTr("Copied"))
+    }
     function toggleCopy() {
         if (!receipt) return
         controls = true
@@ -96,6 +101,14 @@ Popup {
         enabled: preview.ready && !!preview.receipt
         autoRepeat: false
         onActivated: preview.toggleCopy()
+    }
+    // Public photos already expose Y through GalleryActions. The receipt
+    // also works offline while looking at the original or a video.
+    Shortcut {
+        sequence: "Y"
+        enabled: preview.ready && !preview.publicPhoto && !!preview.receipt?.url
+        autoRepeat: false
+        onActivated: preview.copyReceipt(preview.receipt)
     }
     Key { sequence: "Delete"; autoRepeat: false; onActivated: preview.removeCurrent() }
     component PhotoKey: Shortcut { enabled: preview.photo && preview.ready }

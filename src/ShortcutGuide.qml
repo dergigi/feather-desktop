@@ -96,6 +96,7 @@ Item {
             ["Ctrl+U", qsTr("Upload attachments")],
             ["Ctrl+G", qsTr("Add a GIF")],
             ["Ctrl+M", qsTr("Preview attachments")],
+            ["Y", qsTr("Copy uploaded link in preview")],
             ["←|→", qsTr("Change attachment in preview")],
             ["Delete", qsTr("Remove attachment in preview")],
             ["Space", qsTr("Play or pause video in preview")],

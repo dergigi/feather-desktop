@@ -60,7 +60,16 @@ Item {
         return positions
     }
     function syncAttachments() {
-        const positions = localFiles.some(file => file.inText) ? uploadPositions() : null
+        const positions = localFiles.some(file => file.upload || file.inText) ? uploadPositions() : null
+        // Once a recovered link is pasted into a note, deleting the link
+        // should remove its attachment just like an automatically inserted URL.
+        if (!picture && positions?.size) {
+            const recovered = file => !file.inText && positions.has(file.upload?.url)
+            if (localFiles.some(recovered)) {
+                localFiles = localFiles.map(file => recovered(file) ? Object.assign({}, file, {inText: true}) : file)
+                return
+            }
+        }
         const active = localFiles.filter(file => !file.inText || positions.has(file.upload?.url))
         if (active.length !== attachments.length || active.some((file, i) => file !== attachments[i]))
             attachments = active
@@ -324,17 +333,26 @@ Item {
     function appendUpload(url) {
         if (uploadPositions().has(url)) return true
         const emptyLine = !field.length || field.text.endsWith("\n")
-        const suffix = emptyLine ? url + "\n" : "\n" + url
+        let suffix = emptyLine ? url + "\n" : "\n" + url
+        let tail = field.length
         if (text.length + suffix.length > 8000) {
-            warning(qsTr("Shorten the draft to make room for the uploaded links."))
-            return false
+            // Count signed mention references, but edit only the displayed
+            // whitespace. Leave intentional blank lines alone when they fit.
+            const trimmed = text.replace(/\s+$/, "")
+            suffix = trimmed ? "\n" + url : url
+            if (trimmed.length + suffix.length > 8000) {
+                warning(qsTr("Shorten the draft to make room for the uploaded links."))
+                return false
+            }
+            tail = field.text.replace(/\s+$/, "").length
         }
         // A signer can answer while the author is typing halfway through a reply.
         const cursor = field.cursorPosition
-        const start = field.selectionStart, end = field.selectionEnd
-        field.insert(field.length, suffix)
+        const start = Math.min(tail, field.selectionStart), end = Math.min(tail, field.selectionEnd)
+        if (tail < field.length) field.remove(tail, field.length)
+        field.insert(tail, suffix)
         if (start !== end) field.select(cursor === start ? end : start, cursor)
-        else field.cursorPosition = emptyLine && cursor === field.length - suffix.length ? field.length : cursor
+        else field.cursorPosition = emptyLine && cursor >= tail ? field.length : Math.min(cursor, tail)
         return true
     }
     function updateUpload(info) {
@@ -624,6 +642,25 @@ Item {
                                     ToolTip.delay: 450
                                     onClicked: self.inspect(tile.index)
                                     background: Item {}
+                                }
+                                // The upload succeeded but its link has no place
+                                // in the text, for example after a full draft.
+                                ToolButton {
+                                    anchors.left: parent.left
+                                    anchors.bottom: parent.bottom
+                                    implicitHeight: 32
+                                    implicitWidth: 32
+                                    visible: !self.picture && !tile.modelData.inText
+                                        && !!tile.modelData.upload?.url?.startsWith("https://")
+                                    Accessible.name: qsTr("Copy uploaded link")
+                                    ToolTip.text: Accessible.name
+                                    ToolTip.visible: hovered
+                                    icon.source: "icons/copy.svg"
+                                    icon.color: "white"
+                                    icon.width: 17
+                                    icon.height: 17
+                                    background: Rectangle { radius: 16; color: "#cc18232b" }
+                                    onClicked: preview.copyReceipt(tile.modelData.upload)
                                 }
                                 ToolButton {
                                     anchors.right: parent.right
