@@ -257,6 +257,11 @@ ApplicationWindow {
         const i = list.indexAt(10, list.contentY + list.cover + 20)
         if (i >= 0) list.currentIndex = i
     }
+    function showCatalog(row, pictures, at = 0) {
+        if (!pictures?.length) return
+        if (row.catalog?.app && canAct(row)) gallery.show(row, at, pictures)
+        else showAlbum({photos: pictures}, at)
+    }
     function showAlbum(row, at = 0) {
         if (row && row.photos?.length) gallery.show(canAct(row) ? row : {photos: row.photos}, at)
     }
@@ -758,7 +763,7 @@ ApplicationWindow {
         if (tile) { openGrid(); return }
         if (current.catalog) {
             const images = current.catalog.app ? current.catalog.screenshots : current.catalog.emojis.map(item => item.image)
-            showAlbum({photos: images})
+            showCatalog(current, images)
         } else showAlbum(current, focusedCell?.photoIndex || 0)
     } }
     NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
@@ -2049,6 +2054,8 @@ ApplicationWindow {
                     readonly property bool branch: (backend.mode === "thread" || !!note.railAbove || !!note.railBelow || !!note.moreBranch) && !focusNote
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
+                    readonly property bool appCard: !!note.catalog?.app && backend.mode !== "thread"
+                        && win.expandedId !== note.id && win.actionsFor !== note.id
                     readonly property bool articleDetail: note.kind === 30023 && focusNote
                     readonly property bool article: note.kind === 30023 && !focusNote && !branch
                     property var selectedEditor: null
@@ -2074,7 +2081,7 @@ ApplicationWindow {
                     function overCarousel(x, y) {
                         return pictures.paging && pictures.contains(pictures.mapFromItem(page, x, y))
                     }
-                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + 32
+                    implicitHeight: alertRow.active ? alertRow.height : article ? tile.height + 40 : content.height + 2 * content.y
                     Loader {
                         id: alertRow
                         z: 1
@@ -2182,8 +2189,8 @@ ApplicationWindow {
                     Column {
                         id: content
                         visible: !cell.article && !alertRow.active
-                        x: cell.articleDetail ? 24 : 22
-                        y: 16
+                        x: cell.articleDetail || cell.appCard ? 24 : 22
+                        y: cell.appCard ? 24 : 16
                         width: parent.width - 2 * x
                         spacing: cell.articleDetail ? 20 : win.tracker ? 8 : 11
                         Attribution {
@@ -2206,7 +2213,7 @@ ApplicationWindow {
                             }
                         }
                         RowLayout {
-                            visible: !cell.note.zap && !win.tracker
+                            visible: !cell.note.zap && !win.tracker && !cell.appCard
                             width: parent.width
                             spacing: 12
                             Avatar {
@@ -2451,11 +2458,12 @@ ApplicationWindow {
                             visible: active
                             sourceComponent: Catalog {
                                 catalog: cell.note.catalog || ({})
+                                current: win.picked && cell.host.ListView.isCurrentItem
                                 expanded: cell.focusNote
                                 unit: win.unit
                                 onThread: id => win.go("thread", id)
                                 onProfile: key => win.go("profile", key)
-                                onGallery: (photos, index) => win.showAlbum({photos: photos}, index)
+                                onGallery: (photos, index) => win.showCatalog(cell.note, photos, index)
                             }
                         }
                         RowLayout {
@@ -2552,6 +2560,37 @@ ApplicationWindow {
                                 else win.showAlbum({photos: [url]})
                             }
                             onNavigate: link => win.openTextLink(link)
+                        }
+                        Loader {
+                            width: content.width
+                            active: cell.focusNote && !!cell.note.catalog?.app
+                            visible: active
+                            sourceComponent: RowLayout {
+                                spacing: 4
+                                AppLink {
+                                    destination: cell.note.catalog?.website || ""
+                                    glyph: "home"
+                                    label: qsTr("Open app website")
+                                    keys: "Alt+W"
+                                    current: win.picked && cell.host.ListView.isCurrentItem
+                                }
+                                AppLink {
+                                    destination: cell.note.catalog?.repository || ""
+                                    glyph: "github"
+                                    label: qsTr("Open source repository")
+                                    keys: "Alt+G"
+                                    current: win.picked && cell.host.ListView.isCurrentItem
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: cell.note.catalog?.license || ""
+                                    textFormat: Text.PlainText
+                                    color: win.muted
+                                    font.pixelSize: win.unit * 0.8
+                                    elide: Text.ElideRight
+                                }
+                            }
                         }
                         Component {
                             id: quoteFactory
@@ -2725,7 +2764,7 @@ ApplicationWindow {
                         }
                         RowLayout {
                             id: actions
-                            visible: win.canAct(cell.note) && !win.tracker
+                            visible: win.canAct(cell.note) && !win.tracker && !cell.appCard
                             x: (more.visible ? 50 : body.x) - 12
                             width: parent.width - x + 12
                             spacing: 2
@@ -3095,6 +3134,7 @@ ApplicationWindow {
                         ["Ctrl+Tab / Ctrl+⇧ Tab", qsTr("Cycle feed tabs")],
                         ["Ctrl+1 / 2", qsTr("Reactions / podcasts")],
                         ["Ctrl+3 / 4", qsTr("Public bookmarks / people")],
+                        ["Alt+Z / W / G", qsTr("App listing / website / source")],
                         ["Ctrl+5 / 6", qsTr("Apps / emoji packs")],
                         ["Ctrl+7", qsTr("Zap activity")],
                         ["Ctrl+8  Ctrl+9", qsTr("Attestations and recipes")],

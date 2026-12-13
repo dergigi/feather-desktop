@@ -90,6 +90,7 @@ Rectangle {
             visible: active
             sourceComponent: Catalog {
                 catalog: card.entry.catalog || ({})
+                current: false
                 expanded: false
                 unit: card.unit
                 onThread: card.activated()

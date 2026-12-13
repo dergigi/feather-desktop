@@ -1,11 +1,33 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 
 Column {
     id: root
     required property var catalog
     required property bool expanded
+    required property bool current
+    component Artwork: Image {
+        id: artwork
+        required property int radius
+        fillMode: Image.PreserveAspectFit
+        asynchronous: true
+        layer.enabled: visible && radius > 0 && status === Image.Ready && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: corners
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1
+        }
+        Rectangle {
+            id: corners
+            anchors.fill: parent
+            visible: false
+            radius: artwork.radius
+            layer.enabled: artwork.layer.enabled
+        }
+    }
     readonly property bool app: !!catalog.app
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
@@ -32,21 +54,21 @@ Column {
             icon.width: 32
             icon.height: 32
             background: Rectangle {
-                radius: 16
+                radius: root.expanded ? 20 : 16
                 color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, logo.hovered ? 0.1 : 0.04)
             }
-            Image {
+            Artwork {
                 id: iconImage
+                radius: root.expanded ? 20 : 0
                 anchors.fill: parent
                 source: logo.visible && root.catalog.icon ? backend.imageSource(root.catalog.icon) : ""
-                asynchronous: true
                 sourceSize: Qt.size(160,160)
-                fillMode: Image.PreserveAspectFit
             }
             onClicked: root.expanded ? root.profile(root.catalog.author) : root.thread(root.catalog.id)
         }
         Column {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             spacing: 6
             Text {
                 width: parent.width
@@ -74,6 +96,13 @@ Column {
                 enabled: !root.expanded
                 onTapped: root.thread(root.catalog.id)
             }
+        }
+        AppLink {
+            destination: root.app && root.expanded ? root.catalog.zapstore || "" : ""
+            glyph: "external"
+            label: qsTr("Open app in Zapstore")
+            keys: "Alt+Z"
+            current: root.current
         }
     }
 
@@ -114,13 +143,12 @@ Column {
                 color: Qt.rgba(root.blue.r, root.blue.g, root.blue.b, tile.hovered || tile.visualFocus ? 0.18 : root.app ? 0.05 : 0)
             }
             contentItem: Item {
-                Image {
+                Artwork {
                     id: picture
+                    radius: root.app ? 16 : 0
                     anchors.centerIn: parent
                     width: root.app ? parent.width : 32
                     height: root.app ? parent.height : 32
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
                     sourceSize: Qt.size(width * 2, height * 2)
                     source: tile.url ? backend.imageSource(tile.url) : ""
                 }
@@ -137,35 +165,6 @@ Column {
                 }
             }
             onClicked: root.gallery(root.app ? root.catalog.screenshots : root.catalog.emojis.map(item => item.image), index)
-        }
-    }
-
-    component Link: ToolButton {
-        required property string destination
-        visible: !!destination
-        palette.buttonText: root.blue
-        ToolTip.visible: hovered
-        ToolTip.text: destination
-        ToolTip.delay: 350
-        onClicked: if (destination.startsWith("https://")) Qt.openUrlExternally(destination)
-    }
-    Flow {
-        width: root.width
-        visible: root.app && root.expanded
-        spacing: 6
-        Link { text: qsTr("Zapstore ↗"); destination: root.catalog.zapstore || "" }
-        Link { text: qsTr("Website ↗"); destination: root.catalog.website || "" }
-        Link { text: qsTr("Source ↗"); destination: root.catalog.repository || "" }
-        Text {
-            visible: !!text
-            height: 44
-            width: Math.min(implicitWidth, root.width)
-            verticalAlignment: Text.AlignVCenter
-            color: root.muted
-            font.pixelSize: root.unit * 0.8
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            text: root.catalog.license || ""
         }
     }
 }

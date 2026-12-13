@@ -7,6 +7,7 @@
         <file>AccountSettings.qml</file>
         <file>ActionTasks.qml</file>
         <file>Album.qml</file>
+        <file>AppLink.qml</file>
         <file>ArticleCover.qml</file>
         <file>ArticleSummary.qml</file>
         <file>AttestationCard.qml</file>
@@ -97,10 +98,12 @@
         <file>icons/eye.svg</file>
         <file>icons/feature-request.svg</file>
         <file>icons/fullscreen.svg</file>
+        <file>icons/github.svg</file>
         <file>icons/hashtag.svg</file>
         <file>icons/heart.svg</file>
         <file>icons/help.svg</file>
         <file>icons/highlight.svg</file>
+        <file>icons/home.svg</file>
         <file>icons/hourglass.svg</file>
         <file>icons/info.svg</file>
         <file>icons/inline-box.svg</file>

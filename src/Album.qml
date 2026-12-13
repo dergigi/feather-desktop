@@ -41,10 +41,10 @@ Popup {
     readonly property string current: pictures[index] || ""
     signal action(string command, var note)
     signal moved(int photoIndex)
-    function show(row, at) {
+    function show(row, at, images = row.photos) {
         gridKeys = []
         note = row
-        pictures = row.photos || []
+        pictures = images || []
         if (!pictures.length) return
         index = Math.max(0, Math.min(at, pictures.length - 1))
         zoom = 1
