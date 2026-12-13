@@ -70,11 +70,14 @@ Column {
     ListView {
         id: rows
         width: root.width
-        height: Math.min(count, 7) * root.rowHeight
+        readonly property int capacity: root.expanded
+            ? Math.max(1, Math.min(7, Math.floor((root.outerHeight - root.covered - rows.y - 160) / root.rowHeight)))
+            : root.preview
+        height: Math.min(count, capacity) * root.rowHeight
         clip: true
         model: root.expanded ? root.entries.length : Math.min(root.preview, root.entries.length)
         boundsBehavior: Flickable.StopAtBounds
-        interactive: count > 7
+        interactive: count > capacity
         activeFocusOnTab: true
         Keys.onReturnPressed: root.visit(root.entries[currentIndex])
         Keys.onEnterPressed: root.visit(root.entries[currentIndex])

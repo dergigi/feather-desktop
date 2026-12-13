@@ -13,6 +13,7 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ### Fixed
 
+- Short windows show fewer rows so the selected bookmark stays in view.
 - Open a bookmark list with `Shift+Enter` and scroll past the first 48 posts. Feather now looks up missing posts and articles as you go, using relay hints from the list.
 
 ## [0.104.0] - 2026-12-13
