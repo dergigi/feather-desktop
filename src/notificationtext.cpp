@@ -94,7 +94,9 @@ QString Embeds::notificationText(const Nostr::Event &event, bool collect) {
     if (!event.zap.isEmpty()) {
         key = event.zap.value("id").toString();
         if (key.isEmpty()) key = event.zap.value("address").toString();
-        const auto comment = event.zap.value("caption").toString();
+        // Notifications have no gallery. Keep the sender's image URLs here
+        // so an image-only comment never falls back to the referenced post.
+        const auto comment = event.zap.value("comment").toString();
         if (!comment.trimmed().isEmpty()) {
             Nostr::Event message;
             message.text = comment;
