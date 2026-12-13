@@ -97,7 +97,12 @@ Item {
             // Pending files follow the text in the order they'll be uploaded.
             return positions.get(tile.gif?.url || tile.upload?.url)?.[0] ?? field.length
         }
-        return tiles.sort((a, b) => offset(a) - offset(b))
+        // Qt can reorder equal sort keys. Pending files share an offset,
+        // as do multiple uploads that resolved to the same URL.
+        if (!positions.size) return tiles
+        return tiles.map((tile, index) => ({tile, index, at: offset(tile)}))
+            .sort((a, b) => a.at - b.at || a.index - b.index)
+            .map(entry => entry.tile)
     }
     onOrderedMediaChanged: {
         // Typing before a link changes its offsets. Keep the thumbnails and
@@ -483,7 +488,7 @@ Item {
     Shortcut {
         sequence: "Ctrl+M"
         enabled: self.visible && self.canWrite && self.media.length > 0 && !preview.visible && !gifPicker.visible
-        onActivated: self.inspect(Math.max(0, Math.min(preview.index, self.media.length - 1)))
+        onActivated: self.inspect(strip.activeFocus ? strip.currentIndex : Math.max(0, Math.min(preview.index, self.media.length - 1)))
     }
     Shortcut {
         sequence: "Ctrl+G"
@@ -514,6 +519,26 @@ Item {
         enabled: self.visible && (self.uploading || self.mining) && !self.cancelling
             && !preview.visible && !gifPicker.visible
         onActivated: self.cancelUpload()
+    }
+    component ActionButton: ToolButton {
+        id: action
+        property color fill: self.secondary
+        implicitWidth: self.actionSize
+        implicitHeight: implicitWidth
+        background: Rectangle {
+            radius: width / 2
+            color: action.fill
+            opacity: action.down ? 0.75 : 1
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: width / 2
+                color: "transparent"
+                border.width: 2
+                border.color: self.blue
+                visible: action.visualFocus
+            }
+        }
     }
     ColumnLayout {
         anchors.fill: parent
@@ -558,6 +583,23 @@ Item {
                         spacing: 8
                         orientation: ListView.Horizontal
                         model: self.media
+                        // Recycled delegates have no stable Tab order.
+                        // Enter the strip once and move in visual order.
+                        activeFocusOnTab: count > 0
+                        keyNavigationEnabled: activeFocus
+                        Accessible.role: Accessible.List
+                        Accessible.name: self.media[currentIndex]?.name || qsTr("Preview attachments")
+                        onActiveFocusChanged: if (activeFocus && count) {
+                            currentIndex = Math.max(0, Math.min(currentIndex, count - 1))
+                            positionViewAtIndex(currentIndex, ListView.Contain)
+                        }
+                        Keys.onPressed: event => {
+                            if (event.modifiers !== Qt.NoModifier || currentIndex < 0) return
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                                event.accepted = true
+                                if (!event.isAutoRepeat) self.inspect(currentIndex)
+                            }
+                        }
                         ScrollBar.horizontal: ScrollBar {}
                         WheelHandler {
                             enabled: strip.contentWidth + strip.rightMargin > strip.width
@@ -572,6 +614,10 @@ Item {
                             id: tile
                             required property var modelData
                             required property int index
+                            Accessible.name: modelData.name || ""
+                            Accessible.role: Accessible.ListItem
+                            Accessible.selected: strip.currentIndex === index
+                            Accessible.onPressAction: self.inspect(index)
                             height: strip.height
                             width: Math.min(tray.side, Math.max(0, strip.width - strip.spacing))
                             Rectangle {
@@ -646,12 +692,19 @@ Item {
                                 }
                                 ToolButton {
                                     anchors.fill: parent
+                                    focusPolicy: Qt.NoFocus
+                                    Accessible.selected: strip.activeFocus && strip.currentIndex === tile.index
                                     Accessible.name: qsTr("Preview %1").arg(tile.modelData.name)
                                     ToolTip.text: tile.modelData.linked ? tile.modelData.host + " · " + tile.modelData.name : tile.modelData.name
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 450
                                     onClicked: self.inspect(tile.index)
-                                    background: Item {}
+                                    background: Rectangle {
+                                        color: "transparent"
+                                        radius: frame.radius
+                                        border.width: strip.activeFocus && strip.currentIndex === tile.index ? 3 : 0
+                                        border.color: self.blue
+                                    }
                                 }
                                 // The upload succeeded but its link has no place
                                 // in the text, for example after a full draft.
@@ -662,6 +715,7 @@ Item {
                                     implicitWidth: 32
                                     visible: !self.picture && !tile.modelData.inText
                                         && !!tile.modelData.upload?.url?.startsWith("https://")
+                                    focusPolicy: Qt.NoFocus
                                     Accessible.name: qsTr("Copy uploaded link")
                                     ToolTip.text: Accessible.name
                                     ToolTip.visible: hovered
@@ -680,6 +734,7 @@ Item {
                                     implicitHeight: 28
                                     implicitWidth: 28
                                     visible: self.removable(tile.modelData)
+                                    focusPolicy: Qt.NoFocus
                                     Accessible.name: qsTr("Remove %1").arg(tile.modelData.name)
                                     icon.source: "icons/close.svg"
                                     icon.color: "white"
@@ -840,15 +895,12 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: width < 400 ? 8 : 12
-            ToolButton {
+            ActionButton {
                 visible: !self.picture && (!self.busy || self.uploadingDraft)
                 enabled: self.canWrite
                 Accessible.name: qsTr("Add a GIF")
                 ToolTip.text: Accessible.name + " (Ctrl+G)"
                 ToolTip.visible: hovered
-                implicitWidth: self.actionSize
-                implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: self.secondary }
                 contentItem: Label {
                     text: qsTr("GIF")
                     font.bold: true
@@ -870,16 +922,13 @@ Item {
                 elide: Text.ElideRight
                 text: self.picture && addPhoto.showStatus ? "" : self.uploadLabel
             }
-            ToolButton {
+            ActionButton {
                 visible: !self.busy && self.pendingFiles
                 enabled: self.canUpload
                 Accessible.name: qsTr("Upload now")
                 Accessible.description: qsTr("Files become public on Blossom when you upload or send.")
                 ToolTip.text: Accessible.name + " (Ctrl+U)\n" + Accessible.description
                 ToolTip.visible: hovered || visualFocus
-                implicitWidth: self.actionSize
-                implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: self.secondary }
                 icon.source: "icons/upload.svg"
                 icon.color: self.buttonInk
                 onClicked: {
@@ -887,20 +936,17 @@ Item {
                     self.uploadNow(self.attachments.filter(file => !file.upload))
                 }
             }
-            ToolButton {
+            ActionButton {
                 visible: !self.picture && (!self.busy || self.uploadingDraft)
                 enabled: self.canWrite
                 Accessible.name: backend.uploadOnPick ? qsTr("Upload publicly") : qsTr("Attach pictures or videos")
                 ToolTip.text: Accessible.name + " (Ctrl+O)"
                 ToolTip.visible: hovered
-                implicitWidth: self.actionSize
-                implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: self.secondary }
                 icon.source: "icons/photo.svg"
                 icon.color: self.buttonInk
                 onClicked: attachmentPicker.open(false, backend.uploadOnPick)
             }
-            ToolButton {
+            ActionButton {
                 id: cancelButton
                 visible: !self.picture && self.uploading
                 enabled: !self.cancelling
@@ -908,13 +954,6 @@ Item {
                 Accessible.description: self.status()
                 ToolTip.visible: hovered || visualFocus
                 ToolTip.text: qsTr("Cancel") + " (Esc)"
-                implicitWidth: self.actionSize
-                implicitHeight: implicitWidth
-                background: Rectangle {
-                    radius: width / 2
-                    color: self.secondary
-                    border.color: cancelButton.visualFocus ? self.blue : "transparent"
-                }
                 UploadRing {
                     anchors.centerIn: parent
                     percent: self.percent
@@ -922,7 +961,7 @@ Item {
                 }
                 onClicked: self.cancelUpload()
             }
-            ToolButton {
+            ActionButton {
                 enabled: self.canSend || (self.mining && !self.cancelling)
                 Accessible.name: self.mining ? qsTr("Cancel") : qsTr("Send")
                 ToolTip.text: self.mining ? qsTr("Cancel") + " (Esc)" : qsTr("Send (Ctrl+Enter)")
@@ -944,9 +983,7 @@ Item {
                 }
                 icon.source: self.busy && !self.uploading ? "" : "icons/send.svg"
                 icon.color: self.canSend ? (theme.light ? "#ffffff" : "#082f46") : Qt.alpha(self.ink, 0.38)
-                implicitWidth: self.actionSize
-                implicitHeight: implicitWidth
-                background: Rectangle { radius: width / 2; color: self.canSend ? self.blue : Qt.alpha(self.ink, 0.12) }
+                fill: self.canSend ? self.blue : Qt.alpha(self.ink, 0.12)
                 onClicked: self.mining ? self.cancelUpload() : self.submit()
             }
         }
