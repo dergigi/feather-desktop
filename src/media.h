@@ -5,12 +5,16 @@
 
 class MediaLoader;
 class MediaProvider : public QQuickAsyncImageProvider {
+    Q_OBJECT
 public:
     explicit MediaProvider(const QString &path);
     ~MediaProvider() override;
     QQuickImageResponse *requestImageResponse(const QString &id, const QSize &size) override;
     void session(QString key);
     static QString source(QString key, QString url);
+    void savePhoto(QString account, QString url);
+signals:
+    void photoSaved(QString path);
 private:
     MediaLoader *loader;
     QThread thread;

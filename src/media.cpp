@@ -13,10 +13,14 @@
 #include <QQueue>
 #include <QSaveFile>
 #include <QTimer>
+#include <QStandardPaths>
+#include <QTemporaryFile>
+#include <QUuid>
+#include <QDateTime>
 
 namespace {
 constexpr qint64 maxDownload = 8 * 1024 * 1024;
-constexpr qint64 maxDisk = 128 * 1024 * 1024;
+constexpr qint64 maxDisk = 256 * 1024 * 1024;
 
 class Request : public QQuickImageResponse {
 public:
@@ -38,12 +42,12 @@ public:
         }
         emit finished();
     }
-    bool decode(QByteArray data) {
+    bool decode(QByteArray data, QString *suffix = nullptr) {
         QBuffer buffer(&data);
         buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer);
         const auto format = reader.format();
-        if (format != "jpeg" && format != "png" && format != "webp" && format != "gif")
+        if (format != "jpeg" && format != "png" && format != "webp" && format != "gif" && format != "avif")
             return false;
         const QSize pixels = reader.size();
         if (!pixels.isValid() || qint64(pixels.width()) * pixels.height() > 24000000)
@@ -52,6 +56,7 @@ public:
         if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
             reader.setScaledSize(pixels.scaled(size, Qt::KeepAspectRatio));
         image = reader.read();
+        if (suffix) *suffix = format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
         return !image.isNull();
     }
 };
@@ -78,6 +83,36 @@ public:
         key = account;
     }
 
+    QString cachePath(const QUrl &url) const {
+        const auto hash = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
+        return directory + "/" + key + "/" + QString::fromLatin1(hash);
+    }
+
+    QString exportPhoto(const QString &account, const QUrl &url) {
+        if (account != key || !Nostr::isId(account) || !url.isValid() || url.scheme() != "https")
+            return {};
+        QFile cached(cachePath(url));
+        if (QFileInfo(cached).isSymLink() || !cached.open(QIODevice::ReadOnly) || cached.size() > maxDownload)
+            return {};
+        const auto bytes = cached.read(maxDownload + 1);
+        Request decoded;
+        decoded.size = QSize(256, 256);
+        QString suffix;
+        if (bytes.size() > maxDownload || !decoded.decode(bytes, &suffix)) return {};
+
+        const auto base = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+        const auto folder = base + "/Feather";
+        if (base.isEmpty() || !QDir().mkpath(folder)) return {};
+        const auto target = folder + "/Feather-" + QUuid::createUuid().toString(QUuid::Id128).left(12) + "." + suffix;
+        // Export the exact bytes that passed validation, without re-encoding
+        // or overwriting another image in the user's Pictures directory.
+        QTemporaryFile output(folder + "/.feather-XXXXXX");
+        if (!output.open() || output.write(bytes) != bytes.size() || !output.flush() || !output.rename(target))
+            return {};
+        output.setAutoRemove(false);
+        return target;
+    }
+
     void pump() {
         while (active.size() + lookups.size() < 4 && !queue.isEmpty()) {
             auto *request = queue.dequeue();
@@ -87,10 +122,11 @@ public:
                 request->finish();
                 continue;
             }
-            const auto hash = QCryptographicHash::hash(url.toEncoded(), QCryptographicHash::Sha256).toHex();
-            request->file = directory + "/" + key + "/" + QString::fromLatin1(hash);
+            request->file = cachePath(url);
             QFile file(request->file);
-            if (file.open(QIODevice::ReadOnly) && file.size() <= maxDownload && request->decode(file.readAll())) {
+            if (!QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
+                && file.size() <= maxDownload && request->decode(file.readAll())) {
+                file.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
                 request->finish();
                 continue;
             }
@@ -179,6 +215,13 @@ QString MediaProvider::source(QString key, QString url) {
 
 void MediaProvider::session(QString key) {
     QMetaObject::invokeMethod(loader, [this, key] { loader->session(key); });
+}
+
+void MediaProvider::savePhoto(QString account, QString url) {
+    QMetaObject::invokeMethod(loader, [this, account, url] {
+        const auto path = loader->exportPhoto(account, QUrl::fromEncoded(url.toUtf8()));
+        QMetaObject::invokeMethod(this, [this, path] { emit photoSaved(path); });
+    });
 }
 
 QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, const QSize &size) {
