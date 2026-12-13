@@ -364,7 +364,7 @@ Press `3` for notifications. These rows always show relative time, even if you u
 
 Press `Ctrl+F` to search up to 1,000 recent notifications on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification.
 
-Press `Ctrl+3` for public bookmarks or `Ctrl+4` for people lists. Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
+Press `Ctrl+3` for public bookmarks or `Ctrl+4` for [people lists](docs/people.png). Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.
 
 Feather reads up to 5,000 public entries per tab. Your local saves are under `4`.
 
@@ -444,7 +444,9 @@ Feather checks NIP-05 addresses on visible profile headers, search results, ment
 
 [Search](docs/profile-search.png) is the first tab on the main feed. Press `/` to go straight there. From a thread or profile, the same key opens a search dialog. `Ctrl+F` also works, except in Notifications, where it searches your alerts.
 
-Type a name and pause for a moment. Feather sends the name to Vertex and checks the signature on each profile it gets back. The author supplies the display name and NIP-05 address. Use the arrow keys to choose a person and press `Enter` to open their profile. If you started on the Search tab, press `Esc` to return to the results with that person selected.
+Type or paste a name and pause for a moment. Feather sends the name to Vertex and checks the signature on each profile it gets back. The author supplies the display name and NIP-05 address. Use the arrow keys to choose a person and press `Enter` to open their profile. If you started on the Search tab, press `Esc` to return to the results with that person selected.
+
+Press `Alt+I` to inspect the selected person’s NIP-05 address in Search, the People tab or an open list.
 
 Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles.
 
@@ -509,7 +511,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `Shift+I` | Inspect the profile’s NIP-05 address |
-| `Alt+I` | Inspect the selected search result, mention suggestion or person in an open list |
+| `Alt+I` | Inspect an identity in Search, People, a list or mention suggestions |
 | `Shift+W` / `Shift+Z` | Open profile website / copy Lightning address |
 | `O` | Open the attested note or the first quote |
 | `Shift+O` | Choose a quoted post |

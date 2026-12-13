@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-13
+
+### Added
+
+- Press `Alt+I` in the People tab to inspect a NIP-05 address. Search results and public people lists now show the same profile row.
+- Choose **Retry** if Vertex can’t complete a profile search.
+
+### Fixed
+
+- Pasting a name into an empty search field starts a search after a short pause. Previously, you sometimes had to press Enter.
+- Search checks the whole hashtag before opening it. Emoji such as `#👩🏽‍💻` work, and a reference like `#[0]` stays in the field.
+- In narrow windows, the account button no longer covers the first person’s follow indicator.
+
 ## [0.102.0] - 2026-12-13
 
 ### Added
@@ -1078,7 +1091,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.102.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.103.0...HEAD
+[0.103.0]: https://github.com/dergigi/feather-desktop/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/dergigi/feather-desktop/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/dergigi/feather-desktop/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/dergigi/feather-desktop/compare/v0.99.0...v0.100.0
