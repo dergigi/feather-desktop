@@ -25,7 +25,6 @@
 #include "blocktime.h"
 #include "emojiindex.h"
 #include "media.h"
-#include "mentions.h"
 #include "mpris.h"
 #include "accountbridge.h"
 #include "walletqr.h"
@@ -84,7 +83,7 @@ int main(int argc, char *argv[]) {
     }
     QGuiApplication app(qtArgc, qtArgv);
     app.setApplicationName("feather-desktop");
-    app.setApplicationVersion("0.98.0");
+    app.setApplicationVersion("0.99.0");
 
     // Matches the window to feather-desktop.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -119,7 +118,6 @@ int main(int argc, char *argv[]) {
     Backend backend;
     BlockTime blockTime;
     EmojiIndex emojiIndex;
-    Mentions draftMentions;
     const auto foreground = [&blockTime](Qt::ApplicationState state) {
         blockTime.setActive(state == Qt::ApplicationActive);
     };
@@ -144,7 +142,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("imageMedia", qobject_cast<MediaProvider *>(engine.imageProvider("media")));
     engine.rootContext()->setContextProperty("blockTime", &blockTime);
     engine.rootContext()->setContextProperty("emojiIndex", &emojiIndex);
-    engine.rootContext()->setContextProperty("draftMentions", &draftMentions);
+    engine.rootContext()->setContextProperty("draftMentions", backend.draftMentions());
     MediaStorage mediaStorage(engine, streamCache);
     engine.rootContext()->setContextProperty("mediaStorage", &mediaStorage);
     engine.rootContext()->setContextProperty("displayIdle", &displayIdle);

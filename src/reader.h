@@ -62,7 +62,7 @@ signals:
     void queued(QString id, bool saved);
     void reportResult(quint64 session, QString actor, QString status, QString id, QString diagnostic);
     void snapshot(int generation, QVariantList items, QVariantMap profile, bool online, bool cacheError,
-                  QSet<QString> hidden);
+                  QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
 
 private:
     struct Audience {

@@ -26,7 +26,7 @@ ColumnLayout {
             || editor.selectionStart !== editor.selectionEnd) return ""
         const before = editor.text.slice(0, editor.cursorPosition)
         const token = before.match(/(?:^|\s)@([^\s@]{2,100})$/u)
-        if (!token || /[.:/\\?#&=%~]|(?:nsec|ncryptsec|npub|note|nevent|nprofile|naddr|nrelay|lnurl)1|xprv|tprv|lnbc|[a-z0-9_-]{32}|^https?$|^wss?$/i.test(token[1])) return ""
+        if (!token || draftMentions.atLabel(editor.textDocument, editor.cursorPosition - token[1].length) || /[.:/\\?#&=%~]|(?:nsec|ncryptsec|npub|note|nevent|nprofile|naddr|nrelay|lnurl)1|xprv|tprv|lnbc|[a-z0-9_-]{32}|^https?$|^wss?$/i.test(token[1])) return ""
         return token[1]
     }
     readonly property bool current: !!query && query === requested

@@ -165,6 +165,7 @@ void Backend::logout() {
     argument.clear();
     rows.clear();
     metadata.clear();
+    mentions.setProfiles({});
     hiddenLinks.clear();
     allowSensitive = connected = failed = false;
     endResetModel();
@@ -415,7 +416,7 @@ void Backend::copyRelay(QString relay) {
 }
 
 void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
-                    QSet<QString> hidden) {
+                    QSet<QString> hidden, QHash<QString, QJsonObject> profiles) {
     if (serial != generation || account.isEmpty())
         return;
     // Preserve playback and unfinished poll selections when only row contents change.
@@ -433,6 +434,7 @@ void Backend::apply(int serial, QVariantList items, QVariantMap profile, bool on
     if (reset || gapChanged) emit beforeUpdate();
     displayedGeneration = serial;
     metadata = profile;
+    mentions.setProfiles(std::move(profiles));
     hiddenLinks = std::move(hidden);
     connected = online;
     failed = error;

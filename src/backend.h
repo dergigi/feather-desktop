@@ -1,5 +1,6 @@
 #pragma once
 #include "reader.h"
+#include "mentions.h"
 #include "profilesearch.h"
 #include "media.h"
 #include <QPointer>
@@ -27,6 +28,7 @@ public:
     Backend(QString path, QList<QUrl> urls);
     ~Backend() override;
     Blossom::Directory *blossomDirectory() const { return reader->blossomDirectory(); }
+    Mentions *draftMentions() { return &mentions; }
     ProfileSearch *profileSearch() { return &search; }
     void setupMedia(QQmlEngine &engine, const QString &path = {});
     Q_INVOKABLE QString imageSource(QString url) const { return MediaProvider::source(account, url); }
@@ -125,7 +127,8 @@ private:
     void startExport(QStringList urls, ExportMode mode);
     void exportedPhoto(const QString &path);
     void apply(int serial, QVariantList items, QVariantMap profile, bool online, bool error,
-               QSet<QString> hidden);
+               QSet<QString> hidden, QHash<QString, QJsonObject> profiles);
+    Mentions mentions;
     QSet<QString> hiddenLinks;
     QString page = "home", argument, account;
     QVariantList rows;

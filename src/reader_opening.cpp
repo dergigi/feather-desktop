@@ -153,6 +153,6 @@ QHash<qsizetype, Nostr::Event> Reader::initialHome(const QJsonArray &events, con
     header["words"] = scope.words.values();
     header["hashtags"] = scope.hashtags.values();
     header["deliveryUnavailable"] = !delivery->available() && !qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT");
-    emit snapshot(generation, items, header, false, false, hidden);
+    emit snapshot(generation, items, header, false, false, hidden, profiles);
     return checked;
 }

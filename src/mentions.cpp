@@ -22,24 +22,36 @@ void write(QTextCursor &cursor, const QString &reference, const QString &name, Q
     format.setForeground(color);
     cursor.insertText(name, format);
 }
+
+// Qt extends the preceding character format when typing at a label's
+// right edge. Keep punctuation and whitespace outside the pointer. Editing
+// the name itself turns it back into plain text.
+int labelLength(const QTextFragment &part) {
+    const auto name = part.charFormat().stringProperty(labelKey);
+    const auto text = part.text();
+    if (name.isEmpty() || !text.startsWith(name)) return 0;
+    if (text.size() > name.size()) {
+        const auto next = text.at(name.size());
+        if (next.isLetterOrNumber() || next == '_') return 0;
+    }
+    return name.size();
 }
 
-// Keep identity on the exact text run, not in a name-to-key map. Two accounts
-// can have the same display name, and a user can edit either one independently.
-QVariantMap Mentions::snapshot(QQuickTextDocument *field) const {
-    if (!field || !field->textDocument()) return {};
-    auto *document = field->textDocument();
-    auto text = document->toPlainText();
+// Only a selection containing an entire label gets the original pointer.
+// Partial selections are ordinary text, just as they appear in the editor.
+QVariantMap serialize(QTextDocument *document, int start, int end) {
+    auto text = document->toPlainText().mid(start, end - start);
     QVariantList spans;
-    int offset = 0;
-    for (auto block = document->begin(); block.isValid(); block = block.next()) {
+    int offset = -start;
+    for (auto block = document->findBlock(start); block.isValid() && block.position() < end; block = block.next()) {
         for (auto it = block.begin(); !it.atEnd(); ++it) {
             const auto part = it.fragment();
+            if (part.position() < start || part.position() >= end) continue;
             const auto format = part.charFormat();
             if (!format.hasProperty(referenceKey)) continue;
             const auto name = format.stringProperty(labelKey);
             const auto reference = format.stringProperty(referenceKey);
-            if (part.text() != name || name.isEmpty()) continue;
+            if (!labelLength(part) || part.position() + name.size() > end) continue;
             const int position = part.position() + offset;
             text.replace(position, name.size(), reference);
             spans.append(QVariantMap{{"position", position}, {"name", name.mid(1)}, {"reference", reference}});
@@ -48,27 +60,107 @@ QVariantMap Mentions::snapshot(QQuickTextDocument *field) const {
     }
     return {{"text", text}, {"mentions", spans}};
 }
+}
+
+QVariantMap Mentions::snapshot(QQuickTextDocument *field) const {
+    if (!field || !field->textDocument()) return {};
+    auto *document = field->textDocument();
+    return serialize(document, 0, document->characterCount() - 1);
+}
+
+bool Mentions::atLabel(QQuickTextDocument *field, int position) const {
+    auto *document = field ? field->textDocument() : nullptr;
+    if (!document || position <= 0 || position >= document->characterCount()) return false;
+    QTextCursor cursor(document);
+    cursor.setPosition(position);
+    return cursor.charFormat().hasProperty(referenceKey);
+}
+
+QString Mentions::selection(QQuickTextDocument *field, int start, int end) const {
+    auto *document = field ? field->textDocument() : nullptr;
+    if (!document || start < 0 || start >= end || end >= document->characterCount()) return {};
+    return serialize(document, start, end).value("text").toString();
+}
+
+void Mentions::formatPointers(QTextDocument *document, QColor color, const QVariantList &saved, bool restore) const {
+    const auto text = document->toPlainText();
+    if (text.size() > 8000) return;
+    QTextCursor cursor(document);
+    bool editing = false;
+    auto begin = [&] {
+        if (editing) return;
+        if (restore) cursor.beginEditBlock();
+        else cursor.joinPreviousEditBlock();
+        editing = true;
+    };
+    int remaining = 32;
+    if (!restore) {
+        QList<QPair<int, int>> plain;
+        for (auto block = document->begin(); block.isValid(); block = block.next()) {
+            for (auto it = block.begin(); !it.atEnd(); ++it) {
+                const auto part = it.fragment();
+                if (!part.charFormat().hasProperty(referenceKey)) continue;
+                const int kept = labelLength(part);
+                if (kept) --remaining;
+                if (kept < part.length()) plain.append({part.position() + kept, part.position() + part.length()});
+            }
+        }
+        for (const auto &[start, end] : std::as_const(plain)) {
+            begin();
+            cursor.setPosition(start);
+            cursor.setPosition(end, QTextCursor::KeepAnchor);
+            cursor.setCharFormat(QTextCharFormat{});
+        }
+    }
+    // Keep web addresses intact, including profile pointers in query strings.
+    static const QRegularExpression tokens(
+        R"((?:https?://|blossom:)[^\s<>"']+|\b(?:nostr:)?(?:npub|nprofile)1[a-z0-9]{6,2048}\b)",
+        QRegularExpression::CaseInsensitiveOption);
+    QHash<int, QVariantMap> labels;
+    for (const auto &item : saved) {
+        const auto span = item.toMap();
+        labels.insert(span.value("position", -1).toInt(), span);
+    }
+    struct Replacement { int position; QString reference, name; };
+    QList<Replacement> edits;
+    for (auto it = tokens.globalMatch(text); it.hasNext() && edits.size() < remaining;) {
+        const auto match = it.next();
+        const auto reference = match.captured();
+        if (!reference.startsWith('n', Qt::CaseInsensitive)) continue;
+        const auto ref = Nostr::decode(reference);
+        if (!ref.profile || !Nostr::isId(ref.key)) continue;
+        const int position = match.capturedStart();
+        cursor.setPosition(position + 1);
+        if (cursor.charFormat().hasProperty(referenceKey)) continue;
+        const auto span = labels.value(position);
+        QString name;
+        if (span.value("reference") == reference) name = label(span.value("name").toString());
+        if (name.isEmpty()) {
+            const auto profile = profiles.value(ref.key);
+            name = label(profile.value("display_name").toString());
+            if (name.isEmpty()) name = label(profile.value("name").toString());
+            if (name.isEmpty()) name = label(ref.key.left(8) + "…" + ref.key.right(4));
+        }
+        edits.append({position, reference, name});
+    }
+    for (auto it = edits.crbegin(); it != edits.crend(); ++it) {
+        begin();
+        cursor.setPosition(it->position);
+        cursor.setPosition(it->position + it->reference.size(), QTextCursor::KeepAnchor);
+        write(cursor, it->reference, it->name, color);
+    }
+    if (editing) cursor.endEditBlock();
+}
+
+void Mentions::compact(QQuickTextDocument *field, QColor color) const {
+    if (!field || !field->textDocument() || field->textDocument()->isRedoAvailable()) return;
+    formatPointers(field->textDocument(), color, {}, false);
+}
 
 void Mentions::restore(QQuickTextDocument *field, QVariantMap draft, QColor color) const {
     if (!field || !field->textDocument()) return;
     auto *document = field->textDocument();
-    const auto text = document->toPlainText();
-    const auto spans = draft.value("mentions").toList();
-    QTextCursor cursor(document);
-    int end = text.size();
-    for (auto it = spans.crbegin(); it != spans.crend(); ++it) {
-        const auto span = it->toMap();
-        const int position = span.value("position", -1).toInt();
-        const auto reference = span.value("reference").toString();
-        const auto name = label(span.value("name").toString());
-        if (position < 0 || name.isEmpty() || position > end - reference.size()
-            || !reference.startsWith("nostr:npub1") || text.mid(position, reference.size()) != reference
-            || !Nostr::decode(reference).profile) continue;
-        cursor.setPosition(position);
-        cursor.setPosition(position + reference.size(), QTextCursor::KeepAnchor);
-        write(cursor, reference, name, color);
-        end = position;
-    }
+    formatPointers(document, color, draft.value("mentions").toList(), true);
     document->clearUndoRedoStacks();
 }
 

@@ -579,13 +579,28 @@ Item {
                             // A second compose shortcut must leave the current draft and caret alone.
                             if (event.key === Qt.Key_N && (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)))
                                 event.accepted = true
-                            else if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
+                            else if (selectionStart !== selectionEnd && self.draft.mentions?.length
+                                     && (event.matches(StandardKey.Copy) || (self.canWrite && event.matches(StandardKey.Cut)))) {
+                                const selected = draftMentions.selection(textDocument, selectionStart, selectionEnd)
+                                if (selected) {
+                                    backend.copySelection(selected)
+                                    if (event.matches(StandardKey.Cut)) remove(selectionStart, selectionEnd)
+                                    event.accepted = true
+                                }
+                            } else if (self.editable && event.matches(StandardKey.Paste) && incomingMedia.pasteFiles())
                                 event.accepted = true
                             else mentions.handle(event)
                         }
+                        function displayMentions() {
+                            if (self.ready && !inputMethodComposing && !self.sensitive && self.text.length <= 8000)
+                                draftMentions.compact(textDocument, self.blue)
+                        }
+                        onInputMethodComposingChanged: if (!inputMethodComposing) Qt.callLater(displayMentions)
                         onTextChanged: {
                             if (!self.ready) return
+                            const hadMentions = self.draft.mentions?.length
                             self.draft = draftMentions.snapshot(textDocument)
+                            if (hadMentions || /(?:npub|nprofile)1/i.test(text)) Qt.callLater(displayMentions)
                             self.syncAttachments()
                             self.pruneGifs()
                             mentions.edited()

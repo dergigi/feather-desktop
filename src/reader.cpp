@@ -2094,7 +2094,7 @@ void Reader::update() {
     // resolved version of a replaceable post, without exposing them to QML.
     for (auto it = versions.cbegin(); it != versions.cend(); ++it)
         if (hidden.contains(it.value())) hidden.insert(it.key());
-    emit snapshot(generation, items, header, online, cacheError(), hidden);
+    emit snapshot(generation, items, header, online, cacheError(), hidden, profiles);
 }
 
 void Reader::focusIndex(int index) {
