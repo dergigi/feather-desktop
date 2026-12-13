@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-13
+
+### Changed
+
+- Feather can play and save clips up to 512 MiB. The previous limit was 256 MiB.
+- The fullscreen player shows progress while it prepares a video for saving, copying or opening in another app. Press `Shift+S` to cancel and keep watching.
+- If temporary video storage fills up, Feather tells you how to save the file directly to your Videos folder.
+
 ## [0.88.0] - 2026-12-13
 
 ### Added
@@ -946,7 +954,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.89.0...HEAD
+[0.89.0]: https://github.com/dergigi/feather-desktop/compare/v0.88.0...v0.89.0
 [0.88.0]: https://github.com/dergigi/feather-desktop/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/dergigi/feather-desktop/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/dergigi/feather-desktop/compare/v0.85.0...v0.86.0

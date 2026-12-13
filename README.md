@@ -274,7 +274,9 @@ Fullscreen and unmuted videos stay available in Linux media controls when you sw
 
 On Linux, press `Alt+O` in fullscreen to open a temporary copy in another player or editor. Wait for the download to finish first. Live streams have no file to open.
 
-Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save, copy or open a video in another app. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder. Stay in fullscreen until the copy finishes.
+Press `Ctrl+C` in fullscreen to copy a video file for pasting into another app. Feather keeps temporary copies for a day and removes expired files the next time you save, copy or open a video in another app. They can use up to 512 MiB or your media budget, whichever is smaller. Press `S` to keep a permanent copy in your Videos folder, even when temporary storage is full.
+
+If the video is still downloading, Feather waits for it to finish before copying the file. The top of the player shows progress. Press `Shift+S` or click **Cancel** to stop the copy and keep watching. Leaving fullscreen also cancels a pending copy.
 
 ## Voice notes, links and podcasts
 
@@ -466,6 +468,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 | `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |
 | `C` / `X` in fullscreen | Cycle subtitles or playback speed |
 | `S` / `Ctrl+C` / `Y` in fullscreen | Save video / copy video file / copy URL |
+| `Shift+S` in fullscreen video | Cancel the pending save or copy |
 | `Alt+1…9` / `Alt+Enter` / `Alt+V` | Pick options / vote / see voters |
 | `P` / `M` | Open the author's profile / photo |
 | `Shift+I` | Inspect the profile’s NIP-05 address |
@@ -514,7 +517,7 @@ Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two sear
 
 ## What still needs work
 
-Clips are limited to 256 MiB each. Seeking beyond the downloaded part can take a while. HLS playback supports MPEG-TS and fragmented MP4 with segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
+Clips are limited to 512 MiB each. Seeking beyond the downloaded part can take a while. HLS playback supports MPEG-TS and fragmented MP4 with segments up to 32 MiB. Separate soundtracks can use MPEG-TS, fragmented MP4 or packed AAC. SAMPLE-AES and DRM streams are unsupported. Note search covers the local cache. The bookmark key saves locally. Some podcast shares lack a public audio file or enough information to identify the episode. The screenshots use fictional accounts.
 
 [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
 
