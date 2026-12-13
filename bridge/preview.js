@@ -6,7 +6,7 @@ import { Parser } from 'htmlparser2'
 
 const fountainLookup = 'https://api.fountain.fm/v1/search/lookup'
 const maxBytes = 1024 * 1024
-const media = /^(image|audio|video)\/[a-z0-9.+_-]{1,100}$/
+const media = /^(?:(?:image|audio|video)\/[a-z0-9.+_-]{1,100}|application\/(?:x-mpegurl|vnd\.apple\.mpegurl))$/
 const html = type => !type || type === 'text/html' || type === 'application/xhtml+xml'
 const invalid = () => Error('Preview unavailable')
 

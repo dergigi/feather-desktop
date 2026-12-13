@@ -32,6 +32,7 @@ Item {
     readonly property string host: destination.split("/")[2] || ""
     readonly property string imageUrl: secure(metadata.image)
     readonly property string type: (metadata.mediaType || "").toLowerCase()
+    readonly property bool playlist: type === "application/x-mpegurl" || type === "application/vnd.apple.mpegurl"
     readonly property string identifier: reference.id || ""
     readonly property bool resolved: !!(metadata.title || metadata.description || imageUrl || metadata.site)
     implicitHeight: content.height
@@ -51,7 +52,7 @@ Item {
         id: content
         width: card.width
         sourceComponent: card.audioUrl ? episode
-            : card.destination && card.type.startsWith("video/") && card.type !== "video/youtube" ? video
+            : card.destination && (card.playlist || (card.type.startsWith("video/") && card.type !== "video/youtube")) ? video
             : card.destination && card.type.startsWith("image/") ? photo
             : card.destination && card.resolved ? web
             : card.identifier ? fallback : null
@@ -357,6 +358,7 @@ Item {
             Clip {
                 id: movie
                 width: parent.width
+                hls: card.playlist
                 sourceUrl: card.destination
                 noteId: card.noteId
                 controller: card.controller
@@ -369,8 +371,9 @@ Item {
     Component {
         id: photo
         Item {
-            implicitHeight: image.failed ? 48 : image.ready
-                ? Math.min(width * 2, width * image.implicitHeight / image.implicitWidth) : width * 9 / 16
+            readonly property real ratio: image.ready ? image.implicitWidth / image.implicitHeight
+                : imageMedia.aspect(card.destination)
+            implicitHeight: image.failed ? 48 : Math.min(width * 2, width / ratio)
             Artwork {
                 id: image
                 anchors.fill: parent

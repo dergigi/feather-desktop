@@ -391,6 +391,8 @@ Column {
                             if (!view || id !== view.token) return
                             view.token = 0
                             view.retryAt = Object.keys(result).length ? Infinity : Date.now() + 300000
+                            if (body.previews && result.mediaType && result.source && view.reference.url && !view.reference.id)
+                                backend.rememberMedia(view.reference.url, result.source, result.mediaType)
                             segment.metadata = result
                         }
                     }

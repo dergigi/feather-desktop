@@ -12,7 +12,10 @@ Item {
     required property bool suspended
     required property string identity
     required property bool linkPreviews
-    onLinkPreviewsChanged: if (viewport) warm()
+    onLinkPreviewsChanged: {
+        if (!linkPreviews) backend.forgetMedia()
+        if (viewport) warm()
+    }
     signal openSource(string id)
     signal speedChanged(string message)
     readonly property var speeds: [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]

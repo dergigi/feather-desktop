@@ -4,6 +4,7 @@
 #include "content.h"
 #include "issues.h"
 #include "linklayout.h"
+#include "mediastorage.h"
 #include <QClipboard>
 #include <QTextBlock>
 #include <QNetworkInformation>
@@ -463,9 +464,21 @@ void Backend::copySelection(QString text) const {
 
 void Backend::setupMedia(QQmlEngine &engine, const QString &path) {
     media = new MediaProvider(path.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/images" : path, blossomDirectory());
+    connect(media->disk(), &MediaDisk::cleared, this, &Backend::forgetMedia);
     connect(media, &MediaProvider::previewReady, this, &Backend::previewReady);
     connect(media, &MediaProvider::photoSaved, this, &Backend::photoSaved);
     engine.addImageProvider("media", media);
+}
+
+void Backend::rememberMedia(QString url, QString source, QString mime) {
+    if (!loggedIn() || displayedGeneration != generation) return;
+    QMetaObject::invokeMethod(reader, [worker = reader, owner = account, url, source, mime] {
+        worker->detected(owner, url, source, mime);
+    });
+}
+
+void Backend::forgetMedia() {
+    QMetaObject::invokeMethod(reader, &Reader::forgetMedia);
 }
 
 int Backend::watchPreview(QVariantMap ref) {

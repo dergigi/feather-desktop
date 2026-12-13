@@ -56,6 +56,8 @@ public:
     Q_INVOKABLE void visit(QString view, QString target = {});
     Q_INVOKABLE void focusIndex(int index);
     Q_INVOKABLE void inspectNote(QString id);
+    Q_INVOKABLE void rememberMedia(QString url, QString source, QString mime);
+    Q_INVOKABLE void forgetMedia();
     Q_INVOKABLE int watchPreview(QVariantMap reference);
     Q_INVOKABLE void cancelPreview(int token);
     Q_INVOKABLE void savePhoto(const QString &url);
