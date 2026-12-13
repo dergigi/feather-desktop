@@ -1,0 +1,34 @@
+// Portal request lifecycle adapted from Omacut (MIT, copyright David Heinemeier Hansson).
+#pragma once
+#include "filepicker.h"
+#include <QThread>
+#include <QUrl>
+
+class QDBusPendingCallWatcher;
+
+class AttachmentPicker final : public FilePicker {
+    Q_OBJECT
+public:
+    explicit AttachmentPicker(QObject *parent = nullptr);
+    ~AttachmentPicker() override;
+
+    Q_INVOKABLE void open(bool imagesOnly) override;
+    Q_INVOKABLE void cancel() override;
+    Q_INVOKABLE void load(const QString &account, const QString &target);
+    Q_INVOKABLE void save(const QString &account, const QString &target, const QVariantMap &draft);
+    Q_INVOKABLE QVariantList files(const QList<QUrl> &urls) const;
+signals:
+    void restored(const QString &account, const QString &target, const QVariantMap &draft);
+    void storageError(const QString &message);
+private slots:
+    void handleResponse(uint response, const QVariantMap &results);
+private:
+    bool connectToRequestPath(const QString &path);
+    void clearPending();
+    void closePendingRequest();
+    QString m_pendingPath;
+    int m_pendingGeneration = 0;
+    QDBusPendingCallWatcher *m_pendingWatcher = nullptr;
+    QObject *storage = nullptr;
+    QThread thread;
+};
