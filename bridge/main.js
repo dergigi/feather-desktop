@@ -1,3 +1,4 @@
+import { Actions } from './actions.js'
 import { createInterface } from 'node:readline'
 import { pairingRelays, signerRoutes } from './relays.js'
 import { vote, verifyOpen, voteRelays } from './polls.js'
@@ -61,6 +62,8 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
 }
 
 let plan, account, wallet, pool, pairing, upload, editing, working = false
+let actions = new Actions(), changingSession = false
+const waitForZaps = 'Wait for pending zaps to finish.'
 
 // One active list operation. Carry verified versions across consecutive edits
 // until the reader thread catches up. Never keep decrypted tags here.
@@ -103,7 +106,7 @@ async function changeEntry({ owner, ticket, value }) {
     reply(result)
   } catch (error) {
     if (listJob === controller)
-      reply({ error: error.publicMessage || 'Could not confirm the change. Check your signer and relays.' })
+      reply({ error: error?.publicMessage || 'Could not confirm the change. Check your signer and relays.' })
   } finally {
     if (listJob === controller) cancelList()
   }
@@ -117,6 +120,9 @@ function reset() {
   plan = null
   pairing?.abort()
   pairing = null
+  actions.close()
+  actions = new Actions()
+  account?.signer.close()
   pool?.destroy()
   pool = null
   account = null
@@ -133,7 +139,8 @@ async function rememberInterests(event, tags) {
   return true
 }
 
-async function handle({ action, durable = false, value, row, outbox, remember, choices, attachments = [], picture = false, proofOfWork = true }) {
+async function handle(request) {
+  const { action, value, row, outbox, remember } = request
   if (action === 'resume') {
     const controller = pairing = new AbortController()
     try {
@@ -239,58 +246,109 @@ async function handle({ action, durable = false, value, row, outbox, remember, c
     wallet = next
     return output({ wallet: !!wallet, history: history(account, wallet) })
   }
-  const preferred = signerRoutes(outbox || [])
-  let routes = preferred.length ? preferred : defaults
   if (action === 'details') {
     return output({ details: await details(pool, wallet), history: history(account, wallet) })
   }
   if (action === 'checkPayment') {
-    const confirmed = await checkPayment(pool, account, wallet, value)
+    const confirmed = await checkPayment(pool, account, wallet, value, id => actions.hasZap(id))
     return output({ checked: confirmed, history: history(account, wallet) })
   }
   if (action === 'reviewZap') {
     plan = null
     if (!wallet) throw Error()
+    if (actions.hasZap(row.id)) return output({ error: waitForZaps })
+    const preferred = signerRoutes(outbox || [])
+    const routes = preferred.length ? preferred : defaults
     plan = await reviewZap(pool, account, wallet, row, value, routes)
     const { token, recipients, completed, due } = plan
     return output({ review: { token, recipients, completed, due } })
   }
+  // Legacy clients wait for a single response in their foreground sheet.
   if (action === 'zap') {
-    if (!wallet || !plan || plan.token !== value || row.id !== plan.row.id) throw Error()
-    const approved = plan
-    plan = null
+    if (actions.paying) return output({ error: waitForZaps })
+    const approved = takeReview(request)
     await sendZap(pool, account, wallet, approved)
     return output({ sent: 'Zap confirmed · ' + approved.sats + ' sats', history: history(account, wallet) })
   }
+  if (action === 'compose' || action === 'reply') upload = new AbortController()
+  output(await publish(request, account, pool, upload?.signal))
+}
+
+function takeReview({ row, value }) {
+  if (!wallet || !plan || plan.token !== value || row.id !== plan.row.id || actions.hasZap(row.id))
+    throw Error('Review required')
+  const approved = plan
+  plan = null
+  return approved
+}
+
+async function publish(request, account, pool, signal) {
+  const { action, durable = false, value, row, outbox, choices, attachments = [], picture = false, proofOfWork = true } = request
+  const preferred = signerRoutes(outbox || [])
+  let routes = preferred.length ? preferred : defaults
+  const composing = action === 'compose' || action === 'reply'
   let template
-  if (action === 'compose' || action === 'reply') {
-    upload = new AbortController()
+  if (composing) {
     template = await compose({ pool, account, action, row, value, outbox: routes,
-      attachments, picture, output, signal: upload.signal })
+      attachments, picture, output, signal })
   } else if (action === 'vote') {
     template = vote(row, choices)
     routes = signerRoutes(voteRelays(row, routes))
   } else {
     template = note(action, row, value, account.pubkey, routes[0])
   }
-  upload?.signal.throwIfAborted()
+  signal?.throwIfAborted()
   if (proofOfWork && [1, 7, 20, 1111].includes(template.kind)) {
-    if (upload) output({ progress: { stage: 'mining' } })
-    template = await mine(template, account.pubkey, upload?.signal)
-    upload?.signal.throwIfAborted()
-    if (upload) output({ progress: { stage: 'signing' } })
+    if (composing) output({ progress: { stage: 'mining' } })
+    template = await mine(template, account.pubkey, signal)
+    signal?.throwIfAborted()
+    if (composing) output({ progress: { stage: 'signing' } })
   }
-  const event = await approve(account, template)
-  upload?.signal.throwIfAborted()
+  const event = await approve(account, template, signal)
+  signal?.throwIfAborted()
   // Only a desktop build that owns the durable journal may take over
   // publication. Older running clients still use the synchronous path.
   if (durable === true && ['compose', 'reply', 'react', 'repost', 'undoReaction', 'undoRepost'].includes(action))
-    return output({ delivery: event })
+    return { delivery: event }
   if (action === 'vote') verifyOpen(row)
   await Promise.any(pool.publish(routes, event, { maxWait: 10000 }))
   const sent = { react: value, vote: 'Voted', repost: 'Reposted', undoRepost: 'Repost removed',
     undoReaction: 'Reaction removed' }
-  output({ sent: sent[action] || 'Published', event })
+  return { sent: sent[action] || 'Published', event }
+}
+
+// Results are addressed to the originating action, never whichever editor
+// is visible now. A reviewed zap is consumed once, before entering the queue.
+function submitAction(request) {
+  const { ticket, owner, action, row } = request
+  const send = data => output({ actionResult: { ticket, owner, ...data } })
+  if (!account || changingSession || owner !== account.pubkey || !ticket || !hex.test(row?.id))
+    return send({ error: 'Account changed. Review the action again.' })
+  const session = account, connection = pool, paymentWallet = wallet
+  const zap = action === 'zap'
+  let approved
+  if (zap) {
+    try { approved = takeReview(request) }
+    catch { return send({ error: 'Review the zap again.' }) }
+  }
+  const accepted = actions.submit(action, row.id, async signal => {
+    try {
+      if (zap) {
+        await sendZap(connection, session, paymentWallet, approved)
+        if (!signal.aborted) send({ sent: 'Zap confirmed · ' + approved.sats + ' sats', history: history(session, paymentWallet) })
+      } else {
+        const result = await publish(request, session, connection, signal)
+        if (!signal.aborted) send(result)
+      }
+    } catch (error) {
+      if (signal.aborted) return
+      send({ error: error?.publicMessage || (zap ? 'Could not confirm the zap. Check your wallet.'
+          : action === 'vote' ? 'Vote unconfirmed. Check the poll and your signer.'
+          : 'Could not confirm the action. Check your signer.'),
+        history: zap ? history(session, paymentWallet) : undefined })
+    }
+  })
+  if (!accepted) send(zap ? { error: waitForZaps } : { full: true })
 }
 
 // Only sign the reviewed NIP-56 account report. Qt stores the verified
@@ -325,7 +383,7 @@ async function signIssue(request) {
   const tags = [['a', repository, relay], ['p', maintainer], ['subject', title],
     ['t', type === 'feature' ? 'enhancement' : 'bug'], ['client', 'Feather Desktop']]
   if (type === 'crash') tags.push(['t', 'crash'])
-  const event = await approve(session, { kind: 1621, created_at: created, tags, content })
+  const event = await approve(session, { kind: 1621, created_at: created, tags, content }, request.controller.signal)
   if (pendingApproval === request && session === account) output({ issue: { ticket, event } })
 }
 
@@ -333,7 +391,7 @@ async function signDeletion(request) {
   const { ticket, owner, original, created } = request
   const session = account
   if (!ticket || !session || session.pubkey !== owner) throw Error('Invalid session')
-  const event = await approve(session, postDeletion(original, owner, created))
+  const event = await approve(session, postDeletion(original, owner, created), request.controller.signal)
   if (pendingApproval === request && session === account) output({ deletion: { ticket, event } })
 }
 
@@ -341,6 +399,7 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
+  if (request.background === true) return submitAction(request)
   if (request.action === 'settings' || request.action === 'localSettings') return updateSettings(request)
   if (request.action === 'cancel') {
     if (!account) reset()
@@ -355,6 +414,7 @@ input.on('line', async line => {
   }
   if (request.action === 'cancelIssue' || request.action === 'cancelDeletion') {
     if (pendingApproval && pendingApproval.ticket === request.ticket) {
+      pendingApproval.controller.abort()
       pendingApproval = null
       working = false
     }
@@ -364,6 +424,7 @@ input.on('line', async line => {
     const type = request.action === 'signIssue' ? 'issue' : 'deletion'
     const { ticket } = request
     if (working) return output({ [type]: { ticket, error: 'Signer busy. Try again.' } })
+    request.controller = new AbortController()
     pendingApproval = request
     working = true
     try {
@@ -391,6 +452,9 @@ input.on('line', async line => {
     return
   }
   if (working) return
+  const changing = ['logout', 'wallet', 'remove', 'login', 'resume', 'qr'].includes(request.action)
+  if (changing && actions.paying) return output({ error: waitForZaps })
+  changingSession = changing
   working = true
   try { await handle(request) }
   catch (err) {
@@ -405,5 +469,5 @@ input.on('line', async line => {
       : 'Could not confirm publication. Check your signer and connection.')
     output({ error, history: wallet && ['zap','reviewZap','checkPayment'].includes(request.action)
       ? history(account, wallet) : undefined })
-  } finally { upload = null; working = false }
+  } finally { upload = null; working = false; changingSession = false }
 })
