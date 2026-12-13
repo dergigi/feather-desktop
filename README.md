@@ -206,7 +206,7 @@ Press `R` to reply. Above the editor, you’ll see the author and a line from th
 
 Select a passage and press `R` to [quote it in a reply](docs/reply.png). If you select words inside an embedded note, you’ll reply to the person who wrote them. Press `Shift+Q` to quote the whole post in a new note instead.
 
-Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. On a picture, press `D` to switch backgrounds or `Shift+↑` and `Shift+↓` to adjust brightness. Local GIFs and animated WebP files can play before you upload them.
+Press `Ctrl+M` to preview your attachments, even during an upload. Use `←` and `→` to move between them. On a picture, press `D` to switch backgrounds or `Shift+↑` and `Shift+↓` to adjust brightness. Local GIFs, animated PNGs and animated WebP files can play before you upload them.
 
 Press `Space` to play or pause video, `U` to mute, or `Shift+←` and `Shift+→` to skip five seconds. Videos pause when you switch windows. Press `Esc` to return to the draft.
 
@@ -533,6 +533,8 @@ Press `Alt+I` to inspect the selected person’s NIP-05 address in Search, the P
 Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles. Paste a muted account’s `npub` or `nprofile` to open its profile. Its posts stay hidden until you unmute it.
 
 ## Keys
+
+Press `?` to open the [shortcut guide](docs/shortcuts.png). Type an action or key to filter the list. Try `settings`, `gallery save` or `Z`. Press `Esc` to clear your search or close the guide. With the search empty, use `Ctrl+Tab` and `Ctrl+Shift+Tab` to move between topics.
 
 | Key | Action |
 | --- | --- |

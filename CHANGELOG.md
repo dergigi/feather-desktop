@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-13
+
+### Changed
+
+- Press `?` to find shortcuts by action or key. Each row shows one action and its keys. Use the sidebar or `Ctrl+Tab` to jump between topics.
+
+### Added
+
+- Feather recognizes `.apng` files shared from other apps and linked in notes. Animated PNGs play in drafts, feeds and the gallery within the same limits as GIFs.
+
 ## [0.147.0] - 2026-12-13
 
 ### Added
@@ -1667,7 +1677,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.147.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.148.0...HEAD
+[0.148.0]: https://github.com/dergigi/feather-desktop/compare/v0.147.0...v0.148.0
 [0.147.0]: https://github.com/dergigi/feather-desktop/compare/v0.146.0...v0.147.0
 [0.146.0]: https://github.com/dergigi/feather-desktop/compare/v0.145.0...v0.146.0
 [0.145.0]: https://github.com/dergigi/feather-desktop/compare/v0.144.0...v0.145.0
