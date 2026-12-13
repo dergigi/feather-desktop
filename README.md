@@ -186,6 +186,8 @@ In the gallery, press `A` to read the author’s image description if they wrote
 
 Press `Space` for gallery controls. Double-click to zoom in at the pointer, then drag or use `H J K L` to pan. Press `0` to fit the picture again. At normal size, drag sideways to change photos or vertically to dim the viewer. `D` cycles through black, white and gray backgrounds.
 
+If a photo fails to load, Feather tries again after one second and once more four seconds later. Click the missing photo to open the gallery and press `R` to retry.
+
 Feather downloads photos up to 50 MiB. It can display JPEGs up to 64 megapixels when the decoder can scale them as it reads. Other formats have a 24-megapixel limit.
 
 Press `S` to save the original to **Pictures/Feather**. `Shift+S` asks before saving the whole gallery. In Photos, this includes pictures from other posts. Feather fetches missing files one at a time. Press `Shift+S` again or close the gallery to stop. Files already saved stay in Pictures.

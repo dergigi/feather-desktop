@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-13
+
+### Added
+
+- Feather retries missing feed images twice while you’re reading. Retries pause when you switch away or the system reports that you’re offline.
+
+### Fixed
+
+- Clicking a missing photo opens Feather’s gallery, where you can press `R` to try again. The browser stays closed.
+
 ## [0.144.0] - 2026-12-13
 
 ### Changed
@@ -1641,7 +1651,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.144.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.145.0...HEAD
+[0.145.0]: https://github.com/dergigi/feather-desktop/compare/v0.144.0...v0.145.0
 [0.144.0]: https://github.com/dergigi/feather-desktop/compare/v0.143.0...v0.144.0
 [0.143.0]: https://github.com/dergigi/feather-desktop/compare/v0.142.1...v0.143.0
 [0.142.1]: https://github.com/dergigi/feather-desktop/compare/v0.142.0...v0.142.1
