@@ -368,6 +368,8 @@ Press `3` for notifications. These rows always show relative time, even if you u
 
 Press `Ctrl+F` to [search up to 1,000 recent notifications](docs/notification-search.png) on this device. Try a name, NIP-05 address, public key or phrase from a note. Search also finds names and excerpts from quoted posts in the preview. `Esc` leaves the results in place so you can move through them with `J` and `K`. Press `Enter` to open the conversation or `P` to see who sent the notification. Switch feeds and press `3` to return to the same result.
 
+If a zap or nutzap points to an article by address, Feather keeps the latest signed revision it has seen in the notification cache. You can search the article text and open it offline with `Enter` while that copy is available.
+
 For a zap without a post, `Enter` opens the sender’s profile if they’re identified. Anonymous profile zaps stay in Notifications. When the original post is missing, Feather can use the relay hint on a reaction or repost to look it up. Opening a reaction to an unsupported kind sends the public note ID to njump.to in your browser.
 
 Press `Ctrl+3` for public bookmarks or `Ctrl+4` for [people lists](docs/people.png). Both shortcuts work from the feed and on a profile. Move with `J` and `K`. Press `Enter` to open the post or profile, or `Shift+Enter` to open the list it came from.

@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-13
+
+### Added
+
+- Zap and nutzap notifications can reopen an article offline after it leaves the timeline cache. Search also finds words in the saved article body.
+
+### Fixed
+
+- When a muted word hides a newer article revision, Notifications no longer shows an older preview in its place.
+
 ## [0.108.0] - 2026-12-13
 
 ### Added
@@ -1142,7 +1152,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.109.0...HEAD
+[0.109.0]: https://github.com/dergigi/feather-desktop/compare/v0.108.0...v0.109.0
 [0.108.0]: https://github.com/dergigi/feather-desktop/compare/v0.107.0...v0.108.0
 [0.107.0]: https://github.com/dergigi/feather-desktop/compare/v0.106.0...v0.107.0
 [0.106.0]: https://github.com/dergigi/feather-desktop/compare/v0.105.0...v0.106.0
