@@ -5,7 +5,8 @@ version=$(node -p "require('./bridge/package.json').version")
 tag="v$version"
 [[ "$(git describe --exact-match --tags HEAD)" == "$tag" ]]
 notes=$(mktemp)
-awk -v v="[$version]" '/^## / { keep=($2==v); next } keep {print}' CHANGELOG.md >"$notes"
+awk -v v="[$version]" '/^## / { keep=($2==v); next } keep {print}' CHANGELOG.md |
+  sed "s|](docs/|](https://github.com/dergigi/feather-desktop/blob/$tag/docs/|g" >"$notes"
 grep -q '^### ' "$notes"
 printf '\n[Installation instructions](https://github.com/dergigi/feather-desktop/blob/%s/docs/guide/install.md)\n' "$tag" >>"$notes"
 cd dist
