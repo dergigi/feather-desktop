@@ -284,7 +284,7 @@ After you approve a post, Feather saves the signed event on this computer before
 
 Feather sends notes, photo posts and replies to the first 12 usable write relays in your signed NIP-65 list. If you have none, Feather uses up to four fallback relays. Replies can also go to two of the author’s read relays. The first confirmation clears the hourglass. Other relays still have the rest of the 15-second window to accept the post. Feather retries if none confirm.
 
-The queue also handles replies, reactions, reposts and their signed undos. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
+Reactions, reposts and their undos use the same queue and write relays. When a relay accepts a repost, Feather also offers it the verified original. Replies and reactions in ngit issue threads also go to the two project relays. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
 
 Press `Ctrl+,` and choose **Delivery after quit** for this account on this computer.
 
@@ -300,7 +300,7 @@ The feed and photo viewer show your reaction or undo while your signer responds.
 
 Right-click a post for its actions. You can also use the Menu key.
 
-To request deletion of your own post, hold `Delete` for 800 ms. You can also right-click your name and hold the red trash icon. Release early to cancel. Feather asks your signer for approval and hides the post once a relay confirms the request. If delivery fails, hold again to resend the same signed request. Other people may still have copies.
+To request deletion of your own post, hold `Delete` for 800 ms. You can also right-click your name and hold the red trash icon. Release early to cancel. Feather asks your signer for approval and hides the post once a relay confirms the request. It keeps sending the request to your other write relays and to relays where it saw the post, up to 16 destinations in all. App and issue threads can also have their own relays. If delivery fails, hold again to resend the same signed request. Other people may still have copies.
 
 Custom emoji come from the tags on each note. If an image fails to load, its shortcode stays in the text. GIFs play in the feed and gallery while you’re looking at them. Large GIFs or a busy screen can leave some images still.
 

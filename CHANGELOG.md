@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.161.1] - 2026-12-14
+
+### Fixed
+
+- Reactions, reposts, undos and post deletion requests now continue to the remaining write relays after the first confirmation.
+- Feather sends the verified original to each relay that accepts a repost.
+- Replies and reactions inside ngit issue threads now reach the project relays, even several replies deep.
+
 ## [0.161.0] - 2026-12-13
 
 ### Fixed
@@ -1834,7 +1842,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...HEAD
+[0.161.1]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...v0.160.0
 [0.159.2]: https://github.com/dergigi/feather-desktop/compare/v0.159.1...v0.159.2
