@@ -1,5 +1,6 @@
 #include "reader.h"
 #include "content.h"
+#include "issues.h"
 #include "threadgraph.h"
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -62,7 +63,7 @@ bool Reader::matchesWord(const Nostr::Event &event, const QSet<QString> &words) 
     return match;
 }
 
-QString Reader::projectThread(Column &pane, QStringList &members, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
+QString Reader::projectThread(Column &pane, QStringList &members, QStringList &branchAuthors, const ActivityStore::Events &view, const QHash<QString, QString> &versions, const QHash<QString, QString> &parents,
                               const QSet<QString> &hidden, const QSet<QString> &deleted, const QSet<QString> &muted, const QSet<QString> &words,
                               QList<Nostr::Event> &visible, QHash<QString, QVariantMap> &attributes,
                               RelayFilters::Filters &filters, QHash<QUrl, QSet<QString>> &special) {
@@ -204,5 +205,29 @@ QString Reader::projectThread(Column &pane, QStringList &members, const Activity
             children.append(QJsonObject{{"kinds", QJsonArray{1111, 1244}}, {key, QJsonArray{address}}, {"limit", 160}});
     }
     if (!children.isEmpty()) filters.insert("children", children);
+
+    // Only actual thread rows belong in this subscription. The ordinary
+    // deletion watch can include quotes, receipts and unrelated profile links.
+    QStringList known, addresses;
+    for (const auto &event : std::as_const(visible)) {
+        if (event.author.isEmpty()) continue; // gaps and concealed rows
+        known.append(event.id);
+        if (!event.address.isEmpty()) addresses.append(event.address);
+        if (branchAuthors.size() < 4 && projection.discover.contains(event.id)
+            && !branchAuthors.contains(event.author)) branchAuthors.append(event.author);
+    }
+    if (!known.isEmpty()) {
+        known.sort();
+        QJsonArray requests{QJsonObject{{"kinds", QJsonArray{5}}, {"#e", QJsonArray::fromStringList(known)}, {"limit", 256}}};
+        if (!addresses.isEmpty()) {
+            addresses.removeDuplicates();
+            addresses.sort();
+            requests.append(QJsonObject{{"kinds", QJsonArray{5}}, {"#a", QJsonArray::fromStringList(addresses)}, {"limit", 256}});
+        }
+        filters.insert("thread-deletions", requests);
+    }
+    if (scope.kind == 1621 || (scope.kind == 1111 && scope.rootKind == "1621")) {
+        for (const auto &url : Issues::grasp()) special[url].insert("children");
+    }
     return selected;
 }

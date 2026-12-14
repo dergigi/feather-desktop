@@ -1391,7 +1391,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                       Engagement::populate(card, post, engagementContext, engagement.value(post.id), {}, false, false, people);
                   }, highlights, cacheError()};
     if (mode == "thread") {
-        threadId = projectThread(pane, threadMembers[target], view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
+        authors.clear();
+        threadId = projectThread(pane, threadMembers[target], authors, view, versions, parents, hidden, deleted, muted, words, visible, threadRows, filters, special);
     } else if (mode == "lookup") {
         // Vertex owns the profile results. Retain the account and discovered
         // tabs here without subscribing to another timeline or routing a name.

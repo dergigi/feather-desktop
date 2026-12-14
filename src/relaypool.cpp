@@ -39,7 +39,7 @@ void RelayPool::include(Routes &combined, const Routes &routes, int column) {
             const auto &name = it.key();
             // The column owns its refresh, EOSE and history boundary.
             // Reuse identical account, metadata and exact event lookups.
-            if (isFeed(name) || name.startsWith("older") || name == "address" || name == "deletions") {
+            if (isFeed(name) || name.startsWith("older") || name == "address" || name == "deletions" || name == "thread-deletions") {
                 dest.insert(name + suffix, it.value());
             } else if (!dest.contains(name)) {
                 dest.insert(name, it.value());
@@ -274,7 +274,7 @@ void RelayPool::refreshFeed(int column, const QString &thread, const QList<QUrl>
         if (!belongsTo(key, column)) return false;
         const auto name = logicalName(key);
         return isFeed(name) || (!thread.isEmpty() &&
-            (name == thread || name == "address" || name == "deletions"));
+            (name == thread || name == "address" || name == "deletions" || name == "thread-deletions"));
     };
     for (auto it = requests.begin(); it != requests.end(); ++it) {
         const auto previous = it.value();

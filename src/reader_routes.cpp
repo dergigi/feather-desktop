@@ -48,6 +48,7 @@ void Reader::route(Column &pane, RelayPool::Routes &combined,
     // just the public requests for their own writers or the selected thread.
     auto sample = following.values();
     sample.sort();
+    if (mode == "thread") sample = authors + sample;
     if (!threadAuthor.isEmpty()) sample.prepend(threadAuthor);
     if (!profile.isEmpty()) sample.prepend(profile);
     sample.removeAll(account);
@@ -119,8 +120,9 @@ void Reader::route(Column &pane, RelayPool::Routes &combined,
 
     for (auto it = plan.authors.cbegin(); it != plan.authors.cend(); ++it) {
         const auto &url = it.key();
-        auto requests = RelayFilters::scoped(filters, it.value(), plan.replies.contains(url));
-        if (mode == "thread" && filters.contains(target) && it.value().contains(threadAuthor))
+        const bool threadWriter = mode == "thread" && it.value().contains(threadAuthor);
+        auto requests = RelayFilters::scoped(filters, it.value(), plan.replies.contains(url) || threadWriter);
+        if (threadWriter && filters.contains(target))
             requests.insert(target, filters.value(target));
         if (base.contains(url)) {
             requests.insert(shared);
@@ -155,6 +157,32 @@ void Reader::route(Column &pane, RelayPool::Routes &combined,
             requests.append(QJsonObject{{"kinds", QJsonArray{5}}, {"#a", addresses}, {"limit", 128}});
         routes[url].insert("deletions", requests);
         --remaining;
+    }
+    if (mode == "thread" && filters.contains("children")) {
+        // Use spare slots for the branch authors' inboxes and outboxes.
+        // Never send the account or another column's requests to a branch relay.
+        QSet<QUrl> occupied(combined.keyBegin(), combined.keyEnd());
+        for (auto it = routes.cbegin(); it != routes.cend(); ++it) occupied.insert(it.key());
+        int added = 0;
+        for (const auto &author : authors) {
+            const auto list = lists.value(author);
+            const auto candidates = list.read + list.write;
+            for (const auto &url : candidates) {
+                if (unavailable.contains(url)) continue;
+                if (!occupied.contains(url)) {
+                    if (added >= 3 || occupied.size() >= 12) continue;
+                    if (url != list.read.value(0) && url != list.write.value(0)) continue;
+                    occupied.insert(url);
+                    ++added;
+                }
+                routes[url].insert("children", filters.value("children"));
+            }
+        }
+        if (filters.contains("thread-deletions")) {
+            for (auto &requests : routes)
+                if (requests.contains("children"))
+                    requests.insert("thread-deletions", filters.value("thread-deletions"));
+        }
     }
     // Distinguish late EOSEs from the previous page when the reader moves on.
     if (pane.until) {
