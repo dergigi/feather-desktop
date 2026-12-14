@@ -1,12 +1,17 @@
 #include "hlsmux.h"
+#include "runtimepaths.h"
 #include "streamformat.h"
 #ifdef Q_OS_UNIX
 #include <sys/socket.h>
 #include <fcntl.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#include <QUuid>
 #endif
 
 namespace Hls {
+static constexpr qsizetype maxPending = 40 * 1024 * 1024;
+
 Mux::Mux(bool streaming, int trim) : live(streaming), skipAudioMs(trim) {
     watchdog.setSingleShot(true);
     watchdog.setInterval(90000);
@@ -38,15 +43,32 @@ void Mux::throttle(bool paused) {
 void Mux::stop() {
     stopped = true;
     watchdog.stop();
-    sound.abort();
+#ifdef Q_OS_WIN
+    audioPipe.close();
+#endif
+    if (sound) sound->abort();
     if (process.state() != QProcess::NotRunning) process.kill();
 }
 
 bool Mux::start() {
+    QString audioSource;
+    QString audioProtocol = "pipe";
 #ifdef Q_OS_UNIX
     int pair[2];
+#ifdef SOCK_CLOEXEC
     if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) != 0) return false;
-    if (!sound.setSocketDescriptor(pair[0])) {
+#else
+    // Darwin accepts only the socket type here. Keep both ends out of
+    // other children, just as on systems with atomic SOCK_CLOEXEC.
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, pair) != 0) return false;
+    if (::fcntl(pair[0], F_SETFD, FD_CLOEXEC) < 0 || ::fcntl(pair[1], F_SETFD, FD_CLOEXEC) < 0) {
+        ::close(pair[0]);
+        ::close(pair[1]);
+        return false;
+    }
+#endif
+    sound = new QLocalSocket(this);
+    if (!sound->setSocketDescriptor(pair[0])) {
         ::close(pair[0]);
         ::close(pair[1]);
         return false;
@@ -55,14 +77,34 @@ bool Mux::start() {
     process.setChildProcessModifier([fd] {
         if (::fcntl(fd, F_SETFD, 0) < 0) ::_exit(1);
     });
+    audioSource = "pipe:" + QString::number(fd);
+#elif defined(Q_OS_WIN)
+    // FFmpeg opens the second input after probing stdin. Queue audio
+    // until it connects so the media worker can keep feeding video.
+    audioPipe.setSocketOptions(QLocalServer::UserAccessOption);
+    if (!audioPipe.listen("feather-audio-" + QUuid::createUuid().toString(QUuid::Id128))) return false;
+    audioProtocol = "file";
+    audioSource = "file:" + audioPipe.fullServerName();
+    connect(&audioPipe, &QLocalServer::newConnection, this, [this] {
+        if (stopped || sound) return;
+        sound = audioPipe.nextPendingConnection();
+        audioPipe.close();
+        if (!sound || sound->write(pending[1]) < 0) return emit finished(false);
+        pending[1].clear();
+        if (closed[1]) finish(true);
+    });
+#else
+    return false;
+#endif
     QStringList args{"-nostdin", "-v", "error", "-xerror"};
     // Packed AAC has no container clock. For timestamped tracks preserve
     // their relative start offsets, including those in live playlists.
     if (format[1] != "aac") args << "-copyts";
     for (int i = 0; i < 2; ++i) {
-        args << "-protocol_whitelist" << "pipe" << "-f" << format[i]
+        if (i && audioProtocol == "file") args << "-seekable" << "0";
+        args << "-protocol_whitelist" << (i ? audioProtocol : QStringLiteral("pipe")) << "-f" << format[i]
              << "-analyzeduration" << "500000" << "-probesize" << "262144"
-             << "-i" << (i ? "pipe:" + QString::number(fd) : QStringLiteral("pipe:0"));
+             << "-i" << (i ? audioSource : QStringLiteral("pipe:0"));
     }
     if (skipAudioMs > 0) {
         // Audio and video playlists can cut segments at different times.
@@ -75,18 +117,18 @@ bool Mux::start() {
     args << "-map" << "0:v:0" << "-map" << "1:a:0" << "-c" << "copy"
          << "-mpegts_start_pid" << "256" << "-muxdelay" << "0" << "-flush_packets" << "1" << "-f" << "mpegts" << "pipe:1";
     process.setStandardErrorFile(QProcess::nullDevice());
-    process.start("ffmpeg", args);
+    process.start(RuntimePaths::executable("ffmpeg"), args);
+#ifdef Q_OS_UNIX
     ::close(fd);
+#endif
     running = true;
     return !stopped;
-#else
-    return false;
-#endif
 }
 
 bool Mux::push(bool audio, const QByteArray &data, bool last) {
     if (stopped || closed[audio]) return false;
-    if (!running) {
+    if (!running || (audio && !sound)) {
+        if (pending[audio].size() + data.size() > maxPending) return false;
         if (format[audio].isEmpty()) {
             const auto type = StreamFormat::extension(data);
             if (type == "ts") format[audio] = "mpegts";
@@ -95,18 +137,21 @@ bool Mux::push(bool audio, const QByteArray &data, bool last) {
             else return false;
         }
         pending[audio].append(data);
-        if (format[!audio].isEmpty()) {
+        if (running || format[!audio].isEmpty()) {
             closed[audio] = last;
             return true;
         }
         if (!start()) return false;
-        if (process.write(pending[0]) < 0 || sound.write(pending[1]) < 0) return false;
+        if (process.write(pending[0]) < 0) return false;
         pending[0].clear();
-        pending[1].clear();
+        if (sound) {
+            if (sound->write(pending[1]) < 0) return false;
+            pending[1].clear();
+        }
         if (closed[!audio]) finish(!audio);
     } else {
-        QIODevice &input = audio ? static_cast<QIODevice &>(sound) : process;
-        if (input.bytesToWrite() + data.size() > 40 * 1024 * 1024 || input.write(data) < 0)
+        QIODevice &input = audio ? static_cast<QIODevice &>(*sound) : process;
+        if (input.bytesToWrite() + data.size() > maxPending || input.write(data) < 0)
             return false;
     }
     if (!produced) watchdog.start();
@@ -117,8 +162,8 @@ bool Mux::push(bool audio, const QByteArray &data, bool last) {
 void Mux::finish(bool audio) {
     closed[audio] = true;
     if (!running) return;
-    if (audio) sound.disconnectFromServer();
-    else process.closeWriteChannel();
+    if (!audio) process.closeWriteChannel();
+    else if (sound) sound->disconnectFromServer();
 }
 
 void Mux::drain(bool final) {

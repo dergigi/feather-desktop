@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QLocalSocket>
+#ifdef Q_OS_WIN
+#include <QLocalServer>
+#endif
 #include <QProcess>
 #include <QTimer>
 
@@ -26,7 +29,10 @@ private:
     const bool live;
     const int skipAudioMs;
     QProcess process;
-    QLocalSocket sound;
+#ifdef Q_OS_WIN
+    QLocalServer audioPipe;
+#endif
+    QLocalSocket *sound = nullptr;
     QTimer watchdog;
     QByteArray pending[2], buffer;
     QString format[2];
