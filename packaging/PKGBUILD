@@ -1,0 +1,16 @@
+# The release job stages an installation under ./usr before running makepkg.
+pkgname=feather-desktop
+pkgver=$(node -p "require('./usr/share/feather-desktop/bridge/package.json').version")
+pkgrel=1
+pkgdesc='Keyboard-driven Nostr client for the desktop'
+arch=('x86_64')
+url='https://github.com/dergigi/feather-desktop'
+license=('MIT')
+depends=(openssl glib2 icu wayland qt6-base qt6-declarative qt6-websockets qt6-svg
+         qt6-multimedia qt6-multimedia-ffmpeg qt6-imageformats ffmpeg libavif libheif
+         imagemagick zxing-cpp md4c libsecp256k1 'nodejs>=24' libsecret)
+optdepends=('python: offline translation' 'uv: install the offline translator')
+
+package() {
+    cp -a "$startdir/usr" "$pkgdir/"
+}

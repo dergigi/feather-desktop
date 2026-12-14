@@ -67,3 +67,38 @@ jobs:
           name: windows
           path: dist/*
           if-no-files-found: error
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          pacman -S --noconfirm --needed base-devel cmake openssl glib2 wayland wayland-protocols \
+            qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg qt6-imageformats \
+            ffmpeg libavif libheif imagemagick zxing-cpp md4c qt6-websockets libsecp256k1 nodejs npm libsecret
+          npm ci --prefix bridge --ignore-scripts
+      - name: Build and verify Arch package
+        run: |
+          bin/build
+          stage=$(mktemp -d)
+          DESTDIR="$stage" cmake --install build --prefix /usr
+          cp packaging/PKGBUILD "$stage/"
+          useradd -m builder
+          chown -R builder:builder "$stage"
+          runuser -u builder -- env -C "$stage" makepkg --noconfirm
+          mkdir dist
+          cp "$stage"/*.pkg.tar.zst dist/
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/arch.png" /usr/bin/feather-desktop
+          test -s arch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch
+          path: dist/*
+          if-no-files-found: error
