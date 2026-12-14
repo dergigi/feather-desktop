@@ -32,22 +32,27 @@ while queue:
         if name.startswith("@rpath/"):
             relative = name.removeprefix("@rpath/")
         elif name.startswith(str(brew) + "/"):
-            relative = Path(name).name
+            relative = (name.split("/lib/")[-1] if ".framework/" in name else Path(name).name)
         else:
             raise RuntimeError(f"Unknown dependency of {binary}: {name}")
         target = libs / relative
         if target == binary or (target.exists() and target.samefile(binary)):
             continue
         if not target.is_file():
-            if "/" in relative:
-                raise RuntimeError(f"Missing framework for {binary}: {name}")
             candidates = [Path(name), *(root / relative for root in roots)]
             source = next((p for p in candidates if p.is_file()), None)
             if not source:
                 raise RuntimeError(f"Missing library for {binary}: {name}")
-            shutil.copyfile(source, target)
-            target.chmod(0o755)
-            queue.append(target)
+            if ".framework/" in relative:
+                bundle = Path(relative).parts[0]
+                root = next(r for r in roots if (r / relative).is_file())
+                shutil.copytree(root / bundle, libs / bundle, symlinks=True,
+                                ignore=shutil.ignore_patterns("Headers", "Modules", "*.prl", "*.dSYM"))
+                queue.extend(p for p in (libs / bundle).rglob("*") if macho(p))
+            else:
+                shutil.copyfile(source, target)
+                target.chmod(0o755)
+                queue.append(target)
         edits.extend(["-change", name, "@loader_path/" + os.path.relpath(target, binary.parent)])
     if edits:
         binary.chmod(0o755)
