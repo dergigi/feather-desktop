@@ -2,7 +2,7 @@
 
 [Feather](https://github.com/dergigi/feather) for the keyboard. Read Nostr in a single column or widen the window to see more feeds side by side. Open a thread in one column and keep your place in the others.
 
-[Install on Omarchy or Arch Linux](docs/guide/install.md) · [Keyboard shortcuts](docs/guide/keys.md) · [User guide](docs/guide/README.md)
+[Download Feather](https://github.com/dergigi/feather-desktop/releases/latest) · [Install](docs/guide/install.md) · [Keyboard shortcuts](docs/guide/keys.md) · [User guide](docs/guide/README.md)
 
 ![Notifications, an open thread and Photos side by side in Feather Desktop](docs/columns.png)
 

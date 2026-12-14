@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.166.0] - 2026-12-14
+
+### Added
+
+- Download Feather for Omarchy and Arch Linux (x86_64), macOS (Apple Silicon) or Windows (x86_64). Each release includes SHA-256 checksums.
+- macOS and Windows use the system file picker for attachments. Signer and wallet connections last until you quit.
+
+The Windows build is unsigned. The macOS build has an ad hoc signature and hasn’t been notarized.
+
 ### Changed
 
 - The README now covers the basics. The [user guide](docs/guide/README.md) has the setup instructions and a [shortcut reference](docs/guide/keys.md) grouped by task.
@@ -1900,7 +1909,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.165.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.166.0...HEAD
+[0.166.0]: https://github.com/dergigi/feather-desktop/compare/v0.165.1...v0.166.0
 [0.165.1]: https://github.com/dergigi/feather-desktop/compare/v0.165.0...v0.165.1
 [0.165.0]: https://github.com/dergigi/feather-desktop/compare/v0.164.0...v0.165.0
 [0.164.0]: https://github.com/dergigi/feather-desktop/compare/v0.163.0...v0.164.0

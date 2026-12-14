@@ -1,5 +1,27 @@
 # Installation and sign-in
 
+[Download Feather from GitHub Releases](https://github.com/dergigi/feather-desktop/releases/latest). Choose the file for your computer. Each release includes SHA-256 checksums in `SHA256SUMS`.
+
+## Omarchy and Arch Linux
+
+Download the x86_64 package. In the folder where you saved it, run the following command with the version you downloaded.
+
+```sh
+sudo pacman -U ./feather-desktop-0.166.0-1-x86_64.pkg.tar.zst
+```
+
+Open **Feather** from the app launcher. If you also have a copy in `~/.local/bin`, run `/usr/bin/feather-desktop` to open the pacman version directly.
+
+## macOS
+
+On an Apple Silicon Mac, unzip `Feather-macos-arm64.zip` and drag **Feather** to Applications. This build has an ad hoc signature. Apple hasn’t notarized it, so macOS may block it on first launch.
+
+## Windows
+
+On a 64-bit Intel or AMD PC, extract the entire `Feather-windows-x86_64.zip` archive. Open `bin/feather-desktop.exe`. Keep the `bin` and `share` folders together. Windows may warn you about the unsigned app.
+
+Both zip files include Node.js and the media tools. On macOS and Windows, you’ll need to reconnect your signer and wallet when you restart Feather. Desktop keyring storage, the system media controls and the app chooser are Linux features.
+
 ## Build on Omarchy or Arch Linux
 
 You’ll need Git and Node.js 24 or newer. Run these commands in a terminal.
