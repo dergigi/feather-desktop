@@ -111,3 +111,21 @@ jobs:
           name: arch
           path: dist/*
           if-no-files-found: error
+  draft:
+    if: github.ref_type == 'tag' && inputs.platform == 'all'
+    needs: [macos, windows, arch]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Prepare release with checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/release.sh
