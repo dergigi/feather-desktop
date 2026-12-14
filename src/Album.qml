@@ -104,6 +104,8 @@ Popup {
     function contrast() { shade = (shade + 1) % 3; reveal() }
     signal copied()
     signal openFile(bool asShare)
+    onCurrentChanged: backend.cancelPhotoLink()
+    onAboutToHide: backend.cancelPhotoLink()
     onClosed: {
         backend.stopAlbumSave()
         more.dismiss()

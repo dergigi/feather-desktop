@@ -133,6 +133,8 @@ public:
     Q_INVOKABLE void savePhotos(QStringList urls);
     Q_INVOKABLE void copyPhoto(QString url);
     Q_INVOKABLE void openPhoto(QString url);
+    Q_INVOKABLE void resolvePhoto(QString url);
+    Q_INVOKABLE void cancelPhotoLink();
     Q_INVOKABLE void enqueue(QVariantMap event, QVariantMap context);
     bool rebroadcasting() const { return sendingNote; }
     Q_INVOKABLE void rebroadcast();
@@ -167,13 +169,14 @@ signals:
     void changed();
     void previewReady(int token, QVariantMap metadata);
     void photoSaved(QString path);
+    void photoResolved(QString source, QUrl destination);
     void photosSaved(int saved, int total);
     void photoCopied(bool ok);
     void photoPrepared(QString key, QString path);
     void exportingChanged();
     void currentColumnChanged();
 private:
-    enum class ExportMode { One, All, Copy, Open };
+    enum class ExportMode { One, All, Copy, Open, Browser };
     struct PhotoExport {
         QStringList remaining;
         QString key;
@@ -182,7 +185,7 @@ private:
         bool clipboardChanged = false, stopping = false;
     } photoExport;
     void startExport(QStringList urls, ExportMode mode);
-    void exportedPhoto(const QString &path);
+    void exportedPhoto(const QString &path, const QUrl &browserUrl);
     void navigate(int index, QString view, QString target, Nostr::Reference ref = {}, int depth = 0, QString pageStart = {}, QVariantMap expansion = {});
     void apply(int index, int serial, QVariantList items, QVariantMap profile, bool online, bool error,
                QSet<QString> hidden, QHash<QString, QJsonObject> profiles);

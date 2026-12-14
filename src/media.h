@@ -26,7 +26,7 @@ public:
                         const QVideoFrame &frame, bool last);
     void clearArtwork();
     void stopExport();
-    void savePhoto(QString account, QString url, bool sharing);
+    void savePhoto(QString account, QString url, bool sharing, bool browser = false);
     MediaDisk *disk() const;
     void watchPreview(int token, QVariantMap reference);
     void cancelPreview(int token);
@@ -36,7 +36,7 @@ signals:
     void gifFrame(quint64 token, const QImage &frame, int delay);
     void previewReady(int token, QVariantMap metadata);
     void artworkReady(quint64 token, QString url);
-    void photoSaved(QString path);
+    void photoSaved(QString path, QUrl browserUrl);
 private:
     friend class GifLayer;
     quint64 startGif(const QUrl &source);

@@ -13,7 +13,11 @@ Menu {
     property bool showingDescription: false
     readonly property bool busy: visible || confirm.visible
     readonly property bool ready: available && !busy && !!source
-    readonly property bool external: link.startsWith("https://")
+    readonly property bool external: link.startsWith("https://") || (link.startsWith("blossom:") && !backend.exporting)
+    function openBrowser() {
+        if (link.startsWith("blossom:")) backend.resolvePhoto(link)
+        else if (link.startsWith("https://")) Qt.openUrlExternally(link)
+    }
     signal toggleDescription()
     signal copied()
     signal openFile(bool asShare)
@@ -37,7 +41,7 @@ Menu {
     component Key: Shortcut { enabled: actions.ready; autoRepeat: false }
     Key { sequence: "Y"; onActivated: actions.copyLink() }
     Key { sequence: "Alt+M"; onActivated: { actions.reveal(); actions.open() } }
-    Key { sequence: "O"; enabled: actions.ready && actions.external; onActivated: Qt.openUrlExternally(actions.link) }
+    Key { sequence: "O"; enabled: actions.ready && actions.external; onActivated: actions.openBrowser() }
     Key { sequence: "Alt+O"; enabled: Qt.platform.os === "linux" && actions.ready && !backend.exporting; onActivated: actions.openFile(false) }
     Key { sequence: "Ctrl+Shift+S"; enabled: Qt.platform.os === "linux" && actions.ready && !backend.exporting; onActivated: actions.openFile(true) }
     Key { sequence: "Ctrl+C"; enabled: actions.ready && !backend.exporting; onActivated: backend.copyPhoto(actions.source) }
@@ -74,7 +78,7 @@ Menu {
         text: qsTr("Open in browser")
         icon.source: "qrc:/icons/external.svg"
         enabled: actions.external
-        onTriggered: Qt.openUrlExternally(actions.link)
+        onTriggered: actions.openBrowser()
     }
     Dialog {
         id: confirm

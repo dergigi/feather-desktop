@@ -602,6 +602,11 @@ ApplicationWindow {
             win.notify(qsTr("Saved %1 of %2 images to Pictures/Feather").arg(saved).arg(total), saved !== total)
         }
         function onPhotoCopied(ok) { win.notify(ok ? qsTr("Image file copied") : qsTr("Could not copy image file"), !ok) }
+        function onPhotoResolved(source, destination) {
+            if (!gallery.visible || gallery.covered || gallery.current !== source) return
+            if (!destination.toString().startsWith("https://") || !Qt.openUrlExternally(destination))
+                win.notify(qsTr("Image unavailable"), true)
+        }
         function onPhotoSaved(path) { win.notify(path || qsTr("Image unavailable"), !path) }
 
     }

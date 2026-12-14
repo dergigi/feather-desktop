@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "blossom.h"
 #include "documentlinks.h"
 #include "hashtags.h"
 #include "content.h"
@@ -505,6 +506,16 @@ void Backend::openPhoto(QString url) {
     startExport({url}, ExportMode::Open);
 }
 
+void Backend::resolvePhoto(QString url) {
+    if (Blossom::Source(url).valid()) startExport({url}, ExportMode::Browser);
+}
+
+void Backend::cancelPhotoLink() {
+    if (photoExport.mode != ExportMode::Browser || photoExport.stopping) return;
+    photoExport.stopping = true;
+    media->stopExport();
+}
+
 void Backend::startExport(QStringList urls, ExportMode mode) {
     if (!media || !loggedIn() || exporting()) return;
     // The largest gallery is the photo grid with 200 rows of three.
@@ -513,14 +524,16 @@ void Backend::startExport(QStringList urls, ExportMode mode) {
         return;
     }
     photoExport.mode = mode;
+    if (mode == ExportMode::Browser) photoExport.key = urls.first();
     if (mode == ExportMode::Open) photoExport.key = "image:" + urls.first();
     photoExport.total = urls.size();
     photoExport.remaining = std::move(urls);
-    media->savePhoto(account, photoExport.remaining.takeFirst(), mode == ExportMode::Copy || mode == ExportMode::Open);
+    media->savePhoto(account, photoExport.remaining.takeFirst(), mode == ExportMode::Copy || mode == ExportMode::Open,
+                     mode == ExportMode::Browser);
     emit exportingChanged();
 }
 
-void Backend::exportedPhoto(const QString &path) {
+void Backend::exportedPhoto(const QString &path, const QUrl &browserUrl) {
     if (!exporting() || !loggedIn()) return;
     if (!path.isEmpty()) ++photoExport.saved;
     if (!photoExport.stopping && !photoExport.remaining.isEmpty()) {
@@ -530,7 +543,9 @@ void Backend::exportedPhoto(const QString &path) {
     }
     const auto result = photoExport;
     photoExport = {};
-    if (result.mode == ExportMode::Open) emit photoPrepared(result.key, path);
+    if (result.mode == ExportMode::Browser) {
+        if (!result.stopping) emit photoResolved(result.key, browserUrl);
+    } else if (result.mode == ExportMode::Open) emit photoPrepared(result.key, path);
     else if (result.mode == ExportMode::Copy) {
         // A slow download must never replace a more recent clipboard selection.
         const bool ok = !path.isEmpty() && !result.clipboardChanged;

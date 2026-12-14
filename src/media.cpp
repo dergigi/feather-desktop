@@ -153,7 +153,8 @@ public:
     bool avatar = false, placeholder = false, speculative = false, cacheOnly = false;
     QString cacheKey() const { return avatar ? "avatar:" + source : source; }
     QString thumbnail;
-    std::function<void(QString)> exported;
+    std::function<void(QString, QUrl)> exported;
+    bool browser = false;
     bool sharing = false;
     QByteArray original;
     QString suffix;
@@ -195,7 +196,7 @@ public:
         else if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
             reader.setScaledSize(pixels.scaled(size, Qt::KeepAspectRatio));
         image = reader.read();
-        if (exported && !image.isNull()) {
+        if (exported && !browser && !image.isNull()) {
             original = data;
             suffix = format == "jpeg" ? QStringLiteral("jpg") : QString::fromLatin1(format);
         }
@@ -226,6 +227,7 @@ public:
         connect(&disk, &MediaDisk::cleared, this, [this] {
             pending.clear();
             recent.clear();
+            origins.clear();
             for (auto *job : active.values())
                 if (job->request->speculative) job->request->cancel();
         });
@@ -251,6 +253,10 @@ public:
     QSet<Fetch *> active;
     QList<ImageCandidate> pending;
     QCache<QString, QDeadlineTimer> recent{128};
+    // A cached image alone says nothing about which server delivered it.
+    // Redirect targets may expire, so remember them briefly and only in RAM.
+    struct Origin { QUrl url; QDeadlineTimer until{300000}; };
+    QCache<QString, Origin> origins{128};
     std::function<void(QString, QString, qreal)> remember;
     QNetworkAccessManager *network = nullptr;
 
@@ -300,6 +306,7 @@ public:
         previews.session(account);
         key.clear();
         nextExport.reset();
+        origins.clear();
         pending.clear();
         recent.clear();
         while (!queue.isEmpty())
@@ -529,7 +536,10 @@ public:
         }
         if (request->exported) {
             const bool valid = !request->canceled && request->key == key && request->generation == disk.generation();
-            request->exported(valid ? exportPhoto(*request) : QString());
+            if (request->browser) {
+                const auto *origin = valid ? origins.object(request->source) : nullptr;
+                request->exported({}, origin && !origin->until.hasExpired() ? origin->url : QUrl{});
+            } else request->exported(valid ? exportPhoto(*request) : QString(), {});
             delete request;
         } else if (request->speculative) delete request;
         else request->finish();
@@ -555,9 +565,16 @@ public:
                 complete(request);
                 continue;
             }
+            if (request->browser) {
+                const auto *origin = origins.object(request->source);
+                if (origin && !origin->until.hasExpired()) {
+                    complete(request);
+                    continue;
+                }
+            }
             auto *job = new Fetch(this, request, disk);
             QFile file(job->file);
-            if (!request->avatar && !job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
+            if (!request->browser && !request->avatar && !job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
                 && file.size() <= job->source.limit()) {
                 const auto bytes = file.read(job->source.limit() + 1);
                 if (job->source.verified(bytes) && request->decode(bytes)) {
@@ -663,6 +680,8 @@ public:
             const auto bytes = body->take();
             if (!job->source.verified(bytes)) return next(job);
             if (request->decode(bytes) && request->generation == disk.generation()) {
+                if (job->source.blob.valid() && !job->source.blob.isUpload() && secureImage(reply->url()))
+                    origins.insert(request->source, new Origin{reply->url()});
                 save(job->file, bytes);
                 if (request->avatar) thumbnail(request, AvatarThumbnail::week());
             }
@@ -762,18 +781,19 @@ void MediaProvider::stopExport() {
     });
 }
 
-void MediaProvider::savePhoto(QString account, QString url, bool sharing) {
-    QMetaObject::invokeMethod(loader, [this, account, url, sharing, session = sessionId] {
+void MediaProvider::savePhoto(QString account, QString url, bool sharing, bool browser) {
+    QMetaObject::invokeMethod(loader, [this, account, url, sharing, browser, session = sessionId] {
         if (account != loader->key || !Nostr::isId(account)) return;
         auto request = std::make_unique<Request>();
         request->key = account;
         request->source = url;
         request->sharing = sharing;
+        request->browser = browser;
         request->generation = loader->disk.generation();
         request->size = QSize(256, 256);
-        request->exported = [this, session](QString path) {
-            QMetaObject::invokeMethod(this, [this, session, path] {
-                if (sessionId == session) emit photoSaved(path);
+        request->exported = [this, session](QString path, QUrl browserUrl) {
+            QMetaObject::invokeMethod(this, [this, session, path, browserUrl] {
+                if (sessionId == session) emit photoSaved(path, browserUrl);
             });
         };
         // Keep one explicit export pending independently of scrolling delegates.
