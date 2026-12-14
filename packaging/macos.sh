@@ -30,6 +30,7 @@ coders=()
 for coder in "$(brew --prefix imagemagick)"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.so; do
   if [[ -f $coder ]]; then
     cp -L "$coder" "$resources/coders/"
+    if [[ -f ${coder%.so}.la ]]; then cp "${coder%.so}.la" "$resources/coders/"; fi
     coders+=("-executable=$resources/coders/$(basename "$coder")")
   fi
 done
@@ -38,7 +39,7 @@ done
 python3 packaging/macos-libs.py "$app" "$(brew --prefix)"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
-export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/macos.png"
+export QT_QPA_PLATFORM=cocoa QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/macos.png"
 "$bin/node" "$resources/bridge/main.js" </dev/null
 "$bin/ffmpeg" -version
 "$bin/feather-desktop"

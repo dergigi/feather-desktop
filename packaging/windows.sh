@@ -8,7 +8,8 @@ qtpaths=$(command -v qtpaths6 || command -v qtpaths)
 plugins=$(cygpath -u "$("$qtpaths" --query QT_INSTALL_PLUGINS)")
 qml=$(cygpath -u "$("$qtpaths" --query QT_INSTALL_QML)")
 mkdir -p "$app"/{plugins,qml,coders}
-cp "$MINGW_PREFIX"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.dll "$app/coders/"
+cp "$MINGW_PREFIX"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.{dll,la} "$app/coders/"
+cp -r "$MINGW_PREFIX/etc/ImageMagick-7" "$app/magick-config"
 cp "$MINGW_PREFIX"/bin/libssl-*.dll "$app/"
 cp -r "$MINGW_PREFIX/share/licenses" stage/share/licenses/msys2
 cp secp256k1-0.6.0/COPYING stage/share/licenses/secp256k1.txt
@@ -28,7 +29,10 @@ export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGI
   "$app/node.exe" stage/share/feather-desktop/bridge/main.js </dev/null
   "$app/ffmpeg.exe" -version
   "$app/feather-desktop.exe"
-  MAGICK_CODER_MODULE_PATH="$(cygpath -m "$app/coders")" "$app/magick.exe" identify windows.png
+  test -s windows.png
+  export MAGICK_CODER_MODULE_PATH="$(cygpath -am "$app/coders")"
+  export MAGICK_CONFIGURE_PATH="$(cygpath -am "$app/magick-config")"
+  "$app/magick.exe" identify -debug module windows.png
 )
 test -s windows.png
 python -m zipfile -c dist/Feather-windows-x86_64.zip stage/bin stage/share
