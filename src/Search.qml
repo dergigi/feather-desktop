@@ -34,6 +34,7 @@ FocusScope {
     readonly property string query: field.text.trim()
     onQueryChanged: {
         problem = ""
+        found = []
         selectedKey = ""
         savedY = 0
         if (running) schedule()
@@ -45,7 +46,20 @@ FocusScope {
         && !/[.:/\\?#&=%~]|(?:npub|nprofile|note|nevent|naddr|nrelay)1|[a-z0-9_-]{32}|^https?$|^wss?$/i.test(query)
     property string requested: ""
     readonly property bool current: running && online && requested === query
-    readonly property var matches: current ? profileSearch.results.filter(p => backend.sensitive || !p.sensitive) : []
+    // Vertex is shared with the composer and other columns. Keep this
+    // column's verified rows when another field takes over the connection.
+    property var found: []
+    readonly property var matches: found.filter(p => backend.sensitive || !p.sensitive)
+    Connections {
+        target: profileSearch
+        function onChanged() {
+            if (!sheet.current) return
+            // A synchronous cache hit leaves the existing delegates and scroll
+            // position alone. A new request means the cache entry expired.
+            if (profileSearch.busy || profileSearch.error) sheet.found = []
+            else if (!sheet.found.length) sheet.found = profileSearch.results.slice()
+        }
+    }
     readonly property string failure: current && !profileSearch.busy ? profileSearch.error : ""
     readonly property string status: {
         if (problem) return problem
@@ -87,7 +101,9 @@ FocusScope {
     }
     function choose(key) {
         if (!current || !key) return
-        rows.currentIndex = matches.findIndex(person => person.author === key)
+        const at = matches.findIndex(person => person.author === key)
+        if (at < 0) return
+        rows.currentIndex = at
         remember()
         profileSearch.choose(key)
         profile(key)
@@ -148,8 +164,9 @@ FocusScope {
     }
     onMatchesChanged: if (matches.length) Qt.callLater(resume)
     onRunningChanged: {
-        if (running) schedule()
-        else cancel()
+        if (!running) cancel()
+        else if (found.length) lookup()
+        else schedule()
     }
     onVisibleChanged: {
         if (visible) Qt.callLater(focusQuery)
@@ -160,6 +177,7 @@ FocusScope {
         field.clear()
         localDraft = ""
         onlineDraft = ""
+        found = []
         selectedKey = ""
         savedY = 0
         people = feed
