@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>feather-desktop</string>
+  <key>CFBundleIdentifier</key><string>org.dergigi.feather.desktop</string>
+  <key>CFBundleName</key><string>Feather</string>
+  <key>CFBundleIconFile</key><string>Feather.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>${PROJECT_VERSION}</string>
+  <key>CFBundleVersion</key><string>${PROJECT_VERSION}</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSCameraUsageDescription</key><string>Scan a wallet connection QR code.</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>Nostr</string>
+    <key>CFBundleURLSchemes</key><array><string>nostr</string></array>
+  </dict></array>
+</dict>
+</plist>
