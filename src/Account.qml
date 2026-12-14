@@ -358,6 +358,7 @@ Item {
         row = ({})
     }
     readonly property bool editing: sheet.visible && writing
+    readonly property bool acceptingFiles: editing && !closingDraft && !editor.cancelling
     function pasteImage(image, upload) {
         if (!pubkey || closingDraft || (busy && !uploadingDraft)) return
         if (!editing) open("compose", {}, "", "compose")

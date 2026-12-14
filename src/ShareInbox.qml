@@ -48,7 +48,7 @@ Item {
         pendingLink = raw
     }
     readonly property bool ready: waiting.length > 0 && backend.loggedIn && !!session.pubkey
-        && !pendingLink && !session.busy && (session.editing || canCompose)
+        && !pendingLink && !session.busy && (session.acceptingFiles || canCompose)
 
     function discard() { waiting = [] }
     function accept(files) {
@@ -56,7 +56,9 @@ Item {
             notice(qsTr("Wait for this post to finish sending, then share again."))
             return
         }
-        if (session.editing && session.pubkey) { session.attach(files); return }
+        // Upload cancellation and the closing transition both stop the editor
+        // accepting files. Hold the share until a draft can take it again.
+        if (session.acceptingFiles && session.pubkey) { session.attach(files); return }
         const fresh = waiting.slice()
         for (const file of files) {
             if (!fresh.some(item => item.source === file.source)) fresh.push(file)
