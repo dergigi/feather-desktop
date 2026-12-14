@@ -4,6 +4,17 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.164.0] - 2026-12-14
+
+### Changed
+
+- YouTube previews now show a widescreen thumbnail, play button and channel name. The card still opens if the title or thumbnail fails to load.
+
+### Fixed
+
+- Opening a YouTube card keeps the start time, including timestamps after a `#`.
+- Link previews follow the scroll position of their own column.
+
 ## [0.163.0] - 2026-12-14
 
 ### Added
@@ -1873,7 +1884,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.163.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.164.0...HEAD
+[0.164.0]: https://github.com/dergigi/feather-desktop/compare/v0.163.0...v0.164.0
 [0.163.0]: https://github.com/dergigi/feather-desktop/compare/v0.162.1...v0.163.0
 [0.162.1]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...v0.162.0
