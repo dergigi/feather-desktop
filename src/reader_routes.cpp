@@ -279,5 +279,24 @@ void Reader::reconcile(RelayPool::Routes &routes, const RelayPlan::List &persona
             if (!sample.isEmpty()) routes[url].insert("discover-public", sample);
         }
     }
+    // Each route already contains only the authors allowed on that relay.
+    // Share profile lookups across columns, independent of focus order.
+    for (auto &requests : routes) {
+        QSet<QString> people;
+        for (const auto &name : requests.keys()) {
+            if (name != "profiles" && !name.startsWith("profiles|")) continue;
+            for (const auto &entry : requests.take(name))
+                for (const auto &key : entry.toObject()["authors"].toArray())
+                    people.insert(key.toString());
+        }
+        auto keys = people.values();
+        keys.sort();
+        for (int i = 0; i < keys.size(); i += 500) {
+            const auto group = keys.mid(i, 500);
+            const auto name = i ? "profiles/batch-" + QString::number(i / 500) : QStringLiteral("profiles");
+            requests.insert(name, {QJsonObject{{"kinds", QJsonArray{0}},
+                {"authors", QJsonArray::fromStringList(group)}, {"limit", group.size()}}});
+        }
+    }
     pool->reconcile(routes);
 }

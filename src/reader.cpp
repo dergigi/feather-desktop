@@ -640,13 +640,13 @@ void Reader::receive(QUrl url, QString sub, QJsonObject raw, QJsonArray request)
     if (known != cache.cend()) {
         if (signedFields(*known) != raw) return;
         const auto id = known->id;
-        const bool observed = rememberRelay(id, url);
+        // Preserve relay hints for the next projection. Another copy of a
+        // cached note alone needs no timeline rebuild.
+        rememberRelay(id, url);
         if (delivery->pending(id)) {
             save();
             delivery->acknowledge(id);
             if (!batch->isActive()) batch->start(40);
-        } else if (observed) {
-            if (!batch->isActive()) batch->start(180);
         }
         return;
     }
@@ -2236,7 +2236,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                         {"#e", activity}, {"limit", 128}}
         });
         // Undo events reference the engagement ID, not the original note.
-        const auto ids = (ownIds + otherIds).mid(0, 256);
+        auto ids = (ownIds + otherIds).mid(0, 256);
+        ids.sort();
         if (!ids.isEmpty())
             filters.insert("undos", {QJsonObject{{"kinds", QJsonArray{5}},
                 {"#e", QJsonArray::fromStringList(ids)}, {"limit", 128}}});
