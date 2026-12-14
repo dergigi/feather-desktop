@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.162.1] - 2026-12-14
+
+### Fixed
+
+- Profile search results stay visible when you move to another column. When you return, the same person is selected and the list stays where you left it.
+
 ## [0.162.0] - 2026-12-14
 
 ### Added
@@ -1857,7 +1863,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.162.1...HEAD
+[0.162.1]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...v0.162.0
 [0.161.1]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...v0.161.0
