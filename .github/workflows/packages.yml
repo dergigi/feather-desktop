@@ -1,11 +1,18 @@
 name: Packages
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Build target
+        type: choice
+        options: [all, windows, macos, arch]
+        default: all
 permissions:
   contents: read
 
 jobs:
   macos:
+    if: inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -31,6 +38,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   windows:
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
@@ -68,6 +76,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   arch:
+    if: inputs.platform == 'all' || inputs.platform == 'arch'
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 45
