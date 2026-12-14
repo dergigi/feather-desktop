@@ -1,12 +1,14 @@
 #include "displayidle.h"
 
+#include <QWindow>
+
+#ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QGuiApplication>
 #include <QPointer>
-#include <QWindow>
 
 #ifdef FEATHER_IDLE_WAYLAND
 #include <qpa/qplatformwindow_p.h>
@@ -145,3 +147,32 @@ void DisplayIdle::setPlaying(QWindow *window, bool playing) {
     state->stop();
     if (playing && window) state->start(window);
 }
+
+#else
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+struct DisplayIdle::State {
+#ifdef Q_OS_WIN
+    EXECUTION_STATE previous = 0;
+    ~State() { if (previous) SetThreadExecutionState(previous); }
+#endif
+};
+
+DisplayIdle::DisplayIdle() = default;
+DisplayIdle::~DisplayIdle() = default;
+void DisplayIdle::setPlaying(QWindow *window, bool playing) {
+#ifdef Q_OS_WIN
+    if (!playing || !window) {
+        state.reset();
+    } else if (!state) {
+        state = std::make_unique<State>();
+        state->previous = SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED);
+    }
+#else
+    Q_UNUSED(window)
+    Q_UNUSED(playing)
+#endif
+}
+#endif

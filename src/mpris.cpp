@@ -1,4 +1,6 @@
 #include "mpris.h"
+
+#ifdef Q_OS_LINUX
 #include "media.h"
 
 #include <QCoreApplication>
@@ -330,3 +332,18 @@ void Mpris::clear() {
 }
 
 #include "mpris.moc"
+
+#else
+// The player itself is in QML. Only Linux exports it to a session bus.
+Mpris::Mpris(QObject *parent) : QObject(parent), player(nullptr) {}
+Mpris::~Mpris() = default;
+int Mpris::command(const QString &) {
+    qWarning("The --player command requires a Linux desktop session.");
+    return 1;
+}
+void Mpris::setupMedia(QQmlEngine &) {}
+void Mpris::artwork(const QString &, const QString &, const QString &, const QString &, QObject *, const QString &, bool) {}
+void Mpris::update(const QString &, const QString &, const QString &, double, double, bool, bool, double, double) {}
+void Mpris::seeked(double) {}
+void Mpris::clear() {}
+#endif

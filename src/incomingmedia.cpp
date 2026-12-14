@@ -1,7 +1,11 @@
 #include "incomingmedia.h"
 #include "nostr.h"
+#ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusMessage>
+#elif defined(Q_OS_MACOS)
+#include <QFileOpenEvent>
+#endif
 #include <QDir>
 #include <QDropEvent>
 #include <QClipboard>
@@ -11,14 +15,25 @@
 #include <algorithm>
 #include <QFileInfo>
 
+#ifdef Q_OS_LINUX
 namespace {
 const auto service = QStringLiteral("org.dergigi.Feather.Desktop");
 const auto path = QStringLiteral("/Media");
 }
+#endif
 
 // Qt Quick's DropArea omits keyboard modifiers. Read them on the receiving
 // window before it dispatches the same drag to the reader or composer.
 bool IncomingMedia::eventFilter(QObject *, QEvent *event) {
+#ifdef Q_OS_MACOS
+    if (event->type() == QEvent::FileOpen) {
+        const auto url = static_cast<QFileOpenEvent *>(event)->url();
+        if (url.scheme() == "nostr") OpenLink(url.toString(QUrl::FullyEncoded));
+        else if (url.isLocalFile() && url.host().isEmpty()) OpenMedia({url.toLocalFile()});
+        else return false;
+        return true;
+    }
+#endif
     if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove || event->type() == QEvent::Drop)
         shift = static_cast<QDropEvent *>(event)->modifiers().testFlag(Qt::ShiftModifier);
     return false;
@@ -27,6 +42,7 @@ bool IncomingMedia::eventFilter(QObject *, QEvent *event) {
 bool IncomingMedia::forward(const QStringList &files, const QString &link) {
     // An isolated screenshot must never activate the live account.
     if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) return false;
+#ifdef Q_OS_LINUX
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected() || !bus.registerObject(path, this, QDBusConnection::ExportScriptableSlots))
         return false;
@@ -51,6 +67,15 @@ bool IncomingMedia::forward(const QStringList &files, const QString &link) {
         qWarning("Feather could not confirm the handoff. Check the open window.");
     }
     return true;
+#else
+    Q_UNUSED(files)
+    Q_UNUSED(link)
+#ifdef Q_OS_MACOS
+    // Finder and Launch Services send these to the app, not the window.
+    qApp->installEventFilter(this);
+#endif
+    return false;
+#endif
 }
 
 // The reader accepts public pointers. In a text editor, ordinary paste

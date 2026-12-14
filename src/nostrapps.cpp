@@ -3,10 +3,6 @@
 #endif
 #include "incomingmedia.h"
 #include "nostr.h"
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusPendingCallWatcher>
-#include <QDBusPendingReply>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QMimeDatabase>
@@ -122,8 +118,8 @@ void IncomingMedia::offerFile(const QString &key, const QString &path) {
         return mime.isEmpty() ? QVariantList{} : applications(mime);
     }));
 #else
-    Q_UNUSED(key)
     Q_UNUSED(path)
+    emit applicationsFound(key, {});
 #endif
 }
 
@@ -163,16 +159,8 @@ void IncomingMedia::chooseApp(const QString &uri) {
     });
     watcher->setFuture(QtConcurrent::run([mail] { return applications(mail ? mailType : QString{}); }));
 #else
-    if (mail) return emit applicationsFound(uri, {});
-    auto call = QDBusMessage::createMethodCall("org.freedesktop.portal.Desktop",
-        "/org/freedesktop/portal/desktop", "org.freedesktop.portal.OpenURI", "OpenURI");
-    call << QString() << uri << QVariantMap{{"ask", true}};
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call, 5000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
-        QDBusPendingReply<QDBusObjectPath> reply = *watcher;
-        watcher->deleteLater();
-        if (reply.isError()) emit rejected(tr("Could not open the app chooser. Copy the link instead."));
-    });
+    if (mail) emit applicationsFound(uri, {}); // The share sheet still offers QR and copy.
+    else emit rejected(tr("Could not open the app chooser. Copy the link instead."));
 #endif
 }
 
