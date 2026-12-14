@@ -51,7 +51,7 @@ FocusScope {
         if (problem) return problem
         if (secret) return qsTr("Keep private keys and connection details out of search.")
         if (!people || direct || query.length < 2) return ""
-        if (!online) return qsTr("Use a profile name or switch to cached notes.")
+        if (!online) return qsTr("Enter a profile name.")
         return ""
     }
 
@@ -174,7 +174,7 @@ FocusScope {
         Layout.preferredWidth: 1
         implicitHeight: 48
         focusPolicy: Qt.NoFocus
-        text: onlineMode ? qsTr("People · Vertex") : qsTr("Cached notes")
+        text: onlineMode ? qsTr("People") : qsTr("Notes")
         font.capitalization: Font.MixedCase
         checked: sheet.people === onlineMode
         Accessible.selected: checked
@@ -211,17 +211,7 @@ FocusScope {
             rightPadding: 48
             maximumLength: 8192
             selectByMouse: true
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: field.leftPadding + 3
-                anchors.rightMargin: field.rightPadding
-                verticalAlignment: Text.AlignVCenter
-                visible: !field.text && !field.inputMethodComposing
-                text: field.Accessible.name
-                color: sheet.muted
-                elide: Text.ElideRight
-            }
-            Accessible.name: sheet.people ? qsTr("Search profiles on Vertex") : qsTr("Search cached notes")
+            Accessible.name: sheet.people ? qsTr("Search profiles, hashtags, or Nostr identifiers") : qsTr("Search cached notes")
             Accessible.description: sheet.failure || (sheet.current && !profileSearch.busy && !sheet.matches.length
                 ? qsTr("No matches") : sheet.people ? qsTr("Profile names go to Vertex as you type.") : "")
             background: Rectangle {
