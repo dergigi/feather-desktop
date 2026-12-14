@@ -26,23 +26,29 @@ for pkg in "$(brew --prefix)"/opt/*; do
   done
 done
 mkdir -p "$resources/coders"
-coders=()
-for coder in "$(brew --prefix imagemagick)"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.so; do
-  if [[ -f $coder ]]; then
-    cp -L "$coder" "$resources/coders/"
-    if [[ -f ${coder%.so}.la ]]; then cp "${coder%.so}.la" "$resources/coders/"; fi
-    coders+=("-executable=$resources/coders/$(basename "$coder")")
-  fi
+# libltdl looks up the coder by its libtool descriptor. Resolve the
+# actual module from dlname, which varies between Homebrew releases.
+for format in png jpeg gif webp info; do
+  descriptor=$(find -L "$(brew --prefix imagemagick)/lib" -name "$format.la" -print -quit)
+  module=$(sed -n "s/^dlname='\(.*\)'/\1/p" "$descriptor")
+  echo "$descriptor -> $module"
+  cp -L "$(dirname "$descriptor")/$module" "$resources/coders/"
+  sed "s/^libdir=.*/libdir=''/" "$descriptor" >"$resources/coders/$format.la"
 done
 "$(brew --prefix qtbase)/bin/macdeployqt" "$app" -qmldir="$PWD/src" \
-  -executable="$bin/magick" -executable="$bin/ffmpeg" -executable="$bin/ffprobe" -no-codesign ${coders[@]+"${coders[@]}"}
+  -executable="$bin/magick" -executable="$bin/ffmpeg" -executable="$bin/ffprobe" -no-codesign
 python3 packaging/macos-libs.py "$app" "$(brew --prefix)"
+# Files under Resources are sealed as data by --deep. Sign the actual
+# Mach-O modules after install_name_tool changes their library paths.
+for module in "$resources"/coders/*; do
+  if [[ $module != *.la ]]; then codesign --force --sign - "$module"; fi
+done
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 export QT_QPA_PLATFORM=cocoa QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/macos.png"
 "$bin/node" "$resources/bridge/main.js" </dev/null
 "$bin/ffmpeg" -version
 "$bin/feather-desktop"
-MAGICK_CODER_MODULE_PATH="$resources/coders" "$bin/magick" identify macos.png
+MAGICK_CODER_MODULE_PATH="$resources/coders" "$bin/magick" identify -debug module macos.png
 test -s macos.png
 ditto -c -k --keepParent "$app" dist/Feather-macos-arm64.zip
