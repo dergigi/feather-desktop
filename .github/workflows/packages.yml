@@ -1,0 +1,69 @@
+name: Packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix bridge --ignore-scripts
+      - name: Install build dependencies
+        run: |
+          brew install ninja pkgconf qtbase qtdeclarative qtmultimedia qtsvg qtwebsockets qtimageformats openssl@3 ffmpeg libheif libavif md4c secp256k1 zxing-cpp imagemagick
+          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          cmake --install build --prefix "$PWD/stage"
+      - run: bash packaging/macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+          if-no-files-found: error
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - shell: pwsh
+        run: |
+          npm ci --prefix bridge --ignore-scripts
+          Copy-Item (Get-Command node.exe).Source node.exe
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: curl tar
+          pacboy: >-
+            gcc:p cmake:p ninja:p pkgconf:p qt6-base:p qt6-declarative:p
+            qt6-multimedia:p qt6-multimedia-ffmpeg:p qt6-websockets:p qt6-imageformats:p qt6-svg:p
+            openssl:p ffmpeg:p libavif:p libheif:p md4c:p zxing-cpp:p imagemagick:p python-pefile:p
+      - run: bash packaging/windows-deps.sh
+      - name: Build
+        run: |
+          set -e
+          cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DNODE_EXECUTABLE="$PWD/node.exe"
+          cmake --build build --parallel 4
+          cmake --install build --prefix "$PWD/stage"
+      - run: bash packaging/windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+          if-no-files-found: error
