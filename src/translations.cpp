@@ -1,6 +1,6 @@
 #include "translations.h"
 #include "nostr.h"
-#include <QCoreApplication>
+#include "runtimepaths.h"
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QLocale>
@@ -17,8 +17,13 @@ constexpr int maxResult = 80000;
 constexpr int maxBytes = maxResult * 6 + 1024; // JSON can escape each UTF-16 unit.
 
 QString enginePython() {
-    return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-        + "/translation/venv/bin/python";
+    const auto venv = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + "/translation/venv/";
+#ifdef Q_OS_WIN
+    return venv + "Scripts/python.exe";
+#else
+    return venv + "bin/python";
+#endif
 }
 
 QString languageName(const QString &code) {
@@ -133,15 +138,14 @@ void Translations::translate(const QString &id, const QString &source, bool sele
 
     request = {id, input, selection};
     const auto python = enginePython();
-    const auto dir = QCoreApplication::applicationDirPath();
-    auto script = dir + "/../share/feather-desktop/bridge/translate.py";
-    if (!QFileInfo::exists(script)) script = dir + "/bridge/translate.py";
+    const auto script = RuntimePaths::resource("bridge/translate.py");
     if (!QFileInfo(python).isExecutable() || !QFileInfo::exists(script)) return fail("setup");
 
     // One private, short-lived process per explicit request. No text in
     // arguments, environment variables, logs or persistent caches.
     auto *process = new QProcess(this);
     worker = process;
+    process->setProcessEnvironment(RuntimePaths::environment());
     process->setStandardErrorFile(QProcess::nullDevice());
 #ifdef Q_OS_UNIX
     QProcess::UnixProcessFlags flags = QProcess::UnixProcessFlag::CloseFileDescriptors;
@@ -200,15 +204,23 @@ void Translations::install() {
     // This is the only network-capable translation operation. It runs only
     // after a separate Download click, with language codes and no note data.
     if (!offerSetup || worker || installer) return;
-    const auto python = unavailable.isEmpty() ? QStandardPaths::findExecutable("python3") : enginePython();
+    auto python = enginePython();
+    if (unavailable.isEmpty()) {
+#ifdef Q_OS_WIN
+        python = RuntimePaths::executable("python");
+        if (!QFileInfo(python).isExecutable()) python = RuntimePaths::executable("python3");
+#else
+        python = RuntimePaths::executable("python3");
+#endif
+    }
     if (python.isEmpty() || !QFileInfo(python).isExecutable())
         return emit setupFinished(tr("Install Python 3 and try again."), false);
-    const auto dir = QCoreApplication::applicationDirPath();
-    const auto script = dir + "/feather-setup-translation";
+    const auto script = RuntimePaths::resource("feather-setup-translation");
     QStringList args{"-I", "-B", script};
     if (!unavailable.isEmpty()) args << "--models-only" << unavailable << target;
     const auto from = languageName(unavailable), to = targetName();
     installer = new QProcess(this);
+    installer->setProcessEnvironment(RuntimePaths::environment());
     installer->setStandardInputFile(QProcess::nullDevice());
     installer->setStandardOutputFile(QProcess::nullDevice());
     installer->setStandardErrorFile(QProcess::nullDevice());
