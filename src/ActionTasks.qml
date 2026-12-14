@@ -94,7 +94,7 @@ Item {
                 if (job.lane === "vote" && result.event?.kind === 1018 && result.event.pubkey === tasks.owner)
                     tasks.voted(result.event)
                 if (job.lane === "zap") tasks.zapConfirmed(job.id)
-                tasks.notice(result.sent, false, "")
+                else tasks.notice(result.sent, false, "")
             } else tasks.failure(job.target, qsTr("Couldn’t confirm the action."))
         }
     }
