@@ -1655,8 +1655,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
                 else if (!unavailableEvents.contains(event.id) && !unavailableEvents.contains(event.parent))
                     filtered = true;
             }
-            const auto groups = pane.homeFeed.compose(visible, shares, view, target, mode != "reposts",
-                                                      pool->awaiting(pane.id, "feed") || pool->awaiting(pane.id, "topics"));
+            const auto groups = pane.homeFeed.compose(visible, shares, view, target, mode != "reposts");
             if (mode == "home" && target.isEmpty()) pane.homeFeed.remember(groups, view);
             visible.clear();
             const auto page = window(groups, [](const auto &group) { return group.activityTime; },

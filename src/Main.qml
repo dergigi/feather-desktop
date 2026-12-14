@@ -2246,10 +2246,11 @@ ApplicationWindow {
                             break
                         }
                     }
-                    // An idle column follows the latest posts. Its implicit
-                    // keyboard target must follow too, including the first tile.
+                    // Keep a visible card under the reader, even in an idle video
+                    // column. Explicit navigation and refresh still start at the top.
+                    const anchored = saved.live && first > 0 && !thread && !lane.profilePage
                     const slide = lane.selected && gallery.visible ? gallery.gridKeys[gallery.index] : ""
-                    const followTop = saved.live && saved.top && !thread && !lane.keyboard && !slide
+                    const followTop = saved.live && saved.top && !thread && !lane.keyboard && !slide && !anchored
                     const selected = followTop ? -1 : lane.view.locate(slide || saved.id || "")
                     let i = selected >= 0 ? selected : Math.max(0, focus)
                     if (saved.live && !thread && !followTop && list.count) {
@@ -2264,7 +2265,7 @@ ApplicationWindow {
                     const returning = thread && !saved.floorId && first >= 0
                     list.setEntry(floor >= 0 ? floor : returning ? first : focus,
                                   floor >= 0 ? saved.floorOffset : returning ? Math.max(0, offset) : 0)
-                    const reading = saved.live && lane.keyboard && first >= 0
+                    const reading = anchored || (saved.live && lane.keyboard && first >= 0)
                     const atTabs = lane.profilePage && saved.top === false && !list.count
                     list.pinHeader = alerts.editing || (!thread && !!saved.top && !reading) || (!list.count && !atTabs)
                     // ListView already follows inserts above a moving viewport.
@@ -2833,7 +2834,7 @@ ApplicationWindow {
                 function alignHeader() {
                     if (moving) return
                     if (lane.profilePage && lane.restore?.top === false && !count) showProfileTabs()
-                    else if (pinHeader) showBeginning()
+                    else if (pinHeader && Math.abs(contentY - startY) > 0.5) showBeginning()
                 }
                 // Short conversations need just enough room below the final
                 // reply for the entry note to sit at the top of the viewport.

@@ -122,7 +122,7 @@ QHash<qsizetype, Nostr::Event> Reader::initialHome(Column &pane, const QJsonArra
         if (event.kind == 1) posts.append(event);
         else if (!hidden.contains(event.parent)) shares.append(&event);
     }
-    const auto groups = pane.homeFeed.compose(posts, shares, view, {}, false, false);
+    const auto groups = pane.homeFeed.compose(posts, shares, view, {}, false);
     if (groups.isEmpty()) return checked;
     pane.homeFeed.remember(groups, view);
     QVariantList items;

@@ -7,16 +7,12 @@
 
 void HomeFeed::begin(const QString &scope, bool refresh) {
     if (refresh) orders.remove(scope);
-    if (!orders.contains(scope)) opening.start();
-    else opening.invalidate();
-    initial = true;
 }
 
 void HomeFeed::clear() {
     homeIds.clear();
     homeAuthors.clear();
     orders.clear();
-    opening.invalidate();
 }
 
 void HomeFeed::remember(const QList<Group> &groups,
@@ -45,7 +41,7 @@ bool HomeFeed::protects(const Nostr::Event &event) const {
 QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
                                          const QList<const Nostr::Event *> &shares,
                                          const QHash<QString, Nostr::Event> &cache, const QString &scope,
-                                         bool postsPage, bool loading) {
+                                         bool postsPage) {
     auto activity = shares;
     for (const auto &post : posts) activity.append(&post);
     std::sort(activity.begin(), activity.end(), [](const auto *a, const auto *b) {
@@ -75,11 +71,8 @@ QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
 
     auto order = chronological;
     if (postsPage) {
-        // On a fresh visit, the first snapshot precedes the relay subscriptions.
-        // Settle the initial ordering once that batch finishes, even if a relay stalls.
-        const bool ranking = opening.isValid() && !opening.hasExpired(12000);
         const auto *previous = orders.object(scope);
-        if (previous && !ranking) {
+        if (previous) {
             // Insert each new run before the next known ID in chronological order.
             // Another repost must never move a card the reader already saw.
             const QSet<QString> known(previous->cbegin(), previous->cend());
@@ -97,8 +90,6 @@ QList<HomeFeed::Group> HomeFeed::compose(const QList<Nostr::Event> &posts,
             }
             order.append(run);
         }
-        if (!initial && !loading) opening.invalidate();
-        initial = false;
         orders.insert(scope, new QStringList(order.mid(0, 1800)));
     }
     QList<Group> result;
