@@ -36,8 +36,8 @@ public:
 
 private:
     friend class ProgressiveDevice;
-    ProgressiveFile(int fd, qint64 total) : descriptor(fd), length(total) {}
-    const int descriptor;
+    ProgressiveFile(qintptr fd, qint64 total) : descriptor(fd), length(total) {}
+    const qintptr descriptor;
     const qint64 length;
     QMutex mutex;
     QWaitCondition changed;

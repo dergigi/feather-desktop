@@ -9,17 +9,29 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
+#elif defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <io.h>
 #endif
 
 std::shared_ptr<ProgressiveFile> ProgressiveFile::create(QTemporaryFile &file, qint64 total) {
-#ifdef Q_OS_UNIX
     if (total < -1 || total == 0 || !file.isReadable() || file.handle() < 0) return {};
+#ifdef Q_OS_UNIX
     const int fd = ::fcntl(file.handle(), F_DUPFD_CLOEXEC, 0);
     if (fd < 0) return {};
     return std::shared_ptr<ProgressiveFile>(new ProgressiveFile(fd, total));
+#elif defined(Q_OS_WIN)
+    // Keep an independent read handle, including while the writer moves
+    // the completed file into the cache. Never reopen by temporary path.
+    const auto writer = reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()));
+    if (writer == INVALID_HANDLE_VALUE) return {};
+    const auto reader = ReOpenFile(writer, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0);
+    if (reader == INVALID_HANDLE_VALUE) return {};
+    return std::shared_ptr<ProgressiveFile>(new ProgressiveFile(reinterpret_cast<qintptr>(reader), total));
 #else
-    Q_UNUSED(file)
-    Q_UNUSED(total)
     return {};
 #endif
 }
@@ -31,6 +43,8 @@ std::shared_ptr<ProgressiveFile> ProgressiveFile::live() {
 ProgressiveFile::~ProgressiveFile() {
 #ifdef Q_OS_UNIX
     if (descriptor >= 0) ::close(descriptor);
+#elif defined(Q_OS_WIN)
+    if (descriptor >= 0) CloseHandle(reinterpret_cast<HANDLE>(descriptor));
 #endif
 }
 
@@ -238,7 +252,6 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
         std::memcpy(data, chunk.constData() + start, size_t(count));
         return count;
     }
-#ifdef Q_OS_UNIX
     if (sequential && offset >= file->diskBytes) {
         for (const auto &part : std::as_const(file->segments)) {
             const auto from = offset - part.start;
@@ -256,21 +269,27 @@ qint64 ProgressiveDevice::readData(char *data, qint64 maxSize) {
     const auto count = qMin(maxSize, file->diskBytes - offset);
     lock.unlock();
 
-    // A duplicated fd shares the writer's file offset. Only positioned reads
-    // are safe, including when two visible players share this download.
-    ssize_t result;
+    // Use positioned reads so multiple visible players can share the download.
+    qint64 result = -1;
+#ifdef Q_OS_UNIX
     do {
         result = ::pread(file->descriptor, data, size_t(count), off_t(offset));
     } while (result == -1 && errno == EINTR);
+#elif defined(Q_OS_WIN)
+    // A synchronous handle accepts an explicit offset and completes the
+    // read before returning. The writer has a separate file position.
+    OVERLAPPED position{};
+    position.Offset = DWORD(offset);
+    position.OffsetHigh = DWORD(offset >> 32);
+    DWORD received = 0;
+    if (ReadFile(reinterpret_cast<HANDLE>(file->descriptor), data,
+                 DWORD(qMin<qint64>(count, MAXDWORD)), &received, &position))
+        result = received;
+#endif
     if (sequential && result > 0) {
         lock.relock();
         cursor += result;
         if (!cancelled) file->cursors[this] = cursor;
     }
     return result > 0 ? result : -1;
-#else
-    Q_UNUSED(data)
-    Q_UNUSED(maxSize)
-    return -1;
-#endif
 }
