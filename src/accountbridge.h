@@ -58,6 +58,8 @@ public:
             environment.insert("FEATHER_MAGICK", RuntimePaths::executable("magick"));
             environment.insert("FEATHER_FFMPEG", RuntimePaths::executable("ffmpeg"));
             environment.insert("FEATHER_FFPROBE", RuntimePaths::executable("ffprobe"));
+            const auto coders = RuntimePaths::resource("coders");
+            if (QFileInfo(coders).isDir()) environment.insert("MAGICK_CODER_MODULE_PATH", coders);
             process.setProcessEnvironment(environment);
             process.start(RuntimePaths::executable("node"), {RuntimePaths::resource("bridge/main.js")});
         }

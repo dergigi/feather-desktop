@@ -16,11 +16,22 @@ done
 iconutil -c icns Feather.iconset -o "$resources/Feather.icns"
 cp -R stage/share/feather-desktop/bridge stage/share/licenses stage/bin/feather-setup-translation "$resources"
 for tool in node magick ffmpeg ffprobe; do cp -L "$(command -v "$tool")" "$bin/$tool"; done
+mkdir -p "$resources/coders"
+coders=()
+for coder in "$(brew --prefix imagemagick)"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.so; do
+  if [[ -f $coder ]]; then
+    cp -L "$coder" "$resources/coders/"
+    coders+=("-executable=$resources/coders/$(basename "$coder")")
+  fi
+done
 "$(brew --prefix qtbase)/bin/macdeployqt" "$app" -qmldir="$PWD/src" \
-  -executable="$bin/magick" -executable="$bin/ffmpeg" -executable="$bin/ffprobe" -no-codesign
+  -executable="$bin/magick" -executable="$bin/ffmpeg" -executable="$bin/ffprobe" -no-codesign ${coders[@]+"${coders[@]}"}
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/macos.png"
+"$bin/node" "$resources/bridge/main.js" </dev/null
+"$bin/ffmpeg" -version
 "$bin/feather-desktop"
+MAGICK_CODER_MODULE_PATH="$resources/coders" "$bin/magick" identify macos.png
 test -s macos.png
 ditto -c -k --keepParent "$app" dist/Feather-macos-arm64.zip
