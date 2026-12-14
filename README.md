@@ -4,6 +4,13 @@
 
 [Download Feather](https://github.com/dergigi/feather-desktop/releases/latest) · [Install](docs/guide/install.md) · [Keyboard shortcuts](docs/guide/keys.md) · [User guide](docs/guide/README.md)
 
+| Platform | Install |
+| --- | --- |
+| [Homebrew](https://github.com/dergigi/homebrew-tap) on Apple Silicon, macOS 15+ | `brew install --cask dergigi/tap/feather-desktop` |
+| [AUR](https://aur.archlinux.org/packages/feather-desktop-bin) on Arch Linux or Omarchy, x86_64 | `yay -S feather-desktop-bin` |
+
+For Windows, manual downloads and first-launch instructions, see the [installation guide](docs/guide/install.md).
+
 ![Notifications, an open thread and Photos side by side in Feather Desktop](docs/columns.png)
 
 Scan the QR code with Amber or another NIP-46 signer to sign in. Your private key stays in the signer. For zaps, press `W` to connect a wallet via Nostr Wallet Connect.

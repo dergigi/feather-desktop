@@ -4,7 +4,15 @@
 
 ## Omarchy and Arch Linux
 
-Download the x86_64 package. In the folder where you saved it, run the following command with the version you downloaded.
+On x86_64, install [feather-desktop-bin from the AUR](https://aur.archlinux.org/packages/feather-desktop-bin) with an AUR helper such as yay.
+
+```sh
+yay -S feather-desktop-bin
+```
+
+Run `yay -Syu` to update Feather along with your system. If you previously installed the release package with pacman, the AUR helper will ask to replace `feather-desktop`. Both packages install the same executable.
+
+For a manual install, download the x86_64 package from GitHub Releases. In the folder where you saved it, run the following command with the version you downloaded.
 
 ```sh
 sudo pacman -U ./feather-desktop-0.166.0-1-x86_64.pkg.tar.zst
@@ -14,7 +22,15 @@ Open **Feather** from the app launcher. If you also have a copy in `~/.local/bin
 
 ## macOS
 
-On an Apple Silicon Mac, unzip `Feather-macos-arm64.zip` and drag **Feather** to Applications. This build has an ad hoc signature. Apple hasn’t notarized it, so macOS may block it on first launch.
+On an Apple Silicon Mac running macOS 15 or later, install Feather with Homebrew.
+
+```sh
+brew install --cask dergigi/tap/feather-desktop
+```
+
+To update through the [Homebrew tap](https://github.com/dergigi/homebrew-tap), run `brew update` and then `brew upgrade --cask dergigi/tap/feather-desktop`.
+
+For a manual install, unzip `Feather-macos-arm64.zip` and drag **Feather** to Applications. Both methods install the same ad hoc signed build. Apple hasn’t notarized it, so macOS may block it on first launch.
 
 ## Windows
 
