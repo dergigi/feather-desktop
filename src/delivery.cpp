@@ -2,6 +2,7 @@
 #include "publisher.h"
 #include <QDateTime>
 #include <QEventLoop>
+#include <QJsonArray>
 #include <QSettings>
 #include <algorithm>
 
@@ -86,10 +87,16 @@ void Delivery::close() {
 
 bool Delivery::enqueue(const Nostr::Event &event, const QJsonObject &context) {
     if (owner.isEmpty() || owner != event.author || !journal.enqueue(event, context)) return false;
-    // The atomic journal transaction may have superseded in-flight social
-    // events. A late OK must never settle a new action on the same note.
-    for (const auto &id : QSet<QString>(running))
-        if (!pending(id) && !publisher->broadcasting(id)) { publisher->cancel(id); running.remove(id); }
+    // Stop sending an undone action even if the first OK already removed
+    // it from the journal and slower writers are still connecting.
+    if (event.kind == 5) {
+        for (const auto &entry : event.raw["tags"].toArray()) {
+            const auto tag = entry.toArray();
+            if (tag.at(0) != "e") continue;
+            const auto id = tag.at(1).toString();
+            if (running.remove(id)) publisher->cancel(id);
+        }
+    }
     for (const auto &id : due.keys())
         if (!pending(id)) { due.remove(id); failures.remove(id); settled.remove(id); }
     refresh();
@@ -226,21 +233,17 @@ void Delivery::finish(const QString &id, bool confirmed) {
     wake();
 }
 
-QList<QUrl> Delivery::destinations(int eventKind, const QJsonObject &target) const {
-    const bool post = Publisher::isPost(eventKind);
-    const auto writers = relays.value(owner).write.mid(0, post ? Publisher::maxWriters : 2);
+QList<QUrl> Delivery::destinations(const QJsonObject &target) const {
+    const auto writers = relays.value(owner).write.mid(0, Publisher::maxWriters);
     auto urls = writers + relays.value(target["pubkey"].toString()).read.mid(0, 2);
-    const auto kind = target["kind"].toInt();
-    if (kind == 1621) urls << QUrl("wss://relay.ngit.dev") << QUrl("wss://gitnostr.com");
-    const bool useFallback = !post || writers.isEmpty();
-    if (useFallback) {
+    if (writers.isEmpty()) {
         urls += fallback;
         urls += RelayPlan::seeds().mid(0, 4);
     }
     QList<QUrl> selected;
     for (const auto &url : urls) {
         if (!selected.contains(url)) selected << url;
-        if (selected.size() == (useFallback ? 4 : Publisher::maxDestinations)) break;
+        if (selected.size() == (writers.isEmpty() ? 4 : Publisher::maxDestinations)) break;
     }
     return selected;
 }
@@ -281,7 +284,7 @@ void Delivery::drain() {
         }
         if (running.size() >= 2) continue;
         running.insert(id);
-        publisher->start(event, workerRoutes.isEmpty() ? destinations(event.kind, target) : workerRoutes.value(id), target);
+        publisher->start(event, workerRoutes.isEmpty() ? destinations(target) : workerRoutes.value(id), target);
         changedState = true;
     }
     if (next >= 0) retry->start(int(qMax<qint64>(1, next - now)));

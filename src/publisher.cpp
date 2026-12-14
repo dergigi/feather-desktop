@@ -1,5 +1,6 @@
 #include "publisher.h"
 #include "content.h"
+#include "issues.h"
 #include "relayplan.h"
 #include <QHostInfo>
 #include <QJsonArray>
@@ -48,8 +49,7 @@ QString repostOriginal(const Nostr::Event &post, const QJsonObject &raw) {
 struct Publisher::Job : QObject {
     Job(QObject *parent, QString key) : QObject(parent), id(key) {}
     QString id, message;
-    Nostr::Event repost;
-    QJsonObject original;
+    QString original;
     QHash<QWebSocket *, int> lookups;
     QSet<QWebSocket *> sent;
     bool done = false, broadcast = false, confirmed = false;
@@ -93,7 +93,8 @@ void Publisher::dispatch(const QString &id, const QJsonObject &raw, const QList<
         cancel(id);
     }
     auto *job = new Job(this, id);
-    job->broadcast = rebroadcasting || isPost(raw["kind"].toInt());
+    const int kind = raw["kind"].toInt();
+    job->broadcast = rebroadcasting || (publishable(kind) && kind != 1621);
     jobs.insert(id, job);
     // Even an invalid or unroutable attempt completes outside the scheduler's
     // dispatch loop. Cancellation can win before the first DNS request.
@@ -111,25 +112,28 @@ void Publisher::dispatch(const QString &id, const QJsonObject &raw, const QList<
             routes.append(QJsonArray{"r", url.toString(QUrl::FullyEncoded), "write"});
         const int limit = rebroadcasting ? maxWriters : job->broadcast ? maxDestinations : post.kind == 1621 ? 2 : 4;
         auto writers = RelayPlan::parse(routes).write.mid(0, limit);
-        // Zapstore supplements the four normal routes. Comments carry their
-        // own signed scope even when a draft outlives its parent in cache.
-        // Reactions, reposts and their undos instead need the journal target.
-        const auto kind = original["kind"].toInt();
-        const bool social = post.kind == 7 || post.kind == 6 || post.kind == 16 || post.kind == 5;
-        if (!rebroadcasting && (post.appDiscussion() || (social && (kind == 32267 || kind == 1111)
-                                                         && Nostr::verify(original).appDiscussion()))) {
-            const QUrl zapstore("wss://relay.zapstore.dev");
-            if (!writers.contains(zapstore)) writers.append(zapstore);
+        // A signed NIP-22 root can outlive the parent in the cache. For
+        // social actions the verified target carries the discussion scope.
+        if (!rebroadcasting && job->broadcast) {
+            const bool social = post.kind == 7 || post.kind == 6 || post.kind == 16 || post.kind == 5;
+            const auto context = social && !original.isEmpty() ? Nostr::verify(original) : Nostr::Event{};
+            const auto &scope = social ? context : post;
+            if (scope.appDiscussion()) {
+                const QUrl zapstore("wss://relay.zapstore.dev");
+                if (!writers.contains(zapstore)) writers.append(zapstore);
+            }
+            if (scope.kind == 1621 || (scope.kind == 1111 && scope.rootKind == "1621")
+                || (!social && original["kind"].toInt() == 1621 && Nostr::verify(original).kind == 1621)) {
+                for (const auto &relay : Issues::grasp())
+                    if (!writers.contains(relay)) writers.append(relay);
+            }
         }
         if (writers.isEmpty()) {
             complete(job);
             return;
         }
         job->message = frame(post.raw);
-        if (post.kind == 6 || post.kind == 16) {
-            job->repost = post;
-            job->original = original;
-        }
+        if (!rebroadcasting) job->original = repostOriginal(post, original);
         QTimer::singleShot(15000, job, [this, job] { complete(job); });
         for (const auto &url : writers) open(job, url);
     });
@@ -162,10 +166,18 @@ void Publisher::open(Job *job, const QUrl &url) {
         // A fast OK settles the journal, but slower writers can still be in DNS
         // or TLS. Close only this socket and keep the original deadline.
         job->confirmed = true;
-        job->close(socket);
+        job->sent.remove(socket);
         const QPointer<Job> guard(job);
         emit accepted(job->id, url);
-        if (guard && !job->done && job->lookups.isEmpty()) complete(job);
+        if (!guard || job->done || !job->lookups.contains(socket)) return;
+        // Only offer the verified original after this relay accepted the
+        // repost. Let the close handshake flush it within the same deadline.
+        if (!job->original.isEmpty() && socket->sendTextMessage(job->original) > 0) {
+            socket->close();
+            return;
+        }
+        job->close(socket);
+        if (job->lookups.isEmpty()) complete(job);
     });
     const int lookup = QHostInfo::lookupHost(url.host(), socket, [job, socket, url, fail](const QHostInfo &host) {
         if (job->done || !job->lookups.contains(socket)) return;
@@ -191,8 +203,7 @@ void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
     job->done = true;
     const bool confirmed = job->confirmed || !acceptedUrl.isEmpty();
     const auto id = job->id;
-    // Let the journal commit before spending time on the original. Either
-    // callback may cancel this job, reset the publisher or start a new one.
+    // Either callback may reset the publisher or replace this job.
     const QPointer<Job> guard(job);
     if (!acceptedUrl.isEmpty()) {
         emit accepted(id, acceptedUrl);
@@ -201,23 +212,7 @@ void Publisher::complete(Job *job, const QUrl &acceptedUrl) {
     emit finished(id, confirmed);
     if (!guard || jobs.value(id) != job) return;
 
-    const auto original = confirmed ? repostOriginal(job->repost, job->original) : QString();
-    if (!original.isEmpty()) {
-        for (auto *socket : job->lookups.keys()) {
-            if (!job->sent.contains(socket)) {
-                job->close(socket);
-                continue;
-            }
-            socket->disconnect(job);
-            socket->sendTextMessage(original);
-            socket->close();
-        }
-        QTimer::singleShot(2000, job, [this, job] {
-            if (jobs.value(job->id) == job) cancel(job->id);
-        });
-    } else {
-        cancel(id);
-    }
+    cancel(id);
 }
 
 void Publisher::cancel(const QString &id) {

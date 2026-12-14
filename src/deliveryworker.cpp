@@ -83,7 +83,7 @@ bool Delivery::saveTicket() {
     QJsonObject routes;
     for (const auto &event : journal.events()) {
         QJsonArray urls;
-        for (const auto &url : destinations(event.kind, context(event.id))) urls.append(url.toString());
+        for (const auto &url : destinations(context(event.id))) urls.append(url.toString());
         routes.insert(event.id, urls);
     }
     const auto bytes = QJsonDocument(QJsonObject{{"account", owner}, {"nonce", nonce}, {"routes", routes},
