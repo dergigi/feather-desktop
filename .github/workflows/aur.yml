@@ -1,0 +1,46 @@
+name: AUR package
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - packaging/aur/PKGBUILD
+      - .github/workflows/aur.yml
+permissions:
+  contents: read
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@v4
+      - name: Repackage the release and generate AUR metadata
+        run: |
+          useradd -m builder
+          install -Dm644 "$GITHUB_WORKSPACE/packaging/aur/PKGBUILD" /home/builder/PKGBUILD
+          cd /home/builder
+          runuser -u builder -- makepkg --nodeps
+          runuser -u builder -- makepkg --printsrcinfo > .SRCINFO
+      - name: Resolve runtime dependencies and launch the installed app
+        run: |
+          cd /home/builder
+          pacman -U --noconfirm feather-desktop-bin-*.pkg.tar.zst
+          test -s /usr/share/licenses/feather-desktop-bin/LICENSE
+          test -s /usr/share/applications/feather-desktop.desktop
+          runuser -u builder -- env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+            OMARCHY_LOOK_SCREENSHOT="$PWD/arch.png" /usr/bin/feather-desktop
+          test -s arch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aur-package
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            /home/builder/.SRCINFO
+            /home/builder/PKGBUILD
+            /home/builder/arch.png
