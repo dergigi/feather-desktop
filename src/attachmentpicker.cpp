@@ -16,6 +16,7 @@
 #include <QImageWriter>
 #include <QTemporaryFile>
 #include <QCoreApplication>
+#ifdef Q_OS_LINUX
 #include <QDBusConnection>
 #include <QDBusArgument>
 #include <QDBusMessage>
@@ -23,6 +24,7 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#endif
 #include <QDir>
 #include <QFileInfo>
 #include <QRandomGenerator>
@@ -34,6 +36,7 @@
 #endif
 
 namespace {
+#ifdef Q_OS_LINUX
 struct PortalFilterRule {
     uint type;
     QString pattern;
@@ -75,6 +78,8 @@ const QDBusArgument &operator>>(const QDBusArgument &argument, PortalFileFilter 
     argument.endStructure();
     return argument;
 }
+
+#endif
 
 constexpr int draftLimit = 8000;
 // A queued file can have a long percent-encoded local URL plus its receipt.
@@ -183,10 +188,12 @@ void pruneImages(const QString &path) {
 }
 
 AttachmentPicker::AttachmentPicker(QObject *parent) : FilePicker(parent), storage(new QObject) {
+#ifdef Q_OS_LINUX
     qDBusRegisterMetaType<PortalFilterRule>();
     qDBusRegisterMetaType<PortalFilterRules>();
     qDBusRegisterMetaType<PortalFileFilter>();
     qDBusRegisterMetaType<PortalFileFilters>();
+#endif
     storage->moveToThread(&thread);
     connect(&thread, &QThread::finished, storage, &QObject::deleteLater);
     thread.start();
@@ -200,6 +207,7 @@ AttachmentPicker::~AttachmentPicker() {
     thread.wait();
 }
 
+#ifdef Q_OS_LINUX
 void AttachmentPicker::cancel() {
     ++m_pendingGeneration;
     closePendingRequest();
@@ -310,6 +318,24 @@ void AttachmentPicker::clearPending() {
     m_pendingPath.clear();
 }
 
+void AttachmentPicker::handleResponse(uint response, const QVariantMap &results) {
+    clearPending();
+    if (response != 0) return;
+    QList<QUrl> urls;
+    for (const auto &uri : results.value("uris").toStringList()) urls.append(QUrl(uri));
+    const auto list = files(urls);
+    if (list.isEmpty()) emit failed(tr("Choose local pictures or videos."));
+    else emit selected(list, uploadSelection);
+}
+
+#else
+void AttachmentPicker::cancel() { emit nativeCancelled(); }
+
+void AttachmentPicker::open(bool imagesOnly, bool upload) {
+    emit nativeRequested(imagesOnly, upload);
+}
+#endif
+
 // Positions refer to the displayed editor text, before mention serialization.
 // Link tiles never enter the list of local files sent to the uploader.
 QVariantList AttachmentPicker::links(const QString &text) const {
@@ -400,16 +426,6 @@ void AttachmentPicker::inspectFiles(uint request, const QVariantList &files, boo
         }
         emit filesReady(request, files.size(), result, upload);
     });
-}
-
-void AttachmentPicker::handleResponse(uint response, const QVariantMap &results) {
-    clearPending();
-    if (response != 0) return;
-    QList<QUrl> urls;
-    for (const auto &uri : results.value("uris").toStringList()) urls.append(QUrl(uri));
-    const auto list = files(urls);
-    if (list.isEmpty()) emit failed(tr("Choose local pictures or videos."));
-    else emit selected(list, uploadSelection);
 }
 
 void AttachmentPicker::pasteImage(uint request, const QString &account, const QString &target, bool upload, const QVariantMap &drop) {

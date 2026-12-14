@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 import QtQuick.Controls.Material as Style
 
 Item {
@@ -458,8 +459,35 @@ Item {
 
     Timer { id: delay; interval: 350; onTriggered: self.save() }
     Component.onDestruction: if (ready && typeof attachmentPicker !== "undefined" && attachmentPicker) save()
+    Dialogs.FileDialog {
+        id: chooser
+        property bool upload: false
+        property bool imagesOnly: false
+        property double request: 0
+        fileMode: Dialogs.FileDialog.OpenFiles
+        title: upload ? qsTr("Upload to Blossom") : imagesOnly ? qsTr("Add pictures") : qsTr("Add pictures or videos")
+        acceptLabel: upload ? qsTr("Upload publicly") : qsTr("Open")
+        nameFilters: [imagesOnly ? qsTr("Pictures (*.jpg *.jpeg *.png *.gif *.webp *.avif *.heic *.heif *.apng)")
+                                 : qsTr("Pictures and videos (*.jpg *.jpeg *.png *.gif *.webp *.avif *.heic *.heif *.apng *.mp4 *.mov *.webm *.m4v)"),
+                      qsTr("All files (*)")]
+        onAccepted: {
+            if (request && request === self.draftRequest)
+                self.receive(attachmentPicker.files(incomingMedia.localFiles(selectedFiles)), upload)
+        }
+    }
     Connections {
         target: attachmentPicker
+        function onNativeRequested(imagesOnly, upload) {
+            if (chooser.visible) return
+            chooser.request = self.draftRequest
+            chooser.upload = upload
+            chooser.imagesOnly = imagesOnly
+            chooser.open()
+        }
+        function onNativeCancelled() {
+            chooser.request = 0
+            if (chooser.visible) chooser.close()
+        }
         function onRestored(request, draft) {
             if (request !== self.draftRequest || self.ready) return
             if (draft.unreadable) {

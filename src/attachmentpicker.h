@@ -23,10 +23,13 @@ public:
     Q_INVOKABLE QVariantList links(const QString &text) const;
     Q_INVOKABLE QVariantList files(const QList<QUrl> &urls) const;
 signals:
+    void nativeRequested(bool imagesOnly, bool upload);
+    void nativeCancelled();
     void filesReady(uint request, int count, const QVariantList &files, bool upload);
     void imageReady(uint request, QUrl url, bool upload);
     void restored(uint request, const QVariantMap &draft);
     void storageError(const QString &message);
+#ifdef Q_OS_LINUX
 private slots:
     void handleResponse(uint response, const QVariantMap &results);
 private:
@@ -37,6 +40,8 @@ private:
     QString m_pendingPath;
     int m_pendingGeneration = 0;
     QDBusPendingCallWatcher *m_pendingWatcher = nullptr;
+#endif
+private:
     uint draftRequest = 0;
     QObject *storage = nullptr;
     QThread thread;
