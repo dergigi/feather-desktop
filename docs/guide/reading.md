@@ -8,9 +8,7 @@ In a narrow window, use the switcher at the bottom to choose [one feed](../feed.
 
 The columns follow the same order as the switcher. New feeds appear after you finish scrolling sideways. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
 
-If you chose **Remember in desktop keyring**, quit with a thread open and Feather brings you back to it after your signer reconnects. Each column keeps its own history and reading position. If you use the photo carousel, the note opens on the same photo. The reading history stores the photo’s position in the note, without its URL. Feather remembers up to 64 expanded branches per thread and how far back you read, up to 255 earlier notes. Press `Esc` to return to the feed. If the post you were reading has dropped out of the cache, you may land at the top.
-
-Feather saves this layout locally in `reading-session.json` when you quit. It includes public post and profile references, hashtags and scroll positions. Search fields reopen empty. Signing out clears the layout.
+Feather starts on Posts each time you open it. While it’s running, each column keeps its own history. Press `Esc` to return from a thread to the same spot in the feed.
 
 Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. On a profile, these keys browse that person’s posts. New feeds appear as Feather finds articles, polls, voice notes and other posts from people you follow.
 

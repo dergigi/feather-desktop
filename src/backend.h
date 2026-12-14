@@ -104,8 +104,7 @@ public:
     bool online() const { return connected; }
     bool cacheError() const { return failed; }
     QVariantMap profile() const { return currentColumn()->profile(); }
-    Q_INVOKABLE QString login(QString key, bool resume);
-    Q_INVOKABLE void saveReader(QString value) const;
+    Q_INVOKABLE void login(QString key);
     Q_INVOKABLE void logout();
     Q_INVOKABLE QString addressLink(QString value, bool external = false) const { return Nostr::encodeAddress(value, external); }
     Q_INVOKABLE QString bookmarkLink(QString key, QString hint) const { return Nostr::bookmarkPointer(key, hint); }
@@ -117,7 +116,6 @@ public:
         return !ref.address.isEmpty() || !ref.key.isEmpty();
     }
     Q_INVOKABLE void visit(QString view, QString target = {}, int depth = 0, int index = -1, QString pageStart = {}, QVariantMap expansion = {});
-    Q_INVOKABLE QString savedTarget(QString page, QString target) const;
     Q_INVOKABLE void focusIndex(int column, int index);
     Q_INVOKABLE void watchAudio(QString id);
     Q_INVOKABLE void inspectNote(QString id);
@@ -204,7 +202,6 @@ private:
     int nextPreview = 0;
     QPointer<MediaProvider> media;
     ProfileSearch search;
-    const QString sessionPath;
     Reader *reader;
     QThread thread;
 };

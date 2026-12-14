@@ -13,7 +13,7 @@
 #include <QGuiApplication>
 #include <QStandardPaths>
 #include <QSettings>
-#include <QSaveFile>
+#include <QFile>
 #include <QDir>
 #include <QUrl>
 
@@ -24,7 +24,9 @@ Backend::Backend(QObject *parent)
 }
 
 Backend::Backend(QString path, QList<QUrl> urls)
-    : sessionPath(QDir(path).filePath("reading-session.json")), reader(new Reader(path, urls)) {
+    : reader(new Reader(path, urls)) {
+    // Older versions saved navigation history here, even across restarts.
+    if (!path.isEmpty()) QFile::remove(QDir(path).filePath("reading-session.json"));
     for (int i = 0; i < Reader::MaxColumns; ++i) {
         auto *model = new FeedColumn(this);
         columns.append(model);
@@ -191,8 +193,8 @@ void Backend::setNotificationFilter(QString filter) {
             navigate(index, "notifications", filter);
 }
 
-QString Backend::login(QString key, bool resume) {
-    if (account == key) return {};
+void Backend::login(QString key) {
+    if (account == key) return;
     logout();
     if (Nostr::isId(key)) {
         account = key;
@@ -204,23 +206,7 @@ QString Backend::login(QString key, bool resume) {
         afterQuit = settings.value("deliveryMode/" + key, previous).toInt();
         if (afterQuit < 0 || afterQuit > 3) afterQuit = 0;
         allowSensitive = QSettings("dergigi", "feather-desktop").value("sensitive/" + key, false).toBool();
-        if (!resume) QFile::remove(sessionPath);
-        else {
-            QFile snapshot(sessionPath);
-            if (snapshot.open(QIODevice::ReadOnly) && snapshot.size() <= 2 * 1024 * 1024)
-                return QString::fromUtf8(snapshot.readAll());
-        }
     }
-    return {};
-}
-
-void Backend::saveReader(QString value) const {
-    if (!loggedIn() || value.isEmpty() || value.size() > 524288) return;
-    if (!QDir().mkpath(QFileInfo(sessionPath).absolutePath())) return;
-    QSaveFile file(sessionPath);
-    const auto bytes = value.toUtf8();
-    if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
-        && file.write(bytes) == bytes.size()) file.commit();
 }
 
 void Backend::setUploadOnPick(bool enabled) {
@@ -244,7 +230,6 @@ void Backend::setDeliveryMode(int mode) {
 }
 
 void Backend::logout() {
-    if (loggedIn()) QFile::remove(sessionPath);
     ++accountSession;
     search.session({});
     if (media) media->session({});
@@ -342,27 +327,6 @@ bool Backend::isSearchHashtag(const QString &query) const {
     // Match the complete reader token. Legacy #[n] mentions are not tags.
     if (!query.startsWith('#') || query.startsWith("#[") || query.size() > 129) return false;
     return LinkLayout::tokens().match(query).capturedLength() == query.size();
-}
-
-// Store public coordinates only. In particular a thread can have been opened
-// via a URL containing arbitrary query parameters or private relay hints.
-QString Backend::savedTarget(QString page, QString target) const {
-    if (page == "thread") {
-        if (Nostr::isId(target)) return target;
-        return Nostr::encodeAddress(Nostr::decode(target).address);
-    }
-    if (page == "repository") {
-        const auto parts = target.split('/');
-        if (parts.size() < 3 || !QStringList{"open", "closed", "all"}.contains(parts[0])
-            || !Issues::valid(target.section('/', 2))) return {};
-        const int count = parts[1].toInt();
-        return count >= 100 && count <= 600 && count % 100 == 0 ? target : QString{};
-    }
-    if (Nostr::isId(target)) return target;
-    if (target.startsWith('#') && target.count(' ') <= 1
-        && (!target.contains(' ') || Nostr::isId(target.section(' ', 1)))
-        && !Hashtags::normalize(target.section(' ', 0, 0).mid(1)).isEmpty()) return target;
-    return {};
 }
 
 void Backend::visit(QString view, QString target, int depth, int index, QString pageStart, QVariantMap expansion) {

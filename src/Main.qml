@@ -4,7 +4,6 @@ import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
-import "ReadingSession.js" as ReadingSession
 import "NoticeContext.js" as NoticeContext
 
 ApplicationWindow {
@@ -36,15 +35,10 @@ ApplicationWindow {
         property bool welcomed: false
         property bool feedHintSeen: false
     }
-    function saveReader() {
-        issueForm.flush()
-        if (!backend.loggedIn || !account.remembered || !account.pubkey) return
-        backend.saveReader(ReadingSession.capture(win, account.pubkey, backend))
-    }
     onClosing: issueForm.flush()
     Connections {
         target: Qt.application
-        function onAboutToQuit() { win.saveReader() }
+        function onAboutToQuit() { issueForm.flush() }
     }
     // Slots belong to feeds for the whole session. Their screen positions
     // can change as new kinds arrive without moving a thread to another feed.
@@ -674,11 +668,9 @@ ApplicationWindow {
             win.discoveredFeeds = []
             if (pubkey && !win.introducing) preferences.welcomed = true
             if (pubkey) {
-                const session = backend.login(pubkey, remembered && resuming)
-                if (!ReadingSession.restore(win, pubkey, backend, session)) {
-                    backend.visit("home")
-                    win.firstColumn = Math.max(0, win.order.indexOf("home") - Math.floor(win.columnCount / 2))
-                }
+                backend.login(pubkey)
+                backend.visit("home")
+                win.firstColumn = Math.max(0, win.order.indexOf("home") - Math.floor(win.columnCount / 2))
             } else backend.logout()
             sync.session(pubkey)
             win.layoutColumns()
