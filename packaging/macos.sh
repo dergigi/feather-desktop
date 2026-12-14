@@ -16,6 +16,15 @@ done
 iconutil -c icns Feather.iconset -o "$resources/Feather.icns"
 cp -R stage/share/feather-desktop/bridge stage/share/licenses stage/bin/feather-setup-translation "$resources"
 for tool in node magick ffmpeg ffprobe; do cp -L "$(command -v "$tool")" "$bin/$tool"; done
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/nodejs/node/$("$bin/node" -v)/LICENSE" -o "$resources/licenses/node.txt"
+brew list --versions >"$resources/licenses/packages.txt"
+for pkg in "$(brew --prefix)"/opt/*; do
+  for notice in "$pkg"/{LICENSE,LICENCE,COPYING,NOTICE}*; do
+    if [[ -f $notice ]]; then
+      cp -L "$notice" "$resources/licenses/$(basename "$pkg")-$(basename "$notice")"
+    fi
+  done
+done
 mkdir -p "$resources/coders"
 coders=()
 for coder in "$(brew --prefix imagemagick)"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.so; do

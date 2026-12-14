@@ -11,6 +11,9 @@ mkdir -p "$app"/{plugins,qml,coders}
 cp "$MINGW_PREFIX"/lib/ImageMagick-*/modules-*/coders/{png,jpeg,gif,webp,info}.dll "$app/coders/"
 cp "$MINGW_PREFIX"/bin/libssl-*.dll "$app/"
 cp -r "$MINGW_PREFIX/share/licenses" stage/share/licenses/msys2
+cp secp256k1-0.6.0/COPYING stage/share/licenses/secp256k1.txt
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/nodejs/node/$(./node.exe -v | tr -d '\r')/LICENSE" -o stage/share/licenses/node.txt
+pacman -Q >stage/share/licenses/packages.txt
 for plugin in platforms styles imageformats iconengines multimedia tls networkinformation sqldrivers; do
   if [[ -d "$plugins/$plugin" ]]; then cp -r "$plugins/$plugin" "$app/plugins"; fi
 done
