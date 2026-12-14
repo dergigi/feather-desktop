@@ -80,6 +80,7 @@ constexpr auto maxPolls = 12;
 constexpr auto maxBallotBytes = 2 * 1024 * 1024;
 constexpr auto maxEvent = 512 * 1024;
 constexpr auto maxSources = 2 * 1024 * 1024;
+constexpr int maxCachedEvents = 4096;
 constexpr auto maxCache = 12 * 1024 * 1024;
 // Do not include authenticated relay endpoints in public links or signatures.
 QString relayHint(const QUrl &url) {
@@ -545,6 +546,7 @@ void Reader::read(Column &pane, bool home) {
 
 void Reader::save() {
     if (account.isEmpty()) return;
+    if (cache.size() > maxCachedEvents) prune();
     activityStore.flush();
     sources.flush();
     deletions.save();
@@ -863,7 +865,9 @@ void Reader::retain(Nostr::Event event) {
     order.append(event.id);
     cache.insert(event.id, event);
     if (event.kind != 0) feedDirty = true;
-    if (cache.size() > 1400 || bytesHeld > maxCache)
+    // Amortize eviction across a relay burst. update() and save() trim
+    // the short overflow before projecting or writing a snapshot.
+    if (cache.size() >= maxCachedEvents + 128 || bytesHeld > maxCache)
         prune();
 }
 
@@ -873,21 +877,31 @@ void Reader::prune() {
     int count = 0, podcastReactions = 0;
     QHash<int, int> boundedCounts;
     auto recent = threads.protectedIds(cache);
-    const auto protectedPost = [this](const Nostr::Event &event) {
+    QSet<QString> pageIds, pageAuthors;
+    for (int id : std::as_const(visibleColumns)) {
+        pageIds.unite(column(id).pageIds);
+        pageAuthors.unite(column(id).pageAuthors);
+    }
+    const auto protectedPost = [&](const Nostr::Event &event) {
+        if (event.kind == 0 ? pageAuthors.contains(event.author) : pageIds.contains(event.id)) return true;
         return std::any_of(visibleColumns.cbegin(), visibleColumns.cend(), [&](int id) {
             return column(id).homeFeed.protects(event);
         });
     };
     for (const auto &id : std::as_const(emojiCollection.sources)) recent.insert(id);
     // Preserve signed list versions even if saved notes fill the cache.
-    for (int pass : {0, 1, 2, 3}) {
-        for (int i = order.size() - 1; i >= 0; --i) {
-            const auto id = order[i];
-            const auto &event = cache.value(id);
-            const bool owner = event.author == account && (event.kind == 0 || Content::accountList(event));
-            const bool keep = recent.contains(id) || protectedPost(event);
-            const int priority = (owner || id == audioId) ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
-            if (priority != pass) continue;
+    QStringList priorities[4];
+    for (auto it = order.crbegin(); it != order.crend(); ++it) {
+        const auto &id = *it;
+        const auto &event = *cache.constFind(id);
+        const bool owner = event.author == account && (event.kind == 0 || Content::accountList(event));
+        const bool keep = recent.contains(id) || protectedPost(event);
+        const int priority = (owner || id == audioId) ? 0 : saved.contains(id) ? 1 : keep && !deletions.hides(event) ? 2 : 3;
+        priorities[priority].append(id);
+    }
+    for (const auto &group : priorities) {
+        for (const auto &id : group) {
+            const auto &event = *cache.constFind(id);
             const auto size = event.bytes;
             if (delivery->pinned(id) && !(event.expires && event.expires <= now)) {
                 if (bytes + size <= maxCache) bytes += size;
@@ -896,19 +910,20 @@ void Reader::prune() {
             }
             const bool bounded = event.kind == 1621 || event.kind == 30617 || event.kind == 31871 || Issues::isStatus(event.kind);
             if ((bounded && ++boundedCounts[event.kind] > 300)
-                || (event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= 1400) {
+                || (event.kind == 17 && ++podcastReactions > 300) || (event.expires && event.expires <= now) || bytes + size > maxCache || count >= maxCachedEvents) {
                 bytesHeld -= size;
                 decrypted.remove(id);
                 mutedText.remove(id);
                 cache.remove(id);
                 saved.remove(id);
-                order.removeAt(i);
             } else {
                 bytes += size;
                 ++count;
             }
         }
     }
+    if (order.size() != cache.size())
+        order.removeIf([this](const QString &id) { return !cache.contains(id); });
 }
 
 QVariantMap Reader::identity(QString key) const {
@@ -1742,6 +1757,16 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         visible.swap(grouped);
         if (!visible.isEmpty()) threadRows[visible.constLast().id]["historyTime"] = pane.visibleBoundary;
     }
+    // A burst of activity from another column must not evict the cards
+    // around the viewport. Keep a single page even in a long scrollback.
+    pane.pageIds.clear();
+    pane.pageAuthors.clear();
+    const int pageStart = qBound(0, pane.focus - Column::pageSize / 4,
+                                 qMax(0, int(visible.size()) - Column::pageSize));
+    for (int i = pageStart; i < visible.size() && i < pageStart + Column::pageSize; ++i) {
+        pane.pageIds.insert(visible.at(i).id);
+        pane.pageAuthors.insert(visible.at(i).author);
+    }
     QList<int> polls;
     for (int i = 0; i < visible.size(); ++i)
         if (visible.at(i).kind == 1068) polls << i;
@@ -2223,6 +2248,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         if (watched.size() >= 48 || !view.contains(id) || watched.contains(id)) return;
         if (hidden.contains(id) && !threadRows.value(id).contains("mutedText")) return;
         watched.append(id);
+        pane.pageIds.insert(id);
         const auto address = view.value(id).address;
         if (!address.isEmpty() && !addresses.contains(address)) addresses.append(address);
     };

@@ -101,6 +101,7 @@ private:
         QString bookmarkList, voterPoll;
         int bookmarkStart = 0, voterStart = 0, voterCount = 0;
         HomeFeed homeFeed;
+        QSet<QString> pageIds, pageAuthors;
         IssueBrowser issueBrowser;
         struct ThreadVisit {
             int depth = 31;
