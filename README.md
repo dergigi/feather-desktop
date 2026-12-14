@@ -208,7 +208,9 @@ On Linux, click the share icon or press `Ctrl+Shift+S` to [share the image file]
 
 Press `Alt+O` to [open the photo in another app](docs/open-file.png). Pick an app with `J` or `K` and press `Enter`. Press `Esc` to return to the gallery. Feather gives the app a temporary copy and leaves the clipboard alone. Save your changes elsewhere if you want to keep them.
 
-Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Use `Y` for the link alone or `O` to open an HTTPS image in the browser.
+Use `Ctrl+C` to paste the original file into another app. Feather keeps a private copy in its cache and removes copies older than a day the next time you copy a photo. The folder holds up to 128 MiB. Press `Y` to copy the original image link or `O` to open the image in your browser.
+
+For a `blossom:` link, Feather opens the HTTPS address that supplied a verified copy. It remembers that address for up to five minutes. If it only has the photo on disk, Feather downloads a copy again to check the server’s response against the hash. Moving to another photo or closing the gallery cancels a pending browser launch.
 
 Press `Ctrl+N` from any reader tab to open your regular note draft. This works while the search field has focus. Pressing it again leaves the draft and cursor where they are.
 

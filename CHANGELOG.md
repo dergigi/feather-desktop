@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.165.0] - 2026-12-14
+
+### Added
+
+- Press `O` in the gallery to open a Blossom image in your browser. Feather finds a verified HTTPS copy. Press `Y` to copy the original `blossom:` link.
+
 ## [0.164.0] - 2026-12-14
 
 ### Changed
@@ -1884,7 +1890,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.164.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.165.0...HEAD
+[0.165.0]: https://github.com/dergigi/feather-desktop/compare/v0.164.0...v0.165.0
 [0.164.0]: https://github.com/dergigi/feather-desktop/compare/v0.163.0...v0.164.0
 [0.163.0]: https://github.com/dergigi/feather-desktop/compare/v0.162.1...v0.163.0
 [0.162.1]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...v0.162.1
