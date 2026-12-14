@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.166.1] - 2026-12-14
+
+### Fixed
+
+- New posts arrive above the note or video youâ€™re reading. Press `Ctrl+R` to jump to the latest posts.
+- Feather keeps a page of each visible feed in the cache. Columns share profile requests, and seeing the same note on another relay no longer redraws the feeds.
+- Feather opens on Posts each time you launch it. Back still takes you to your place during the session.
+
 ## [0.166.0] - 2026-12-14
 
 ### Added
@@ -1909,7 +1917,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.166.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.166.1...HEAD
+[0.166.1]: https://github.com/dergigi/feather-desktop/compare/v0.166.0...v0.166.1
 [0.166.0]: https://github.com/dergigi/feather-desktop/compare/v0.165.1...v0.166.0
 [0.165.1]: https://github.com/dergigi/feather-desktop/compare/v0.165.0...v0.165.1
 [0.165.0]: https://github.com/dergigi/feather-desktop/compare/v0.164.0...v0.165.0
