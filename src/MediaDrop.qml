@@ -8,9 +8,9 @@ DropArea {
     required property color panel
     required property bool allowUpload
     required property bool acceptPixels
-    property bool localDrag: false
+    property bool mediaDrag: false
     property bool attachOnly: false
-    readonly property bool offerUpload: localDrag && allowUpload && backend.uploadOnPick
+    readonly property bool offerUpload: mediaDrag && allowUpload && backend.uploadOnPick
     readonly property bool automatic: offerUpload && !attachOnly
     function privateDrop(event) {
         return incomingMedia.shiftDrop() || (localTarget.visible
@@ -19,13 +19,16 @@ DropArea {
     signal uploadRequested(var files)
     signal imageDropped(var image, bool upload)
     function pixelFormat(event) {
-        if (!acceptPixels || event.hasUrls) return ""
+        if (!acceptPixels) return ""
+        // Browsers can include the source page alongside the image. Use only
+        // the offered bytes. Local file lists and Nostr links keep their routes.
+        if (event.hasUrls && (event.urls.length !== 1 || !/^https?:\/\//i.test(String(event.urls[0])))) return ""
         return incomingMedia.imageMime(event.formats)
     }
 
     onEntered: event => {
-        event.accepted = event.hasUrls || !!pixelFormat(event)
-        localDrag = event.hasUrls ? event.urls.every(url => String(url).startsWith("file:")) : event.accepted
+        mediaDrag = !!pixelFormat(event) || (event.hasUrls && event.urls.every(url => String(url).startsWith("file:")))
+        event.accepted = mediaDrag || event.hasUrls
         attachOnly = privateDrop(event)
     }
     onPositionChanged: event => attachOnly = privateDrop(event)
@@ -55,7 +58,7 @@ DropArea {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             color: zone.blue
-            text: zone.automatic ? qsTr("Upload publicly") : zone.localDrag ? qsTr("Attach only")
+            text: zone.automatic ? qsTr("Upload publicly") : zone.mediaDrag ? qsTr("Attach only")
                 : qsTr("Drop a Nostr link, pictures or videos here")
         }
         Rectangle {
