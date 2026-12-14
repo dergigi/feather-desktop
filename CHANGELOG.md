@@ -4,6 +4,10 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- The README now covers the basics. The [user guide](docs/guide/README.md) has the setup instructions and a [shortcut reference](docs/guide/keys.md) grouped by task.
+
 ## [0.165.1] - 2026-12-14
 
 ### Fixed
