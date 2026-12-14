@@ -4,6 +4,21 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.162.0] - 2026-12-14
+
+### Added
+
+- Press `F` to open the selected note’s video, photos or first link. Press it again to close fullscreen video or the gallery.
+
+### Changed
+
+- The lightning bolt turns gold when a zap goes through. Feather no longer shows a second confirmation over the feed.
+- Search opens with an empty field. The desktop search tabs now say **People** and **Notes**.
+
+### Fixed
+
+- Threads check more authors’ relays for missing replies and deletions. Replies deep in an ngit issue also check the project relays.
+
 ## [0.161.1] - 2026-12-14
 
 ### Fixed
@@ -1842,7 +1857,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...HEAD
+[0.162.0]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...v0.162.0
 [0.161.1]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...v0.161.1
 [0.161.0]: https://github.com/dergigi/feather-desktop/compare/v0.160.0...v0.161.0
 [0.160.0]: https://github.com/dergigi/feather-desktop/compare/v0.159.2...v0.160.0

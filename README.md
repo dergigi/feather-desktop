@@ -92,7 +92,9 @@ Press `Alt+O` to open the thread or profile in another Nostr app. On Linux, Feat
 
 ## Where notes come from
 
-For the home feed, Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays. In a thread, it also checks the author’s read relays for replies.
+For the home feed, Feather checks the signed relay lists of people you follow in groups of up to 500. It asks up to two of each person’s write relays for their posts. If neither is available, it asks the base relays.
+
+When you open a thread, Feather checks the author’s read and write relays for replies. If there’s room, it checks up to three more relays from people in the conversation. Those extra requests cover replies and deletion notices for that thread.
 
 The reader keeps up to twelve live relay connections. It gives priority to your own relays, then favors ones shared by several authors. It skips Damus and gives failed connections two minutes to recover. Opening a Nostr link can contact the relays named in that link.
 
@@ -185,6 +187,8 @@ When the original hasn’t arrived yet, a [small card](docs/activity-references.
 Press `2` to browse photos. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
 
 New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
+
+Press `F` on a note to open its visible video, photos or first link, in that order. Press `F` again to leave fullscreen video or close the gallery. If the note has both a video and photos, `M` takes you straight to the photos.
 
 In carousel mode, use `Shift+←` and `Shift+→` to change photos in the feed. Press `M` to open the selected photo. The carousel keeps your place when you open the thread or go back.
 
@@ -610,7 +614,8 @@ Press `?` to open the [shortcut guide](docs/shortcuts.png). Type an action or ke
 | `Ctrl+Shift+Space` | Cycle audio speed |
 | `Ctrl+Shift+M` | Open or close the compact player |
 | `Alt+H` | Send 🧡 to the playing audio post |
-| `Ctrl+Space` / `F` / `U` | Play or pause / fullscreen / sound |
+| `F` | Open video, photos or the first link. Close fullscreen video or the gallery |
+| `Ctrl+Space` / `U` | Play or pause / sound |
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
 | `↑` / `↓` in fullscreen | Adjust volume. Hold `Shift` for brightness |
 | `C` / `X` in fullscreen | Cycle subtitles or playback speed |
