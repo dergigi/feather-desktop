@@ -236,7 +236,7 @@ Drop pictures or videos on the reader or composer, paste a screenshot or copied 
 
 If the file picker hides a picture or video, switch its filter to **All files**. Feather reads the file header to recognize supported media even when the name has no extension.
 
-If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can paste or drag a picture directly from an app that offers PNG, JPEG, GIF, WebP, APNG, HEIC or AVIF data. If the app offers both an animation and a still PNG, Feather takes the animation.
+If you have a draft or reply open, Feather adds the files there. Otherwise it opens your note draft. You can paste or drag a picture directly from an app that offers PNG, JPEG, GIF, WebP, APNG, HEIC or AVIF data. If the app offers both an animation and a still PNG, Feather takes the animation. When you drag an image from a browser that also supplies a web address, Feather uses the image data and leaves the address out of your post.
 
 Feather can prepare still HEIC and AVIF photos up to 50 MiB and 24 megapixels. It keeps the orientation you see in the preview and preserves transparency. If a file contains several photos, export the one you want to share first.
 

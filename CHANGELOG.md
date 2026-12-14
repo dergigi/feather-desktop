@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.163.0] - 2026-12-14
+
+### Added
+
+- Drag an image from a browser into Feather even when the browser includes the page link. Hold `Shift` to attach the image without uploading it.
+
+### Fixed
+
+- Files shared while an upload is being cancelled now wait for the composer to accept them.
+
 ## [0.162.1] - 2026-12-14
 
 ### Fixed
@@ -1863,7 +1873,8 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.162.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.163.0...HEAD
+[0.163.0]: https://github.com/dergigi/feather-desktop/compare/v0.162.1...v0.163.0
 [0.162.1]: https://github.com/dergigi/feather-desktop/compare/v0.162.0...v0.162.1
 [0.162.0]: https://github.com/dergigi/feather-desktop/compare/v0.161.1...v0.162.0
 [0.161.1]: https://github.com/dergigi/feather-desktop/compare/v0.161.0...v0.161.1
