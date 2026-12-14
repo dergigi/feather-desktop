@@ -211,7 +211,7 @@ FocusScope {
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            visible: !sheet.feed || !sheet.people
+            visible: !sheet.people
             Layout.rightMargin: sheet.accountSpace
             SearchTab { onlineMode: true }
             SearchTab { onlineMode: false }
