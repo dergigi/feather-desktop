@@ -12,7 +12,9 @@ import { verifyEvent } from 'nostr-tools/pure'
 import { approve, now } from './signer.js'
 import { defaults, signerRoutes } from './relays.js'
 
-const run = promisify(execFile)
+const magick = process.env.FEATHER_MAGICK || 'magick'
+const execute = promisify(execFile)
+const run = (program, args, options) => execute(program, args, { ...options, windowsHide: true })
 // The bridge exits immediately when its parent closes stdin. Its async cleanup
 // would otherwise be skipped, leaving a staged copy of the selected original.
 const pending = new Set()
@@ -239,7 +241,7 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
     await run(process.env.FEATHER_EXECUTABLE, ['--prepare-heif', input, decoded], options)
     image = 'png:' + decoded
   }
-  const { stdout } = await run('magick', ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %z %[channels]', image], options)
+  const { stdout } = await run(magick, ['identify', ...limits, '-ping', '-format', '%w %h %[orientation] %z %[channels]', image], options)
   const [w, h, orientation, depth, channels] = stdout.split(' ')
   requireMedia(+w > 0 && +h > 0 && +w * +h <= 100000000)
   if (size > imageLimit && format === 'png') {
@@ -278,7 +280,7 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
   // Larger animation containers must not silently collapse to one frame.
   if (!stripped && format !== 'jpeg' && format !== 'heif') {
     if (format === 'gif') fail('Animated pictures must be at most 20 MB.')
-    const { stdout: frames } = await run('magick', ['identify', ...limits, '-ping', '-format', '%n ', format + ':' + input], options)
+    const { stdout: frames } = await run(magick, ['identify', ...limits, '-ping', '-format', '%n ', format + ':' + input], options)
     requireMedia(frames.trim() === '1')
   }
   const optimize = size > 2 * mb
@@ -293,7 +295,7 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
     const encoding = target === 'webp' ? ['-define', 'webp:lossless=true', '-define', 'webp:exact=true']
       : target === 'png' ? ['-define', 'png:exclude-chunk=all'] : ['-quality', optimize ? '85' : '95']
     try {
-      const { stdout: dimensions } = await run('magick', [...limits, image, '-auto-orient', ...resize,
+      const { stdout: dimensions } = await run(magick, [...limits, image, '-auto-orient', ...resize,
         '-strip', ...encoding, '-write', path, '-format', '%w %h', 'info:'], options)
       const [width, height] = dimensions.trim().split(' ').map(Number)
       requireMedia(width > 0 && height > 0)
@@ -312,14 +314,14 @@ async function prepareImage(input, dir, format, size, screenshot, signal, report
 
 async function prepareVideo(input, dir, demux, signal) {
   const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', demux, '-i', input]
-  const { stdout } = await run('ffprobe', [...args, '-select_streams', 'V:0', '-show_entries',
+  const { stdout } = await run(process.env.FEATHER_FFPROBE || 'ffprobe', [...args, '-select_streams', 'V:0', '-show_entries',
     'stream=codec_name,width,height', '-of', 'json'], { timeout: 30000, signal })
   const stream = JSON.parse(stdout).streams[0]
   requireMedia(stream && stream.width > 0 && stream.height > 0)
   const webm = ['vp8', 'vp9'].includes(stream.codec_name)
   const path = join(dir, webm ? 'clean.webm' : 'clean.mp4')
   // Keep every camera and audio track. Uppercase V excludes attached cover art.
-  await run('ffmpeg', ['-nostdin', ...args, '-map', '0:V', '-map', '0:a?', '-map_chapters', '-1',
+  await run(process.env.FEATHER_FFMPEG || 'ffmpeg', ['-nostdin', ...args, '-map', '0:V', '-map', '0:a?', '-map_chapters', '-1',
     '-map_metadata', '-1', '-map_metadata:s', '-1', '-c', 'copy', path], { timeout: 180000, signal })
   return { path, mime: webm ? 'video/webm' : 'video/mp4' }
 }

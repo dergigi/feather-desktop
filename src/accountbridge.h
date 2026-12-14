@@ -1,7 +1,6 @@
 #pragma once
 
-#include <QCoreApplication>
-#include <QFileInfo>
+#include "runtimepaths.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
@@ -16,10 +15,14 @@ class AccountBridge : public QObject {
 public:
     bool preview() const { return qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT"); }
     bool canRemember() const {
+#ifdef Q_OS_LINUX
         return !QStandardPaths::findExecutable("secret-tool").isEmpty();
+#else
+        return false;
+#endif
     }
     bool hasSession() const {
-        return !preview()
+        return canRemember() && !preview()
             && QSettings("dergigi", "feather-desktop").value("paired", false).toBool();
     }
     AccountBridge() {
@@ -50,12 +53,13 @@ public:
 
     Q_INVOKABLE void send(const QVariantMap &message) {
         if (process.state() == QProcess::NotRunning) {
-            const QString dir = QCoreApplication::applicationDirPath();
-            const auto script = dir + "/../share/feather-desktop/bridge/main.js";
-            auto environment = QProcessEnvironment::systemEnvironment();
+            auto environment = RuntimePaths::environment();
             environment.insert("FEATHER_EXECUTABLE", QCoreApplication::applicationFilePath());
+            environment.insert("FEATHER_MAGICK", RuntimePaths::executable("magick"));
+            environment.insert("FEATHER_FFMPEG", RuntimePaths::executable("ffmpeg"));
+            environment.insert("FEATHER_FFPROBE", RuntimePaths::executable("ffprobe"));
             process.setProcessEnvironment(environment);
-            process.start("node", {QFileInfo::exists(script) ? script : dir + "/bridge/main.js"});
+            process.start(RuntimePaths::executable("node"), {RuntimePaths::resource("bridge/main.js")});
         }
         process.write(QJsonDocument::fromVariant(message).toJson(QJsonDocument::Compact) + '\n');
     }

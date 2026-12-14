@@ -1,6 +1,6 @@
 #include "previewcache.h"
 #include "nostr.h"
-#include <QCoreApplication>
+#include "runtimepaths.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFileInfo>
@@ -98,9 +98,7 @@ void PreviewCache::cancel(int token) {
 void PreviewCache::pump() {
     while (active.size() < 2 && !queue.isEmpty()) {
         if (process->state() == QProcess::NotRunning) {
-            const auto dir = QCoreApplication::applicationDirPath();
-            const auto installed = dir + "/../share/feather-desktop/bridge/previews.js";
-            process->start("node", {QFileInfo::exists(installed) ? installed : dir + "/bridge/previews.js"});
+            process->start(RuntimePaths::executable("node"), {RuntimePaths::resource("bridge/previews.js")});
         }
         const auto key = queue.dequeue();
         active.insert(key);

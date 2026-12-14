@@ -1,7 +1,6 @@
 #include "zapverifier.h"
-#include <QCoreApplication>
+#include "runtimepaths.h"
 #include <QDateTime>
-#include <QFileInfo>
 #include <QJsonDocument>
 
 ZapVerifier::ZapVerifier(QObject *parent) : QObject(parent), process(new QProcess(this)) {
@@ -42,9 +41,7 @@ ZapVerifier::Result ZapVerifier::amount(const Nostr::Event &receipt, const Nostr
     }
     if (address.isEmpty()) return {};
     if (process->state() == QProcess::NotRunning) {
-        const auto dir = QCoreApplication::applicationDirPath();
-        const auto installed = dir + "/../share/feather-desktop/bridge/verify.js";
-        process->start("node", {QFileInfo::exists(installed) ? installed : dir + "/bridge/verify.js"});
+        process->start(RuntimePaths::executable("node"), {RuntimePaths::resource("bridge/verify.js")});
     }
     pending.insert(receipt.id);
     const QJsonObject request{{"receipt", receipt.raw}, {"target", target.raw}, {"profile", address}};

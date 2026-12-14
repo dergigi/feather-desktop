@@ -1,8 +1,7 @@
 // Adapted from Feather's Nip05Identity.kt (MIT, Gigi).
 #include "identities.h"
 #include "nostr.h"
-#include <QCoreApplication>
-#include <QFileInfo>
+#include "runtimepaths.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <QTimer>
@@ -120,8 +119,6 @@ void Identities::release(int token) {
 void Identities::pump() {
     if (queue.isEmpty() || active.size() >= 2) return;
     if (!worker) {
-        const auto dir = QCoreApplication::applicationDirPath();
-        const auto installed = dir + "/../share/feather-desktop/bridge/identities.js";
         worker = new QProcess(this);
         worker->setStandardErrorFile(QProcess::nullDevice());
         connect(worker, &QProcess::errorOccurred, this, &Identities::failed);
@@ -134,7 +131,7 @@ void Identities::pump() {
             }
             pump();
         });
-        worker->start("node", {QFileInfo::exists(installed) ? installed : dir + "/bridge/identities.js"});
+        worker->start(RuntimePaths::executable("node"), {RuntimePaths::resource("bridge/identities.js")});
     }
     while (worker && active.size() < 2 && !queue.isEmpty()) {
         const auto key = queue.dequeue();
