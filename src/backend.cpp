@@ -819,6 +819,22 @@ QString Backend::format(QString text, QColor linkColor, const QVariantMap &menti
     return html.replace('\n', "<br>") + "</div>";
 }
 
+// Use the rendered anchors so folded text, code spans and hidden markup
+// cannot supply an unseen destination for the reader shortcut.
+QString Backend::firstLink(QQuickTextDocument *document) const {
+    const auto *doc = document ? document->textDocument() : nullptr;
+    if (!doc) return {};
+    for (auto block = doc->begin(); block.isValid(); block = block.next()) {
+        for (auto i = block.begin(); !i.atEnd(); ++i) {
+            const auto href = i.fragment().charFormat().anchorHref();
+            if (href.startsWith("https://", Qt::CaseInsensitive) || href.startsWith("http://", Qt::CaseInsensitive)
+                || href.startsWith("nostr:note") || href.startsWith("nostr:nevent") || href.startsWith("nostr:naddr"))
+                return href;
+        }
+    }
+    return {};
+}
+
 QVariantList Backend::emojiPositions(QQuickTextDocument *document) const {
     // Mention captions, paragraph breaks and HTML entities change offsets.
     // Read real document positions so adjacent images copy as separate codes.

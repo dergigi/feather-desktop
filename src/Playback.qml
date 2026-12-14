@@ -585,7 +585,7 @@ Item {
         // Qt blocks shortcuts outside a modal popup, including its opener.
         contentItem: Item {
             ScreenKey { sequence: "Ctrl+Shift+M"; autoRepeat: false; onActivated: mini.present() }
-            ScreenKey { sequence: "F"; onActivated: manager.close() }
+            ScreenKey { sequence: "F"; autoRepeat: false; onActivated: manager.close() }
             ScreenKey { sequence: "U"; onActivated: manager.pinned.sound() }
             ScreenKey { sequence: "Ctrl+Space"; onActivated: manager.pinned.toggle() }
             ScreenKey { sequence: "Escape"; onActivated: manager.close() }
@@ -632,6 +632,5 @@ Item {
         onActivated: manager.sendHeart()
     }
     MediaKey { sequence: "Ctrl+Space"; onActivated: manager.current.toggle() }
-    MediaKey { sequence: "F"; onActivated: manager.expand(manager.current) }
     MediaKey { sequence: "U"; onActivated: manager.current.sound() }
 }

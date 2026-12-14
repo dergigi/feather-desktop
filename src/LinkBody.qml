@@ -38,6 +38,20 @@ Column {
     signal contextRequested(var editor, string link)
     signal textSelected(var editor)
     signal navigate(string link)
+    function openPreviewPhoto() {
+        for (let i = 0; i < segments.count; ++i) {
+            const url = segments.earlier(i)?.previewPhoto()
+            if (url) { body.gallery(url); return true }
+        }
+        return false
+    }
+    function firstLink() {
+        for (let i = 0; i < segments.count; ++i) {
+            const link = segments.earlier(i)?.firstLink()
+            if (link) return link
+        }
+        return ""
+    }
     signal gallery(string url)
     spacing: parts[0]?.highlight ? 12 : 8
     function credit(source) {
@@ -62,6 +76,16 @@ Column {
             id: segment
             required property int index
             readonly property var part: body.parts[index] || ({})
+            function previewPhoto() {
+                const preview = card.item as PreviewCard
+                return visible && card.height && preview?.type.startsWith("image/") ? preview.destination : ""
+            }
+            function firstLink() {
+                if (!visible) return ""
+                if (prose.visible) return backend.firstLink(prose.textDocument)
+                const preview = card.item as PreviewCard
+                return card.height && preview ? preview.published || preview.destination : ""
+            }
             readonly property string key: JSON.stringify(part.reference || {})
             property var metadata: ({})
             readonly property string stream: part.direct || metadata.audio ||

@@ -152,6 +152,7 @@ public:
                                const QVariantList &emoji, int box, const QVariantMap &indexed) const;
     Q_INVOKABLE QString foldText(const QString &html, const QFont &font, qreal width, int lines,
                                  bool expanded, bool interactive, bool hasCards) const;
+    Q_INVOKABLE QString firstLink(QQuickTextDocument *document) const;
     Q_INVOKABLE QVariantList emojiPositions(QQuickTextDocument *document) const;
     Q_INVOKABLE void copySelection(QString text) const;
     Q_INVOKABLE int locate(QString id) const { return currentColumn()->locate(id); }

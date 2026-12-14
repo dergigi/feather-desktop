@@ -130,6 +130,7 @@ Popup {
     component Key: Shortcut { enabled: album.ready }
     Key { sequence: "Left"; onActivated: album.step(-1) }
     Key { sequence: "Right"; onActivated: album.step(1) }
+    Key { sequence: "F"; autoRepeat: false; onActivated: album.close() }
     Key { sequence: "Space"; onActivated: album.toggle() }
     Key { sequence: "A"; enabled: album.ready && !!album.description; onActivated: album.toggleDescription() }
     Key { sequence: "PgUp"; enabled: album.ready && captionView.visible; onActivated: captionView.scroll(-1) }

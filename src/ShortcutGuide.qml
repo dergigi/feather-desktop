@@ -63,6 +63,7 @@ Item {
             ["Ctrl+0", qsTr("Projects")],
         ]],
         [qsTr("Reading"), [
+            ["F", qsTr("Open video, photos or first link")],
             ["X", qsTr("Expand or collapse note")],
             ["O", qsTr("Open first quote or attested note")],
             ["Shift+O", qsTr("Choose a quoted post")],
@@ -162,6 +163,7 @@ Item {
             ["L", qsTr("Open thread from grid")],
         ]],
         [qsTr("Gallery"), [
+            ["F", qsTr("Close gallery")],
             ["←|→", qsTr("Previous or next photo")],
             ["+|−", qsTr("Zoom in or out")],
             ["H|J|K|L", qsTr("Pan photo")],

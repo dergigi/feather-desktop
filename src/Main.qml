@@ -1157,20 +1157,35 @@ ApplicationWindow {
     }
     CarouselKey { sequence: "Shift+Left"; direction: -1 }
     CarouselKey { sequence: "Shift+Right"; direction: 1 }
-    NoteKey { sequence: "M"; onActivated: {
+    NoteKey { sequence: "M"; onActivated: win.openSelectedPhoto() }
+    NoteKey {
+        sequence: "F"
+        autoRepeat: false
+        onActivated: {
+            const clip = playback.current
+            if (clip && !clip.audioOnly) { playback.expand(clip); return }
+            win.openSelectedPhoto()
+            if (gallery.visible) return
+            const link = win.focusedCell?.post?.firstLink() || win.current.project?.url
+                || win.current.highlight?.url || win.current.source
+            if (link) win.openTextLink(link)
+            else if (win.current.quotes?.length) win.openQuote(win.current.quotes[0])
+        }
+    }
+    function openSelectedPhoto() {
         if (tile) { openGrid(); return }
         if (current.catalog) {
             const images = current.catalog.app ? current.catalog.screenshots : current.catalog.emojis.map(item => item.image)
             showCatalog(current, images)
         } else if (current.photos?.length) showAlbum(current, focusedCell?.photoIndex || 0)
-        else {
+        else if (!win.focusedCell?.post?.openPreviewPhoto()) {
             const card = [current.reference, ...(current.quotes || [])].find(item => item?.galleryPhotos?.length)
             if (card) {
                 const at = focusedCell?.post?.pictures?.currentIndex || 0
                 quoteAlbum(card, current.id, card.galleryPhotos[at] || card.galleryPhotos[0])
             }
         }
-    } }
+    }
     NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
@@ -3527,6 +3542,8 @@ ApplicationWindow {
                     required property var host
                     readonly property var note: host.note
                     readonly property var actionPost: win.socialNote(note)
+                    function firstLink() { return body.firstLink() }
+                    function openPreviewPhoto() { return body.openPreviewPhoto() }
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
                     readonly property bool threaded: [1, 1111, 1244, 1222].includes(note.kind)
