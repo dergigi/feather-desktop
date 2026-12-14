@@ -564,7 +564,7 @@ Type or paste a name and pause for a moment. Feather sends the name to Vertex an
 
 Press `Alt+I` to inspect the selected person’s NIP-05 address in Search, the People tab or an open list.
 
-Press `Ctrl+Shift+F` to search cached notes. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles. Paste a muted account’s `npub` or `nprofile` to open its profile. Its posts stay hidden until you unmute it.
+Press `Ctrl+Shift+F` to search notes stored on this computer. `Tab` switches between the two search fields and keeps their text separate. Either field opens a hashtag or Nostr link, including `naddr` links to articles. Paste a muted account’s `npub` or `nprofile` to open its profile. Its posts stay hidden until you unmute it.
 
 ## Keys
 
@@ -635,7 +635,7 @@ Press `?` to open the [shortcut guide](docs/shortcuts.png). Type an action or ke
 | `O` | Open the attested note or the first quote |
 | `Shift+O` | Choose a quoted post |
 | `Ctrl+Shift+O` | Choose a post quoted in the profile bio |
-| `Ctrl+F` / `Ctrl+Shift+F` | Search people on Vertex / search cached notes |
+| `Ctrl+F` / `Ctrl+Shift+F` | Search people / search local notes |
 | `B` | Save or unsave a note locally |
 | `Y` / `Shift+Y` | Copy the note / author link |
 | `Ctrl+I` / `I` | Feather’s tracker / current repository |
