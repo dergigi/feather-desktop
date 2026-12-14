@@ -24,8 +24,10 @@ for coder in "$(brew --prefix imagemagick)"/lib/ImageMagick-*/modules-*/coders/{
     coders+=("-executable=$resources/coders/$(basename "$coder")")
   fi
 done
+install_name_tool -add_rpath "$(brew --prefix qtsvg)/lib" -add_rpath "$(brew --prefix qtquicktimeline)/lib" "$bin/feather-desktop"
 "$(brew --prefix qtbase)/bin/macdeployqt" "$app" -qmldir="$PWD/src" \
   -executable="$bin/magick" -executable="$bin/ffmpeg" -executable="$bin/ffprobe" -no-codesign ${coders[@]+"${coders[@]}"}
+python3 packaging/macos-libs.py "$app" "$(brew --prefix)"
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software OMARCHY_LOOK_SCREENSHOT="$PWD/macos.png"
