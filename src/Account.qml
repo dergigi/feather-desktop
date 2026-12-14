@@ -427,7 +427,7 @@ Item {
         deletionId = target.id
         const snippet = NoticeContext.preview(target.original.content)
         deletionPreview = snippet ? "“" + snippet + "”" : NoticeContext.shortKey(target.id)
-        postDeletion.request(target.original, [...(backend.profile.outbox || []), ...(target.relays || [])])
+        postDeletion.request(target.original, [...(backend.profile.writeRelays || []), ...(target.relays || [])])
     }
     function submit() {
         if (busy) return

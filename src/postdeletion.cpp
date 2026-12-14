@@ -22,8 +22,11 @@ PostDeletion::PostDeletion(AccountBridge *bridge)
         deliver(QJsonObject::fromVariantMap(result.value("event").toMap()), true);
     });
     connect(publisher, &Publisher::finished, this, [this](const QString &eventId, bool confirmed) {
+        if (!confirmed && !id.isEmpty() && eventId == deletion.id)
+            finish(tr("No relay confirmed deletion. Hold Delete to resend the same request."));
+    });
+    connect(publisher, &Publisher::accepted, this, [this](const QString &eventId, const QUrl &) {
         if (id.isEmpty() || eventId != deletion.id) return;
-        if (!confirmed) return finish(tr("No relay confirmed deletion. Hold Delete to resend the same request."));
         QFile::remove(path);
         emit published(deletion.raw.toVariantMap());
         finish(tr("Deletion requested. Copies may remain elsewhere."), false);
@@ -32,6 +35,7 @@ PostDeletion::PostDeletion(AccountBridge *bridge)
 
 void PostDeletion::session(const QString &pubkey) {
     if (pubkey == owner) return;
+    publisher->reset();
     owner = pubkey;
     if (!id.isEmpty()) finish();
 }
@@ -42,7 +46,7 @@ void PostDeletion::finish(const QString &message, bool warning) {
         bridge->send({{"action", "cancelDeletion"}, {"ticket", ticket}});
         ticket.clear();
     }
-    publisher->reset();
+    originalPost = {};
     lock.reset();
     deletion = {};
     id.clear();
@@ -60,13 +64,14 @@ void PostDeletion::request(const QVariantMap &original, const QStringList &relay
         emit notice(tr("Couldn’t verify your post."), true);
         return;
     }
+    originalPost = post.raw;
     id = post.id;
     emit changed();
     tags = QJsonArray{QJsonArray{"e", id}, QJsonArray{"k", QString::number(post.kind)}};
     QJsonArray routes;
     for (const auto &url : relays) routes.append(QJsonArray{"r", url, "write"});
     writers = RelayPlan::parse(routes).write;
-    if (writers.isEmpty()) writers = RelayPlan::seeds();
+    if (writers.isEmpty()) writers = RelayPlan::seeds().mid(0, 4);
 
     const auto root = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     const auto folder = root + "/post-deletions/" + owner;
@@ -109,6 +114,6 @@ void PostDeletion::deliver(QJsonObject raw, bool fresh) {
             file.write(bytes) != bytes.size() || !file.commit())
             return finish(tr("Couldn’t save the deletion. Nothing was sent."));
     }
-    publisher->start(deletion, writers, {});
+    publisher->start(deletion, writers, originalPost);
     emit notice(fresh ? tr("Sending deletion…") : tr("Resending saved deletion…"), false);
 }

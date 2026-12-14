@@ -39,4 +39,5 @@ private:
     qint64 created = 0;
     QList<QUrl> writers;
     Nostr::Event deletion;
+    QJsonObject originalPost;
 };

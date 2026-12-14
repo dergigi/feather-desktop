@@ -1272,7 +1272,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     destinationLists.insert(account, personal);
     if (pane.id == focusedColumn) delivery->reconcile(base, destinationLists, deleted, pool->online(base));
     QStringList outbox;
-    for (const auto &url : personal.write.mid(0, 4)) outbox << url.toString();
+    for (const auto &url : personal.write.mid(0, Publisher::maxWriters)) outbox << url.toString();
     for (const auto &e : std::as_const(view)) {
         if (hidden.contains(e.id)) continue;
         if (e.kind == 6 || e.kind == 16 || e.kind == 7) engagement[e.parent].append(&e);
@@ -2349,7 +2349,8 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     header["isProfile"] = profile;
     if (!topicAuthor.isEmpty()) header["topicAuthor"] = identity(topicAuthor);
     header["self"] = identity(account);
-    header.insert("outbox", outbox);
+    header.insert("outbox", outbox.mid(0, 4));
+    header.insert("writeRelays", outbox);
     if (mode == "photos") items = PhotoGrid::rows(items);
     // A desktop link can target a cached post outside the current feed.
     // Carry the same visibility decisions as this snapshot, including the
