@@ -12,7 +12,16 @@ yay -S feather-desktop-bin
 
 Run `yay -Syu` to update Feather along with your system. If you previously installed the release package with pacman, the AUR helper will ask to replace `feather-desktop`. Both packages install the same executable.
 
-For a manual install, download the x86_64 package from GitHub Releases. In the folder where you saved it, run the following command with the version you downloaded.
+Without an AUR helper, install `git` and `base-devel`, then build the package as your regular user.
+
+```sh
+sudo pacman -S --needed git base-devel
+git clone https://aur.archlinux.org/feather-desktop-bin.git
+cd feather-desktop-bin
+makepkg -si
+```
+
+To install directly from GitHub Releases, download the x86_64 package. In the folder where you saved it, run the following command with the version you downloaded.
 
 ```sh
 sudo pacman -U ./feather-desktop-0.166.0-1-x86_64.pkg.tar.zst
