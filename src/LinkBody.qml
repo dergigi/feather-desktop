@@ -349,6 +349,8 @@ Column {
                     surround: body.surround
                     noteId: body.noteId
                     reference: segment.part.reference || ({})
+                    property bool exposed: false
+                    youtubePoster: body.previews && exposed ? segment.part.youtubePoster || "" : ""
                     metadata: segment.metadata
                     audioUrl: segment.repeated ? "" : segment.stream
                     controller: body.controller
@@ -362,7 +364,8 @@ Column {
                     property int token: 0
                     property double retryAt: 0
                     readonly property string requestKey: segment.key
-                    readonly property var viewport: body.controller.viewport
+                    // A neighboring column can scroll without becoming active.
+                    property ListView viewport: null
                     function cancel() {
                         if (token) backend.cancelPreview(token)
                         token = 0
@@ -373,10 +376,16 @@ Column {
                     }
                     onRequestKeyChanged: {
                         cancel()
+                        exposed = false
                         retryAt = 0
                         schedule()
                     }
-                    Component.onCompleted: schedule()
+                    Component.onCompleted: {
+                        let item = parent
+                        while (item && !(item instanceof ListView)) item = item.parent
+                        viewport = item || body.controller.viewport
+                        schedule()
+                    }
                     Component.onDestruction: cancel()
                     onVisibleChanged: schedule()
                     Connections {
@@ -388,10 +397,13 @@ Column {
                         interval: 120
                         onTriggered: {
                             if (!body.previews || !view || !view.visible || !body.controller.available) return
+                            if (!view.viewport) return
                             const y = segment.mapToItem(view.viewport, 0, 0).y
                             if (y >= view.viewport.height || y + segment.height < 0) view.cancel()
-                            else if (!view.token && Date.now() >= view.retryAt && !segment.part.direct)
+                            else if (!view.token && Date.now() >= view.retryAt && !segment.part.direct) {
+                                view.exposed = true
                                 view.token = backend.watchPreview(view.reference)
+                            }
                         }
                     }
                     Connections {
@@ -399,7 +411,7 @@ Column {
                         function onAvailableChanged() { view.schedule() }
                     }
                     Connections {
-                        target: body.controller.viewport
+                        target: view.viewport
                         function onContentYChanged() { view.schedule() }
                         function onHeightChanged() { view.schedule() }
                         function onContentHeightChanged() { view.schedule() }

@@ -14,6 +14,8 @@ Item {
     property string audioUrl: ""
     property string noteId: ""
     property string original: ""
+    required property string youtubePoster
+    readonly property bool youtube: !!youtubePoster
     signal copied()
     signal contextHandled()
     signal thread()
@@ -41,7 +43,9 @@ Item {
         return typeof url === "string" && /^https:\/\/[^\s/@?#\\]+(?:[/?#]|$)/i.test(url) ? url : ""
     }
     function openSource() {
-        if (destination) Qt.openUrlExternally(destination)
+        // Preview cache keys omit fragments, including YouTube start times.
+        if (youtube && published) Qt.openUrlExternally(published.replace(/^http:/i, "https:"))
+        else if (destination) Qt.openUrlExternally(destination)
     }
     function copy(text) {
         if (!text) return
@@ -54,7 +58,7 @@ Item {
         sourceComponent: card.audioUrl ? episode
             : card.destination && (card.playlist || (card.type.startsWith("video/") && card.type !== "video/youtube")) ? video
             : card.destination && card.type.startsWith("image/") ? photo
-            : card.destination && card.resolved ? web
+            : card.destination && (card.youtube || card.resolved) ? web
             : card.identifier ? fallback : null
     }
     function showMenu(keyboard) {
@@ -281,19 +285,33 @@ Item {
                 id: banner
                 bottomColor: card.surface
                 width: parent.width
-                height: url && !failed ? width / 1.91 : 0
-                url: card.imageUrl
+                height: card.youtube ? width * 9 / 16 : url && !failed ? width / 1.91 : 0
+                url: card.youtubePoster || card.imageUrl
+                Rectangle {
+                    visible: card.youtube
+                    anchors.centerIn: parent
+                    width: 48
+                    height: 48
+                    radius: 24
+                    color: Qt.alpha(card.surround, 0.9)
+                    ControlsImpl.IconImage {
+                        anchors.centerIn: parent
+                        source: "qrc:/icons/play.svg"
+                        sourceSize: Qt.size(28, 28)
+                        color: card.blue
+                    }
+                }
             }
             Column {
                 id: summary
                 x: 14
                 y: banner.height + 14
                 width: parent.width - 28
-                spacing: 6
+                spacing: card.youtube ? 4 : 6
                 Caption {
                     visible: !!text
                     width: parent.width
-                    text: card.metadata.title || ""
+                    text: card.youtube && card.metadata.title === "YouTube" ? "" : card.metadata.title || ""
                     color: card.ink
                     wrapMode: Text.Wrap
                     maximumLineCount: 2
@@ -303,15 +321,16 @@ Item {
                 Caption {
                     visible: !!text
                     width: parent.width
-                    text: card.metadata.description || ""
+                    text: card.youtube ? "" : card.metadata.description || ""
                     wrapMode: Text.Wrap
                     maximumLineCount: 3
                     font.pixelSize: 13
                 }
                 Caption {
                     width: parent.width
-                    color: card.blue
+                    color: card.youtube ? card.muted : card.blue
                     text: {
+                        if (card.youtube) return card.metadata.description ? card.metadata.description + " · YouTube" : "YouTube"
                         const site = card.metadata.site || ""
                         return site && site.toLowerCase() !== card.host.toLowerCase()
                             ? card.host + " · " + site : card.host

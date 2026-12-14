@@ -1,27 +1,5 @@
 #include "imagewindow.h"
 
-#include <QRegularExpression>
-#include <QUrlQuery>
-#include <QUrl>
-
-namespace {
-QString youtubePoster(const QString &link) {
-    const QUrl url(link);
-    if (url.scheme() != "https" || !url.userInfo().isEmpty() || url.port(443) != 443) return {};
-    const auto host = url.host();
-    const auto path = url.path().section('/', 1, 1);
-    QString id;
-    if (host == "youtu.be") id = path;
-    else if (host == "youtube.com" || host == "www.youtube.com" || host == "m.youtube.com"
-             || host == "music.youtube.com" || host == "www.youtube-nocookie.com") {
-        if (path == "watch") id = QUrlQuery(url).queryItemValue("v");
-        else if (path == "live" || path == "shorts" || path == "embed") id = url.path().section('/', 2, 2);
-    }
-    static const QRegularExpression valid("^[A-Za-z0-9_-]{11}\\z");
-    return valid.match(id).hasMatch() ? "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" : QString{};
-}
-}
-
 ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool previews) {
     QSet<QString> seen, posts;
     auto collect = [&](const QVariantMap &note, bool showing) {
@@ -47,10 +25,8 @@ ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool pre
         for (const auto &option : note.value("poll").toMap().value("options").toList())
             add(option.toMap().value("image").toString());
         if (previews) {
-            for (const auto &part : note.value("parts").toList()) {
-                const auto ref = part.toMap().value("reference").toMap();
-                if (!ref.isEmpty()) add(youtubePoster(ref.value("url").toString()));
-            }
+            for (const auto &part : note.value("parts").toList())
+                add(part.toMap().value("youtubePoster").toString());
         }
     };
     // A grid row can contain three posts, or continue an album from the previous row.

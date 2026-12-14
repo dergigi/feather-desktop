@@ -6,6 +6,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
+#include <QUrlQuery>
 #include <algorithm>
 
 const QRegularExpression &LinkLayout::tokens() {
@@ -116,6 +117,22 @@ QString withoutEmbeds(const QString &text, const Nostr::Event &event, const QVar
         if (result.endsWith(' ') && start < text.size() && text.at(start) == ' ') ++start;
     }
     return result + text.mid(start);
+}
+
+QString youtubePoster(const QString &link) {
+    const QUrl url(link);
+    if (url.scheme() != "https" || !url.userInfo().isEmpty() || url.port(443) != 443) return {};
+    const auto host = url.host();
+    const auto path = url.path().section('/', 1, 1);
+    QString id;
+    if (host == "youtu.be") id = path;
+    else if (host == "youtube.com" || host == "www.youtube.com" || host == "m.youtube.com"
+             || host == "music.youtube.com" || host == "www.youtube-nocookie.com") {
+        if (path == "watch") id = QUrlQuery(url).queryItemValue("v");
+        else if (path == "live" || path == "shorts" || path == "embed") id = url.path().section('/', 2, 2);
+    }
+    static const QRegularExpression valid("^[A-Za-z0-9_-]{11}\\z");
+    return valid.match(id).hasMatch() ? "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg" : QString{};
 }
 
 QString page(QString raw) {
@@ -319,7 +336,10 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         if (ref.isEmpty() && media(link.url)) continue;
         if (ref.isEmpty()) ref.insert("url", link.url);
         appendText(offset, link.start);
-        parts << QVariantMap{{"text", text.mid(link.start, link.end - link.start)}, {"reference", ref}};
+        QVariantMap part{{"text", text.mid(link.start, link.end - link.start)}, {"reference", ref}};
+        const auto poster = youtubePoster(link.url);
+        if (!poster.isEmpty() && !ref.contains("id")) part.insert("youtubePoster", poster);
+        parts << part;
         shown.insert(link.url);
         offset = link.end;
     }
