@@ -4,7 +4,7 @@
 
 Press `2` to browse photos. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
 
-New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author.
+New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation or `P` to visit the author. In a wide window, clicking the author’s avatar or pressing `P` opens their profile beside the grid.
 
 Press `F` on a note to open its visible video, photos or first link, in that order. Press `F` again to leave fullscreen video or close the gallery. If the note has both a video and photos, `M` takes you straight to the photos.
 
