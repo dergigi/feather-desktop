@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.171.2] - 2026-12-16
+
+### Fixed
+
+- Note details show the full **Feather Desktop** name in narrow columns.
+
 ## [0.171.1] - 2026-12-16
 
 ### Changed
@@ -1997,7 +2003,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.2...HEAD
+[0.171.2]: https://github.com/dergigi/feather-desktop/compare/v0.171.1...v0.171.2
 [0.171.1]: https://github.com/dergigi/feather-desktop/compare/v0.171.0...v0.171.1
 [0.171.0]: https://github.com/dergigi/feather-desktop/compare/v0.170.1...v0.171.0
 [0.170.1]: https://github.com/dergigi/feather-desktop/compare/v0.170.0...v0.170.1
