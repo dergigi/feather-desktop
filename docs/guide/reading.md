@@ -2,13 +2,13 @@
 
 ## Columns and tabs
 
-Widen the window to see more feeds side by side. Open a thread in one column and keep reading in another. Click a column or press `Ctrl+←` or `Ctrl+→` to move between them. The thin blue line at the top marks the active column.
+Widen the window to see more feeds side by side. Click a note or press `Enter` to open its thread to the right of the feed. Pick another note in that feed to replace the thread. Click a column or press `Ctrl+←` or `Ctrl+→` to move between them. The thin blue line at the top marks the active column.
 
 In a narrow window, use the switcher at the bottom to choose [one feed](../feed.png). At 740 pixels wide, the switcher gives way to two columns. Each extra 370 pixels makes room for another feed. At 1480 pixels, you can see four feeds. Narrow the window again and the feed you’re reading stays in view.
 
 The columns follow the same order as the switcher. New feeds appear after you finish scrolling sideways. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
 
-Feather starts on Posts each time you open it. While it’s running, each column keeps its own history. Press `Esc` to return from a thread to the same spot in the feed.
+Feather starts on Posts each time you open it. While it’s running, each column keeps its own history. Press `Esc` to go back one step. At the original note, this closes the thread column. Click × to close it from anywhere in the conversation.
 
 Press `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through feeds. You can also use `[` and `]`. On a profile, these keys browse that person’s posts. New feeds appear as Feather finds articles, polls, voice notes and other posts from people you follow.
 

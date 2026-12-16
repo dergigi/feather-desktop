@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.167.0] - 2026-12-16
+
+### Added
+
+- In a wide window, click a note or press `Enter` to open it beside its feed. Click Ã— to close the thread, or press `Esc` at the original note.
+
 ## [0.166.1] - 2026-12-14
 
 ### Fixed
@@ -1917,7 +1923,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.166.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.167.0...HEAD
+[0.167.0]: https://github.com/dergigi/feather-desktop/compare/v0.166.1...v0.167.0
 [0.166.1]: https://github.com/dergigi/feather-desktop/compare/v0.166.0...v0.166.1
 [0.166.0]: https://github.com/dergigi/feather-desktop/compare/v0.165.1...v0.166.0
 [0.165.1]: https://github.com/dergigi/feather-desktop/compare/v0.165.0...v0.165.1
