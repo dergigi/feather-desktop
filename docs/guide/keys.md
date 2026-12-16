@@ -142,7 +142,9 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
 | `V` / `Shift+V` | React or undo / search emoji |
 | `Z` | Send 21 sats without confirmation, like clicking the blue bolt |
-| `Shift+Z` / `Ctrl+Shift+Z` | Open the zap dialog, like right-clicking the bolt |
+| `Shift+Z` | Show quick amounts, like right-clicking the bolt |
+| `Alt+1…7` in the quick menu | Send the selected amount immediately |
+| `Ctrl+Shift+Z` | Open the full zap dialog |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
 | `;` | Choose a reaction with `1`–`6` |
 | `Ctrl+Shift+V` / `Ctrl+Shift+T` | Review a reaction / repost |

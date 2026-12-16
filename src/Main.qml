@@ -3662,7 +3662,8 @@ ApplicationWindow {
                     id: cell
                     required property var host
                     readonly property var note: host.note
-                    readonly property Item zapAnchor: actions.item?.zapAnchor || null
+                    readonly property var actionBar: actions.item
+                    readonly property Item zapAnchor: actionBar?.zapAnchor || null
                     readonly property var actionPost: win.socialNote(note)
                     function firstLink() { return body.firstLink() }
                     function openPreviewPhoto() { return body.openPreviewPhoto() }
