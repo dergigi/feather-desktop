@@ -4809,9 +4809,9 @@ ApplicationWindow {
             win.jump(Math.floor(photoIndex / 3))
         }
         onAction: (command, row) => {
-            if (command === "zap") { gallery.reveal(); account.tapZap(row) }
+            if (command === "zap") { gallery.controls = true; account.tapZap(row) }
             else if (command === "chooseZap") account.zap(row)
-            else if (command === "react") { gallery.reveal(); account.quickReaction(row) }
+            else if (command === "react") { gallery.controls = true; account.quickReaction(row) }
             else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
             else if (command === "profile") { close(); win.go("profile", row.author) }
             else {
