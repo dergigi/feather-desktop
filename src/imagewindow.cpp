@@ -29,7 +29,7 @@ ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool pre
                 add(part.toMap().value("youtubePoster").toString());
         }
     };
-    // A grid row can contain three posts, or continue an album from the previous row.
+    // A grid row can contain several posts, or continue an album from the previous row.
     auto scan = [&](int start, int end, int step, int remaining, bool showing) {
         for (int i = start; i != end && remaining > 0; i += step) {
             const auto row = rows.at(i).toMap();
@@ -50,7 +50,7 @@ ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool pre
             }
         }
     };
-    scan(first, last + 1, 1, rows.size() * 3, true);
+    scan(first, last + 1, 1, 600, true);
     scan(last + 1, rows.size(), 1, 6, false);
     scan(first - 1, -1, -1, 2, false);
 }

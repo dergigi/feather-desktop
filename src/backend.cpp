@@ -455,14 +455,14 @@ void Backend::inspectNote(QString id) {
     if (loggedIn()) QMetaObject::invokeMethod(reader, [worker = reader, id] { worker->inspectNote(id); });
 }
 
-void Backend::focusIndex(int id, int index) {
+void Backend::focusIndex(int id, int index, int capacity) {
     const auto *model = column(id);
     if (!loggedIn() || !model || model->generation != model->displayedGeneration
         || index < 0 || index >= model->rowCount()) return;
     const auto tiles = model->get(index).value("grid").toList();
     if (!tiles.isEmpty()) index = tiles.first().toMap().value("post").toInt();
-    QMetaObject::invokeMethod(reader, [worker = reader, id, serial = model->generation, index] {
-        worker->focusIndex(id, serial, index);
+    QMetaObject::invokeMethod(reader, [worker = reader, id, serial = model->generation, index, capacity] {
+        worker->focusIndex(id, serial, index, capacity);
     });
 }
 

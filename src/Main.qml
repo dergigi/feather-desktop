@@ -58,7 +58,27 @@ ApplicationWindow {
         return deck
     }
     readonly property int columnWidth: 370
-    readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
+    property bool columnFullscreen: false
+    property int priorVisibility: Window.Windowed
+    property int priorSlot: -1
+    function toggleColumnFullscreen() {
+        if (columnFullscreen) {
+            visibility = priorVisibility
+            columnFullscreen = false
+        } else {
+            priorVisibility = visibility
+            priorSlot = order.indexOf(columnFeeds[columnIndex]) - firstColumn
+            columnFullscreen = true
+            showFullScreen()
+        }
+        layoutColumns()
+    }
+    onVisibilityChanged: state => {
+        // The window manager can also exit fullscreen.
+        if (columnFullscreen && (state === Window.Windowed || state === Window.Maximized))
+            columnFullscreen = false
+    }
+    readonly property int columnCount: backend.loggedIn && !columnFullscreen ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
     readonly property int lastStart: Math.max(0, order.length - columnCount)
     readonly property var pane: paneAt(columnIndex)
     function paneAt(index) {
@@ -114,8 +134,11 @@ ApplicationWindow {
     }
     property int previousCount: 1
     onColumnCountChanged: {
-        if (columnCount > previousCount)
-            firstColumn = Math.max(0, order.indexOf(columnFeeds[columnIndex]) - Math.floor(columnCount / 2))
+        if (columnCount > previousCount) {
+            const slot = priorSlot >= 0 ? Math.min(priorSlot, columnCount - 1) : Math.floor(columnCount / 2)
+            firstColumn = Math.max(0, order.indexOf(columnFeeds[columnIndex]) - slot)
+            priorSlot = -1
+        }
         previousCount = columnCount
         settle.stop()
         snap.stop()
@@ -179,6 +202,7 @@ ApplicationWindow {
         activateColumn(ensureColumn(order[next]))
         if (!deckBar.pressed) snap.restart()
     }
+    ReaderCommand { sequence: "Alt+F"; onActivated: win.toggleColumnFullscreen() }
     ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(win.rtl ? 1 : -1) }
     ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(win.rtl ? -1 : 1) }
     readonly property var list: pane.feed
@@ -709,6 +733,7 @@ ApplicationWindow {
             settle.stop()
             snap.stop()
             win.slide = 0
+            if (win.columnFullscreen) win.toggleColumnFullscreen()
             win.columnIndex = 0
             win.firstColumn = 0
             win.pane.reset()
@@ -909,6 +934,7 @@ ApplicationWindow {
         onActivated: {
             const post = win.focusedCell?.post
             if (post?.selection) post.selectedEditor.deselect()
+            else if (win.columnFullscreen) win.toggleColumnFullscreen()
             else win.back()
         }
     }
@@ -929,7 +955,7 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
     readonly property bool browsingTabs: win.clearReader && !win.introducing && backend.loggedIn && categories.visible
-    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.pane.history.length ? win.back() : win.returnToPosts() }
+    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.columnFullscreen ? win.toggleColumnFullscreen() : win.pane.history.length ? win.back() : win.returnToPosts() }
     Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
     // Modified shortcuts remain usable while a feed's search field has focus.
@@ -2097,7 +2123,7 @@ ApplicationWindow {
             readonly property int slot: host?.slot ?? 0
             readonly property var view: backend.column(slot)
             readonly property bool selected: win.columnIndex === slot
-            readonly property bool multiple: win.columnCount > 1
+            readonly property bool multiple: win.columnCount > 1 || win.columnFullscreen
             readonly property bool draggingDeck: multiple && touchSwipe.active
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
@@ -2106,7 +2132,14 @@ ApplicationWindow {
             readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
             readonly property real available: win.width / win.columnCount
             visible: backend.loggedIn && offset > -1 && offset < win.columnCount
-            width: Math.floor(Math.min(available - 16, 704))
+            readonly property bool wideGrid: win.columnFullscreen && selected && view.mode === "photos"
+            readonly property int tileCount: wideGrid ? Math.max(3, Math.floor(width / 125)) : 3
+            function resizeGrid() {
+                if (view) view.setGridColumns(tileCount)
+            }
+            onTileCountChanged: Qt.callLater(resizeGrid)
+            Component.onCompleted: resizeGrid()
+            width: Math.floor(wideGrid ? available - 16 : Math.min(available - 16, 704))
             x: Math.round((win.rtl ? win.columnCount - offset - 1 : offset) * available + (available - width) / 2)
             height: win.height
             // A delegate may disappear while its gallery or thread stays open.
@@ -2250,6 +2283,7 @@ ApplicationWindow {
                                top: list.atYBeginning, toolbar: bar.fraction}
                 if (live) {
                     saved.live = true
+                    saved.span = lane.view.gridColumns
                     saved.index = list.currentIndex
                     saved.firstIndex = i
                 }
@@ -2303,7 +2337,8 @@ ApplicationWindow {
                     // column. Explicit navigation and refresh still start at the top.
                     const anchored = saved.live && first > 0 && !thread && !lane.profilePage
                     const slide = lane.selected && gallery.visible ? gallery.gridKeys[gallery.index] : ""
-                    const followTop = saved.live && saved.top && !thread && !lane.keyboard && !slide && !anchored
+                    const regrouped = saved.live && saved.span !== lane.view.gridColumns
+                    const followTop = !regrouped && saved.live && saved.top && !thread && !lane.keyboard && !slide && !anchored
                     const selected = followTop ? -1 : lane.view.locate(slide || saved.id || "")
                     let i = selected >= 0 ? selected : Math.max(0, focus)
                     if (saved.live && !thread && !followTop && list.count) {
@@ -2330,6 +2365,8 @@ ApplicationWindow {
                         const anchor = first >= 0 ? first : focus >= 0 ? focus : i
                         list.alignRow(anchor, first >= 0 ? offset : -list.cover)
                     }
+                    if (regrouped && selected >= 0 && lane.keyboard)
+                        list.positionViewAtIndex(selected, ListView.Contain)
                     lane.restore = null
                     list.reportFocus()
                     list.previousSummary = ""
@@ -2884,7 +2921,9 @@ ApplicationWindow {
                 function reportFocus() {
                     if (!visible || lane.restore || !count) return
                     const top = alerts.visible ? indexAt(10, contentY + cover + 1) : -1
-                    backend.focusIndex(lane.slot, top >= 0 ? top : currentIndex)
+                    const span = lane.view.gridColumns
+                    const capacity = lane.wideGrid ? span * (1 + Math.ceil(height / Math.max(1, Math.floor((width - 4) / span)))) : 0
+                    backend.focusIndex(lane.slot, top >= 0 ? top : currentIndex, capacity)
                 }
                 onCurrentIndexChanged: if (!lane.restore) Qt.callLater(reportFocus)
                 onVisibleChanged: if (visible) Qt.callLater(reportFocus)
@@ -2946,7 +2985,10 @@ ApplicationWindow {
                     Qt.callLater(alignHeader)
                     Qt.callLater(fitThread)
                 }
-                onHeightChanged: Qt.callLater(fitThread)
+                onHeightChanged: {
+                    Qt.callLater(fitThread)
+                    if (lane.wideGrid) Qt.callLater(reportFocus)
+                }
                 readonly property var profileHeader: headerItem
                 property real previousY: 0
                 onMovementStarted: {

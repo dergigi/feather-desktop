@@ -21,6 +21,7 @@ Item {
             ["K|↑", qsTr("Previous note")],
             ["Enter|L|→", qsTr("Open thread")],
             ["Esc|H|←|⌫", qsTr("Back")],
+            ["Alt+F", qsTr("Toggle fullscreen column")],
             ["Ctrl+←", qsTr("Previous column")],
             ["Ctrl+→", qsTr("Next column")],
             ["Space|PgDown", qsTr("Page down")],

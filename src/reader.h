@@ -57,7 +57,7 @@ public:
     void sendReport(quint64 session, QString owner, QString actor, QString reason, QString content, QJsonObject event);
     void published(const QJsonObject &raw, const QUrl &accepted);
     void more(qint64 oldest);
-    void focusIndex(int column, int serial, int index);
+    void focusIndex(int column, int serial, int index, int capacity);
     void bookmark(QString id);
     void stop();
     void setDeliveryRecovery(const QString &owner, bool enabled);

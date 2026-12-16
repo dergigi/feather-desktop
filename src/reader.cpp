@@ -2425,10 +2425,17 @@ void Reader::present(Projection &result) {
     emit snapshot(id, pane.generation, items, header, pool->online(base), cacheError(), hidden, people);
 }
 
-void Reader::focusIndex(int id, int serial, int index) {
+void Reader::focusIndex(int id, int serial, int index, int capacity) {
     if (!visibleColumns.contains(id)) return;
     auto &pane = column(id);
-    if (pane.generation != serial || index < 0 || index == pane.focus) return;
+    if (pane.generation != serial || index < 0) return;
+    // A wide grid can fit more than a page. Grow the local window without
+    // requesting history or advancing past the newest photos.
+    if (pane.mode == "photos" && qMin(capacity, pane.maximum()) > pane.page.depth) {
+        pane.page.depth = qMin(capacity, pane.maximum());
+        if (!batch->isActive()) batch->start(30);
+    }
+    if (index == pane.focus) return;
     const int step = pane.mode == "bookmarks" ? bookmarkStep
                    : pane.mode == "notifications" ? notificationStep : activityStep;
     const bool newWindow = index / step != pane.focus / step;
