@@ -412,6 +412,12 @@ ApplicationWindow {
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
         backend.visit(pageId, key, win.pane.restore.depth || 0, -1, win.pane.restore.pageStart || "")
     }
+    function openPhotoAuthor(author) {
+        if (!author) return
+        if (columnCount > 1 && !win.pane.detailSource)
+            openDetail("profile", author)
+        else go("profile", author)
+    }
     function openDetail(page, arg) {
         const source = columnFeeds[columnIndex]
         const photos = win.pane.photoSelections
@@ -423,7 +429,7 @@ ApplicationWindow {
         if (opening) detail.sourceOffset = sourceOffset
         detail.reset()
         detail.photoSelections = photos
-        detail.restore = {id: page === "thread" ? arg : "", top: false}
+        detail.restore = {id: page === "thread" ? arg : "", top: page === "profile"}
         backend.visit(page, arg, 0, slot)
         activateColumn(slot)
     }
@@ -1097,7 +1103,8 @@ ApplicationWindow {
         sequence: "P"
         onActivated: {
             const actor = current.notification === "zap" ? current.zap?.sender : current.author
-            if (actor) go("profile", actor)
+            if (tile) openPhotoAuthor(actor)
+            else if (actor) go("profile", actor)
         }
     }
     readonly property var actionPost: socialNote(current)
@@ -4813,7 +4820,7 @@ ApplicationWindow {
             else if (command === "chooseZap") account.zap(row)
             else if (command === "react") { gallery.controls = true; account.quickReaction(row) }
             else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
-            else if (command === "profile") { close(); win.go("profile", row.author) }
+            else if (command === "profile") { close(); win.openPhotoAuthor(row.author) }
             else {
                 win.pane.rememberPhoto(row.id, gallery.current)
                 close()
