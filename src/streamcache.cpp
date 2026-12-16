@@ -210,7 +210,7 @@ class StreamWorker : public QObject {
 public:
     explicit StreamWorker(Blossom::Directory *directory) : directory(directory), warm(this, &disk, directory) {}
     Blossom::Directory *directory;
-    MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 768};
+    MediaDisk disk{this, QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/streams", 3840};
     VideoWarm warm;
     QHash<QString, Transfer *> downloads;
     QHash<int, Transfer *> leases, subtitles, seeks;

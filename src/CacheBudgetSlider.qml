@@ -9,7 +9,7 @@ T.Slider {
     id: control
     required property color accent
     required property color muted
-    readonly property var limits: [128, 256, 512, 1024, 2048]
+    readonly property var limits: [128, 256, 512, 1024, 2048, 5120, 10240]
     readonly property int maximum: limits[limits.length - 1]
     readonly property int limit: limits[drag.pressed ? drag.selection : Math.round(value)]
     readonly property real used: (mediaStorage?.usedBytes ?? 0) / 1048576

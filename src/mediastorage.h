@@ -61,7 +61,7 @@ signals:
 
 private:
     MediaDisk *images, *clips;
-    int budget = 1024, pending = 0, serial = 0;
+    int budget = 5120, pending = 0, serial = 0;
     qint64 imagesUsed = 0, streamsUsed = 0;
     QString failure;
     void apply(bool clear);

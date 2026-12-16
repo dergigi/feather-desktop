@@ -13,7 +13,8 @@
 
 namespace {
 constexpr qint64 MiB = 1024 * 1024;
-bool supported(int n) { return n == 128 || n == 256 || n == 512 || n == 1024 || n == 2048; }
+constexpr int maxFiles = 5 * 1024;
+bool supported(int n) { return n == 128 || n == 256 || n == 512 || n == 1024 || n == 2048 || n == 5120 || n == 10240; }
 }
 
 MediaDisk::MediaDisk(QObject *owner, QString directory, int defaultMiB)
@@ -65,14 +66,14 @@ bool MediaDisk::remove(const QString &file) {
 bool MediaDisk::trim() {
     // A clip still open by a decoder may temporarily exceed the new limit.
     // Retry on release even if no further media is downloaded.
-    if (used <= limit && files.size() <= 1024) return true;
+    if (used <= limit && files.size() <= maxFiles) return true;
     auto paths = files.keys();
     std::sort(paths.begin(), paths.end(), [this](const QString &a, const QString &b) {
         return files.value(a).modified < files.value(b).modified;
     });
     bool ok = true;
     for (const auto &file : paths) {
-        if (used <= limit && files.size() <= 1024) break;
+        if (used <= limit && files.size() <= maxFiles) break;
         if (!held.contains(file) && !remove(file)) ok = false;
     }
     return ok;
@@ -120,7 +121,10 @@ MediaStorage::MediaStorage(QQmlEngine &engine, StreamCache &streams)
     : images(nullptr), clips(streams.disk()) {
     if (auto *provider = qobject_cast<MediaProvider *>(engine.imageProvider("media")))
         images = provider->disk();
-    const auto value = QSettings("dergigi", "feather-desktop").value("media/budgetMiB", budget).toInt();
+    const QSettings settings("dergigi", "feather-desktop");
+    // Carry the old maximum forward. A newly selected 2 GiB stays at 2 GiB.
+    const int old = settings.value("media/budgetMiB", budget).toInt();
+    const int value = settings.value("media/desktopBudgetMiB", old == 2048 ? 10240 : old).toInt();
     if (supported(value)) budget = value;
     streams.setExportBudget(budget);
     connect(this, &MediaStorage::budgetChanged, &streams, [this, &streams] { streams.setExportBudget(budget); });
@@ -140,7 +144,7 @@ MediaStorage::MediaStorage(QQmlEngine &engine, StreamCache &streams)
 void MediaStorage::setBudgetMiB(int value) {
     if (!supported(value) || value == budget) return;
     QSettings settings("dergigi", "feather-desktop");
-    settings.setValue("media/budgetMiB", value);
+    settings.setValue("media/desktopBudgetMiB", value);
     settings.sync();
     if (settings.status() != QSettings::NoError) {
         failure = tr("Could not save the media cache limit.");

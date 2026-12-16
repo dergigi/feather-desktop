@@ -223,7 +223,7 @@ struct Fetch : QObject {
 class MediaLoader : public QObject {
 public:
     MediaLoader(const QString &path, Blossom::Directory *directory)
-        : directory(directory), disk(this, path, 256) {
+        : directory(directory), disk(this, path, 1280) {
         connect(&disk, &MediaDisk::cleared, this, [this] {
             pending.clear();
             recent.clear();
