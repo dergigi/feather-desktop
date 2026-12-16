@@ -10,7 +10,7 @@ Item {
     required property IdentityDetails identityDetails
     required property bool signingIssue
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
-    readonly property bool active: sheet.visible || reports.visible || reactions.visible || zapChoices.visible
+    readonly property bool active: sheet.visible || reports.visible || reactions.visible || pickingEmoji || zapChoices.visible
     // Let file inspection and clipboard encoding finish before saving the
     // draft. Only an upload started separately from Send can be cancelled.
     readonly property bool linkReady: !sheet.visible || ((!busy || uploadingDraft) && !closingDraft
@@ -20,6 +20,7 @@ Item {
     function closeForLink() {
         zapChoices.close()
         reactions.close()
+        fullPicker.picker?.close()
         reports.close()
         sheet.close()
     }
@@ -84,6 +85,7 @@ Item {
         quickGrant = ""
         zapChoices.close()
         reactions.close()
+        fullPicker.picker?.close()
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
         postDeletion.session(pubkey)
@@ -155,14 +157,7 @@ Item {
         message = ""
         secret.forceActiveFocus()
     }
-    property string emoji: "🧡"
-    property string emojiImage: ""
-    property var suggestions: []
-    readonly property bool social: ["react", "repost", "undoRepost"].includes(mode)
-    readonly property var matchingIds: (row.ownChoices || []).find(item =>
-        item.content === emoji && (item.image || "") === emojiImage)?.ids || []
-    readonly property bool undoReaction: mode === "react" && matchingIds.length > 0
-    readonly property bool removing: undoReaction || mode === "undoRepost"
+    readonly property bool reviewingRepost: mode === "repost" || mode === "undoRepost"
     readonly property bool writing: mode === "reply" || mode === "compose"
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
@@ -397,23 +392,18 @@ Item {
         open("compose", {}, "", "", person)
         if (pick) editor.pickWhenReady = true
     }
-    function chooseReaction(choice) {
-        custom.clear()
-        emoji = choice.content
-        emojiImage = choice.image || ""
-        message = ""
+    function sendReaction(target, choice) {
+        if (!choice?.content || !target?.id) return
+        const image = choice.image || ""
+        const ids = (target.ownChoices || []).find(item =>
+            item.content === choice.content && (item.image || "") === image)?.ids || []
+        submitSocial(target, ids.length ? "undoReaction" : "react", choice.content, image, ids)
     }
     function previousReaction(target) {
         return {content: target.ownEmoji || "+", image: target.ownEmojiImage || ""}
     }
-    function showEmojiPicker() {
-        if (busy || !sheet.visible || mode !== "react" || self.pickingEmoji) return
-        fullPicker.active = true
-        fullPicker.picker?.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
-                         row.ownChoices || [], {content: emoji, image: emojiImage})
-    }
     function reactionOptions(target) {
-        // Keep choices stable during review, even if a new event arrives.
+        // Keep choices stable while the menu is open, even if a new event arrives.
         const sent = target.ownChoices || []
         const options = sent.concat(backend.profile.suggestions || [], backend.profile.recentReactions || [])
         const choices = options.filter((choice, index) => options.findIndex(item =>
@@ -434,12 +424,13 @@ Item {
             : point.y + button.height + 4) : menu.parent.height - menu.height - 24
         menu.open()
     }
-    function react(target, full = false) {
-        if (busy || active) return
-        suggestions = reactionOptions(target)
-        chooseReaction(target.ownReaction ? previousReaction(target) : {content: "🧡"})
-        open("react", target)
-        if (full) Qt.callLater(showEmojiPicker)
+    function react(target) {
+        if (busy || active || !pubkey || !target?.id) return
+        fullPicker.active = true
+        fullPicker.owner = pubkey
+        fullPicker.post = target
+        fullPicker.picker?.show(backend.profile.customReactions || [], backend.profile.recentReactions || [],
+                                target.ownChoices || [], target.ownReaction ? previousReaction(target) : null)
     }
     function repost(target) { open(target.ownRepost ? "undoRepost" : "repost", target) }
     function removePost(target) {
@@ -459,10 +450,8 @@ Item {
                         allowCreate: createList, known: backend.profile.lists || {}})
         } else if (mode === "unlockList") send(mode, row)
         else if (writing && editor.canSend) send(mode, editor.text)
-        else if (social) {
-            const action = undoReaction ? "undoReaction" : mode
-            if (action === "react" && !emoji) return
-            if (submitSocial(row, action, emoji, emojiImage, matchingIds)) {
+        else if (reviewingRepost) {
+            if (submitSocial(row, mode)) {
                 mode = "done"
                 sheet.close()
             }
@@ -575,7 +564,7 @@ Item {
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        enabled: sheet.visible && !self.pickingEmoji && (self.social || self.managing || self.mode === "zap") && !self.busy
+        enabled: sheet.visible && (self.reviewingRepost || self.managing || self.mode === "zap") && !self.busy
         onActivated: self.submit()
     }
 
@@ -599,35 +588,33 @@ Item {
         id: fullPicker
         active: false
         readonly property EmojiPicker picker: item as EmojiPicker
+        property string owner: ""
+        property var post: ({})
         sourceComponent: EmojiPicker {
-            onChosen: choice => self.chooseReaction(choice)
+            onChosen: choice => {
+                const target = fullPicker.post
+                fullPicker.post = ({})
+                if (fullPicker.owner === self.pubkey) self.sendReaction(target, choice)
+            }
             onClosed: Qt.callLater(fullPicker.unload)
         }
         function unload() {
-            if (!self.pickingEmoji) active = false
+            if (self.pickingEmoji) return
+            post = ({})
+            active = false
         }
-    }
-    Shortcut {
-        sequence: "Ctrl+F"
-        enabled: sheet.visible && self.mode === "react" && !self.busy && !self.pickingEmoji
-        onActivated: self.showEmojiPicker()
     }
 
     component ReactionButton: ToolButton {
         id: choice
         required property var modelData
-        property bool compact: false
-        readonly property bool selected: !compact && self.emoji === modelData.content && self.emojiImage === (modelData.image || "")
-        function pick() {
-            if (compact) reactions.pick(modelData)
-            else self.chooseReaction(modelData)
-        }
+        function pick() { reactions.pick(modelData) }
         implicitWidth: 46
         implicitHeight: 46
         padding: 5
         Accessible.name: modelData.content
         Accessible.checkable: true
-        Accessible.checked: selected
+        Accessible.checked: !!modelData.ids
         ToolTip.visible: hovered || visualFocus
         ToolTip.text: modelData.ids ? qsTr("Remove %1").arg(modelData.content) : modelData.content
         Label {
@@ -668,7 +655,7 @@ Item {
             height: width
             radius: width / 2
             color: self.blue
-            opacity: choice.selected ? 0.3 : choice.hovered || choice.visualFocus ? 0.12 : 0
+            opacity: choice.hovered || choice.visualFocus ? 0.12 : 0
         }
         onClicked: pick()
     }
@@ -743,8 +730,7 @@ Item {
             const target = post
             post = ({})
             close()
-            self.submitSocial(target, choice.ids?.length ? "undoReaction" : "react",
-                              choice.content, choice.image || "", choice.ids || [])
+            self.sendReaction(target, choice)
         }
         function more() {
             searching = true
@@ -754,7 +740,7 @@ Item {
             const target = post
             post = ({})
             options = []
-            if (searching && target.id && owner === self.pubkey) self.react(target, true)
+            if (searching && target.id && owner === self.pubkey) self.react(target)
             searching = false
         }
         contentItem: RowLayout {
@@ -764,7 +750,6 @@ Item {
                 ReactionButton {
                     id: option
                     required property int index
-                    compact: true
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: 48
@@ -800,24 +785,20 @@ Item {
             : Math.min(456, parent ? parent.width - 24 : 456)
         readonly property int replyHeight: 388 + (editor.media.length ? 124 : 0)
         readonly property bool shortReply: reply && !!parent && parent.height - 24 < replyHeight
-        readonly property bool compactReaction: self.mode === "react" && !!parent && parent.height < 450
         height: standalone ? (parent?.height || 580)
             : Math.min(reply ? replyHeight : body.implicitHeight + padding * 2, parent ? parent.height - 24 : 580)
         horizontalPadding: standalone ? Math.max(24, (width - 704) / 2) : reply ? 24 : padding
         modal: true
         Overlay.modal: Rectangle { color: "#85000000" }
         focus: true
-        padding: compactReaction || shortReply ? 12 : reply ? 24 : 22
-        closePolicy: self.pickingEmoji || editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
+        padding: shortReply ? 12 : reply ? 24 : 22
+        closePolicy: editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onAboutToHide: if (self.writing) editor.cancelling = true
         onClosed: {
             qrScanner.stop()
             if (self.mode === "login") self.stopPairing()
             self.manualLogin = false
-            self.suggestions = []
-            if (self.pickingEmoji) fullPicker.picker.close()
-            self.emojiImage = ""
             if (self.writing && editor.canSave && editor.account === self.pubkey
                 && (editor.text || editor.media.length)) {
                 const row = self.row
@@ -855,7 +836,7 @@ Item {
                 onActivated: self.useLink()
             }
 
-            spacing: sheet.compactReaction || sheet.shortReply ? 5 : 12
+            spacing: sheet.shortReply ? 5 : 12
             Shortcut {
                 sequence: "Ctrl+W"
                 autoRepeat: false
@@ -915,8 +896,6 @@ Item {
                     : self.mode === "logout" ? qsTr("Log out")
                     : self.writing ? ""
                     : self.mode === "vote" ? qsTr("Vote")
-                    : self.undoReaction ? qsTr("Remove your %1 reaction?").arg(self.emoji)
-                    : self.mode === "react" ? qsTr("React to %1").arg(self.row.name || "")
                     : self.mode === "repost" ? qsTr("Repost from %1?").arg(self.row.name || "")
                     : self.mode === "undoRepost" ? qsTr("Undo your repost?")
                     : self.mode === "zap" ? picker.splitTitle || qsTr("Zap %1").arg(self.row.name || "") : ""
@@ -926,7 +905,7 @@ Item {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 text: self.row.text || self.row.title || self.row.photo || ""
-                visible: text.length > 0 && self.social && !(sheet.compactReaction && sheet.parent.height < 370)
+                visible: text.length > 0 && self.reviewingRepost
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -935,74 +914,10 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                visible: self.removing
+                visible: self.mode === "undoRepost"
                 text: qsTr("Feather will ask relays to delete it. Copies may remain elsewhere.")
                 color: self.ink
                 wrapMode: Text.Wrap
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: self.mode === "react" && !self.busy
-                spacing: 2
-                Repeater {
-                    model: self.suggestions
-                    ReactionButton {
-                        id: suggestion
-                        required property int index
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: 46
-                        Shortcut {
-                            sequence: "Alt+" + (suggestion.index + 1)
-                            enabled: sheet.visible && self.mode === "react" && !self.busy && !self.pickingEmoji
-                            onActivated: self.chooseReaction(suggestion.modelData)
-                        }
-                    }
-                }
-                ToolButton {
-                    Layout.preferredWidth: 42
-                    Layout.minimumWidth: 32
-                    icon.source: "qrc:/icons/plus.svg"
-                    icon.color: self.blue
-                    Accessible.name: qsTr("Search emoji")
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.text: qsTr("Search emoji") + " · Ctrl+F"
-                    onClicked: self.showEmojiPicker()
-                }
-            }
-            Label {
-                visible: self.mode === "react" && !self.busy && !!self.emojiImage
-                Layout.fillWidth: true
-                text: self.emoji + "  " + self.emojiImage
-                textFormat: Text.PlainText
-                elide: Text.ElideMiddle
-                color: self.ink
-                opacity: 0.75
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: self.mode === "react" && !self.busy
-                OwnReaction {
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 28
-                    note: ({ownReaction: !!self.emoji, ownEmoji: self.emoji, ownEmojiImage: self.emojiImage})
-                }
-                TextField {
-                    id: custom
-                    Layout.fillWidth: true
-                    maximumLength: 64
-                    placeholderText: qsTr("Paste another emoji")
-                    onTextEdited: {
-                        self.emojiImage = ""
-                        self.emoji = text.trim()
-                        self.message = ""
-                    }
-                }
-                Button {
-                    visible: !!self.row.ownReaction && !self.undoReaction
-                    text: qsTr("Undo reaction")
-                    onClicked: self.chooseReaction(self.previousReaction(self.row))
-                }
             }
             Item {
                 Layout.alignment: Qt.AlignHCenter
@@ -1192,7 +1107,7 @@ Item {
                     onClicked: { self.mode = "zap"; self.review = ({}) }
                 }
                 Button {
-                    visible: self.social || self.managing || self.mode === "zap"
+                    visible: self.reviewingRepost || self.managing || self.mode === "zap"
                     text: qsTr("Cancel")
                     onClicked: sheet.close()
                 }
@@ -1201,7 +1116,6 @@ Item {
                     highlighted: true
                     visible: !self.qrLogin
                     enabled: self.mode === "login" || self.mode === "wallet" ? !qrScanner.scanning && secret.text.trim().length > 0
-                        : self.mode === "react" ? !!self.emoji
                         : self.mode === "review" ? !!self.review.token
                         : self.mode !== "zap" || picker.valid
                     text: self.mode === "login" || self.mode === "wallet" ? qsTr("Connect")
@@ -1210,11 +1124,9 @@ Item {
                         : self.mode === "editList" ? (self.createList ? qsTr("Create list") : qsTr("Confirm"))
                         : self.mode === "undoRepost" ? qsTr("Undo repost")
                         : self.mode === "repost" ? qsTr("Repost")
-                        : self.undoReaction ? qsTr("Remove reaction")
-                        : self.mode === "react" ? qsTr("React")
                         : self.mode === "zap" ? qsTr("Review")
                         : self.mode === "review" ? qsTr("Zap %1 sats").arg(self.review.due || "") : qsTr("Send")
-                    ToolTip.visible: self.social && hovered
+                    ToolTip.visible: self.reviewingRepost && hovered
                     ToolTip.text: "Ctrl+Enter"
                     onClicked: self.mode === "logout" ? self.send("logout") : self.submit()
                 }

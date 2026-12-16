@@ -149,7 +149,8 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `Ctrl+Shift+Z` | Open the full zap dialog |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
 | `;` | Choose a reaction with `1`–`6` |
-| `Ctrl+Shift+V` / `Ctrl+Shift+T` | Review a reaction / repost |
+| `Ctrl+Shift+V` | Open the same emoji picker as `Shift+V` |
+| `Ctrl+Shift+T` | Review a repost |
 | `T` / `Delete` | Repost or undo / hold to request deletion |
 
 ## Wallet and settings

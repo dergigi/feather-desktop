@@ -112,7 +112,6 @@ Item {
             [";", qsTr("Choose reaction")],
             ["1–6", qsTr("Pick a reaction from the menu")],
             ["Shift+V", qsTr("Search emoji")],
-            ["Ctrl+Shift+V", qsTr("Review reaction")],
             ["T", qsTr("Repost or undo repost")],
             ["Ctrl+Shift+T", qsTr("Review repost")],
             ["Z", qsTr("Quick zap · 21 sats")],

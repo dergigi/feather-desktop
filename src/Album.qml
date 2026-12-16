@@ -145,8 +145,7 @@ Popup {
     Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
     Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
-    Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
-    Shortcut { sequence: "Ctrl+Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("choose", album.note) }
+    Shortcut { sequences: ["Shift+V", "Ctrl+Shift+V"]; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
     Shortcut { sequence: "V"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
     Shortcut { sequence: "Return"; enabled: album.ready && !!album.note.id; onActivated: album.action("thread", album.note) }
 

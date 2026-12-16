@@ -1217,9 +1217,8 @@ ApplicationWindow {
     ActionKey { sequence: "D"; onActivated: tile || current.zap ? engagement.show(actionPost, "") : win.toggleDetails(current) }
     ActionKey { sequence: "E"; onActivated: engagement.show(actionPost, "") }
     ActionKey { sequence: "V"; onActivated: account.quickReaction(actionPost) }
-    ActionKey { sequence: "Ctrl+Shift+V"; onActivated: account.react(actionPost) }
     ActionKey { sequence: ";"; onActivated: account.reactionMenu(actionPost) }
-    ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
+    ActionKey { sequences: ["Shift+V", "Ctrl+Shift+V"]; onActivated: account.react(actionPost) }
     ActionKey { sequence: "Z"; onActivated: account.tapZap(actionPost) }
     ActionKey { sequence: "Shift+Z"; onActivated: account.zapMenu(actionPost, win.focusedCell?.post?.zapAnchor) }
     ActionKey { sequence: "Ctrl+Shift+Z"; onActivated: account.zap(actionPost) }
@@ -4877,7 +4876,7 @@ ApplicationWindow {
             if (command === "zap") { gallery.controls = true; account.tapZap(row) }
             else if (command === "chooseZap") account.zap(row)
             else if (command === "react") { gallery.controls = true; account.quickReaction(row) }
-            else if (command === "choose" || command === "emoji") account.react(row, command === "emoji")
+            else if (command === "emoji") account.react(row)
             else if (command === "profile") { close(); win.openPhotoAuthor(row.author) }
             else {
                 win.pane.rememberPhoto(row.id, gallery.current)

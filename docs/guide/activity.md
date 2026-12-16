@@ -18,11 +18,11 @@ Counts reflect the events Feather has found. Feather keeps a separate cache of r
 
 Press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Right-click the repost icon or press `Shift+Q` to quote the post instead.
 
-**Quick actions go straight to your signer.** If it approves automatically, the action can be public immediately. For a review first, press `Ctrl+Shift+V` for reactions or `Ctrl+Shift+T` for reposts. In the reaction sheet, `Alt+1` through `Alt+6` select a suggestion. Press `Ctrl+Enter` to confirm.
+**Choosing an emoji sends it straight to your signer.** If your signer approves automatically, the reaction can appear immediately. To review a repost first, press `Ctrl+Shift+T`.
 
 Right-click the heart or press `;` in the feed or gallery to see six choices. Click one or press `1` through `6` to send it. Choosing a checked emoji removes it. Click the plus or press `Ctrl+F` for the full picker.
 
-Press `Shift+V` to [browse all emoji](../emoji-picker.png) directly. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Use the arrows and `Enter` to choose an emoji. Review your choice and press `Ctrl+Enter` to ask your signer.
+Press `Shift+V` to [browse all emoji](../emoji-picker.png) directly. Type an English name, keyword or custom shortcode. With the search field empty, `Ctrl+Tab` and `Ctrl+Shift+Tab` cycle through categories. Click an emoji or use the arrows and `Enter` to send it. Press `Esc` to leave without reacting.
 
 Search runs on your computer using the [Unicode catalog](../../src/emoji/emoji-search.tsv) bundled with Feather for Android. Feather reads the public tags on your emoji list and up to 16 packs it names. Private entries stay encrypted. Custom images load through Feather’s media cache, so their hosts can see your IP address when Feather needs to download them.
 
