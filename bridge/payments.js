@@ -175,8 +175,7 @@ function reserve(db, plan, recipient, hash) {
 
 export async function sendZap(pool, account, wallet, plan) {
   const db = open(account, wallet)
-  // Expose only the step and public recipient key. Never copy wallet
-  // responses, invoices, comments, tokens or connection strings into errors.
+  // Never copy raw responses, invoices or connection strings into errors.
   let zapFailure
   try {
     // Verify every invoice before paying the first share.
@@ -207,6 +206,16 @@ export async function sendZap(pool, account, wallet, plan) {
       }
     }
   } catch (error) {
+    if (zapFailure) {
+      // Retain only bridge filenames and locations. Error messages and paths
+      // can contain signed callback URLs, credentials or local usernames.
+      const stack = String((error.invoiceDetails ? error.cause : error)?.stack || '')
+      const frames = stack.split('\n').flatMap(line => {
+        const match = /^\s+at .*[/\\]((?:payments|wallet|main|splits|signer)\.js:\d+:\d+)\)?$/.exec(line)
+        return match ? ['  at ' + match[1]] : []
+      })
+      zapFailure.details = [...(error.invoiceDetails || []), ...frames].join('\n')
+    }
     const progress = plan.total > 1 ? plan.completed + ' of ' + plan.total + ' shares confirmed. ' : ''
     stop(progress + (error.publicMessage || 'Could not verify or record this zap. Check your wallet.'), zapFailure)
   } finally { db.close() }

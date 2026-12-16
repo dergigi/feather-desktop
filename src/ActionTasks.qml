@@ -45,6 +45,8 @@ Item {
         const step = zapFailure?.step || target.action
         const details = message + "\n\nStep: " + step + "\nEvent: " + target.id
             + "\nAuthor: " + target.author + (recipient ? "\nRecipient: " + recipient : "")
+            + (zapFailure ? "\nFeather Desktop " + Qt.application.version + "\nTime: " + new Date().toISOString() : "")
+            + (zapFailure?.details ? "\n" + zapFailure.details : "")
         if (recipient && zapFailure.missingAddress) {
             const name = NoticeContext.profileName(recipient,
                 zapFailure.name || (recipient === target.author ? target.name : ""))

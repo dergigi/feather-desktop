@@ -149,9 +149,12 @@ export async function providerKey(url, signal) {
   return info.nostrPubkey.toLowerCase()
 }
 
-function signedInvoice(pr, requestHash) {
+function signedInvoice(pr, requestHash, check = {}) {
+  check.reason = 'The provider returned an invalid Lightning invoice.'
   requireValid(typeof pr === 'string' && pr.length <= 8192)
+  check.reason = 'Invalid invoice encoding or checksum.'
   const { prefix, words } = bech32.decode(pr, 8192)
+  check.reason = 'Expected a mainnet invoice with an exact amount.'
   const hrp = /^lnbc([1-9][0-9]{0,19})([munp]?)$/.exec(prefix)
   // Compare integer pico-bitcoins to avoid rounding even sub-msat invoices.
   const factors = { '': 1000000000000n, m: 1000000000n, u: 1000000n, n: 1000n, p: 1n }
@@ -162,6 +165,7 @@ function signedInvoice(pr, requestHash) {
   const signature = bech32.fromWords(words.slice(-104))
   const number = digits => digits.reduce((n, d) => n * 32 + d, 0)
   const timestamp = number(body.slice(0, 7))
+  check.reason = 'The invoice has malformed or duplicate fields.'
   const fields = new Map()
   for (let i = 7; i < body.length;) {
     requireValid(i + 3 <= body.length)
@@ -179,15 +183,26 @@ function signedInvoice(pr, requestHash) {
     requireValid(data.length === size)
     return data
   }
+  check.reason = 'The invoice has a missing or invalid payment hash.'
   const paymentHash = bytes(1, 32).toString('hex')
+  check.reason = 'The invoice has a missing or invalid payment secret.'
   bytes(16, 32) // BOLT 11 payment secret
-  requireValid(!fields.has(13) && bytes(23, 32).toString('hex') === requestHash)
+  check.reason = 'The invoice has a missing or invalid description hash.'
+  requireValid(!fields.has(13) && fields.has(23))
+  const description = bytes(23, 32).toString('hex')
+  check.received = description.slice(0, 12)
+  check.reason = description === check.metadataHash
+    ? 'The invoice references LNURL metadata instead of this zap.'
+    : 'The invoice description hash does not match this zap.'
+  requireValid(description === requestHash)
+  check.reason = 'The invoice has an invalid timestamp or expiry.'
   const expiry = fields.has(6) ? number(fields.get(6)) : 3600
   const expiresAt = timestamp + expiry
   requireValid(timestamp <= now() + 300 && expiry > 0 && Number.isSafeInteger(expiresAt))
 
   // BOLT 11 signs the HRP and the 5-bit data padded to a whole byte. Noble
   // expects the recovery byte first, while invoices append it to r and s.
+  check.reason = 'Could not verify the invoice signature.'
   const padded = body.concat(Array((8 - body.length % 8) % 8).fill(0))
   const data = bech32.fromWords(padded).slice(0, Math.ceil(body.length * 5 / 8))
   const message = Buffer.concat([Buffer.from(prefix), data])
@@ -205,9 +220,12 @@ export function receiptInvoice(pr, description) {
   return signedInvoice(pr, hash(description))
 }
 
-function decodeInvoice(pr, requestHash, sats) {
-  const bill = signedInvoice(pr, requestHash)
-  requireValid(bill.msats === String(msats(sats)) && bill.expiresAt > now())
+function decodeInvoice(pr, requestHash, sats, check = {}) {
+  const bill = signedInvoice(pr, requestHash, check)
+  check.reason = 'The invoice amount does not match the requested ' + sats + ' sats.'
+  requireValid(bill.msats === String(msats(sats)))
+  check.reason = 'The Lightning invoice expired.'
+  requireValid(bill.expiresAt > now())
   return bill
 }
 
@@ -245,12 +263,17 @@ export async function invoice(account, row, sats, comment = '', relays = []) {
   callback.searchParams.set('amount', String(amount))
   callback.searchParams.set('nostr', request)
   callback.searchParams.set('lnurl', lnurl)
-  const { pr } = await json(callback)
+  const check = { reason: 'Could not fetch an invoice from the Lightning provider.',
+    metadataHash: typeof info.metadata === 'string' ? hash(info.metadata) : null }
   try {
-    return { pr, requestHash, sats, ...decodeInvoice(pr, requestHash, sats) }
-  } catch {
-    const publicMessage = 'The Lightning invoice expired or could not be verified. No payment sent for this share.'
-    throw Object.assign(Error(publicMessage), { publicMessage })
+    const { pr } = await json(callback)
+    return { pr, requestHash, sats, ...decodeInvoice(pr, requestHash, sats, check) }
+  } catch (error) {
+    const publicMessage = check.reason + ' No payment sent for this share.'
+    const details = ['Callback host: ' + callback.hostname, 'Share: ' + sats + ' sats',
+      'Expected description hash prefix: ' + requestHash.slice(0, 12)]
+    if (check.received) details.push('Received description hash prefix: ' + check.received)
+    throw Object.assign(Error(publicMessage), { publicMessage, invoiceDetails: details, cause: error })
   }
 }
 
