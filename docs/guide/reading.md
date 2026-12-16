@@ -4,6 +4,8 @@
 
 Widen the window to see more feeds side by side. Click a note or press `Enter` to open its thread to the right of the feed. Pick another note in that feed to replace the thread. Click a column or press `Ctrl+←` or `Ctrl+→` to move between them. The thin blue line at the top marks the active column.
 
+Press `Alt+F` to give the active column the whole screen. Photos fit more thumbnails across each row. Articles stay centered. Press `Alt+F` again or `Esc` to return to the deck.
+
 In a narrow window, use the switcher at the bottom to choose [one feed](../feed.png). At 740 pixels wide, the switcher gives way to two columns. Each extra 370 pixels makes room for another feed. At 1480 pixels, you can see four feeds. Narrow the window again and the feed you’re reading stays in view.
 
 The columns follow the same order as the switcher. New feeds appear after you finish scrolling sideways. Scroll sideways on a touchpad, hold `Shift` and turn the mouse wheel, or drag the scrollbar along the bottom. A swipe inside a photo carousel stays there, even at the last photo.
