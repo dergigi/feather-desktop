@@ -23,7 +23,7 @@ ToolButton {
     ToolTip.text: label + "  (" + keys + ")\n" + destination
     ToolTip.delay: 400
     onClicked: Qt.openUrlExternally(destination)
-    Shortcut {
+    CommandKey {
         sequence: link.keys
         enabled: link.current && link.visible
         autoRepeat: false

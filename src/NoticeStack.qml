@@ -109,12 +109,12 @@ Column {
         }
         return null
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+N"
         enabled: !stack.empty
         onActivated: stack.cycle()
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+Shift+N"
         enabled: !stack.empty
         onActivated: {
@@ -122,7 +122,7 @@ Column {
             if (item) item.held = !item.held
         }
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+C"
         enabled: !stack.empty
         onActivated: stack.current()?.copyDetails()

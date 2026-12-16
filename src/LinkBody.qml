@@ -38,12 +38,18 @@ Column {
     signal contextRequested(var editor, string link)
     signal textSelected(var editor)
     signal navigate(string link)
-    function openPreviewPhoto() {
+    function previewPhoto() {
         for (let i = 0; i < segments.count; ++i) {
             const url = segments.earlier(i)?.previewPhoto()
-            if (url) { body.gallery(url); return true }
+            if (url) return url
         }
-        return false
+        return ""
+    }
+    function openPreviewPhoto() {
+        const url = previewPhoto()
+        if (!url) return false
+        body.gallery(url)
+        return true
     }
     function firstLink() {
         for (let i = 0; i < segments.count; ++i) {

@@ -121,9 +121,11 @@ Popup {
         function onExportingChanged() { if (backend.exporting && album.visible) album.controls = true }
     }
     background: Rectangle { color: album.backdrop }
-    component Key: Shortcut { enabled: album.ready }
-    Key { sequences: ["Left", "Shift+N"]; onActivated: album.step(-1) }
-    Key { sequences: ["Right", "N"]; onActivated: album.step(1) }
+    signal showCommands()
+    Shortcut { sequences: ["?", "Ctrl+K"]; autoRepeat: false; enabled: album.ready; onActivated: album.showCommands() }
+    component Key: CommandKey { command: "gallery:" + (sequence || sequences[0]); enabled: album.ready }
+    Key { applicable: album.index > 0; sequences: ["Left", "Shift+N"]; onActivated: album.step(-1) }
+    Key { applicable: album.index + 1 < album.pictures.length; sequences: ["Right", "N"]; onActivated: album.step(1) }
     Key { sequence: "F"; autoRepeat: false; onActivated: album.close() }
     Key { sequence: "Space"; onActivated: album.toggle() }
     Key { sequence: "A"; enabled: album.ready && !!album.description; onActivated: album.toggleDescription() }
@@ -133,21 +135,21 @@ Popup {
     Key { sequence: "0"; onActivated: canvas.reset() }
     Key { sequences: ["+", "="]; onActivated: canvas.magnify(canvas.zoom * 1.4) }
     Key { sequence: "-"; onActivated: canvas.magnify(canvas.zoom / 1.4) }
-    Key { sequence: "H"; onActivated: album.navigate(-1, 0) }
-    Key { sequence: "J"; onActivated: album.navigate(0, 1) }
-    Key { sequence: "K"; onActivated: album.navigate(0, -1) }
-    Key { sequence: "L"; onActivated: album.navigate(1, 0) }
+    Key { sequence: "H"; applicable: canvas.zoom > 1; onActivated: album.navigate(-1, 0) }
+    Key { sequence: "J"; applicable: canvas.zoom > 1; onActivated: album.navigate(0, 1) }
+    Key { sequence: "K"; applicable: canvas.zoom > 1; onActivated: album.navigate(0, -1) }
+    Key { sequence: "L"; applicable: canvas.zoom > 1; onActivated: album.navigate(1, 0) }
     Key { sequence: "Shift+Up"; onActivated: canvas.dim(canvas.brightness + 10) }
     Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
-    Key { sequence: "R"; onActivated: canvas.retry() }
+    Key { applicable: canvas.failed; sequence: "R"; onActivated: canvas.retry() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
-    Shortcut { sequence: "Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.zapMenu(album.note, galleryBolt) }
-    Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
-    Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
-    Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
-    Shortcut { sequences: ["Shift+V", "Ctrl+Shift+V"]; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
-    Shortcut { sequence: "V"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
-    Shortcut { sequence: "Return"; enabled: album.ready && !!album.note.id; onActivated: album.action("thread", album.note) }
+    CommandKey { sequence: "Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.zapMenu(album.note, galleryBolt) }
+    CommandKey { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
+    CommandKey { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
+    CommandKey { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
+    CommandKey { sequences: ["Shift+V", "Ctrl+Shift+V"]; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
+    CommandKey { sequence: "V"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("react", album.note) }
+    CommandKey { command: "gallery:Return"; sequence: "Return"; enabled: album.ready && !!album.note.id; onActivated: album.action("thread", album.note) }
 
     GalleryImage {
         id: canvas

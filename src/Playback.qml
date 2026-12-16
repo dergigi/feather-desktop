@@ -274,7 +274,7 @@ Item {
         else clip.nextRate()
     }
     MiniPlayer { id: mini; controller: manager }
-    Shortcut {
+    CommandKey {
         sequence: "Ctrl+Shift+M"
         enabled: manager.available && !manager.fullscreen && !!manager.sessionClip
         autoRepeat: false
@@ -615,9 +615,9 @@ Item {
             ScreenKey { sequence: "Shift+S"; autoRepeat: false; onActivated: manager.pinned.cancelCopy() }
         }
     }
-    component MediaKey: Shortcut { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }
+    component MediaKey: CommandKey { enabled: manager.available && !manager.fullscreen && !manager.pickingApp && !manager.choosingSpeed && !!manager.current }
     component ScreenKey: Shortcut { enabled: !manager.compactActive && manager.fullscreen && !manager.pickingApp && !videoChoices.visible }
-    Shortcut {
+    CommandKey {
         sequence: "Ctrl+Shift+Space"
         enabled: manager.available && !manager.fullscreen && (!!audio.token || !!manager.current?.audioOnly)
         onActivated: {
@@ -625,7 +625,7 @@ Item {
             manager.speedChanged(qsTr("Audio speed %1×").arg(manager.audioRate))
         }
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+H"
         enabled: manager.canHeart && manager.available
         autoRepeat: false

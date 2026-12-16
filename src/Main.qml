@@ -4,6 +4,7 @@ import QtQuick.Controls.impl as ControlsImpl
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtCore
+import "Commands.js" as Commands
 import "NoticeContext.js" as NoticeContext
 
 ApplicationWindow {
@@ -893,22 +894,22 @@ ApplicationWindow {
         suspended: win.introducing || !backend.loggedIn || postMenu.visible || referenceMenu.visible || (appPicker.visible && !appPicker.media) || quotePicker.visible || passageMenu.visible || translation.visible || verification.visible || (alerts.visible && alerts.editing) || sources.visible || engagement.visible || settingsSheet.visible || lists.visible || account.active || issueForm.visible || readerStatus.visible || gallery.visible || search.visible || help.visible || !!win.pollOverlay
     }
 
-    component Key: Shortcut { enabled: win.reading }
-    component NoteKey: Shortcut { enabled: win.picked }
-    Shortcut { sequence: "Q"; enabled: win.unobstructed || startup.active; onActivated: Qt.quit() }
-    Shortcut { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
-    Shortcut { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
+    component Key: CommandKey { enabled: win.reading }
+    component NoteKey: CommandKey { enabled: win.picked }
+    CommandKey { sequence: "Q"; enabled: win.unobstructed || startup.active; onActivated: Qt.quit() }
+    CommandKey { sequence: "Ctrl+,"; enabled: win.quiet; onActivated: settingsSheet.open() }
+    CommandKey { sequence: "A"; enabled: win.quiet; onActivated: account.showAccount() }
     Shortcut {
         sequences: ["Return", "Enter", "N", "Ctrl+N"]
         autoRepeat: false
         enabled: win.quiet && !backend.loggedIn
         onActivated: account.showAccount()
     }
-    Shortcut { sequence: "?"; enabled: !startup.active && !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.open() }
-    Shortcut { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
+    Shortcut { sequences: ["?", "Ctrl+K"]; autoRepeat: false; enabled: !startup.active && !win.introducing && !(alerts.visible && alerts.editing) && !sources.visible && !engagement.visible && !settingsSheet.visible && !lists.visible && !postMenu.visible && !referenceMenu.visible && !appPicker.visible && !quotePicker.visible && !passageMenu.visible && !translation.visible && !verification.visible && !win.pollOverlay && !playback.fullscreen && !account.active && !issueForm.visible && !readerStatus.visible && !firstFollow.visible && !search.visible && !gallery.visible; onActivated: help.visible ? help.close() : help.showCommands() }
+    CommandKey { sequence: "Shift+T"; enabled: (win.reading && !alerts.visible) || engagement.visible; onActivated: blockTime.cycle() }
     Key { sequence: "W"; onActivated: account.showWallet() }
-    Key { sequence: "J"; onActivated: stepNote(1) }
-    Key { sequence: "K"; onActivated: stepNote(-1) }
+    Key { command: win.tile ? "gridDown" : "J"; sequence: "J"; onActivated: stepNote(1) }
+    Key { command: win.tile ? "gridUp" : "K"; sequence: "K"; onActivated: stepNote(-1) }
     Key { sequence: "Down"; onActivated: openCollection ? openCollection.stepEntry(1) : stepNote(1) }
     Key { sequence: "Up"; onActivated: openCollection ? openCollection.stepEntry(-1) : stepNote(-1) }
     Key { sequence: "G"; onActivated: jump(0) }
@@ -938,11 +939,13 @@ ApplicationWindow {
             else win.back()
         }
     }
-    Key { sequences: ["H", "Left"]; onActivated: tile ? stepPhoto(-1) : back() }
+    Key { command: win.tile ? "gridLeft" : "H"; sequences: ["H", "Left"]; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: win.selectFeed("search") }
     Key {
         sequence: "Ctrl+F"
+        command: "searchAlerts"
+        applicable: alerts.visible
         onActivated: {
             if (!alerts.visible) { win.selectFeed("search"); return }
             list.pinHeader = true
@@ -954,12 +957,12 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
     readonly property bool browsingTabs: win.clearReader && !win.introducing && backend.loggedIn && categories.visible
-    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.columnExpanded ? win.toggleColumnExpansion() : win.pane.history.length ? win.back() : win.returnToPosts() }
-    Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
-    Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
+    CommandKey { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.columnExpanded ? win.toggleColumnExpansion() : win.pane.history.length ? win.back() : win.returnToPosts() }
+    CommandKey { sequence: "Ctrl+F"; command: "/"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
+    CommandKey { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
     // Modified shortcuts remain usable while a feed's search field has focus.
     // Keep ordinary typing and horizontal scrolling inside the field.
-    component ReaderCommand: Shortcut {
+    component ReaderCommand: CommandKey {
         enabled: win.readerAvailable && backend.loggedIn && !win.introducing && !playback.compactActive
         autoRepeat: false
     }
@@ -974,17 +977,17 @@ ApplicationWindow {
     }
     CycleTab { sequence: "Ctrl+Tab"; direction: 1 }
     CycleTab { sequence: "Ctrl+Shift+Tab"; direction: -1 }
-    Shortcut {
+    CommandKey {
         sequences: ["Return", "Enter", "L", "Right"]
         enabled: win.reading && !!win.current.tag
         onActivated: win.openNote(win.current)
     }
-    Shortcut {
+    CommandKey {
         sequence: "Shift+P"
         enabled: win.reading && !!win.current.reposters?.length
         onActivated: sources.show(win.current.reposters, false)
     }
-    Shortcut {
+    CommandKey {
         sequence: "Shift+H"
         enabled: win.reading && !!win.current.matchedTags?.length
         onActivated: sources.show(win.current.matchedTags, true)
@@ -1006,7 +1009,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+7"; onActivated: selectFeed("zaps") }
     Key { sequence: "Ctrl+8"; onActivated: selectFeed("attestations") }
     Key { sequence: "Ctrl+9"; onActivated: selectFeed("recipes") }
-    component FilterKey: Shortcut { enabled: win.reading && alerts.visible }
+    component FilterKey: CommandKey { command: "notifications:" + sequence; enabled: win.reading && alerts.visible }
     FilterKey { sequence: "Alt+1"; onActivated: alerts.toggle(1) }
     FilterKey { sequence: "Alt+2"; onActivated: alerts.toggle(2) }
     FilterKey { sequence: "Alt+3"; onActivated: alerts.toggle(4) }
@@ -1019,8 +1022,8 @@ ApplicationWindow {
     Key { sequence: "Ctrl+4"; onActivated: selectFeed("people") }
     Key { sequence: "Ctrl+5"; onActivated: selectFeed("apps") }
     Key { sequence: "Ctrl+6"; onActivated: selectFeed("emoji") }
-    Shortcut { sequence: "Home"; enabled: win.reading && bar.floating; onActivated: win.returnToPosts() }
-    Shortcut { sequence: "Shift+Home"; enabled: win.reading && backend.mode === "thread"; onActivated: win.focusThread() }
+    CommandKey { sequence: "Home"; enabled: win.reading && bar.floating; onActivated: win.returnToPosts() }
+    CommandKey { sequence: "Shift+Home"; enabled: win.reading && backend.mode === "thread"; onActivated: win.focusThread() }
     Key { sequence: "1"; onActivated: selectFeed("home") }
     Key { sequence: "2"; onActivated: selectFeed("photos") }
     Key { sequence: "3"; onActivated: bar.floating ? selectFeed("notifications") : go("notifications") }
@@ -1047,12 +1050,12 @@ ApplicationWindow {
     Key { sequence: "Ctrl+R"; autoRepeat: false; onActivated: win.refreshFeed() }
     Key { sequence: "Ctrl+I"; onActivated: win.openTracker(featherRepository) }
     Key { sequence: "Ctrl+Shift+I"; onActivated: win.newIssue(false) }
-    Key { sequence: "I"; onActivated: win.openTracker(current.issue?.repository || (current.kind === 30617 ? current.address : "")) }
-    component TrackerKey: Shortcut { enabled: win.reading && win.tracker }
+    Key { sequence: "I"; applicable: !!current.issue?.repository || current.kind === 30617; onActivated: win.openTracker(current.issue?.repository || (current.kind === 30617 ? current.address : "")) }
+    component TrackerKey: CommandKey { command: "tracker:" + sequence; enabled: win.reading && win.tracker }
     TrackerKey { sequence: "Alt+0"; onActivated: win.browseIssues("all", win.issueCount) }
     TrackerKey { sequence: "Alt+1"; onActivated: win.browseIssues("open", win.issueCount) }
     TrackerKey { sequence: "Alt+2"; onActivated: win.browseIssues("closed", win.issueCount) }
-    TrackerKey { sequence: "Ctrl+Down"; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
+    TrackerKey { sequence: "Ctrl+Down"; applicable: !!backend.profile.moreIssues; onActivated: if (backend.profile.moreIssues) win.browseIssues(win.issueFilter, win.issueCount + 100) }
     function compose(pick = false) {
         const person = profilePage && backend.target !== account.pubkey
             ? {author: backend.target, name: backend.profile.name || ""} : null
@@ -1066,16 +1069,18 @@ ApplicationWindow {
         onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link, image or local files first."))
     }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
-    Shortcut { sequence: "Shift+L"; enabled: win.picked && !!win.tile; autoRepeat: false; onActivated: openNote(current) }
-    NoteKey { sequences: ["L", "Right"]; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Return"; autoRepeat: false; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
-    Shortcut {
+    CommandKey { sequence: "Shift+L"; enabled: win.picked && !!win.tile; autoRepeat: false; onActivated: openNote(current) }
+    NoteKey { command: win.tile ? "gridRight" : "L"; sequences: ["L", "Right"]; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
+    NoteKey { command: win.tile ? "openGrid" : "Return"; sequence: "Return"; autoRepeat: false; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
+    CommandKey {
         sequence: "."
         enabled: win.reading && (!!win.current.moreBranch || ["earlier", "missing"].includes(win.current.gap))
         onActivated: win.focusedCell.expand()
     }
-    Shortcut {
+    CommandKey {
         sequences: ["Return", "Enter"]
+        command: "deleted"
+        applicable: win.current.gap === "deleted"
         enabled: win.reading && !!win.current.gap
         onActivated: win.focusedCell.item.activate()
     }
@@ -1084,7 +1089,7 @@ ApplicationWindow {
         enabled: win.reading && (win.current.gap === "repost" || !!win.current.listId)
         onActivated: win.focusedCell.item.activate()
     }
-    Shortcut {
+    CommandKey {
         sequences: ["Shift+Return", "Shift+Enter"]
         enabled: win.reading && !!win.current.listId
         onActivated: win.go("thread", win.current.listId)
@@ -1101,17 +1106,20 @@ ApplicationWindow {
     }
     NoteKey {
         sequence: "Alt+P"
+        applicable: !!current.highlight?.author
         onActivated: if (current.highlight?.author) go("profile", current.highlight.author)
     }
-    NoteKey { sequence: "Alt+Up"; onActivated: win.openParent(current) }
-    NoteKey { sequence: "Shift+O"; onActivated: { quotePicker.fromBio = false; quotePicker.show() } }
-    Shortcut {
+    NoteKey { applicable: !!(current.parentUrl || current.parentPointer || current.parentKey); sequence: "Alt+Up"; onActivated: win.openParent(current) }
+    NoteKey { sequence: "Shift+O"; applicable: !!current.quotes?.length; onActivated: { quotePicker.fromBio = false; quotePicker.show() } }
+    CommandKey {
         sequence: "Ctrl+Shift+O"
         enabled: win.reading && win.profilePage && !!backend.profile.bioQuotes?.length
         onActivated: { quotePicker.fromBio = true; quotePicker.show() }
     }
     NoteKey {
         sequence: "O"
+        command: current.highlight ? "highlight" : "O"
+        applicable: !!current.highlight || !!current.attestation || !!current.quotes?.length
         onActivated: {
             if (current.highlight?.key) win.openReference(current.highlight.key)
             else if (current.highlight?.url) Qt.openUrlExternally(current.highlight.url)
@@ -1120,7 +1128,7 @@ ApplicationWindow {
             else win.openQuote(current.quotes?.[0])
         }
     }
-    Shortcut {
+    CommandKey {
         sequence: "P"
         enabled: win.reading && ["muted", "spam"].includes(win.current.gap) && !!win.focusedCell?.item?.revealed
         onActivated: go("profile", current.mutedAuthor)
@@ -1134,7 +1142,7 @@ ApplicationWindow {
         }
     }
     readonly property var actionPost: socialNote(current)
-    component ActionKey: Shortcut { autoRepeat: false; enabled: win.picked && win.canAct(win.actionPost) }
+    component ActionKey: CommandKey { autoRepeat: false; enabled: win.picked && win.canAct(win.actionPost) }
     readonly property var replyTarget: focusedCell?.post?.selectionRow || actionPost
     NoteKey {
         sequence: "R"
@@ -1181,7 +1189,7 @@ ApplicationWindow {
         Rectangle { anchors.fill: parent; radius: 24; color: win.panel; z: -1 }
     }
     readonly property var bioSelection: profilePage ? list.profileHeader?.quoteSelection : null
-    Shortcut {
+    CommandKey {
         sequence: "Menu"
         enabled: win.picked || (win.reading && !!win.bioSelection)
         onActivated: {
@@ -1195,7 +1203,7 @@ ApplicationWindow {
             else postMenu.openFor(win.actionPost || win.current, true)
         }
     }
-    Shortcut {
+    CommandKey {
         sequence: "Ctrl+T"
         enabled: win.picked || (win.reading && !!win.bioSelection)
         onActivated: {
@@ -1204,8 +1212,8 @@ ApplicationWindow {
         }
     }
     readonly property var openDetails: focusedCell?.post?.detailsPanel || null
-    component RelayKey: Shortcut { enabled: !!win.openDetails?.canSelectRelay }
-    Shortcut {
+    component RelayKey: CommandKey { enabled: !!win.openDetails?.canSelectRelay }
+    CommandKey {
         sequence: "Alt+A"
         autoRepeat: false
         enabled: !!win.openDetails?.current && !!win.openDetails?.brand
@@ -1222,7 +1230,7 @@ ApplicationWindow {
     ActionKey { sequence: "Z"; onActivated: account.tapZap(actionPost) }
     ActionKey { sequence: "Shift+Z"; onActivated: account.zapMenu(actionPost, win.focusedCell?.post?.zapAnchor) }
     ActionKey { sequence: "Ctrl+Shift+Z"; onActivated: account.zap(actionPost) }
-    component CarouselKey: Shortcut {
+    component CarouselKey: CommandKey {
         required property int direction
         readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
         enabled: win.picked && !!strip?.paging
@@ -1230,9 +1238,21 @@ ApplicationWindow {
     }
     CarouselKey { sequence: "Shift+Left"; direction: -1 }
     CarouselKey { sequence: "Shift+Right"; direction: 1 }
-    NoteKey { sequence: "M"; onActivated: win.openSelectedPhoto() }
+    NoteKey {
+        sequence: "M"
+        applicable: win.hasPhoto()
+        onActivated: win.openSelectedPhoto()
+    }
+    function hasPhoto() {
+        return !!tile || !!current.photos?.length || !!current.catalog
+            || !!focusedCell?.post?.previewPhoto()
+            || [current.reference, ...(current.quotes || [])].some(item => item?.galleryPhotos?.length)
+    }
     NoteKey {
         sequence: "F"
+        applicable: !!(playback.current && !playback.current.audioOnly) || win.hasPhoto()
+            || !!(win.focusedCell?.post?.firstLink() || current.project?.url || current.highlight?.url
+                  || current.source || current.quotes?.length)
         autoRepeat: false
         onActivated: {
             const clip = playback.current
@@ -1259,7 +1279,7 @@ ApplicationWindow {
             }
         }
     }
-    NoteKey { sequence: "B"; onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
+    NoteKey { sequence: "B"; applicable: !!bookmarkId(current); onActivated: if (bookmarkId(current)) backend.bookmark(bookmarkId(current)) }
     NoteKey { sequence: "Y"; onActivated: copy(current.id, false) }
     NoteKey { sequence: "Shift+Y"; onActivated: copy(current.author, true) }
 
@@ -1351,7 +1371,7 @@ ApplicationWindow {
         referenceMenu.open()
     }
     onPublicPointerChanged: if (referenceMenu?.visible) referenceMenu.close()
-    component ReferenceKey: Shortcut { enabled: win.reading && !!win.publicPointer; autoRepeat: false }
+    component ReferenceKey: CommandKey { enabled: win.reading && !!win.publicPointer; autoRepeat: false }
     ReferenceKey { sequence: "Alt+M"; onActivated: win.referenceActions() }
     ReferenceKey { sequence: "Ctrl+Shift+S"; onActivated: appPicker.share() }
     ReferenceKey { sequence: "Alt+L"; onActivated: win.copyReference(true) }
@@ -2584,7 +2604,7 @@ ApplicationWindow {
                         hint: qsTr("More reference actions (Alt+M)")
                         onClicked: win.referenceActions()
                     }
-                    IconButton { glyph: "help"; hint: qsTr("Keyboard shortcuts"); visible: !bar.floating && lane.width > 488; onClicked: help.open() }
+                    IconButton { glyph: "help"; hint: qsTr("Command palette"); visible: !bar.floating && lane.width > 488; onClicked: help.showCommands() }
                     IconButton {
                         visible: lane.profilePage
                         glyph: "settings"
@@ -2706,8 +2726,8 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.leftMargin: lane.gutters ? -54 : 8
                     visible: !lane.multiple && lane.selected && bar.floating && (lane.gutters || !lane.history.length)
-                    glyph: "help"; hint: qsTr("Keyboard shortcuts")
-                    onClicked: help.open()
+                    glyph: "help"; hint: qsTr("Command palette")
+                    onClicked: help.showCommands()
                 }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
@@ -3062,7 +3082,7 @@ ApplicationWindow {
                         win.actionsFor = ""
                         win.showAlbum({photos: pictures}, at)
                     }
-                    Shortcut {
+                    CommandKey {
                         sequence: "Ctrl+M"
                         autoRepeat: false
                         enabled: lane.selected && win.reading && profileHeading.pictures.length > 0
@@ -3161,7 +3181,7 @@ ApplicationWindow {
                                 readonly property real claimY: (list.headerItem?.y || 0) + identityRow.y + names.y + y - list.contentY
                                 exposed: win.reading && claimY < list.height && claimY + height > bar.y + bar.height
                                     && (claimY < categories.y || claimY + height > categories.y + categories.height)
-                                Shortcut {
+                                CommandKey {
                                     sequence: "Shift+I"
                                     enabled: lane.selected && identity.visible && identity.exposed
                                     onActivated: identity.click()
@@ -3209,7 +3229,7 @@ ApplicationWindow {
                                 glyph: "website"
                                 hint: qsTr("Open profile homepage") + " (Shift+W)"
                                 onClicked: win.openTextLink(lane.view.profile.website)
-                                Shortcut {
+                                CommandKey {
                                     sequence: "Shift+W"
                                     enabled: lane.selected && win.reading && website.visible
                                     onActivated: website.click()
@@ -3224,7 +3244,7 @@ ApplicationWindow {
                                     backend.copySelection(lane.view.profile.lightning)
                                     win.notify(qsTr("Lightning address copied"))
                                 }
-                                Shortcut {
+                                CommandKey {
                                     sequence: "Ctrl+Alt+Z"
                                     enabled: lane.selected && win.reading && lightning.visible
                                     onActivated: lightning.click()
@@ -3256,7 +3276,7 @@ ApplicationWindow {
                                         unit: win.unit
                                         id: profileText
                                         biography: true
-                                        Shortcut {
+                                        CommandKey {
                                             sequence: "Shift+X"
                                             enabled: lane.selected && win.reading && lane.profilePage && section.compact
                                             onActivated: profileText.toggleText()
@@ -3305,7 +3325,7 @@ ApplicationWindow {
                             hint: qsTr("Collapse biography")
                             onClicked: lane.toggleProse(biography.owner)
                         }
-                        Shortcut {
+                        CommandKey {
                             sequence: "Shift+X"
                             enabled: lane.selected && win.reading && biography.visible && biography.expanded
                             onActivated: lane.toggleProse(biography.owner)
@@ -3664,6 +3684,7 @@ ApplicationWindow {
                     readonly property Item zapAnchor: actionBar?.zapAnchor || null
                     readonly property var actionPost: win.socialNote(note)
                     function firstLink() { return body.firstLink() }
+                    function previewPhoto() { return body.previewPhoto() }
                     function openPreviewPhoto() { return body.openPreviewPhoto() }
                     readonly property int index: host.index
                     readonly property bool focusNote: host.focusNote
@@ -4702,12 +4723,12 @@ ApplicationWindow {
         }
     }
 
-    Shortcut {
+    CommandKey {
         sequence: "Ctrl+Z"
         enabled: win.reading && !notices.empty
         onActivated: notices.latest("undo")
     }
-    Shortcut {
+    CommandKey {
         sequence: "Ctrl+Shift+N"
         enabled: win.reading && !notices.empty
         onActivated: notices.latest("draft")
@@ -4850,20 +4871,43 @@ ApplicationWindow {
         width: Math.min(win.width - 28, 768)
         height: Math.min(win.height - 36, 720)
         padding: 0
+        property var pending: null
+        property string source: ""
+        function context() {
+            return JSON.stringify([account.pubkey, win.pane.slot, backend.mode, backend.target,
+                                   win.current.id, win.tile?.key, gallery.current])
+        }
+        function showCommands() {
+            source = context()
+            guide.commands = Commands.available()
+            open()
+        }
         onOpened: guide.start()
+        onClosed: {
+            const action = pending
+            pending = null
+            guide.commands = new Map()
+            if (action && source === context()) Commands.run(action)
+        }
         contentItem: ShortcutGuide {
             id: guide
             ink: win.ink
             muted: win.muted
             accent: win.blue
             onDismiss: help.close()
+            onExecute: key => {
+                if (help.pending) return
+                help.pending = key
+                help.close()
+            }
         }
     }
     Album {
         id: gallery
+        onShowCommands: help.showCommands()
         onCopied: win.notify(qsTr("Copied"))
         session: account
-        covered: account.active || issueForm.visible || appPicker.visible
+        covered: help.visible || account.active || issueForm.visible || appPicker.visible
         onOpenFile: asShare => appPicker.show(asShare)
         onAboutToHide: if (account.pubkey)
             win.pane.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)

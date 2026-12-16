@@ -38,7 +38,7 @@ Menu {
         confirm.close()
     }
 
-    component Key: Shortcut { enabled: actions.ready; autoRepeat: false }
+    component Key: CommandKey { command: "gallery:" + (sequence || sequences[0]); enabled: actions.ready; autoRepeat: false }
     Key { sequence: "Y"; onActivated: actions.copyLink() }
     Key { sequence: "Alt+M"; onActivated: { actions.reveal(); actions.open() } }
     Key { sequence: "O"; enabled: actions.ready && actions.external; onActivated: actions.openBrowser() }

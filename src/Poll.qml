@@ -53,12 +53,12 @@ Column {
         repeat: true
         onTriggered: root.clock = Date.now()
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+Return"
         enabled: root.current && root.canVote && !root.votersOpen
         onActivated: root.submit()
     }
-    Shortcut {
+    CommandKey {
         sequence: "Alt+V"
         enabled: root.current && root.poll.voters > 0 && !root.votersOpen
         onActivated: voters.open()

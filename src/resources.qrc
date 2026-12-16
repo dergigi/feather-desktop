@@ -22,6 +22,7 @@
         <file>Clip.qml</file>
         <file>ClipPlayer.qml</file>
         <file>Collection.qml</file>
+        <file>CommandKey.qml</file>
         <file>Composer.qml</file>
         <file>DeliveryIndicator.qml</file>
         <file>DocumentFigure.qml</file>
@@ -98,6 +99,7 @@
         <file>ZapReview.qml</file>
         <file>ZapSplitRow.qml</file>
         <file>Clients.js</file>
+        <file>Commands.js</file>
         <file>DocumentStyle.js</file>
         <file>NoticeContext.js</file>
         <file>icons/ahead10.svg</file>
