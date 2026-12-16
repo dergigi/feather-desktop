@@ -13,7 +13,7 @@ import { keyring } from './keyring.js'
 import { SimplePool } from 'nostr-tools/pool'
 import { approve, connect, defaults, hex, invite, note, now, postDeletion, resume } from './signer.js'
 import { checkPayment, history, reviewZap, sendZap } from './payments.js'
-import { previewSplit } from './splits.js'
+import { previewSplit, recipients } from './splits.js'
 import { parseWallet, details } from './wallet.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
@@ -370,7 +370,7 @@ async function publish(request, account, pool, signal) {
   return { sent: sent[action] || 'Published', event }
 }
 
-// A quick zap is always a new preset payment to the verified author.
+// A quick zap is always a new preset payment following the signed post.
 // Fetch a signed profile instead of accepting an address from the UI.
 async function quickPlan(pool, account, wallet, request) {
   const sats = request.quickSats ?? '21'
@@ -378,13 +378,14 @@ async function quickPlan(pool, account, wallet, request) {
     throw Object.assign(Error(), { publicMessage: 'Review this amount before paying.' })
   const { id, author, kind, address, original } = request.row
   const row = { id, author, kind, address, original }
-  if (author === account.pubkey || previewSplit(row).length)
+  const shares = recipients(row, sats)
+  if (author === account.pubkey || shares.some(r => r.pubkey === account.pubkey))
     throw Object.assign(Error(), { publicMessage: 'Review the zap recipients first.' })
   const routes = signerRoutes(request.outbox || [])
   const payment = await reviewZap(pool, account, wallet, row, { sats, comment: '' },
     routes.length ? routes : defaults)
-  if (payment.previous || payment.total !== 1 || payment.due !== sats ||
-      payment.recipients[0]?.pubkey !== author || payment.recipients[0].sats !== sats)
+  if (payment.previous || payment.due !== sats || payment.recipients.length !== shares.length ||
+      shares.some((share, i) => share.pubkey !== payment.recipients[i].pubkey || share.sats !== payment.recipients[i].sats))
     throw Object.assign(Error(), { publicMessage: 'Review this zap before paying again.' })
   return payment
 }
@@ -482,7 +483,7 @@ input.on('line', async line => {
     const { ticket, owner, row } = request
     let recipients = []
     try { recipients = previewSplit(row) } catch { /* Invalid signed split. */ }
-    return output({ splitPreview: { ticket, owner, recipients } })
+    return output({ splitPreview: { ticket, owner, id: row?.id, recipients } })
   }
   if (request.action === 'walletInfo') return readWallet(request)
   if (request.action === 'stopWalletInfo') return stopWalletRead()

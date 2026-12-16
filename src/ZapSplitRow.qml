@@ -44,7 +44,7 @@ RowLayout {
         target: split.bridge
         function onResult(data) {
             const result = data.splitPreview
-            if (!split.loading || !result || result.ticket !== split.serial || result.owner !== split.owner) return
+            if (!split.loading || !result || result.ticket !== split.serial || result.owner !== split.owner || result.id !== split.note.id) return
             split.loading = false
             split.recipients = result.recipients
             if (split.recipients.length)

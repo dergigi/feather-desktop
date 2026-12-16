@@ -333,7 +333,7 @@ Item {
         return !!quickGrant && wallet && !!target?.id && target.original?.id === target.id
             && target.author !== pubkey && !target.zapped && !history.unavailable
             && !history.paid?.includes(target.id) && !history.pending?.some(item => item.note === target.id)
-            && target.original.tags != null && !Array.prototype.some.call(target.original.tags, tag => tag[0] === "zap")
+            && target.original.tags != null && !Array.prototype.some.call(target.original.tags, tag => tag[0] === "zap" && tag[1] === pubkey)
     }
     function tapZap(target, sats = "21") {
         if (active || busy || !target?.id || pending("zap", target.id)) return
@@ -687,11 +687,30 @@ Item {
         width: Math.min(300, parent.width - 16)
         background: Rectangle { radius: 20; color: theme.light ? "#f5fafd" : "#18232b" }
         Overlay.modal: Rectangle { color: "#33000000" }
-        contentItem: ZapChoices {
-            onPicked: (value, compose) => {
-                if (!zapChoices.visible || zapChoices.choice) return
-                zapChoices.choice = {value, compose}
-                zapChoices.close()
+        contentItem: ColumnLayout {
+            ZapSplitRow {
+                id: quickSplit
+                Layout.fillWidth: true
+                bridge: self.bridge
+                owner: zapChoices.owner
+                note: zapChoices.post
+                tint: quickGrid.blue
+                muted: theme.light ? "#647582" : "#a8bac6"
+                onReturnToAmount: quickGrid.forceActiveFocus()
+                onProfile: key => {
+                    zapChoices.close()
+                    self.viewRecipient(key)
+                }
+            }
+            ZapChoices {
+                id: quickGrid
+                Layout.fillWidth: true
+                enabled: quickSplit.valid
+                onPicked: (value, compose) => {
+                    if (!zapChoices.visible || zapChoices.choice || !quickSplit.valid) return
+                    zapChoices.choice = {value, compose}
+                    zapChoices.close()
+                }
             }
         }
         onClosed: {
