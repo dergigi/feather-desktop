@@ -46,7 +46,17 @@ ApplicationWindow {
     property var discoveredFeeds: []
     property int columnIndex: 0
     property int firstColumn: 0
-    readonly property var order: paneAt(0) ? paneAt(0).tabs.mainTabs(discoveredFeeds) : []
+    property var details: []
+    readonly property var order: {
+        const deck = []
+        if (paneAt(0)) {
+            for (const feed of paneAt(0).tabs.mainTabs(discoveredFeeds)) {
+                deck.push(feed)
+                if (details.includes(feed)) deck.push("detail/" + feed)
+            }
+        }
+        return deck
+    }
     readonly property int columnWidth: 370
     readonly property int columnCount: backend.loggedIn ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
     readonly property int lastStart: Math.max(0, order.length - columnCount)
@@ -91,7 +101,8 @@ ApplicationWindow {
         if (existing >= 0) return existing
         const index = columnFeeds.length
         columnFeeds = columnFeeds.concat(name)
-        backend.visit(name === "search" ? "lookup" : name, name === "notifications" ? sync.filterArg : "", 0, index)
+        if (!name.startsWith("detail/"))
+            backend.visit(name === "search" ? "lookup" : name, name === "notifications" ? sync.filterArg : "", 0, index)
         return index
     }
     function layoutColumns() {
@@ -134,7 +145,7 @@ ApplicationWindow {
     function stepColumn(direction, wrap = false) {
         const next = order.indexOf(columnFeeds[columnIndex]) + direction
         if (!wrap && (next < 0 || next >= order.length)) return
-        showFeed(order[(next + order.length) % order.length])
+        activateColumn(ensureColumn(order[(next + order.length) % order.length]))
     }
     // Keep partly exposed neighbors live during a drag. Once the gesture
     // settles, only the columns in the window need relay subscriptions.
@@ -401,6 +412,25 @@ ApplicationWindow {
         if (tracker || backend.mode === "thread" || backend.mode === "search" || (backend.mode === "home" && !hashtag)) win.pane.history = win.pane.history.slice(-23).concat([here])
         backend.visit(pageId, key, win.pane.restore.depth || 0, -1, win.pane.restore.pageStart || "")
     }
+    function openDetail(page, arg) {
+        const source = columnFeeds[columnIndex]
+        const photos = win.pane.photoSelections
+        if (!details.includes(source)) details = details.concat(source)
+        const slot = ensureColumn("detail/" + source)
+        const detail = paneAt(slot)
+        detail.reset()
+        detail.photoSelections = photos
+        detail.restore = {id: page === "thread" ? arg : "", top: false}
+        backend.visit(page, arg, 0, slot)
+        activateColumn(slot)
+    }
+    function closeDetail() {
+        const source = win.pane.detailSource
+        if (!source) return
+        activateColumn(columnFeeds.indexOf(source))
+        details = details.filter(feed => feed !== source)
+        layoutColumns()
+    }
     function go(page, arg = "") {
         actionsFor = ""
         if (page === "notifications" || page === "saved") { showFeed(page); return }
@@ -408,6 +438,12 @@ ApplicationWindow {
         if (page === backend.mode && arg === backend.target) {
             if (page === "thread") focusThread()
             else jump(0)
+            return
+        }
+        if (columnCount > 1 && !win.pane.detailSource && backend.mode !== "thread"
+                && ((page === "thread" && /^[a-f0-9]{64}$/.test(arg))
+                    || (page === "search" && backend.isThreadLink(arg)))) {
+            openDetail(page, arg)
             return
         }
         // Reopening a pointer can supply a new relay for a missing event.
@@ -420,7 +456,8 @@ ApplicationWindow {
     function back() {
         if (actionsFor) { actionsFor = ""; return }
         if (!win.pane.history.length) {
-            if (columnCount === 1 && columnIndex !== 0) showFeed("home")
+            if (win.pane.detailSource) closeDetail()
+            else if (columnCount === 1 && columnIndex !== 0) showFeed("home")
             return
         }
         win.pane.restore = win.pane.history[win.pane.history.length - 1]
@@ -663,6 +700,7 @@ ApplicationWindow {
             win.columnIndex = 0
             win.firstColumn = 0
             win.pane.reset()
+            win.details = []
             win.columnFeeds = ["home"]
             win.pendingFeeds = []
             win.discoveredFeeds = []
@@ -2027,11 +2065,11 @@ ApplicationWindow {
         Loader { id: primary; readonly property int slot: 0; sourceComponent: readerPane }
         Repeater {
             id: neighbors
-            model: primary.item ? win.paneAt(0).tabs.all.length - 1 : 0
+            model: primary.item ? 2 * win.paneAt(0).tabs.all.length - 1 : 0
             Loader {
                 required property int index
                 readonly property int slot: index + 1
-                active: slot < win.columnFeeds.length
+                active: slot < win.columnFeeds.length && win.order.includes(win.columnFeeds[slot])
                 sourceComponent: readerPane
             }
         }
@@ -2050,6 +2088,7 @@ ApplicationWindow {
             readonly property bool draggingDeck: multiple && touchSwipe.active
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
+            readonly property string detailSource: baseFeed.startsWith("detail/") ? baseFeed.slice(7) : ""
             readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
             readonly property real available: win.width / win.columnCount
             visible: backend.loggedIn && offset > -1 && offset < win.columnCount
@@ -2430,8 +2469,14 @@ ApplicationWindow {
                     anchors.left: parent.left
                     anchors.leftMargin: bar.floating ? -54 : 0
                     visible: (!bar.floating || lane.gutters) && (!!lane.history.length || lane.profilePage || lane.view.mode === "thread")
-                    glyph: "back"; hint: qsTr("Back"); tint: win.blue
-                    onClicked: win.back()
+                    readonly property bool dismiss: !!lane.detailSource && !lane.history.length
+                    glyph: dismiss ? "close" : "back"
+                    hint: dismiss ? qsTr("Close") : qsTr("Back")
+                    tint: win.blue
+                    onClicked: {
+                        win.activateColumn(lane.slot)
+                        win.back()
+                    }
                 }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
@@ -2496,9 +2541,18 @@ ApplicationWindow {
                         hint: qsTr("Settings")
                         onClicked: settingsSheet.open()
                     }
+                    IconButton {
+                        visible: !!lane.detailSource && !!lane.history.length
+                        glyph: "close"
+                        hint: qsTr("Close")
+                        onClicked: {
+                            win.activateColumn(lane.slot)
+                            win.closeDetail()
+                        }
+                    }
                     AbstractButton {
                         id: accountButton
-                        visible: !lane.profilePage && (lane.selected || !bar.floating)
+                        visible: !lane.profilePage && (lane.selected || !bar.floating) && !(lane.detailSource && lane.history.length)
                         width: 48
                         height: 48
                         padding: 0

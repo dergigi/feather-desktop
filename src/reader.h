@@ -32,7 +32,7 @@ class Publisher;
 class Reader : public QObject {
     Q_OBJECT
 public:
-    static constexpr int MaxColumns = 24;
+    static constexpr int MaxColumns = 2 * 24; // Each feed can open one adjacent thread.
     static QVariantMap profileIdentity(const QString &key, const QJsonObject &profile);
     Reader(QString directory, QList<QUrl> relays);
     Blossom::Directory *blossomDirectory() const { return blossom; }

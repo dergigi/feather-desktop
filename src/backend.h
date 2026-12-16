@@ -111,6 +111,10 @@ public:
     Q_INVOKABLE QVariantMap incomingLink(const QString &raw) const;
     Q_INVOKABLE bool isCurrentReference(const QString &raw) const;
     Q_INVOKABLE bool isSearchHashtag(const QString &query) const;
+    Q_INVOKABLE bool isThreadLink(const QString &link) const {
+        const auto ref = Nostr::decode(link.trimmed().left(8192));
+        return !ref.profile && (!ref.key.isEmpty() || !ref.address.isEmpty());
+    }
     Q_INVOKABLE bool isAddress(QString link) const {
         const auto ref = Nostr::decode(link);
         return !ref.address.isEmpty() || !ref.key.isEmpty();
