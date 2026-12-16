@@ -4,6 +4,19 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.170.0] - 2026-12-16
+
+### Changed
+
+- Use `H J K L` in the photo grid and gallery. Zoom in to pan with the same keys. `N` and `Shift+N` change photos at any zoom. Open a post from the grid with `Shift+L`.
+- Press `Shift+Z` or right-click the bolt for seven quick amounts. **Choosing one sends it immediately.** Use **+** for a custom amount or the speech bubble for a message.
+- Quick zaps now follow the split on the signed post. The amount you choose covers all recipients together.
+- The media cache defaults to 5 GiB. If you had it set to the old maximum of 2 GiB, it now holds up to 10 GiB.
+
+### Fixed
+
+- Invoice errors tell you which check failed. Copy the report for the callback host, hash prefixes when available and a sanitized stack trace.
+
 ## [0.169.0] - 2026-12-16
 
 ### Changed
@@ -1966,7 +1979,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.169.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.170.0...HEAD
+[0.170.0]: https://github.com/dergigi/feather-desktop/compare/v0.169.0...v0.170.0
 [0.169.0]: https://github.com/dergigi/feather-desktop/compare/v0.168.2...v0.169.0
 [0.168.2]: https://github.com/dergigi/feather-desktop/compare/v0.168.1...v0.168.2
 [0.168.1]: https://github.com/dergigi/feather-desktop/compare/v0.168.0...v0.168.1
