@@ -2366,7 +2366,7 @@ ApplicationWindow {
                         list.alignRow(anchor, first >= 0 ? offset : -list.cover)
                     }
                     if (regrouped && selected >= 0 && lane.keyboard)
-                        list.positionViewAtIndex(selected, ListView.Contain)
+                        Qt.callLater(list.containPhoto)
                     lane.restore = null
                     list.reportFocus()
                     list.previousSummary = ""
@@ -2889,6 +2889,17 @@ ApplicationWindow {
                 readonly property real cover: bar.floating && !bar.heading ? fullCover : travel * bar.fraction
                 clip: true
                 model: lane.view
+                // The photo shortcuts already move by one tile or row.
+                keyNavigationEnabled: lane.view.mode !== "photos"
+                function containPhoto() {
+                    if (!lane.selected || !lane.keyboard || lane.view.mode !== "photos" || currentIndex < 0) return
+                    forceLayout()
+                    positionViewAtIndex(currentIndex, ListView.Contain)
+                    if (!currentItem) return
+                    const top = currentItem.y - cover
+                    const bottom = currentItem.y + currentItem.height - height + bottomMargin
+                    contentY = Math.max(startY, Math.min(top, Math.max(bottom, contentY)))
+                }
                 // Keep nearby delegates warm without drawing outside the viewport.
                 cacheBuffer: 320
                 // Keep the gesture on the outer list. A short or empty page
