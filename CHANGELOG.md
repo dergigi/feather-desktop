@@ -4,6 +4,15 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.169.0] - 2026-12-16
+
+### Changed
+
+- `Space` plays or pauses the selected video, opens the selected image or scrolls down one page, in that order. `PgDn` always scrolls.
+- **With a wallet connected, `Z` or a left-click on the blue bolt sends 21 sats without confirmation.** This works in the feed and gallery, including after a restart.
+- Press `Shift+Z` or right-click the bolt to choose an amount or add a message. Use this dialog for split zaps, repeat payments and your own posts. `Ctrl+Shift+Z` still works.
+- On a profile, `Ctrl+Alt+Z` copies the Lightning address.
+
 ## [0.168.2] - 2026-12-16
 
 ### Changed
@@ -1957,7 +1966,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.168.2...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.169.0...HEAD
+[0.169.0]: https://github.com/dergigi/feather-desktop/compare/v0.168.2...v0.169.0
 [0.168.2]: https://github.com/dergigi/feather-desktop/compare/v0.168.1...v0.168.2
 [0.168.1]: https://github.com/dergigi/feather-desktop/compare/v0.168.0...v0.168.1
 [0.168.0]: https://github.com/dergigi/feather-desktop/compare/v0.167.2...v0.168.0

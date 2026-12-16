@@ -13,11 +13,11 @@ Press `W` to see your connected wallet. Feather asks the wallet for its name, th
 
 ## Send a zap
 
-By default, `Z` opens the amount picker. Pick a recent amount with `Alt+1` through `Alt+7`, or type the number of sats. Use `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
+**Press `Z` or click the blue bolt to send 21 sats to the author without a confirmation screen.** This works in the feed and gallery whenever your wallet is connected.
 
-For one-tap zaps, press `W` and turn on [Quick zaps for this session](../quick-zaps.png). **Pressing `Z` on a note with a blue bolt or clicking that bolt sends 21 sats to the author without a review screen.** This also works in the gallery. The option turns off when you quit, log out or disconnect the wallet.
+Press `Shift+Z` or right-click the bolt to choose the amount. Use `Alt+1` through `Alt+7` for a recent amount or type the number of sats. Press `Alt+M` to add a public message. Press `Ctrl+Enter` to review the Lightning addresses and each recipient’s share. Choose **Zap** to confirm.
 
-Right-click the bolt or press `Ctrl+Shift+Z` to choose another amount or write a message. Feather opens the picker for your own notes, posts with zap splits and posts it knows you’ve already zapped.
+Use the dialog for split zaps, your own notes or a note you’ve already zapped. If a payment is still pending, check it in Wallet with `W`.
 
 ## Split zaps
 

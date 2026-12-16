@@ -7,7 +7,8 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | Key | Action |
 | --- | --- |
 | `J` / `K` or `↓` / `↑` | Next / previous note |
-| `Space` / `Shift+Space` or `PgDn` / `PgUp` | Page down / up |
+| `Space` | Play or pause the selected video, open the selected photo or page down |
+| `PgDn` / `PgUp` or `Shift+Space` | Page down / up |
 | `Home` | Return to your place in Posts from another main tab |
 | `Alt+Up` | Open the post or web page shown above a reply |
 | `Shift+Home` | Return to the post that opened the thread |
@@ -92,7 +93,7 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `P` / `M` | Open the author's profile / photo |
 | `Shift+I` | Inspect the profile’s NIP-05 address |
 | `Alt+I` | Inspect an identity in Search, People, a list or mention suggestions |
-| `Shift+W` / `Shift+Z` | Open profile website / copy Lightning address |
+| `Shift+W` / `Ctrl+Alt+Z` | Open profile website / copy Lightning address |
 | `O` | Open the attested note or the first quote |
 | `Shift+O` | Choose a quoted post |
 | `Ctrl+Shift+O` | Choose a post quoted in the profile bio |
@@ -140,8 +141,8 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `Alt+A` | Open the client shown in note details |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
 | `V` / `Shift+V` | React or undo / search emoji |
-| `Z` | Open the amount picker or send 21 sats if quick zaps are on and the bolt is blue |
-| `Ctrl+Shift+Z` | Always open the amount picker |
+| `Z` | Send 21 sats without confirmation, like clicking the blue bolt |
+| `Shift+Z` / `Ctrl+Shift+Z` | Open the zap dialog, like right-clicking the bolt |
 | `Alt+S` in the zap picker | Select a split recipient, then press `Enter` to open the profile |
 | `;` | Choose a reaction with `1`–`6` |
 | `Ctrl+Shift+V` / `Ctrl+Shift+T` | Review a reaction / repost |

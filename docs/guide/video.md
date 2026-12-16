@@ -2,7 +2,7 @@
 
 ## Playback controls
 
-Videos play in every visible column, even while you work in another window. Scrolling a video out of view stops it. Press `Ctrl+Space` to pause or resume the video in the selected note. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
+Videos play in every visible column, even while you work in another window. Scrolling a video out of view stops it. Press `Space` to pause or resume a visible video in the selected note. If there’s no video, `Space` opens the selected photo or scrolls down one page. Use `PgDn` to scroll past media. Feather remembers the position and volume of up to 64 clips until you quit or sign out.
 
 Click a [video in the feed](../inline-video.png) to show or hide its timeline. Double-click the left or right side to skip ten seconds. Press `U` to toggle sound or `F` to go fullscreen, even when the timeline is hidden.
 

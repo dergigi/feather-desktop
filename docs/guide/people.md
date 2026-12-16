@@ -12,7 +12,7 @@ Press `Ctrl+Shift+F` to search notes stored on this computer. `Tab` switches bet
 
 ## Profiles
 
-Press `P` to open the author’s [profile](../profile.png). Press `Shift+W` to visit their website or `Shift+Z` to copy their Lightning address. The toolbar lets you copy their npub, open the profile in another Nostr app or copy a share link.
+Press `P` to open the author’s [profile](../profile.png). Press `Shift+W` to visit their website or `Ctrl+Alt+Z` to copy their Lightning address. The toolbar lets you copy their npub, open the profile in another Nostr app or copy a share link.
 
 Click the avatar or banner to open it at full size. Press `Ctrl+M` on a profile to open the first picture, then use `←` and `→` to switch between the two.
 
