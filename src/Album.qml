@@ -135,8 +135,18 @@ Popup {
     Key { sequence: "0"; onActivated: canvas.reset() }
     Key { sequences: ["+", "="]; onActivated: canvas.magnify(canvas.zoom * 1.4) }
     Key { sequence: "-"; onActivated: canvas.magnify(canvas.zoom / 1.4) }
-    Key { sequence: "H"; applicable: canvas.zoom > 1; onActivated: album.navigate(-1, 0) }
-    Key { sequence: "J"; applicable: canvas.zoom > 1; onActivated: album.navigate(0, 1) }
+    Key {
+        sequence: "H"
+        command: canvas.zoom > 1 ? "gallery:H" : "gallery:previous"
+        applicable: canvas.zoom > 1 || album.index > 0
+        onActivated: album.navigate(-1, 0)
+    }
+    Key {
+        sequence: "J"
+        command: canvas.zoom > 1 ? "gallery:J" : "gallery:next"
+        applicable: canvas.zoom > 1 || album.index + 1 < album.pictures.length
+        onActivated: album.navigate(0, 1)
+    }
     Key { sequence: "K"; applicable: canvas.zoom > 1; onActivated: album.navigate(0, -1) }
     Key { sequence: "L"; applicable: canvas.zoom > 1; onActivated: album.navigate(1, 0) }
     Key { sequence: "Shift+Up"; onActivated: canvas.dim(canvas.brightness + 10) }

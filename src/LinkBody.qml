@@ -21,14 +21,12 @@ Column {
     property bool interactiveFold: true
     property bool expanded: false
     signal toggleRequested()
-    function toggleText() {
-        for (let i = 0; i < segments.count; ++i) {
-            if (segments.earlier(i)?.canToggle) {
-                toggleRequested()
-                return
-            }
-        }
+    function canToggleText() {
+        for (let i = 0; i < segments.count; ++i)
+            if (segments.earlier(i)?.canToggle) return true
+        return false
     }
+    function toggleText() { if (canToggleText()) toggleRequested() }
     property var selection: null
     readonly property string selectedText: selection?.plainSelection || ""
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"

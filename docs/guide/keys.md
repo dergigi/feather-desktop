@@ -1,6 +1,10 @@
 # Keyboard shortcuts
 
-Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key to filter the list. Try `settings`, `gallery save` or `Z`. Press `Esc` to clear your search or close the guide. With the search empty, use `Ctrl+Tab` and `Ctrl+Shift+Tab` to move between topics.
+Press `Ctrl+K` or `?` in the reader or gallery to open the command palette. Type an action or key, use `↑` and `↓` to select a result, then press `Enter`. You can also click a result. Try `settings`, `open thread` or `gallery save`.
+
+Available actions come first in search results. Dimmed shortcuts are there for reference. Running **Quick zap** sends 21 sats just like pressing `Z`.
+
+Press `Esc` to clear the search, then again to close the palette. With the search empty, use `Ctrl+Tab` and `Ctrl+Shift+Tab` to move between topics.
 
 ## Reading and sharing
 
@@ -162,6 +166,7 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `Ctrl+R` / `Ctrl+O` in wallet setup | Scan a QR code / open a QR image |
 | `A` | Sign in or open your account |
 | `Ctrl+,` | Open settings |
-| `?` / `Q` | Show shortcuts / quit |
+| `?` or `Ctrl+K` | Open the command palette |
+| `Q` | Quit |
 
 [Guide](README.md) · [Feather Desktop](../../README.md)

@@ -177,8 +177,8 @@ Item {
             ["→|N", qsTr("Next photo"), "gallery:Right"],
             ["+", qsTr("Zoom in"), "gallery:+"],
             ["−", qsTr("Zoom out"), "gallery:-"],
-            ["H|K", qsTr("Previous photo at normal size"), ""],
-            ["J|L", qsTr("Next photo at normal size"), ""],
+            ["H|K", qsTr("Previous photo at normal size"), "gallery:previous"],
+            ["J|L", qsTr("Next photo at normal size"), "gallery:next"],
             ["H", qsTr("Pan left when zoomed in"), "gallery:H"],
             ["J", qsTr("Pan down when zoomed in"), "gallery:J"],
             ["K", qsTr("Pan up when zoomed in"), "gallery:K"],
@@ -261,21 +261,29 @@ Item {
     function move(direction, page = false) {
         const step = page ? Math.max(1, Math.floor(rows.height / 36) - 1) : 1
         let index = rows.currentIndex
-        let next = index
+        if (index < 0) {
+            const first = rows.indexAt(1, rows.contentY + 2)
+            index = (first < 0 ? 0 : first) - direction
+        }
+        let next = -1
         let remaining = step
         while ((index += direction) >= 0 && index < entries.length) {
             if (!entries[index].command) continue
             next = index
             if (!--remaining) break
         }
-        if (next < 0) return
+        if (next < 0) {
+            if (page) rows.contentY = rows.originY + Math.max(0, Math.min(rows.contentHeight - rows.height,
+                rows.contentY - rows.originY + direction * rows.height))
+            return
+        }
         chosen = groups.findIndex(group => group[0] === entries[next].heading)
         rows.currentIndex = next
         rows.positionViewAtIndex(next, ListView.Contain)
     }
     function run(index) {
         const command = entries[index]?.command
-        if (command) execute(command)
+        if (command && !search.inputMethodComposing) execute(command)
     }
     readonly property var entries: {
         const query = search.text.trim().toLowerCase().replace(/\s*\+\s*/g, "+")
@@ -292,10 +300,10 @@ Item {
                     haystack.includes(word) || (words.length > 1 && section.includes(word)))) continue
                 const command = commands.get(name ?? keys[0])
                 const rank = action.toLowerCase() === query ? 0 : action.toLowerCase().startsWith(query) ? 1 : 2
-                result.push({ heading, keys, action, command, rank })
+                result.push({ heading, keys, action, command, rank, order: result.length })
             }
         }
-        if (query) result.sort((a, b) => Number(!!b.command) - Number(!!a.command) || a.rank - b.rank)
+        if (query) result.sort((a, b) => Number(!!b.command) - Number(!!a.command) || a.rank - b.rank || a.order - b.order)
         for (let i = 0; i < result.length; ++i)
             result[i].first = !i || result[i - 1].heading !== result[i].heading
         return result
@@ -376,6 +384,7 @@ Item {
                 color: guide.muted
                 Accessible.ignored: true
             }
+            Accessible.description: guide.entries[rows.currentIndex]?.action || ""
             onTextChanged: guide.resetSelection()
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Down) guide.move(1)
@@ -447,6 +456,7 @@ Item {
         width: guide.width - (sections.visible ? sections.width + 24 : 0)
         clip: true
         highlightFollowsCurrentItem: false
+        reuseItems: true
         onMovementStarted: { guide.chosen = -1; currentIndex = -1 }
         model: guide.visible ? guide.entries : []
         // Let even the final topic scroll to the top when selected.

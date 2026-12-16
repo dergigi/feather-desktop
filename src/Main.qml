@@ -1068,7 +1068,7 @@ ApplicationWindow {
         sequence: "Ctrl+V"
         onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link, image or local files first."))
     }
-    NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
+    NoteKey { sequence: "X"; applicable: !!win.focusedCell?.post?.canToggleText(); onActivated: win.focusedCell?.post?.toggleText() }
     CommandKey { sequence: "Shift+L"; enabled: win.picked && !!win.tile; autoRepeat: false; onActivated: openNote(current) }
     NoteKey { command: win.tile ? "gridRight" : "L"; sequences: ["L", "Right"]; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { command: win.tile ? "openGrid" : "Return"; sequence: "Return"; autoRepeat: false; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
@@ -1240,7 +1240,7 @@ ApplicationWindow {
     CarouselKey { sequence: "Shift+Right"; direction: 1 }
     NoteKey {
         sequence: "M"
-        applicable: win.hasPhoto()
+        applicable: enabled && win.hasPhoto()
         onActivated: win.openSelectedPhoto()
     }
     function hasPhoto() {
@@ -1250,9 +1250,9 @@ ApplicationWindow {
     }
     NoteKey {
         sequence: "F"
-        applicable: !!(playback.current && !playback.current.audioOnly) || win.hasPhoto()
+        applicable: enabled && (!!(playback.current && !playback.current.audioOnly) || win.hasPhoto()
             || !!(win.focusedCell?.post?.firstLink() || current.project?.url || current.highlight?.url
-                  || current.source || current.quotes?.length)
+                  || current.source || current.quotes?.length))
         autoRepeat: false
         onActivated: {
             const clip = playback.current
@@ -3728,6 +3728,7 @@ ApplicationWindow {
                         }
                         return null
                     }
+                    function canToggleText() { return body.canToggleText() }
                     function toggleText() { body.toggleText() }
                     function overCarousel(x, y) {
                         return !!pictures?.paging && pictures.contains(pictures.mapFromItem(page, x, y))
@@ -4879,7 +4880,10 @@ ApplicationWindow {
         }
         function showCommands() {
             source = context()
-            guide.commands = Commands.available()
+            const actions = Commands.available()
+            if (playback.current && !playback.current.audioOnly && actions.has("F"))
+                actions.set("fullscreen", actions.get("F"))
+            guide.commands = actions
             open()
         }
         onOpened: guide.start()

@@ -25,7 +25,7 @@ ItemDelegate {
     Accessible.name: [name, detail, mutedAccount ? qsTr("Muted") : "",
         following ? qsTr("Following") : qsTr("Not following")].filter(Boolean).join(", ")
     Accessible.selected: current
-    Shortcut {
+    CommandKey {
         sequence: "Alt+I"
         enabled: row.current && row.exposed && badge.visible && !row.identityDetails.visible
         onActivated: badge.click()
