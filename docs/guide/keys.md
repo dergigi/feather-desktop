@@ -62,7 +62,7 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `0` | In the gallery, change photo, zoom or reset |
 | `H J K L`, `Shift+↑` / `Shift+↓` | Pan the photo or adjust gallery brightness |
-| `Space`, `Alt+M`, `R` | Show gallery controls, open the menu or retry a failed image |
+| `Space`, `Alt+M`, `R` | Toggle gallery controls, open the menu or retry a failed image |
 | `S`, `Shift+S` | Save the original or start and stop a gallery export |
 | `Ctrl+C`, `Y`, `O` | Copy the photo file, copy its link or open it in a browser |
 
