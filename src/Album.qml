@@ -137,7 +137,8 @@ Popup {
     Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
     Key { sequence: "R"; onActivated: canvas.retry() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
-    Shortcut { sequences: ["Shift+Z", "Ctrl+Shift+Z"]; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
+    Shortcut { sequence: "Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.zapMenu(album.note, galleryBolt) }
+    Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
     Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }
@@ -331,7 +332,7 @@ Popup {
                 icon.source: ""
                 hint: album.session.wallet ? galleryBolt.label : qsTr("Connect wallet")
                 onActivate: album.action("zap", album.note)
-                RightClick { targetId: album.note.id || ""; onTriggered: album.action("chooseZap", album.note) }
+                RightClick { targetId: album.note.id || ""; onTriggered: album.session.zapMenu(album.note, galleryBolt) }
                 ZapBolt {
                     id: galleryBolt
                     anchors.centerIn: parent

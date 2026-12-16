@@ -1222,7 +1222,8 @@ ApplicationWindow {
     ActionKey { sequence: ";"; onActivated: account.reactionMenu(actionPost) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
     ActionKey { sequence: "Z"; onActivated: account.tapZap(actionPost) }
-    ActionKey { sequences: ["Shift+Z", "Ctrl+Shift+Z"]; onActivated: account.zap(actionPost) }
+    ActionKey { sequence: "Shift+Z"; onActivated: account.zapMenu(actionPost, win.focusedCell?.post?.zapAnchor) }
+    ActionKey { sequence: "Ctrl+Shift+Z"; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
         required property int direction
         readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
@@ -3661,6 +3662,7 @@ ApplicationWindow {
                     id: cell
                     required property var host
                     readonly property var note: host.note
+                    readonly property Item zapAnchor: actions.item?.zapAnchor || null
                     readonly property var actionPost: win.socialNote(note)
                     function firstLink() { return body.firstLink() }
                     function openPreviewPhoto() { return body.openPreviewPhoto() }
@@ -4405,6 +4407,7 @@ ApplicationWindow {
                             id: actionFactory
                             Item {
                                 id: barActions
+                                property alias zapAnchor: zapButton
                                 readonly property var post: cell.actionPost || ({})
                                 enabled: win.canAct(cell.actionPost)
                                 // Keep counts with their actions when a narrow thread
@@ -4525,7 +4528,7 @@ ApplicationWindow {
                                         hint: noteBolt.label
                                         targetId: barActions.post.id || ""
                                         onActivate: account.tapZap(barActions.post)
-                                        RightClick { targetId: barActions.post.id || ""; onTriggered: account.zap(barActions.post) }
+                                        RightClick { targetId: barActions.post.id || ""; onTriggered: account.zapMenu(barActions.post, zapButton) }
                                         ZapBolt {
                                             id: noteBolt
                                             visible: !gallery.visible

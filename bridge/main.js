@@ -370,18 +370,21 @@ async function publish(request, account, pool, signal) {
   return { sent: sent[action] || 'Published', event }
 }
 
-// A quick zap is always a new 21-sat payment to the verified author.
+// A quick zap is always a new preset payment to the verified author.
 // Fetch a signed profile instead of accepting an address from the UI.
 async function quickPlan(pool, account, wallet, request) {
+  const sats = request.quickSats ?? '21'
+  if (!['21', '42', '69', '210', '420', '2100', '9001'].includes(sats))
+    throw Object.assign(Error(), { publicMessage: 'Review this amount before paying.' })
   const { id, author, kind, address, original } = request.row
   const row = { id, author, kind, address, original }
   if (author === account.pubkey || previewSplit(row).length)
     throw Object.assign(Error(), { publicMessage: 'Review the zap recipients first.' })
   const routes = signerRoutes(request.outbox || [])
-  const payment = await reviewZap(pool, account, wallet, row, { sats: '21', comment: '' },
+  const payment = await reviewZap(pool, account, wallet, row, { sats, comment: '' },
     routes.length ? routes : defaults)
-  if (payment.previous || payment.total !== 1 || payment.due !== '21' ||
-      payment.recipients[0]?.pubkey !== author || payment.recipients[0].sats !== '21')
+  if (payment.previous || payment.total !== 1 || payment.due !== sats ||
+      payment.recipients[0]?.pubkey !== author || payment.recipients[0].sats !== sats)
     throw Object.assign(Error(), { publicMessage: 'Review this zap before paying again.' })
   return payment
 }

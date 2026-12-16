@@ -10,7 +10,7 @@ Item {
     required property IdentityDetails identityDetails
     required property bool signingIssue
     readonly property var bridge: typeof accountBridge === "undefined" ? null : accountBridge
-    readonly property bool active: sheet.visible || reports.visible || reactions.visible
+    readonly property bool active: sheet.visible || reports.visible || reactions.visible || zapChoices.visible
     // Let file inspection and clipboard encoding finish before saving the
     // draft. Only an upload started separately from Send can be cancelled.
     readonly property bool linkReady: !sheet.visible || ((!busy || uploadingDraft) && !closingDraft
@@ -18,6 +18,7 @@ Item {
         && (mode !== "wallet" || (!secret.text && !qrScanner.scanning))
         && mode !== "review" && mode !== "zap")
     function closeForLink() {
+        zapChoices.close()
         reactions.close()
         reports.close()
         sheet.close()
@@ -31,7 +32,9 @@ Item {
     signal viewRecipient(string key)
     property var history: ({})
     property var review: ({})
+    onQuickGrantChanged: zapChoices.close()
     onWalletChanged: {
+        zapChoices.close()
         if (!wallet) history = ({})
     }
     property bool remembered: false
@@ -79,6 +82,7 @@ Item {
     readonly property string deletingId: postDeletion.target
     onPubkeyChanged: {
         quickGrant = ""
+        zapChoices.close()
         reactions.close()
         qrScanner.stop()
         if (mode === "wallet") secret.clear()
@@ -331,7 +335,7 @@ Item {
             && !history.paid?.includes(target.id) && !history.pending?.some(item => item.note === target.id)
             && target.original.tags != null && !Array.prototype.some.call(target.original.tags, tag => tag[0] === "zap")
     }
-    function tapZap(target) {
+    function tapZap(target, sats = "21") {
         if (active || busy || !target?.id || pending("zap", target.id)) return
         if (!canQuickZap(target)) {
             const reason = !wallet ? qsTr("Press W to connect a wallet.")
@@ -342,14 +346,26 @@ Item {
             return
         }
         if (!bridge || bridge.preview) return
-        const request = {action: "zap", quickGrant, outbox: backend.profile.outbox || [],
+        const request = {action: "zap", quickGrant, quickSats: sats, outbox: backend.profile.outbox || [],
             row: {id: target.id, author: target.author, kind: target.kind,
                   address: target.address || "", original: target.original}}
-        tasks.submit(request, "", target, "21")
+        tasks.submit(request, "", target, sats)
     }
-    function zap(target) {
+    function zap(target, amount = "21", compose = false) {
+        if (busy) return
         if (pending("zap", target.id)) { actionNotice(qsTr("Zap in progress."), false, ""); return }
         open(wallet ? "zap" : "wallet", target)
+        if (!wallet) return
+        if (compose) picker.writeMessage()
+        else picker.selectAmount(amount)
+    }
+    function zapMenu(target, button) {
+        if (busy || active || !pubkey || !target?.id) return
+        if (!wallet || pending("zap", target.id)) { zap(target); return }
+        zapChoices.post = target
+        zapChoices.owner = pubkey
+        zapChoices.grant = quickGrant
+        showMenu(zapChoices, button)
     }
     function reply(target, selected = "") { open("reply", target, selected) }
     function sendPoll(target, choices) {
@@ -409,11 +425,14 @@ Item {
         reactions.owner = pubkey
         reactions.post = target
         reactions.options = reactionOptions(target)
-        const point = button ? button.mapToItem(reactions.parent, button.width / 2, 0) : null
-        reactions.x = point ? point.x - reactions.width / 2 : (reactions.parent.width - reactions.width) / 2
-        reactions.y = point ? (point.y > reactions.height + 12 ? point.y - reactions.height - 4
-            : point.y + button.height + 4) : reactions.parent.height - reactions.height - 24
-        reactions.open()
+        showMenu(reactions, button)
+    }
+    function showMenu(menu, button) {
+        const point = button?.visible ? button.mapToItem(menu.parent, button.width / 2, 0) : null
+        menu.x = point ? point.x - menu.width / 2 : (menu.parent.width - menu.width) / 2
+        menu.y = point ? (point.y > menu.height + 12 ? point.y - menu.height - 4
+            : point.y + button.height + 4) : menu.parent.height - menu.height - 24
+        menu.open()
     }
     function react(target, full = false) {
         if (busy || active) return
@@ -654,6 +673,37 @@ Item {
         onClicked: pick()
     }
 
+    Popup {
+        id: zapChoices
+        parent: Overlay.overlay
+        property string owner: ""
+        property string grant: ""
+        property var post: ({})
+        property var choice: null
+        modal: true
+        focus: true
+        margins: 8
+        padding: 6
+        width: Math.min(300, parent.width - 16)
+        background: Rectangle { radius: 20; color: theme.light ? "#f5fafd" : "#18232b" }
+        Overlay.modal: Rectangle { color: "#33000000" }
+        contentItem: ZapChoices {
+            onPicked: (value, compose) => {
+                if (!zapChoices.visible || zapChoices.choice) return
+                zapChoices.choice = {value, compose}
+                zapChoices.close()
+            }
+        }
+        onClosed: {
+            const target = post
+            const selected = choice
+            post = ({})
+            choice = null
+            if (!selected || !target.id || owner !== self.pubkey || grant !== self.quickGrant || !self.wallet) return
+            if (selected.value && self.canQuickZap(target)) self.tapZap(target, selected.value)
+            else self.zap(target, selected.value, selected.compose)
+        }
+    }
     Popup {
         id: reactions
         parent: Overlay.overlay
