@@ -104,19 +104,19 @@ Item {
     // On a tiled desktop, the reader stays visible while another app has focus.
     readonly property bool readerVisible: !!identity && !suspended && !!manager.Window.window?.visible
         && manager.Window.window.visibility !== Window.Minimized
-    readonly property var current: {
-        if (pinned) return pinned
+    readonly property var current: pinned || closestSelected(false) || (audio.token ? audio : null)
+    function closestSelected(videoOnly) {
         let closest = null
         let best = Infinity
         for (const clip of clips) {
-            if (!clip?.selected) continue
+            if (!clip?.selected || (videoOnly && clip.audioOnly)) continue
             const offset = distance(clip)
             if (offset >= 0 && offset < best) {
                 closest = clip
                 best = offset
             }
         }
-        return closest || (audio.token ? audio : null)
+        return closest
     }
     property int oldVisibility: Window.Windowed
     readonly property var audioStream: audio

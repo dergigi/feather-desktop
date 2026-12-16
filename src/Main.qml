@@ -913,7 +913,19 @@ ApplicationWindow {
     Key { sequence: "Up"; onActivated: openCollection ? openCollection.stepEntry(-1) : stepNote(-1) }
     Key { sequence: "G"; onActivated: jump(0) }
     Key { sequence: "Shift+G"; onActivated: jump(list.count-1) }
-    Key { sequence: "Space"; onActivated: scroll(1) }
+    Key {
+        sequence: "Space"
+        autoRepeat: false
+        onActivated: {
+            if (win.picked) {
+                const video = playback.closestSelected(true)
+                if (video) { video.toggle(); return }
+                win.openSelectedPhoto()
+                if (gallery.visible) return
+            }
+            win.scroll(1)
+        }
+    }
     Key { sequence: "Shift+Space"; onActivated: scroll(-1) }
     Key { sequence: "PgDown"; onActivated: scroll(1) }
     Key { sequence: "PgUp"; onActivated: scroll(-1) }
