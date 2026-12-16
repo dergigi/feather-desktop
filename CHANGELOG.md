@@ -4,6 +4,16 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.168.2] - 2026-12-16
+
+### Changed
+
+- Each stable version tag now publishes Arch Linux, macOS and Windows downloads with SHA-256 checksums after all three builds pass.
+
+If you’re upgrading from 0.166.0, click a note to open it beside its feed. Press `Alt+F` to expand a column inside your window. [See the changes since 0.166.0](https://github.com/dergigi/feather-desktop/blob/v0.168.2/CHANGELOG.md#01681---2026-12-16).
+
+The Windows build is unsigned. The macOS app has an ad hoc signature and hasn’t been notarized.
+
 ## [0.168.1] - 2026-12-16
 
 ### Fixed
@@ -1947,7 +1957,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasn�
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.168.1...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.168.2...HEAD
+[0.168.2]: https://github.com/dergigi/feather-desktop/compare/v0.168.1...v0.168.2
 [0.168.1]: https://github.com/dergigi/feather-desktop/compare/v0.168.0...v0.168.1
 [0.168.0]: https://github.com/dergigi/feather-desktop/compare/v0.167.2...v0.168.0
 [0.167.2]: https://github.com/dergigi/feather-desktop/compare/v0.167.1...v0.167.2
