@@ -938,8 +938,7 @@ ApplicationWindow {
             else win.back()
         }
     }
-    Key { sequence: "H"; onActivated: back() }
-    Key { sequence: "Left"; onActivated: tile ? stepPhoto(-1) : back() }
+    Key { sequences: ["H", "Left"]; onActivated: tile ? stepPhoto(-1) : back() }
     Key { sequence: "Backspace"; onActivated: back() }
     Key { sequence: "/"; onActivated: win.selectFeed("search") }
     Key {
@@ -1067,8 +1066,8 @@ ApplicationWindow {
         onActivated: if (!incomingMedia.pasteShared()) win.notify(qsTr("Copy a Nostr link, image or local files first."))
     }
     NoteKey { sequence: "X"; onActivated: win.focusedCell?.post?.toggleText() }
-    NoteKey { sequence: "L"; autoRepeat: false; onActivated: openCollection ? openCollection.openCurrent() : openNote(current) }
-    NoteKey { sequence: "Right"; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
+    Shortcut { sequence: "Shift+L"; enabled: win.picked && !!win.tile; autoRepeat: false; onActivated: openNote(current) }
+    NoteKey { sequences: ["L", "Right"]; autoRepeat: !!win.tile; onActivated: tile ? stepPhoto(1) : openCollection ? openCollection.openCurrent() : openNote(current) }
     NoteKey { sequence: "Return"; autoRepeat: false; onActivated: tile ? openGrid() : openCollection ? openCollection.openCurrent() : openNote(current) }
     Shortcut {
         sequence: "."

@@ -46,7 +46,7 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | `Ctrl+←` / `Ctrl+→` | Move between columns |
 | `Alt+F` | Expand or restore the active column |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle tabs in either direction |
-| `←` / `→`, `Enter`, `L` | In Photos, select an image, open the gallery or read the post |
+| `H J K L` or arrows, `Enter`, `Shift+L` | In Photos, select an image, open the gallery or read the post |
 | `1` / `2` / `3` / `4` | Posts / photos / notifications / saved locally |
 | `5` / `6` / `7` / `8` / `9` | Videos / articles / highlights / polls / voice |
 | `O` / `Alt+P` on a highlight | Open the source / original author |
@@ -63,7 +63,9 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | --- | --- |
 | `C` | Switch between stacked photos and a carousel |
 | `←` / `→`, `+` / `-`, `0` | In the gallery, change photo, zoom or reset |
-| `H J K L`, `Shift+↑` / `Shift+↓` | Pan the photo or adjust gallery brightness |
+| `H` / `K`, `J` / `L` | Previous or next photo. When zoomed in, pan instead |
+| `N` / `Shift+N` | Next or previous photo at any zoom |
+| `Shift+↑` / `Shift+↓` | Adjust gallery brightness |
 | `Space`, `Alt+M`, `R` | Toggle gallery controls, open the menu or retry a failed image |
 | `S`, `Shift+S` | Save the original or start and stop a gallery export |
 | `Ctrl+C`, `Y`, `O` | Copy the photo file, copy its link or open it in a browser |

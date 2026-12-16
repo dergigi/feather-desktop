@@ -95,6 +95,10 @@ Popup {
         }
         canvas.reset()
     }
+    function navigate(dx, dy) {
+        if (canvas.zoom > 1) canvas.move(dx, dy)
+        else step(dx || dy)
+    }
     function toggle() { controls = !controls }
     function contrast() { shade = (shade + 1) % 3 }
     signal copied()
@@ -118,8 +122,8 @@ Popup {
     }
     background: Rectangle { color: album.backdrop }
     component Key: Shortcut { enabled: album.ready }
-    Key { sequence: "Left"; onActivated: album.step(-1) }
-    Key { sequence: "Right"; onActivated: album.step(1) }
+    Key { sequences: ["Left", "Shift+N"]; onActivated: album.step(-1) }
+    Key { sequences: ["Right", "N"]; onActivated: album.step(1) }
     Key { sequence: "F"; autoRepeat: false; onActivated: album.close() }
     Key { sequence: "Space"; onActivated: album.toggle() }
     Key { sequence: "A"; enabled: album.ready && !!album.description; onActivated: album.toggleDescription() }
@@ -129,10 +133,10 @@ Popup {
     Key { sequence: "0"; onActivated: canvas.reset() }
     Key { sequences: ["+", "="]; onActivated: canvas.magnify(canvas.zoom * 1.4) }
     Key { sequence: "-"; onActivated: canvas.magnify(canvas.zoom / 1.4) }
-    Key { sequence: "H"; onActivated: canvas.move(-1, 0) }
-    Key { sequence: "J"; onActivated: canvas.move(0, 1) }
-    Key { sequence: "K"; onActivated: canvas.move(0, -1) }
-    Key { sequence: "L"; onActivated: canvas.move(1, 0) }
+    Key { sequence: "H"; onActivated: album.navigate(-1, 0) }
+    Key { sequence: "J"; onActivated: album.navigate(0, 1) }
+    Key { sequence: "K"; onActivated: album.navigate(0, -1) }
+    Key { sequence: "L"; onActivated: album.navigate(1, 0) }
     Key { sequence: "Shift+Up"; onActivated: canvas.dim(canvas.brightness + 10) }
     Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
     Key { sequence: "R"; onActivated: canvas.retry() }
