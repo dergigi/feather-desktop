@@ -415,9 +415,12 @@ ApplicationWindow {
     function openDetail(page, arg) {
         const source = columnFeeds[columnIndex]
         const photos = win.pane.photoSelections
-        if (!details.includes(source)) details = details.concat(source)
+        const opening = !details.includes(source)
+        const sourceOffset = order.indexOf(source) - firstColumn
+        if (opening) details = details.concat(source)
         const slot = ensureColumn("detail/" + source)
         const detail = paneAt(slot)
+        if (opening) detail.sourceOffset = sourceOffset
         detail.reset()
         detail.photoSelections = photos
         detail.restore = {id: page === "thread" ? arg : "", top: false}
@@ -427,8 +430,10 @@ ApplicationWindow {
     function closeDetail() {
         const source = win.pane.detailSource
         if (!source) return
+        const offset = win.pane.sourceOffset
         activateColumn(columnFeeds.indexOf(source))
         details = details.filter(feed => feed !== source)
+        firstColumn = Math.max(0, order.indexOf(source) - Math.min(offset, columnCount - 1))
         layoutColumns()
     }
     function go(page, arg = "") {
@@ -2088,6 +2093,7 @@ ApplicationWindow {
             readonly property bool draggingDeck: multiple && touchSwipe.active
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
+            property int sourceOffset: 0
             readonly property string detailSource: baseFeed.startsWith("detail/") ? baseFeed.slice(7) : ""
             readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
             readonly property real available: win.width / win.columnCount
