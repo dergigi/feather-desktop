@@ -29,7 +29,9 @@ Column {
     readonly property color muted: theme.light ? "#647582" : "#a8bac6"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property var relays: note.relays || []
-    readonly property string client: (note.client || "").trim().slice(0, 128)
+    readonly property string declaredClient: (note.client || "").trim().slice(0, 128)
+    readonly property bool desktop: declaredClient.toLowerCase() === "feather desktop"
+    readonly property string client: desktop ? "Feather Desktop" : declaredClient
     readonly property int perPage: 6
     property int page: 0
     readonly property string noteId: note.id || ""
@@ -313,8 +315,8 @@ Column {
             visible: !!panel.client
             enabled: !!panel.brand
             focusPolicy: enabled && panel.current ? Qt.TabFocus : Qt.NoFocus
-            Layout.maximumWidth: panel.width * 0.45
-            Layout.preferredHeight: 32
+            Layout.maximumWidth: panel.width * (panel.desktop ? 0.75 : 0.45)
+            Layout.preferredHeight: Math.max(32, clientLabel.implicitHeight + 2 * padding)
             padding: 4
             readonly property color ink: hovered || activeFocus ? panel.blue : panel.muted
             Accessible.name: qsTr("Posted from %1").arg(panel.client)
@@ -326,11 +328,13 @@ Column {
             contentItem: RowLayout {
                 spacing: 8
                 Text {
+                    id: clientLabel
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: panel.client
                     textFormat: Text.PlainText
-                    maximumLineCount: 1
+                    wrapMode: panel.desktop ? Text.Wrap : Text.NoWrap
+                    maximumLineCount: panel.desktop ? 2 : 1
                     elide: Text.ElideRight
                     font.pixelSize: 12
                     color: badge.ink
