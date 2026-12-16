@@ -93,6 +93,7 @@
         <file>WelcomeFlight.qml</file>
         <file>ZapActivity.qml</file>
         <file>ZapBolt.qml</file>
+        <file>ZapChoices.qml</file>
         <file>ZapPicker.qml</file>
         <file>ZapReview.qml</file>
         <file>ZapSplitRow.qml</file>

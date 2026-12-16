@@ -29,10 +29,8 @@ ColumnLayout {
             if (value && !choices.includes(value)) choices.push(value)
             if (choices.length === 7) break
         }
-        if (!choices.length) return ["21", "42", "69", "210", "420", "2100", "9001"]
         return choices.sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))
     }
-    readonly property int cells: Math.ceil((presets.length + 2) / 3) * 3
     property bool writing: false
     enabled: !busy
     spacing: 6
@@ -76,65 +74,12 @@ ColumnLayout {
         onReturnToAmount: amount.forceActiveFocus()
     }
 
-    GridLayout {
+    ZapChoices {
         Layout.fillWidth: true
         visible: !picker.writing || (picker.Window.window?.height || 0) >= 560
-        columns: 3
-        columnSpacing: 4
-        rowSpacing: 0
-        Repeater {
-            model: picker.cells
-            ToolButton {
-                id: choice
-                required property int index
-                readonly property string value: picker.presets[index] || ""
-                readonly property bool custom: index === picker.cells - 2
-                readonly property bool compose: index === picker.cells - 1
-                readonly property bool selected: !!value && picker.sats === value
-                readonly property string shortcut: "Alt+" + (custom ? "A" : compose ? "M" : String(index + 1))
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                Layout.minimumWidth: 0
-                Layout.preferredHeight: 48
-                enabled: !!value || custom || compose
-                opacity: enabled ? 1 : 0
-                padding: 4
-                Accessible.name: custom ? qsTr("Custom zap amount") : compose ? qsTr("Add public message")
-                    : qsTr("%1 sats").arg(value)
-                Accessible.ignored: !enabled
-                Accessible.selected: selected
-                ToolTip.visible: hovered || visualFocus
-                ToolTip.text: Accessible.name + "  " + shortcut
-                ToolTip.delay: 350
-                icon.source: custom ? "qrc:/icons/plus.svg" : compose ? "qrc:/icons/chat.svg" : ""
-                icon.color: picker.blue
-                background: Rectangle {
-                    radius: height / 2
-                    color: choice.selected ? (theme.light ? "#d9effc" : "#234258")
-                        : choice.hovered ? (theme.light ? "#eef6fa" : "#1d2c37") : "transparent"
-                    border.color: picker.blue
-                    border.width: choice.visualFocus ? 2 : 0
-                }
-                Text {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    text: choice.value.replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator)
-                    color: picker.blue
-                    font.weight: choice.selected ? Font.Bold : Font.Normal
-                    font.pixelSize: 15
-                    fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: 8
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                onClicked: compose ? picker.writeMessage() : picker.selectAmount(value)
-                Shortcut {
-                    enabled: picker.visible && choice.enabled
-                    sequence: choice.shortcut
-                    onActivated: choice.click()
-                }
-            }
-        }
+        amounts: picker.presets
+        sats: picker.sats
+        onPicked: (value, compose) => compose ? picker.writeMessage() : picker.selectAmount(value)
     }
 
     RowLayout {
