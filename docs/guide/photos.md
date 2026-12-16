@@ -2,7 +2,7 @@
 
 ## Browse photos
 
-Press `2` to browse photos. Press `Alt+F` for a full-screen grid. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
+Press `2` to browse photos. Press `Alt+F` to fill the window with the grid. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
 
 New photos appear in the grid without changing the order or zoom in an open gallery. Use the arrow keys to pick a photo, `Enter` to open the gallery or `L` to read the post. You can move between posts in the gallery with `←` and `→`. Press `Enter` there to open the current photo’s conversation. Click the avatar or press `P` to visit the author. In a wide window, their profile opens beside the grid.
 

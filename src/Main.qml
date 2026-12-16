@@ -58,27 +58,16 @@ ApplicationWindow {
         return deck
     }
     readonly property int columnWidth: 370
-    property bool columnFullscreen: false
-    property int priorVisibility: Window.Windowed
+    property bool columnExpanded: false
     property int priorSlot: -1
-    function toggleColumnFullscreen() {
-        if (columnFullscreen) {
-            visibility = priorVisibility
-            columnFullscreen = false
-        } else {
-            priorVisibility = visibility
+    function toggleColumnExpansion() {
+        if (!columnExpanded)
             priorSlot = order.indexOf(columnFeeds[columnIndex]) - firstColumn
-            columnFullscreen = true
-            showFullScreen()
-        }
+        columnExpanded = !columnExpanded
         layoutColumns()
+        if (!columnExpanded) priorSlot = -1
     }
-    onVisibilityChanged: state => {
-        // The window manager can also exit fullscreen.
-        if (columnFullscreen && (state === Window.Windowed || state === Window.Maximized))
-            columnFullscreen = false
-    }
-    readonly property int columnCount: backend.loggedIn && !columnFullscreen ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
+    readonly property int columnCount: backend.loggedIn && !columnExpanded ? Math.max(1, Math.min(order.length, Math.floor(width / columnWidth))) : 1
     readonly property int lastStart: Math.max(0, order.length - columnCount)
     readonly property var pane: paneAt(columnIndex)
     function paneAt(index) {
@@ -137,7 +126,6 @@ ApplicationWindow {
         if (columnCount > previousCount) {
             const slot = priorSlot >= 0 ? Math.min(priorSlot, columnCount - 1) : Math.floor(columnCount / 2)
             firstColumn = Math.max(0, order.indexOf(columnFeeds[columnIndex]) - slot)
-            priorSlot = -1
         }
         previousCount = columnCount
         settle.stop()
@@ -202,7 +190,7 @@ ApplicationWindow {
         activateColumn(ensureColumn(order[next]))
         if (!deckBar.pressed) snap.restart()
     }
-    ReaderCommand { sequence: "Alt+F"; onActivated: win.toggleColumnFullscreen() }
+    ReaderCommand { sequence: "Alt+F"; onActivated: win.toggleColumnExpansion() }
     ReaderCommand { sequence: "Ctrl+Left"; onActivated: win.stepColumn(win.rtl ? 1 : -1) }
     ReaderCommand { sequence: "Ctrl+Right"; onActivated: win.stepColumn(win.rtl ? -1 : 1) }
     readonly property var list: pane.feed
@@ -733,7 +721,7 @@ ApplicationWindow {
             settle.stop()
             snap.stop()
             win.slide = 0
-            if (win.columnFullscreen) win.toggleColumnFullscreen()
+            if (win.columnExpanded) win.toggleColumnExpansion()
             win.columnIndex = 0
             win.firstColumn = 0
             win.pane.reset()
@@ -934,7 +922,7 @@ ApplicationWindow {
         onActivated: {
             const post = win.focusedCell?.post
             if (post?.selection) post.selectedEditor.deselect()
-            else if (win.columnFullscreen) win.toggleColumnFullscreen()
+            else if (win.columnExpanded) win.toggleColumnExpansion()
             else win.back()
         }
     }
@@ -955,7 +943,7 @@ ApplicationWindow {
     }
     Key { sequence: "Ctrl+Shift+F"; onActivated: search.show(false) }
     readonly property bool browsingTabs: win.clearReader && !win.introducing && backend.loggedIn && categories.visible
-    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.columnFullscreen ? win.toggleColumnFullscreen() : win.pane.history.length ? win.back() : win.returnToPosts() }
+    Shortcut { sequence: "Escape"; enabled: win.lookup && win.browsingTabs; onActivated: win.columnExpanded ? win.toggleColumnExpansion() : win.pane.history.length ? win.back() : win.returnToPosts() }
     Shortcut { sequence: "Ctrl+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(true) }
     Shortcut { sequence: "Ctrl+Shift+F"; enabled: win.lookup && win.browsingTabs; onActivated: searchPage.switchMode(false) }
     // Modified shortcuts remain usable while a feed's search field has focus.
@@ -2123,7 +2111,7 @@ ApplicationWindow {
             readonly property int slot: host?.slot ?? 0
             readonly property var view: backend.column(slot)
             readonly property bool selected: win.columnIndex === slot
-            readonly property bool multiple: win.columnCount > 1 || win.columnFullscreen
+            readonly property bool multiple: win.columnCount > 1 || win.columnExpanded
             readonly property bool draggingDeck: multiple && touchSwipe.active
             readonly property bool gutters: !multiple && win.width >= width + 140
             readonly property string baseFeed: win.columnFeeds[slot] || "home"
@@ -2132,7 +2120,7 @@ ApplicationWindow {
             readonly property real offset: win.order.indexOf(baseFeed) - win.deckPosition
             readonly property real available: win.width / win.columnCount
             visible: backend.loggedIn && offset > -1 && offset < win.columnCount
-            readonly property bool wideGrid: win.columnFullscreen && selected && view.mode === "photos"
+            readonly property bool wideGrid: win.columnExpanded && selected && view.mode === "photos"
             readonly property int tileCount: wideGrid ? Math.max(3, Math.floor(width / 125)) : 3
             function resizeGrid() {
                 if (view) view.setGridColumns(tileCount)

@@ -43,7 +43,7 @@ Press `?` to open the [shortcut guide](../shortcuts.png). Type an action or key 
 | Key | Action |
 | --- | --- |
 | `Ctrl+←` / `Ctrl+→` | Move between columns |
-| `Alt+F` | Toggle fullscreen for the active column |
+| `Alt+F` | Expand or restore the active column |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle tabs in either direction |
 | `←` / `→`, `Enter`, `L` | In Photos, select an image, open the gallery or read the post |
 | `1` / `2` / `3` / `4` | Posts / photos / notifications / saved locally |
