@@ -598,17 +598,6 @@ Item {
             id: dropZone
             Layout.fillWidth: true
             Layout.fillHeight: true
-            MediaDrop {
-                anchors.fill: parent
-                z: 1
-                enabled: self.canWrite
-                blue: self.blue
-                panel: self.surface
-                acceptPixels: !self.cancelling
-                allowUpload: self.canSave && !self.cancelling
-                onImageDropped: (image, upload) => self.pasteImage(image, upload)
-                onUploadRequested: files => self.receive(files, true)
-            }
             GridLayout {
                 anchors.fill: parent
                 columns: 1

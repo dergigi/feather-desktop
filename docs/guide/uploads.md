@@ -2,7 +2,7 @@
 
 ## Attach files
 
-Drop photos or videos on the reader or editor, paste an image with `Ctrl+V` or choose files with `Ctrl+O`.
+Drop photos or videos anywhere on the reader, draft or reply, paste an image with `Ctrl+V` or choose files with `Ctrl+O`.
 
 **Auto-upload is on by default.** Once your signer approves the upload, anyone with the link can see the file. You can keep writing while it uploads. Feather waits for you to send the post.
 

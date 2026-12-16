@@ -823,6 +823,19 @@ Item {
             bottomRightRadius: sheet.reply ? 0 : radius
             color: self.writing ? editor.surface : theme.light ? "#f5fafd" : "#18232b"
         }
+        // Cover the popup itself, including the padding around the centered editor.
+        MediaDrop {
+            parent: body.parent
+            anchors.fill: parent
+            z: 1
+            enabled: self.acceptingFiles && editor.canWrite && !editor.previewing && !editor.pickingGif
+            blue: self.blue
+            panel: editor.surface
+            acceptPixels: true
+            allowUpload: editor.canSave
+            onImageDropped: (image, upload) => editor.pasteImage(image, upload)
+            onUploadRequested: files => editor.receive(files, true)
+        }
         contentItem: ColumnLayout {
             id: body
             Shortcut {
