@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.168.1] - 2026-12-16
+
+### Fixed
+
+- `Alt+F` expands the column inside the current window and leaves your desktop layout alone.
+
 ## [0.168.0] - 2026-12-16
 
 ### Added
@@ -1941,7 +1947,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.168.0...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.168.1...HEAD
+[0.168.1]: https://github.com/dergigi/feather-desktop/compare/v0.168.0...v0.168.1
 [0.168.0]: https://github.com/dergigi/feather-desktop/compare/v0.167.2...v0.168.0
 [0.167.2]: https://github.com/dergigi/feather-desktop/compare/v0.167.1...v0.167.2
 [0.167.1]: https://github.com/dergigi/feather-desktop/compare/v0.167.0...v0.167.1
