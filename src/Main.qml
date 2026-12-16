@@ -4527,7 +4527,7 @@ ApplicationWindow {
                                         Layout.preferredWidth: 36
                                         glyph: "heart"
                                         selected: !!feedReaction.note.ownReaction
-                                        hint: (selected ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
+                                        hint: (selected ? qsTr("Undo reaction") : qsTr("Quick like · 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
                                         icon.source: selected ? "" : "qrc:/icons/heart.svg"
                                         onActivate: account.quickReaction(barActions.post)
                                         RightClick { targetId: barActions.post.id || ""; onTriggered: account.reactionMenu(barActions.post, heartButton) }

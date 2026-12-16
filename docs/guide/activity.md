@@ -16,7 +16,7 @@ Counts reflect the events Feather has found. Feather keeps a separate cache of r
 
 ## Reactions and reposts
 
-Press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Right-click the repost icon or press `Shift+Q` to quote the post instead.
+For a quick like, press `V` or click the heart to send 🧡. If you’ve already reacted, the same action removes your latest reaction. Press `T` or click the repost icon to repost or undo a repost. Right-click the repost icon or press `Shift+Q` to quote the post instead.
 
 **Choosing an emoji sends it straight to your signer.** If your signer approves automatically, the reaction can appear immediately. To review a repost first, press `Ctrl+Shift+T`.
 

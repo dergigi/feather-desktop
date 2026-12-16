@@ -220,7 +220,7 @@ Window {
                 glyph: sent || mini.controller.heartPending ? "" : "heart"
                 text: sent ? "🧡" : ""
                 hint: mini.controller.heartPending ? qsTr("Waiting for approval") : sent ? qsTr("Heart sent")
-                    : qsTr("React to the audio post with 🧡") + "  Alt+H"
+                    : qsTr("Quick like · Audio post 🧡") + "  Alt+H"
                 BusyIndicator {
                     anchors.centerIn: parent
                     width: 24; height: 24

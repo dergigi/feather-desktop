@@ -111,7 +111,7 @@ Item {
             ["Shift+←|Shift+→", qsTr("Seek in preview"), ""],
         ]],
         [qsTr("Reactions & zaps"), [
-            ["V", qsTr("React with 🧡 or remove latest reaction")],
+            ["V", qsTr("Quick like 🧡 or undo reaction")],
             [";", qsTr("Choose reaction")],
             ["1–6", qsTr("Pick a reaction from the menu"), ""],
             ["Shift+V", qsTr("Search emoji")],
@@ -204,7 +204,7 @@ Item {
             ["Ctrl+Space", qsTr("Play or pause")],
             ["Ctrl+Shift+Space", qsTr("Cycle audio speed")],
             ["Ctrl+Shift+M", qsTr("Open compact player")],
-            ["Alt+H", qsTr("React to the audio post with 🧡")],
+            ["Alt+H", qsTr("Quick like · Audio post 🧡")],
             ["F", qsTr("Fullscreen"), "fullscreen"],
             ["U", qsTr("Mute or unmute")],
         ]],

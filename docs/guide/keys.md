@@ -80,7 +80,7 @@ Press `Esc` to clear the search, then again to close the palette. With the searc
 | --- | --- |
 | `Ctrl+Shift+Space` | Cycle audio speed |
 | `Ctrl+Shift+M` | Open or close the compact player |
-| `Alt+H` | Send 🧡 to the playing audio post |
+| `Alt+H` | Quick like the playing audio post 🧡 |
 | `F` | Open video, photos or the first link. Close fullscreen video or the gallery |
 | `Ctrl+Space` / `U` | Play or pause / sound |
 | `←` / `→` in fullscreen | Skip back or ahead 10 seconds |
@@ -146,8 +146,8 @@ Press `Esc` to clear the search, then again to close the palette. With the searc
 | `D` / `E` | Expand note details / browse activity |
 | `Alt+A` | Open the client shown in note details |
 | `Alt+←` / `Alt+→` / `Alt+Y` | In details, select the previous or next relay / copy its address |
-| `V` / `Shift+V` | React or undo / search emoji |
-| `Z` | Send 21 sats without confirmation, like clicking the blue bolt |
+| `V` / `Shift+V` | Quick like 🧡 or undo reaction / search emoji |
+| `Z` | Quick zap · Send 21 sats without confirmation |
 | `Shift+Z` | Show quick amounts, like right-clicking the bolt |
 | `Alt+1…7` in the quick menu | Send the selected amount immediately |
 | `Ctrl+Shift+Z` | Open the full zap dialog |

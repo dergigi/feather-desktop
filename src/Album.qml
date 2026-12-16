@@ -361,7 +361,7 @@ Popup {
                 id: heartButton
                 symbol: "heart"
                 icon.source: albumReaction.note.ownReaction ? "" : "qrc:/icons/heart.svg"
-                hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("React with 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
+                hint: (albumReaction.note.ownReaction ? qsTr("Undo reaction") : qsTr("Quick like · 🧡")) + " (V) · " + qsTr("Right-click to choose a reaction")
                 onActivate: album.action("react", album.note)
                 RightClick { targetId: album.note.id || ""; onTriggered: album.session.reactionMenu(album.note, heartButton) }
                 OwnReaction {

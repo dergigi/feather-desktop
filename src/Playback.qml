@@ -550,7 +550,7 @@ Item {
                 onPressed: pressedId = manager.audioId
                 onClicked: if (pressedId === manager.audioId) manager.sendHeart()
                 label: manager.heartPending ? qsTr("Waiting for approval")
-                    : manager.audioSource?.heartSent ? qsTr("Heart sent") : qsTr("React to the audio post with 🧡") + " (Alt+H)"
+                    : manager.audioSource?.heartSent ? qsTr("Heart sent") : qsTr("Quick like · Audio post 🧡") + " (Alt+H)"
                 icon.source: sent.visible || manager.heartPending ? "" : "qrc:/icons/heart.svg"
                 OwnReaction {
                     id: sent
