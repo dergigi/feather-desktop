@@ -1,6 +1,8 @@
 # Publishing package updates
 
-The [Packages workflow](../.github/workflows/packages.yml) builds the release files. Run it on a version tag with all platforms selected, review the draft and publish the release before updating either package.
+Push a new stable tag such as `v0.168.2` to publish a release. The [Packages workflow](../.github/workflows/packages.yml) builds Arch Linux, macOS and Windows packages in parallel. Once all three pass, it publishes them with `SHA256SUMS` and the matching changelog entry. The tag must match the version in `bridge/package.json`.
+
+Manual runs only build artifacts. If a tag build fails, rerun the failed jobs on that push. If an upload left a draft, check its assets and checksums before publishing it or removing the draft and retrying.
 
 ## Homebrew
 

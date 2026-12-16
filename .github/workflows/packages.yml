@@ -1,5 +1,7 @@
 name: Packages
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       platform:
@@ -12,7 +14,7 @@ permissions:
 
 jobs:
   macos:
-    if: inputs.platform == 'all' || inputs.platform == 'macos'
+    if: (github.event_name == 'push' && github.event.created) || inputs.platform == 'all' || inputs.platform == 'macos'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -38,7 +40,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   windows:
-    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    if: (github.event_name == 'push' && github.event.created) || inputs.platform == 'all' || inputs.platform == 'windows'
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
@@ -76,7 +78,7 @@ jobs:
           path: dist/*
           if-no-files-found: error
   arch:
-    if: inputs.platform == 'all' || inputs.platform == 'arch'
+    if: (github.event_name == 'push' && github.event.created) || inputs.platform == 'all' || inputs.platform == 'arch'
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 45
@@ -111,8 +113,9 @@ jobs:
           name: arch
           path: dist/*
           if-no-files-found: error
-  draft:
-    if: github.ref_type == 'tag' && inputs.platform == 'all'
+  publish:
+    if: github.event_name == 'push' && github.event.created
+    concurrency: release-${{ github.ref }}
     needs: [macos, windows, arch]
     permissions:
       contents: write
@@ -125,7 +128,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Prepare release with checksums
+      - name: Publish release with checksums
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/release.sh
