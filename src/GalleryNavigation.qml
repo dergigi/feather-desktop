@@ -9,7 +9,6 @@ Rectangle {
     required property color ink
     required property color backdrop
     signal step(int direction)
-    signal interacted()
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
     anchors.bottomMargin: 8
@@ -34,8 +33,6 @@ Rectangle {
         ToolTip.visible: hovered
         ToolTip.text: Accessible.name
         ToolTip.delay: 350
-        onHoveredChanged: if (hovered) bar.interacted()
-        onPressedChanged: if (pressed) bar.interacted()
         onClicked: bar.step(direction)
         background: Rectangle {
             radius: width / 2

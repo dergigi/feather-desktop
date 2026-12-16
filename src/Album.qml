@@ -27,7 +27,6 @@ Popup {
         note = backend.findNote(key)
         if (!visible) {
             canvas.reset()
-            controls = false
             open()
         }
     }
@@ -54,20 +53,19 @@ Popup {
         note = backend.findNote(key)
     }
     property int index: 0
-    property bool controls: false
+    property bool controls: true
+    onAboutToShow: controls = true
     property bool showDescription: false
     readonly property string description: note.mediaInfo?.[current]?.alt || ""
     function toggleDescription() {
         showDescription = !controls || !showDescription
-        reveal()
+        controls = true
     }
     property int shade: 0
     readonly property color backdrop: ["#000000", "#ffffff", "#666666"][shade]
     readonly property color ink: shade === 1 ? "black" : "white"
     readonly property color surface: theme.light ? "#f0f9ff" : "#172d3a"
     readonly property color tint: theme.light ? "#293945" : "#dceffb"
-    readonly property bool pending: galleryBolt.pending || (!!note.id && session.pending("reaction", note.id))
-    readonly property bool paused: (showDescription && !!description) || covered || more.busy || backend.exporting || pending
     property bool covered: false
     readonly property bool ready: visible && !covered && !more.busy
     // Updating the album and index separately must never load an intermediate
@@ -83,7 +81,6 @@ Popup {
         index = Math.max(0, Math.min(at, pictures.length - 1))
         current = pictures[index]
         canvas.reset()
-        controls = false
         open()
     }
     function step(delta) {
@@ -97,11 +94,9 @@ Popup {
             moved(position)
         }
         canvas.reset()
-        reveal()
     }
-    function reveal() { controls = true; hide.restart() }
-    function toggle() { if (controls) controls = false; else reveal() }
-    function contrast() { shade = (shade + 1) % 3; reveal() }
+    function toggle() { controls = !controls }
+    function contrast() { shade = (shade + 1) % 3 }
     signal copied()
     signal openFile(bool asShare)
     onCurrentChanged: backend.cancelPhotoLink()
@@ -119,16 +114,9 @@ Popup {
     }
     Connections {
         target: backend
-        function onExportingChanged() { if (backend.exporting && album.visible) album.reveal() }
+        function onExportingChanged() { if (backend.exporting && album.visible) album.controls = true }
     }
-    onCoveredChanged: if (!covered && visible) reveal()
-    onPausedChanged: if (visible && !paused && controls) hide.restart()
     background: Rectangle { color: album.backdrop }
-    Timer {
-        id: hide
-        interval: 3000
-        onTriggered: if (!album.paused) album.controls = false
-    }
     component Key: Shortcut { enabled: album.ready }
     Key { sequence: "Left"; onActivated: album.step(-1) }
     Key { sequence: "Right"; onActivated: album.step(1) }
@@ -164,8 +152,7 @@ Popup {
         available: album.ready
         Accessible.name: album.description || qsTr("Photo %1 of %2").arg(album.index + 1).arg(album.pictures.length)
         onToggleControls: album.toggle()
-        onHideControls: album.controls = false
-        onNavigate: direction => { album.step(direction); album.controls = false }
+        onNavigate: direction => album.step(direction)
     }
 
     component Tool: ToolButton {
@@ -183,8 +170,6 @@ Popup {
         ToolTip.visible: hovered
         ToolTip.text: hint
         ToolTip.delay: 350
-        onHoveredChanged: if (hovered) album.reveal()
-        onPressedChanged: if (pressed) album.reveal()
         background: Rectangle {
             radius: width / 2
             color: tool.social ? album.surface : tool.hovered ? Qt.alpha(album.ink, 0.13) : "transparent"
@@ -286,7 +271,7 @@ Popup {
                         onToggleDescription: album.toggleDescription()
                         onCopied: album.copied()
                         onOpenFile: asShare => album.openFile(asShare)
-                        onReveal: album.reveal()
+                        onReveal: album.controls = true
                     }
                 }
             }
@@ -298,7 +283,6 @@ Popup {
             ink: album.ink
             backdrop: album.backdrop
             onStep: direction => album.step(direction)
-            onInteracted: album.reveal()
         }
         Rectangle {
             anchors.left: parent.left
