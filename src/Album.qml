@@ -137,7 +137,7 @@ Popup {
     Key { sequence: "Shift+Down"; onActivated: canvas.dim(canvas.brightness - 10) }
     Key { sequence: "R"; onActivated: canvas.retry() }
     Key { sequence: "P"; enabled: album.ready && !!album.note.author; onActivated: album.action("profile", album.note) }
-    Shortcut { sequence: "Ctrl+Shift+Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
+    Shortcut { sequences: ["Shift+Z", "Ctrl+Shift+Z"]; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("chooseZap", album.note) }
     Shortcut { sequence: "Z"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.action("zap", album.note) }
     Shortcut { sequence: ";"; autoRepeat: false; enabled: album.ready && !!album.note.id; onActivated: album.session.reactionMenu(album.note) }
     Shortcut { sequence: "Shift+V"; enabled: album.ready && !!album.note.id; onActivated: album.action("emoji", album.note) }

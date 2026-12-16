@@ -1210,7 +1210,7 @@ ApplicationWindow {
     ActionKey { sequence: ";"; onActivated: account.reactionMenu(actionPost) }
     ActionKey { sequence: "Shift+V"; onActivated: account.react(actionPost, true) }
     ActionKey { sequence: "Z"; onActivated: account.tapZap(actionPost) }
-    ActionKey { sequence: "Ctrl+Shift+Z"; onActivated: account.zap(actionPost) }
+    ActionKey { sequences: ["Shift+Z", "Ctrl+Shift+Z"]; onActivated: account.zap(actionPost) }
     component CarouselKey: Shortcut {
         required property int direction
         readonly property Photos strip: win.focusedCell?.post?.pictures ?? null
@@ -3208,13 +3208,13 @@ ApplicationWindow {
                                 id: lightning
                                 visible: !!lane.view.profile.lightning
                                 glyph: "bolt"
-                                hint: qsTr("Copy Lightning address") + " (Shift+Z)"
+                                hint: qsTr("Copy Lightning address") + " (Ctrl+Alt+Z)"
                                 onClicked: {
                                     backend.copySelection(lane.view.profile.lightning)
                                     win.notify(qsTr("Lightning address copied"))
                                 }
                                 Shortcut {
-                                    sequence: "Shift+Z"
+                                    sequence: "Ctrl+Alt+Z"
                                     enabled: lane.selected && win.reading && lightning.visible
                                     onActivated: lightning.click()
                                 }
@@ -4839,7 +4839,6 @@ ApplicationWindow {
         onOpened: guide.start()
         contentItem: ShortcutGuide {
             id: guide
-            quickZap: !!account.quickGrant
             ink: win.ink
             muted: win.muted
             accent: win.blue

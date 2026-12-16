@@ -66,8 +66,13 @@ async function updateSettings({ owner, local, changes, revision, outbox, action 
 
 let plan, account, wallet, pool, pairing, upload, editing, working = false
 let actions = new Actions(), changingSession = false
-// Never persist the wallet's quick-zap grant or restore it from settings.
+// Bind one-tap payments to the current wallet connection. A queued
+// shortcut from an earlier connection cannot spend from its replacement.
 let quickGrant = null
+function walletState() {
+  quickGrant = wallet && process.env.OMARCHY_LOOK_SCREENSHOT === undefined ? randomUUID() : null
+  return { wallet: !!wallet, quickGrant, history: history(account, wallet) }
+}
 const waitForZaps = 'Wait for pending zaps to finish.'
 
 // A slow balance query must not monopolize the foreground action slot.
@@ -200,7 +205,7 @@ async function handle(request) {
             sent: 'Reconnect your wallet with W.' })
         }
       }
-      return output({ pubkey: account.pubkey, wallet: !!wallet, remembered: true, interests, history: history(account, wallet) })
+      return output({ pubkey: account.pubkey, remembered: true, interests, ...walletState() })
     } catch {
       if (pairing !== controller) return
       reset()
@@ -282,9 +287,8 @@ async function handle(request) {
     stopWalletRead()
     wallet?.key.fill(0)
     plan = null
-    quickGrant = null
     wallet = next
-    return output({ wallet: !!wallet, history: history(account, wallet) })
+    return output(walletState())
   }
   if (action === 'details') {
     return output({ details: await details(wallet), history: history(account, wallet) })
@@ -471,14 +475,6 @@ const input = createInterface({ input: process.stdin })
 input.on('close', () => process.exit(0))
 input.on('line', async line => {
   const request = JSON.parse(line)
-  if (request.action === 'quickZaps') {
-    const { owner, enabled } = request
-    if (!wallet || changingSession || owner !== account?.pubkey || actions.paying ||
-        process.env.OMARCHY_LOOK_SCREENSHOT !== undefined)
-      return output({ quickZaps: { owner, error: true } })
-    quickGrant = enabled === true ? randomUUID() : null
-    return output({ quickZaps: { owner, grant: quickGrant } })
-  }
   if (request.action === 'previewSplit') {
     const { ticket, owner, row } = request
     let recipients = []

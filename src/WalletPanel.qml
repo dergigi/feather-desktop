@@ -8,9 +8,6 @@ ColumnLayout {
     required property var pendingZaps
     required property var history
     required property bool busy
-    required property bool quickZaps
-    required property bool changing
-    signal changeQuickZaps(bool enabled)
     signal check(string hash)
     spacing: 6
     required property var bridge
@@ -115,22 +112,11 @@ ColumnLayout {
             onClicked: panel.remove()
         }
     }
-    CheckBox {
-        Layout.fillWidth: true
-        text: qsTr("Quick zaps for this session")
-        Accessible.description: qsTr("When enabled, Z or a click on the bolt sends 21 sats without a review. Right-click the bolt or press Ctrl+Shift+Z to choose an amount.")
-        ToolTip.text: Accessible.description
-        ToolTip.visible: hovered || visualFocus
-        enabled: !!panel.activeOwner && !panel.changing && (!panel.history.unavailable || panel.quickZaps)
-        checked: panel.quickZaps
-        nextCheckState: () => panel.quickZaps ? Qt.Checked : Qt.Unchecked
-        onClicked: panel.changeQuickZaps(!panel.quickZaps)
-    }
     Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
-        text: qsTr("21 sats per zap without confirmation")
-        color: panel.quickZaps ? panel.tint : theme.light ? "#536774" : "#abbecb"
+        text: qsTr("Z or left-click sends 21 sats. Shift+Z or right-click chooses the amount.")
+        color: panel.tint
         font.pixelSize: 13
     }
     Label {

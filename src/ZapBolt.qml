@@ -20,7 +20,7 @@ Item {
     readonly property bool confirmed: !!note.zapped || !!session.history.paid?.includes(noteId)
     readonly property bool quick: !pending && session.canQuickZap(note)
     readonly property string label: pending ? qsTr("Zap in progress")
-        : quick ? qsTr("Quick zap · 21 sats") + " (Z) · " + qsTr("Right-click to choose an amount")
+        : quick ? qsTr("Quick zap · 21 sats") + " (Z) · " + qsTr("Right-click to choose an amount") + " (Shift+Z)"
         : confirmed ? qsTr("Zapped") : qsTr("Zap")
     readonly property bool reduced: Application.styleHints.accessibility?.motionPreference === Qt.ReducedMotion
     function onScreen() {

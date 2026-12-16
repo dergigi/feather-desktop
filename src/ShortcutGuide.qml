@@ -9,7 +9,6 @@ Item {
     required property color ink
     required property color muted
     required property color accent
-    required property bool quickZap
     signal dismiss()
     readonly property bool wide: width >= 640
     readonly property int inset: wide ? 24 : 16
@@ -115,8 +114,8 @@ Item {
             ["Ctrl+Shift+V", qsTr("Review reaction")],
             ["T", qsTr("Repost or undo repost")],
             ["Ctrl+Shift+T", qsTr("Review repost")],
-            ["Z", guide.quickZap ? qsTr("Quick zap · 21 sats") : qsTr("Zap")],
-            ["Ctrl+Shift+Z", qsTr("Choose zap amount")],
+            ["Z", qsTr("Quick zap · 21 sats")],
+            ["Shift+Z", qsTr("Choose zap amount")],
             ["Alt+S", qsTr("Select a zap recipient")],
             ["W", qsTr("Wallet")],
             ["Ctrl+R", qsTr("Scan QR code in wallet setup")],
@@ -153,7 +152,7 @@ Item {
             ["Shift+I", qsTr("Profile verification details")],
             ["Alt+I", qsTr("Inspect a selected identity")],
             ["Shift+W", qsTr("Open profile website")],
-            ["Shift+Z", qsTr("Copy Lightning address")],
+            ["Ctrl+Alt+Z", qsTr("Copy Lightning address")],
         ]],
         [qsTr("Photos"), [
             ["M", qsTr("Open photo")],
