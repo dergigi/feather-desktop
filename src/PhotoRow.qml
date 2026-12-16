@@ -12,7 +12,8 @@ Item {
     required property color wash
     required property int highlighted
     signal open(int column)
-    readonly property real side: Math.floor((width - 16) / 3)
+    required property int columns
+    readonly property real side: Math.floor((width - 4) / columns) - 4
     implicitHeight: side + 4
     Repeater {
         model: row.tiles.length

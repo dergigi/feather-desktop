@@ -1,4 +1,5 @@
 #include "backend.h"
+#include "photogrid.h"
 #include "blossom.h"
 #include "documentlinks.h"
 #include "hashtags.h"
@@ -80,6 +81,21 @@ QVariant FeedColumn::data(const QModelIndex &index, int role) const {
     return role == Qt::UserRole ? rows.value(index.row()) : QVariant{};
 }
 
+void FeedColumn::setGridColumns(int columns) {
+    if (columns < 1 || span == columns) return;
+    // Regroup the current snapshot locally, retaining the selected photo by key.
+    const bool regroup = page == "photos" && !rows.isEmpty();
+    if (regroup) {
+        emit beforeUpdate();
+        beginResetModel();
+        rows = PhotoGrid::rows(photoNotes, columns);
+    }
+    span = columns;
+    if (regroup) endResetModel();
+    emit gridColumnsChanged();
+    if (regroup) emit updated();
+}
+
 int FeedColumn::photoIndex(QString key) const {
     if (key.isEmpty()) return -1;
     int index = 0;
@@ -110,7 +126,7 @@ int FeedColumn::locate(QString id) const {
     if (id.isEmpty()) return -1;
     if (!rows.isEmpty() && get(0).contains("grid")) {
         const int index = photoIndex(id);
-        return index < 0 ? -1 : index / 3;
+        return index < 0 ? -1 : index / span;
     }
     for (int i = 0; i < rows.size(); ++i)
         if (get(i)["id"] == id) return i;
@@ -143,7 +159,7 @@ QVariantMap FeedColumn::findNote(QString id) const {
     }
     const auto index = photoIndex(id);
     if (index < 0) return {};
-    return get(index / 3).value("grid").toList().value(index % 3).toMap().value("note").toMap();
+    return get(index / span).value("grid").toList().value(index % span).toMap().value("note").toMap();
 }
 
 void FeedColumn::clear() {
@@ -153,6 +169,7 @@ void FeedColumn::clear() {
     displayedGeneration = -1;
     page = "home";
     argument.clear();
+    photoNotes.clear();
     rows.clear();
     metadata.clear();
     hiddenLinks.clear();
@@ -407,6 +424,7 @@ void FeedColumn::beginVisit(const QString &view, const QString &target, int seri
     // Leave the saved scroll anchor alone until apply() gets the first
     // snapshot for this route. No delegate from the previous route can act.
     beginResetModel();
+    photoNotes.clear();
     rows.clear();
     page = view;
     argument = target;
@@ -482,7 +500,7 @@ void Backend::cancelPhotoLink() {
 
 void Backend::startExport(QStringList urls, ExportMode mode) {
     if (!media || !loggedIn() || exporting()) return;
-    // The largest gallery is the photo grid with 200 rows of three.
+    // The photo grid holds at most 600 images.
     if (urls.isEmpty() || urls.size() > 600) {
         if (mode == ExportMode::All) emit photosSaved(0, urls.size());
         return;
@@ -627,6 +645,10 @@ void Backend::apply(int index, int serial, QVariantList items, QVariantMap profi
 }
 
 void FeedColumn::apply(QVariantList items, QVariantMap profile, QSet<QString> hidden) {
+    if (page == "photos") {
+        photoNotes = std::move(items);
+        items = PhotoGrid::rows(photoNotes, span);
+    }
     const bool opening = displayedGeneration != generation;
     hiddenLinks = std::move(hidden);
     if (!opening && rows == items) {
@@ -661,7 +683,7 @@ void FeedColumn::apply(QVariantList items, QVariantMap profile, QSet<QString> hi
     displayedGeneration = generation;
     metadata = std::move(profile);
     if (reorder) {
-        // A grid packs three tiles per row. Inserting a single photo shifts
+        // Inserting a single photo shifts
         // every row key, so keep the slots and update their tiles in place.
         const bool grid = page == "photos";
         const QSet<QString> wanted(next.cbegin(), next.cend());

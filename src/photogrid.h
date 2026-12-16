@@ -2,5 +2,5 @@
 #include <QVariantList>
 
 namespace PhotoGrid {
-QVariantList rows(const QVariantList &notes);
+QVariantList rows(const QVariantList &notes, int columns);
 }

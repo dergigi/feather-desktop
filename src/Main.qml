@@ -225,10 +225,11 @@ ApplicationWindow {
     readonly property var tile: focusedCell?.note.grid?.[Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1)]
     readonly property var current: tile?.note || focusedCell?.note || ({})
     function stepPhoto(direction) {
-        const index = list.currentIndex * 3 + Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1) + direction
-        if (index < 0 || !backend.get(Math.floor(index / 3)).grid?.[index % 3]) return
-        win.pane.gridColumn = index % 3
-        jump(Math.floor(index / 3))
+        const span = win.pane.view.gridColumns
+        const index = list.currentIndex * span + Math.min(win.pane.gridColumn, focusedCell.note.grid.length - 1) + direction
+        if (index < 0 || !backend.get(Math.floor(index / span)).grid?.[index % span]) return
+        win.pane.gridColumn = index % span
+        jump(Math.floor(index / span))
     }
     function openGrid() {
         if (tile) gallery.showGrid(tile.key)
@@ -2309,7 +2310,7 @@ ApplicationWindow {
                         if (first < 0) first = Math.max(0, Math.min(saved.firstIndex, list.count - 1))
                         if (selected < 0) i = Math.max(0, Math.min(saved.index, list.count - 1))
                     }
-                    lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(slide || saved.id) % 3 : 0
+                    lane.gridColumn = lane.view.mode === "photos" && selected >= 0 ? lane.view.photoIndex(slide || saved.id) % lane.view.gridColumns : 0
                     list.currentIndex = list.count ? i : -1
                     // Back establishes a new scroll limit at the saved reading
                     // position. Live snapshots retain it even as row indices change.
@@ -3301,6 +3302,7 @@ ApplicationWindow {
                         PhotoRow {
                             viewport: list
                             delegateItem: threadDelegate
+                            columns: lane.view.gridColumns
                             tiles: threadDelegate.note.grid || []
                             accent: win.blue
                             wash: win.wash
@@ -4812,8 +4814,9 @@ ApplicationWindow {
         onAboutToHide: if (account.pubkey)
             win.pane.rememberPhoto(gallery.note.id || gallery.note.receiptId, gallery.current)
         onMoved: photoIndex => {
-            win.pane.gridColumn = photoIndex % 3
-            win.jump(Math.floor(photoIndex / 3))
+            const span = win.pane.view.gridColumns
+            win.pane.gridColumn = photoIndex % span
+            win.jump(Math.floor(photoIndex / span))
         }
         onAction: (command, row) => {
             if (command === "zap") { gallery.controls = true; account.tapZap(row) }

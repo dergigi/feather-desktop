@@ -17,7 +17,10 @@ class FeedColumn : public QAbstractListModel {
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QString target READ target NOTIFY changed)
     Q_PROPERTY(QVariantMap profile READ profile NOTIFY changed)
+    Q_PROPERTY(int gridColumns READ gridColumns NOTIFY gridColumnsChanged)
 public:
+    int gridColumns() const { return span; }
+    Q_INVOKABLE void setGridColumns(int columns);
     using QAbstractListModel::QAbstractListModel;
     int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : rows.size(); }
     QVariant data(const QModelIndex &index, int role) const override;
@@ -33,6 +36,7 @@ public:
     Q_INVOKABLE QVariantMap findNote(QString id) const;
 signals:
     void changed();
+    void gridColumnsChanged();
     void beforeUpdate();
     void updated();
 private:
@@ -44,7 +48,8 @@ private:
     }
     void apply(QVariantList items, QVariantMap profile, QSet<QString> hidden);
     QString page = "home", argument;
-    QVariantList rows;
+    int span = 3;
+    QVariantList rows, photoNotes;
     QVariantMap metadata;
     QSet<QString> hiddenLinks;
     int generation = 0, displayedGeneration = -1;

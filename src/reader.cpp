@@ -1,7 +1,6 @@
 #include "reader.h"
 #include "profilesweep.h"
 #include "blossom.h"
-#include "photogrid.h"
 #include "hashtags.h"
 #include "topicfilters.h"
 #include "issues.h"
@@ -2378,7 +2377,6 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     header["self"] = identity(account);
     header.insert("outbox", outbox.mid(0, 4));
     header.insert("writeRelays", outbox);
-    if (mode == "photos") items = PhotoGrid::rows(items);
     // A desktop link can target a cached post outside the current feed.
     // Carry the same visibility decisions as this snapshot, including the
     // resolved version of a replaceable post, without exposing them to QML.
