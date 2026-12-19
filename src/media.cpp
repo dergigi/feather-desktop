@@ -1,7 +1,7 @@
 #include "media.h"
 #include "apng.h"
 #include "imagewindow.h"
-#include "avatarthumbnail.h"
+#include "thumbnail.h"
 #include "blossom.h"
 #include "giflayer.h"
 #include "previewcache.h"
@@ -9,6 +9,8 @@
 #include "mediastorage.h"
 
 #include <QBuffer>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QDateTime>
 #include <QDeadlineTimer>
 #include <QDir>
@@ -150,7 +152,7 @@ public:
     QString key, source;
     QSize size;
     int generation = 0;
-    bool avatar = false, placeholder = false, speculative = false, cacheOnly = false;
+    bool avatar = false, grid = false, placeholder = false, speculative = false, cacheOnly = false;
     QString cacheKey() const { return avatar ? "avatar:" + source : source; }
     QString thumbnail;
     std::function<void(QString, QUrl)> exported;
@@ -166,7 +168,7 @@ public:
     }
     void cancel() override { canceled = true; }
     void finish() {
-        if (avatar && !image.isNull()) image = AvatarThumbnail::circle(image);
+        if (avatar && !image.isNull()) image = Thumbnail::circle(image);
         // A missing avatar should leave the initials visible.
         if (image.isNull()) {
             image = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
@@ -192,7 +194,7 @@ public:
             || (!avatar && (size.isEmpty() || qint64(size.width()) * size.height() > 24000000))))
             return false;
         reader.setAutoTransform(true);
-        if (avatar) AvatarThumbnail::prepare(reader, pixels);
+        if (avatar || grid) Thumbnail::prepare(reader, pixels);
         else if (size.isValid() && (pixels.width() > size.width() || pixels.height() > size.height()))
             reader.setScaledSize(pixels.scaled(size, Qt::KeepAspectRatio));
         image = reader.read();
@@ -225,6 +227,7 @@ public:
     MediaLoader(const QString &path, Blossom::Directory *directory)
         : directory(directory), disk(this, path, 1280) {
         connect(&disk, &MediaDisk::cleared, this, [this] {
+            gridWrites.clear();
             pending.clear();
             recent.clear();
             origins.clear();
@@ -278,7 +281,7 @@ public:
             if (source.scheme() != "image" || source.host() != "media") return false;
             const auto path = source.path();
             if (path.section('/', 1, 1) != key) return false;
-            const auto raw = QByteArray::fromBase64(path.section('/', 2).toLatin1(), QByteArray::Base64UrlEncoding);
+            const auto raw = QByteArray::fromBase64(path.section('/', 2, 2).toLatin1(), QByteArray::Base64UrlEncoding);
             image.emplace(QString::fromUtf8(raw));
             file.setFileName(image->path(disk, key));
         }
@@ -302,6 +305,7 @@ public:
     void session(QString account) {
         playing.clear();
         writes.clear();
+        gridWrites.clear();
         sessionCover.reset();
         previews.session(account);
         key.clear();
@@ -446,7 +450,7 @@ public:
         QTimer::singleShot(0, this, [this, path] {
             const auto write = writes.take(path);
             if (write.square.isNull() || write.generation != disk.generation()) return;
-            const auto bytes = AvatarThumbnail::encode(write.square, write.week);
+            const auto bytes = Thumbnail::encode(write.square, write.week);
             if (!bytes.isEmpty()) save(path, bytes);
         });
     }
@@ -458,7 +462,7 @@ public:
         const auto original = source.path(disk, key);
         if (original.isEmpty()) return true;
         request->thumbnail = disk.path(key, "avatar-256-v1:" + request->source);
-        request->image = AvatarThumbnail::load(disk, request->thumbnail, request->placeholder);
+        request->image = Thumbnail::load(disk, request->thumbnail, request->placeholder);
         if (!request->image.isNull()) return true;
         if (!request->placeholder) return false;
 
@@ -473,6 +477,57 @@ public:
             }
         }
         return true;
+    }
+
+    // One encoder keeps CPU and memory bounded even when expanding a
+    // window onto hundreds of locally cached originals. Pending squares
+    // can already serve a second request before the file is written.
+    QHash<QString, QImage> gridWrites;
+    bool encoding = false;
+    void encodeGrid() {
+        if (encoding || gridWrites.isEmpty()) return;
+        encoding = true;
+        const auto path = gridWrites.cbegin().key();
+        const auto square = gridWrites.cbegin().value();
+        auto *watcher = new QFutureWatcher<QByteArray>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, path, square] {
+            watcher->deleteLater();
+            encoding = false;
+            // Logout and cache clearing discard outstanding writes.
+            if (gridWrites.value(path).cacheKey() == square.cacheKey()) {
+                gridWrites.remove(path);
+                const auto bytes = watcher->result();
+                if (!bytes.isEmpty()) save(path, bytes);
+            }
+            encodeGrid();
+        });
+        watcher->setFuture(QtConcurrent::run([square] { return Thumbnail::encode(square, 0); }));
+    }
+
+    bool cachedOriginal(Request *request, const ImageSource &source, const QString &path) {
+        QFile file(path);
+        if (path.isEmpty() || QFileInfo(file).isSymLink() || !file.open(QIODevice::ReadOnly)
+            || file.size() > source.limit()) return false;
+        const auto bytes = file.read(source.limit() + 1);
+        if (!source.verified(bytes) || !request->decode(bytes)) return false;
+        disk.touch(file);
+        return true;
+    }
+
+    bool cachedGrid(Request *request) {
+        if (request->canceled || key.isEmpty() || request->key != key) return true;
+        const ImageSource source(request->source);
+        const auto original = source.path(disk, key);
+        if (original.isEmpty()) return true;
+        const auto id = source.blob.valid()
+            ? QString::fromLatin1(source.blob.hash.toHex()) + "/" + QString::number(source.blob.size)
+            : request->source;
+        const auto path = disk.path(key, "grid-256-v1:" + id);
+        request->image = gridWrites.value(path);
+        if (request->image.isNull()) request->image = Thumbnail::load(disk, path, true);
+        if (!request->image.isNull()) return true;
+        request->thumbnail = path;
+        return cachedOriginal(request, source, original);
     }
 
     void updateWindow(ImageWindow window) {
@@ -520,7 +575,9 @@ public:
             request->key = key;
             request->source = image.url;
             request->avatar = image.avatar;
-            request->size = image.small ? QSize(128, 128) : QSize(1024, 1536);
+            request->grid = image.grid;
+            request->size = image.grid ? QSize(Thumbnail::edge, Thumbnail::edge)
+                          : image.small ? QSize(128, 128) : QSize(1024, 1536);
             return request;
         }
         return nullptr;
@@ -531,7 +588,12 @@ public:
             const auto size = request->image.size();
             if (!size.isEmpty() || request->speculative)
                 recent.insert(request->cacheKey(), new QDeadlineTimer(size.isEmpty() ? 30000 : 300000));
-            if (!request->avatar && size.width() > 1 && size.height() > 1)
+            if (request->grid && !request->thumbnail.isEmpty() && !size.isEmpty()
+                && gridWrites.size() < 128 && !gridWrites.contains(request->thumbnail)) {
+                gridWrites.insert(request->thumbnail, request->image);
+                encodeGrid();
+            }
+            if (!request->avatar && !request->grid && size.width() > 1 && size.height() > 1)
                 remember(key, request->source, qreal(size.width()) / size.height());
         }
         if (request->exported) {
@@ -546,12 +608,14 @@ public:
     }
 
     void pump() {
-        // A prefetch must never take one of the four visible-image slots.
-        while (active.size() < 6) {
+        // A grid has many more visible images. Reserve two additional
+        // slots for look-ahead without increasing ordinary feed traffic.
+        while (active.size() < 10) {
+            const int limit = !queue.isEmpty() && queue.head()->grid ? 8 : 4;
             const auto speculative = std::count_if(active.cbegin(), active.cend(),
                 [](Fetch *job) { return job->request->speculative; });
             Request *request = nullptr;
-            if (active.size() - speculative < 4 && (!queue.isEmpty() || nextExport))
+            if (active.size() - speculative < limit && (!queue.isEmpty() || nextExport))
                 request = !queue.isEmpty() ? queue.dequeue() : nextExport.release();
             else if (speculative < 2 && queue.isEmpty())
                 request = background();
@@ -559,6 +623,7 @@ public:
             if (request->speculative) {
                 // Yield between cached decodes for new visible requests and cancellations.
                 QTimer::singleShot(0, this, &MediaLoader::pump);
+                if (request->grid && cachedGrid(request)) return complete(request);
                 if (request->avatar && cachedAvatar(request)) return complete(request);
             }
             if (request->canceled || key.isEmpty() || request->key != key) {
@@ -573,17 +638,12 @@ public:
                 }
             }
             auto *job = new Fetch(this, request, disk);
-            QFile file(job->file);
-            if (!request->browser && !request->avatar && !job->file.isEmpty() && !QFileInfo(file).isSymLink() && file.open(QIODevice::ReadOnly)
-                && file.size() <= job->source.limit()) {
-                const auto bytes = file.read(job->source.limit() + 1);
-                if (job->source.verified(bytes) && request->decode(bytes)) {
-                    disk.touch(file);
-                    delete job;
-                    if (request->speculative) return complete(request);
-                    complete(request);
-                    continue;
-                }
+            if (!request->browser && !request->avatar && !request->grid
+                && cachedOriginal(request, job->source, job->file)) {
+                delete job;
+                if (request->speculative) return complete(request);
+                complete(request);
+                continue;
             }
             if (request->cacheOnly || job->file.isEmpty() || qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT")) {
                 delete job;
@@ -683,7 +743,7 @@ public:
                 if (job->source.blob.valid() && !job->source.blob.isUpload() && secureImage(reply->url()))
                     origins.insert(request->source, new Origin{reply->url()});
                 save(job->file, bytes);
-                if (request->avatar) thumbnail(request, AvatarThumbnail::week());
+                if (request->avatar) thumbnail(request, Thumbnail::week());
             }
             finish(job);
         });
@@ -697,7 +757,7 @@ public:
     }
 };
 
-MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : week(AvatarThumbnail::week()), loader(new MediaLoader(path, directory)) {
+MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory) : week(Thumbnail::week()), loader(new MediaLoader(path, directory)) {
     loader->remember = [this](QString account, QString url, qreal ratio) {
         QMetaObject::invokeMethod(this, [this, account, url, ratio] {
             if (owner == account && ratio >= 1.0 / 16 && ratio <= 16)
@@ -707,7 +767,7 @@ MediaProvider::MediaProvider(const QString &path, Blossom::Directory *directory)
     connect(&loader->disk, &MediaDisk::cleared, this, [this] { ratios.clear(); });
     auto *rollover = new QTimer(this);
     connect(rollover, &QTimer::timeout, this, [this] {
-        const int current = AvatarThumbnail::week();
+        const int current = Thumbnail::week();
         if (week == current) return;
         week = current;
         emit avatarWeekChanged();
@@ -811,6 +871,7 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
     request->key = id.section('/', 0, 0);
     request->source = QString::fromUtf8(QByteArray::fromBase64(id.section('/', 1, 1).toLatin1(), QByteArray::Base64UrlEncoding));
     request->cacheOnly = id.section('/', 2, 2) == "cached";
+    request->grid = id.section('/', 2, 2) == "grid";
     request->avatar = id.section('/', 2, 2) == "avatar";
     request->placeholder = request->avatar && id.section('/', 3, 3) == "cached";
     request->size = size;
@@ -820,6 +881,7 @@ QQuickImageResponse *MediaProvider::requestImageResponse(const QString &id, cons
             return;
         }
         request->generation = loader->disk.generation();
+        if (request->grid && loader->cachedGrid(request)) return loader->complete(request);
         if (!request->cacheOnly && loader->promote(request)) return;
         // Qt owns live responses. Completing one early leaves a transparent
         // placeholder in its image cache even when the tile is still visible.

@@ -6,6 +6,7 @@
 struct ImageCandidate {
     QString url;
     bool avatar, small;
+    bool grid = false;
     QString key() const { return avatar ? "avatar:" + url : url; }
 };
 

@@ -2,7 +2,11 @@
 
 ## Browse photos
 
-Press `2` to browse photos. Press `Alt+F` to fill the window with the grid. The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
+Press `2` to browse photos. Press `Alt+F` to fill the window with the grid. New arrivals go after the photos already in the expanded grid. Press `Ctrl+R` to put the newest posts first.
+
+Feather saves square previews in your media cache as you browse. Opening or saving a photo uses the original.
+
+The grid holds up to 600 photos at a time. As you scroll, whole posts move out of view to make room for older ones. Press `Shift+S` in the gallery to save the current set.
 
 New photos appear in the grid without changing the order or zoom in an open gallery. Use `H J K L` or the arrow keys to pick a photo, `Enter` to open the gallery or `Shift+L` to read the post. In the gallery, `H` or `K` goes back one photo and `J` or `L` goes forward. At any zoom level, use `N` or `→` for the next photo and `Shift+N` or `←` for the previous one. Press `Enter` there to open the current photo’s conversation. Click the avatar or press `P` to visit the author. In a wide window, their profile opens beside the grid.
 

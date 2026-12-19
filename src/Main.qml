@@ -2157,6 +2157,7 @@ ApplicationWindow {
                 if (view) view.setGridColumns(tileCount)
             }
             onTileCountChanged: Qt.callLater(resizeGrid)
+            onWideGridChanged: Qt.callLater(list.reportFocus)
             Component.onCompleted: resizeGrid()
             width: Math.floor(wideGrid ? available - 16 : Math.min(available - 16, 704))
             x: Math.round((win.rtl ? win.columnCount - offset - 1 : offset) * available + (available - width) / 2)
@@ -2920,7 +2921,7 @@ ApplicationWindow {
                     contentY = Math.max(startY, Math.min(top, Math.max(bottom, contentY)))
                 }
                 // Keep nearby delegates warm without drawing outside the viewport.
-                cacheBuffer: 320
+                cacheBuffer: lane.wideGrid ? 128 : 320
                 // Keep the gesture on the outer list. A short or empty page
                 // still needs vertical drags even when there is no scroll range.
                 flickableDirection: Flickable.VerticalFlick

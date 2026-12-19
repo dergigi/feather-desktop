@@ -1,15 +1,17 @@
 #include "imagewindow.h"
 
 ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool previews) {
-    QSet<QString> seen, posts;
+    QSet<QString> seen;
+    auto track = [&](const ImageCandidate &image, bool showing) {
+        if (image.url.isEmpty()) return;
+        const auto key = image.key();
+        if (showing) visible.insert(key);
+        else if (!seen.contains(key) && upcoming.size() < 40) upcoming.append(image);
+        seen.insert(key);
+    };
     auto collect = [&](const QVariantMap &note, bool showing) {
         auto add = [&](QString url, bool avatar = false, bool small = false) {
-            if (url.isEmpty()) return;
-            ImageCandidate image{url, avatar, small};
-            const auto key = image.key();
-            if (showing) visible.insert(key);
-            else if (!seen.contains(key) && upcoming.size() < 40) upcoming.append(image);
-            seen.insert(key);
+            track({url, avatar, small}, showing);
         };
         switch (note.value("kind").toInt()) {
         case 3: case 30000: case 30617: return;
@@ -41,16 +43,14 @@ ImageWindow::ImageWindow(const QVariantList &rows, int first, int last, bool pre
                 continue;
             }
             for (int j = 0; j < grid.size() && remaining > 0; ++j) {
-                const auto note = grid.at(step > 0 ? j : grid.size() - 1 - j).toMap().value("note").toMap();
-                const auto id = note.value("id").toString();
-                if (posts.contains(id)) continue;
-                posts.insert(id);
-                collect(note, showing);
+                const auto tile = grid.at(step > 0 ? j : grid.size() - 1 - j).toMap();
+                track({tile.value("url").toString(), false, false, true}, showing);
                 --remaining;
             }
         }
     };
     scan(first, last + 1, 1, 600, true);
-    scan(last + 1, rows.size(), 1, 6, false);
-    scan(first - 1, -1, -1, 2, false);
+    const int span = rows.value(first).toMap().value("grid").toList().size();
+    scan(last + 1, rows.size(), 1, qMax(6, 2 * span), false);
+    scan(first - 1, -1, -1, qMax(2, span), false);
 }

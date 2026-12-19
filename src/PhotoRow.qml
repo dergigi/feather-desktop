@@ -36,9 +36,10 @@ Item {
                 RemoteImage {
                     id: thumbnail
                     anchors.fill: parent
-                    requestUrl: backend.imageSource(tile.modelData.url)
+                    readonly property string original: backend.imageSource(tile.modelData.url)
+                    requestUrl: original ? original + "/grid" : ""
                     retryEnabled: row.foreground && tile.visible
-                    sourceSize: Qt.size(512, 512)
+                    sourceSize: Qt.size(256, 256)
                     fillMode: Image.PreserveAspectCrop
                     visible: !animation.ready
                 }

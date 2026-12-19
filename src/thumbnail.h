@@ -5,7 +5,7 @@
 class MediaDisk;
 class QImageReader;
 
-namespace AvatarThumbnail {
+namespace Thumbnail {
 constexpr int edge = 256;
 int week();
 void prepare(QImageReader &reader, const QSize &pixels);

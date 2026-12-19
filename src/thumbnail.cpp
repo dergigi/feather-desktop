@@ -1,4 +1,4 @@
-#include "avatarthumbnail.h"
+#include "thumbnail.h"
 #include "mediastorage.h"
 #include <QBuffer>
 #include <QDateTime>
@@ -6,7 +6,7 @@
 #include <QImageReader>
 #include <QPainter>
 
-namespace AvatarThumbnail {
+namespace Thumbnail {
 int week() {
     return int(QDateTime::currentSecsSinceEpoch() / (7 * 86400));
 }
