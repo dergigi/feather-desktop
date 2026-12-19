@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.171.5] - 2026-12-19
+
+### Fixed
+
+- Thread lines now start at the reply icon on full-width posts. They no longer run through highlighted text.
+
 ## [0.171.4] - 2026-12-19
 
 ### Fixed
@@ -2016,7 +2022,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.4...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.5...HEAD
+[0.171.5]: https://github.com/dergigi/feather-desktop/compare/v0.171.4...v0.171.5
 [0.171.4]: https://github.com/dergigi/feather-desktop/compare/v0.171.3...v0.171.4
 [0.171.3]: https://github.com/dergigi/feather-desktop/compare/v0.171.2...v0.171.3
 [0.171.2]: https://github.com/dergigi/feather-desktop/compare/v0.171.1...v0.171.2
