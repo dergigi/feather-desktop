@@ -2950,7 +2950,7 @@ ApplicationWindow {
                 // reset can briefly select row zero before the anchor returns.
                 function reportFocus() {
                     if (!visible || lane.restore || !count) return
-                    const top = alerts.visible ? indexAt(10, contentY + cover + 1) : -1
+                    const top = alerts.visible || lane.wideGrid ? indexAt(10, contentY + cover + 1) : -1
                     const span = lane.view.gridColumns
                     const capacity = lane.wideGrid ? span * (1 + Math.ceil(height / Math.max(1, Math.floor((width - 4) / span)))) : 0
                     backend.focusIndex(lane.slot, top >= 0 ? top : currentIndex, capacity)
@@ -3041,7 +3041,7 @@ ApplicationWindow {
                 onContentYChanged: {
                     const delta = contentY - previousY
                     previousY = contentY
-                    if (alerts.visible && !lane.restore) Qt.callLater(reportFocus)
+                    if ((alerts.visible || lane.wideGrid) && !lane.restore) Qt.callLater(reportFocus)
                     if (!moving || lane.restore) return
                     followScroll(delta)
                     loadMoreIfNeeded()

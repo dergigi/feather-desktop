@@ -358,6 +358,8 @@ void Reader::visit(int serial, QString key, QString page, QString argument, Nost
     const int initialDepth = pane.mode == "home" && pane.target.isEmpty() ? HomeFeed::window : Column::pageSize;
     pane.page = pane.pages.value(pane.mode + "/" + pane.target, {initialDepth, {}});
     pane.advanceBefore = 0;
+    pane.photoOrder.clear();
+    pane.gridCapacity = 0;
     if (!refresh && depth == Column::timelineLimit && pane.mode != "notifications"
         && Nostr::isId(pageStart) && pageStart != pane.page.first)
         pane.page = {depth, pageStart};
@@ -1723,6 +1725,20 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             pane.visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
     }
+    if (mode == "photos") {
+        // Page by timestamp first. In the expanded grid, preserve surviving
+        // albums and put each incoming batch after them until refresh.
+        if (pane.gridCapacity && !pane.photoOrder.isEmpty()) {
+            const auto rank = [&pane](const Nostr::Event &event) {
+                return pane.photoOrder.value(event.id, Column::timelineLimit);
+            };
+            std::stable_sort(visible.begin(), visible.end(), [&](const auto &a, const auto &b) {
+                return rank(a) < rank(b);
+            });
+        }
+        pane.photoOrder.clear();
+        for (int i = 0; i < visible.size(); ++i) pane.photoOrder.insert(visible.at(i).id, i);
+    }
     if ((mode == "home" || mode == "profile") && topic.isEmpty()) {
         // Match Android's Posts preview. The first occurrence wins, even
         // when a later repost would also put a continuation on the timeline.
@@ -1760,9 +1776,10 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     // around the viewport. Keep a single page even in a long scrollback.
     pane.pageIds.clear();
     pane.pageAuthors.clear();
+    const int protectedCount = qMax(Column::pageSize, pane.gridCapacity + Column::pageSize / 4);
     const int pageStart = qBound(0, pane.focus - Column::pageSize / 4,
-                                 qMax(0, int(visible.size()) - Column::pageSize));
-    for (int i = pageStart; i < visible.size() && i < pageStart + Column::pageSize; ++i) {
+                                 qMax(0, int(visible.size()) - protectedCount));
+    for (int i = pageStart; i < visible.size() && i < pageStart + protectedCount; ++i) {
         pane.pageIds.insert(visible.at(i).id);
         pane.pageAuthors.insert(visible.at(i).author);
     }
@@ -2429,6 +2446,7 @@ void Reader::focusIndex(int id, int serial, int index, int capacity) {
     if (!visibleColumns.contains(id)) return;
     auto &pane = column(id);
     if (pane.generation != serial || index < 0) return;
+    if (pane.mode == "photos") pane.gridCapacity = qBound(0, capacity, pane.maximum());
     // A wide grid can fit more than a page. Grow the local window without
     // requesting history or advancing past the newest photos.
     if (pane.mode == "photos" && qMin(capacity, pane.maximum()) > pane.page.depth) {

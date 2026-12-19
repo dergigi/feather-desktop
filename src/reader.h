@@ -97,6 +97,8 @@ private:
         Page page{pageSize, {}};
         QHash<QString, Page> pages;
         qint64 advanceBefore = 0;
+        QHash<QString, int> photoOrder;
+        int gridCapacity = 0;
         QStringList recentPages;
         QString bookmarkList, voterPoll;
         int bookmarkStart = 0, voterStart = 0, voterCount = 0;
