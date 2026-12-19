@@ -4,6 +4,13 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.171.4] - 2026-12-19
+
+### Fixed
+
+- The expanded photo grid keeps albums in place as new posts arrive. Press `Ctrl+R` to see the newest photos first.
+- Feather saves small previews as you browse. Cached photos can appear while other downloads are still waiting.
+
 ## [0.171.3] - 2026-12-16
 
 ### Fixed
@@ -2009,7 +2016,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.3...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.4...HEAD
+[0.171.4]: https://github.com/dergigi/feather-desktop/compare/v0.171.3...v0.171.4
 [0.171.3]: https://github.com/dergigi/feather-desktop/compare/v0.171.2...v0.171.3
 [0.171.2]: https://github.com/dergigi/feather-desktop/compare/v0.171.1...v0.171.2
 [0.171.1]: https://github.com/dergigi/feather-desktop/compare/v0.171.0...v0.171.1
