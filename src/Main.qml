@@ -3693,6 +3693,7 @@ ApplicationWindow {
                         && (lane.view.mode === "thread" || !!note.railAbove || !!note.railBelow)
                     readonly property bool rootPost: threaded && !!note.conversationRoot
                     readonly property bool branch: threaded && !focusNote && !rootPost
+                    readonly property bool railFromActions: !branch && (rootPost || !!note.railBelow || !!note.moreBranch)
                     readonly property real avatarTop: content.y + (articleDetail ? readerHeader.y + 6 : authorRow.y + authorPicture.y)
                     readonly property string translated: translations.revision && note.id ? translations.text(note.id) : ""
                     readonly property bool voice: (note.kind === 1222 || note.kind === 1244) && !!note.audio
@@ -3765,10 +3766,10 @@ ApplicationWindow {
                     Rectangle {
                         visible: !!cell.note.railBelow || more.visible
                         x: list.railX - width / 2
-                        // A root uses the entire column. Start its rail at the
-                        // reply bubble's tail so it never crosses the post.
-                        y: cell.rootPost ? content.y + actions.y + (more.visible ? 0 : list.actionHeight / 2 + 8)
-                            : cell.avatarTop + authorPicture.height
+                        // Only indented replies leave a clear path below the avatar.
+                        y: !cell.railFromActions ? cell.avatarTop + authorPicture.height
+                            : !content.visible || !actions.visible ? parent.height
+                            : content.y + actions.y + (more.visible ? 0 : list.actionHeight / 2 + 8)
                         width: 2
                         height: Math.max(0, (more.visible ? more.y : parent.height) - y)
                         color: win.rail
@@ -4421,7 +4422,7 @@ ApplicationWindow {
                             active: win.canAct(cell.note) && !lane.tracker && !cell.appCard
                             visible: active
                             // The 20 px icon's tail sits 8 px left of center.
-                            x: more.visible ? 48 : cell.rootPost ? 8 : body.x - 8
+                            x: more.visible ? 48 : cell.railFromActions ? 8 : body.x - 8
                             width: parent.width - x + 8
                             sourceComponent: actionFactory
                         }
