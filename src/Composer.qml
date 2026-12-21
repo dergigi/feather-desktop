@@ -158,8 +158,8 @@ Item {
     readonly property bool composing: field.inputMethodComposing
     readonly property bool canSend: canSave && !busy && !pasting
         && (media.length > 0 || (!picture && text.trim().length > 0))
-    readonly property bool mining: busy && progress.stage === "mining"
-    readonly property bool uploading: busy && !mining && attachments.length > 0 && progress.stage !== "signing"
+    readonly property bool uploading: busy && attachments.length > 0
+        && progress.stage !== "mining" && progress.stage !== "signing"
     required property bool uploadingDraft
     readonly property bool canWrite: ready && (!busy || uploadingDraft)
     readonly property bool pendingFiles: attachments.some(file => !file.upload)
@@ -436,7 +436,6 @@ Item {
             "Removing metadata": qsTr("Removing metadata…"),
             "Waiting for signer": qsTr("Approve upload in your signer"),
             "Connecting": qsTr("Connecting…"),
-            "mining": qsTr("Computing proof of work…"),
             "Uploading": qsTr("Uploading %1%").arg(progress.percent || 0),
             "Uploaded": qsTr("Uploaded"),
             "Mirroring": qsTr("Mirroring…")
@@ -567,7 +566,7 @@ Item {
     Shortcut {
         sequence: "Escape"
         autoRepeat: false
-        enabled: self.visible && (self.uploading || self.mining) && !self.cancelling
+        enabled: self.visible && self.uploading && !self.cancelling
             && !preview.visible && !gifPicker.visible
         onActivated: self.cancelUpload()
     }
@@ -1003,29 +1002,22 @@ Item {
                 onClicked: self.cancelUpload()
             }
             ActionButton {
-                enabled: self.canSend || (self.mining && !self.cancelling)
-                Accessible.name: self.mining ? qsTr("Cancel") : qsTr("Send")
-                ToolTip.text: self.mining ? qsTr("Cancel") + " (Esc)" : qsTr("Send (Ctrl+Enter)")
+                enabled: self.canSend
+                Accessible.name: qsTr("Send")
+                ToolTip.text: qsTr("Send (Ctrl+Enter)")
                 ToolTip.visible: hovered
                 BusyIndicator {
                     anchors.centerIn: parent
                     width: 24
                     height: 24
                     running: self.busy && !self.uploading
-                    Style.Material.accent: self.mining ? "#ff8a00" : self.ink
+                    Style.Material.accent: self.ink
                     Accessible.name: self.status()
-                    RotationAnimator on rotation {
-                        running: self.mining && Application.styleHints.accessibility?.motionPreference !== Qt.ReducedMotion
-                        from: 0
-                        to: 360
-                        duration: 2400
-                        loops: Animation.Infinite
-                    }
                 }
                 icon.source: self.busy && !self.uploading ? "" : "icons/send.svg"
                 icon.color: self.canSend ? (theme.light ? "#ffffff" : "#082f46") : Qt.alpha(self.ink, 0.38)
                 fill: self.canSend ? self.blue : Qt.alpha(self.ink, 0.12)
-                onClicked: self.mining ? self.cancelUpload() : self.submit()
+                onClicked: self.submit()
             }
         }
     }

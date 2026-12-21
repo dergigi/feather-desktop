@@ -159,6 +159,7 @@ Item {
     }
     readonly property bool reviewingRepost: mode === "repost" || mode === "undoRepost"
     readonly property bool writing: mode === "reply" || mode === "compose"
+    readonly property bool sendingDraft: writing && awaitingBridge && !uploadingDraft
     readonly property color ink: theme.light ? "#293945" : "#e5edf2"
     readonly property color blue: theme.light ? "#2479a9" : "#79c4f2"
     readonly property bool managing: mode === "editList" || mode === "unlockList"
@@ -197,11 +198,13 @@ Item {
                 self.message = self.writing
                     ? qsTr("Couldn’t save to the delivery queue. Your draft is still here.")
                     : qsTr("Couldn’t save to the delivery queue.")
+                if (self.writing) sheet.open()
                 return
             }
             if (self.writing) {
                 if (editor.mirrorWarning) self.actionNotice(editor.mirrorWarning, true, editor.failedServers.join("\n"))
                 editor.finish(true)
+                self.row = ({})
             }
             self.mode = "done"
             sheet.close()
@@ -477,6 +480,7 @@ Item {
             if (data.pubkey !== undefined) self.awaitingDelivery = ""
             if (data.progress) {
                 if (self.writing) editor.updateUpload(data.progress)
+                if (self.sendingDraft && data.progress.stage === "mining") sheet.close()
                 return
             }
             if (data.image && !self.preparingQr) return
@@ -522,7 +526,7 @@ Item {
                 self.resuming = false
                 if (reconnect) { self.open("login"); return }
                 self.message = data.error
-                if (!sheet.visible) sheet.open()
+                sheet.open()
                 return
             }
             if (data.remembered !== undefined) self.remembered = data.remembered
@@ -794,8 +798,11 @@ Item {
         padding: shortReply ? 12 : reply ? 24 : 22
         closePolicy: editor.pickingGif || editor.previewing || qrScanner.scanning ? Popup.NoAutoClose : self.busy ? (self.mode === "login" ? Popup.CloseOnEscape : Popup.NoAutoClose)
                                : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onAboutToHide: if (self.writing) editor.cancelling = true
+        onAboutToHide: if (self.writing && !self.sendingDraft) editor.cancelling = true
         onClosed: {
+            // Mining dismisses the sheet. Keep the draft and reply target
+            // until the signed event is safely in the delivery queue.
+            if (self.sendingDraft) return
             qrScanner.stop()
             if (self.mode === "login") self.stopPairing()
             self.manualLogin = false
