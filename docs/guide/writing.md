@@ -40,11 +40,13 @@ On Linux, linked videos can start playing while they download. The same [streami
 
 ## Delivery and retries
 
-After you approve a post, Feather saves the signed event on this computer before closing the editor. A [small hourglass](../delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
+With proof of work enabled, the editor closes when mining starts. You can keep reading while Feather prepares the post and asks your signer for approval. If signing fails, Feather reopens your draft.
+
+After you approve a post, Feather saves the signed event on this computer before clearing the draft. A [small hourglass](../delivery.png) turns while Feather sends it and stands still between attempts. It disappears when a relay accepts the event or sends a verified copy back.
 
 Feather sends notes, photo posts and replies to the first 12 usable write relays in your signed NIP-65 list. If you have none, Feather uses up to four fallback relays. Replies can also go to two of the author’s read relays. The first confirmation clears the hourglass. Other relays still have the rest of the 15-second window to accept the post. Feather retries if none confirm.
 
-Reactions, reposts and their undos use the same queue and write relays. When a relay accepts a repost, Feather also offers it the verified original. Replies and reactions in ngit issue threads also go to the two project relays. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, the editor stays open with your draft.
+Reactions, reposts and their undos use the same queue and write relays. When a relay accepts a repost, Feather also offers it the verified original. Replies and reactions in ngit issue threads also go to the two project relays. Feather retries the same signed event without asking you to sign again. You can switch windows while it works. The queue holds up to 128 events or 16 MiB per account. If it fills up, Feather shows your draft again.
 
 Press `Ctrl+,` and choose **Delivery after quit** for this account on this computer.
 

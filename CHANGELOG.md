@@ -4,6 +4,12 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.171.6] - 2026-12-21
+
+### Changed
+
+- The editor closes as soon as proof of work starts on a post or reply. If signing fails or Feather canâ€™t queue the post, your draft reopens.
+
 ## [0.171.5] - 2026-12-19
 
 ### Fixed
@@ -2022,7 +2028,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.5...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.6...HEAD
+[0.171.6]: https://github.com/dergigi/feather-desktop/compare/v0.171.5...v0.171.6
 [0.171.5]: https://github.com/dergigi/feather-desktop/compare/v0.171.4...v0.171.5
 [0.171.4]: https://github.com/dergigi/feather-desktop/compare/v0.171.3...v0.171.4
 [0.171.3]: https://github.com/dergigi/feather-desktop/compare/v0.171.2...v0.171.3
