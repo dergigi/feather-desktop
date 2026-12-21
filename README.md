@@ -1,6 +1,6 @@
 # Feather Desktop
 
-[Feather](https://github.com/dergigi/feather) for the keyboard. Read Nostr in a single column or widen the window to see more feeds side by side. Open a thread in one column and keep your place in the others.
+[Feather](https://github.com/dergigi/feather) for the keyboard. Read Nostr in a single column or widen the window to see more feeds side by side. [Open a thread](docs/columns.png) in one column and keep your place in the others.
 
 [Download Feather](https://github.com/dergigi/feather-desktop/releases/latest) · [Install](docs/guide/install.md) · [Keyboard shortcuts](docs/guide/keys.md) · [User guide](docs/guide/README.md)
 
@@ -11,7 +11,10 @@
 
 For Windows, manual downloads and first-launch instructions, see the [installation guide](docs/guide/install.md).
 
-![Notifications, an open thread and Photos side by side in Feather Desktop](docs/columns.png)
+![Search, notifications, posts, photos and videos side by side in Feather Desktop](docs/desktop-feeds.png)
+
+<a href="docs/desktop-gallery.webp"><img src="docs/desktop-gallery.webp" width="49%" alt="The photo grid expanded to fill the window"></a>
+<a href="docs/desktop-reading.png"><img src="docs/desktop-reading.png" width="49%" alt="Zaps, highlights, articles, replies and reposts in five columns"></a>
 
 Scan the QR code with Amber or another NIP-46 signer to sign in. Your private key stays in the signer. For zaps, press `W` to connect a wallet via Nostr Wallet Connect.
 
