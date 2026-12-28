@@ -13,7 +13,7 @@
 
 - [Notes, replies and delivery](writing.md)
 - [File uploads and GIFs](uploads.md)
-- [Wallet, quick zaps and payment history](wallet.md)
+- [Wallet, invoices, quick zaps and payment history](wallet.md)
 
 ## Media
 
@@ -28,6 +28,8 @@
 - [Changelog](../../CHANGELOG.md)
 
 ## Credits
+
+Feather uses Barry Deen’s [nspam model](../../src/nspam/NOTICE) under the [MIT license](../../src/nspam/NSPAM-LICENSE.txt). The classifier comes from Wisp via Feather for Android.
 
 The Soft Plume icon comes from [Feather for Android](https://github.com/dergigi/feather). The [Material Icons](../../share/NOTICE) are available under the [Apache License 2.0](../../share/Apache-2.0.txt). The desktop app started with the Omarchy Qt Quick templates. Screenshots use fictional accounts.
 

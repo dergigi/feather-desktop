@@ -64,7 +64,9 @@ Follow the [line between avatars](../conversation.png) to read one exchange. A b
 
 A crossed-out person marks a muted account. A crossed-out speech bubble marks a muted phrase. Direct replies that match either filter appear at the end of the thread. If you see an eye, press `Enter` to read the cached text and `P` to open the author’s profile. Revealing one reply leaves your filters in place.
 
-A gray octagon marks a suspected duplicate. Feather checks up to 320 cached posts in the conversation. It folds replies when one author posts the same text and tags at least five times. Your own replies, people you follow, replies under 60 characters and short Nostr links are exempt. Press `Enter` to read one copy as plain text or `.` to see replies beneath it. Feather leaves your mute list alone.
+Threads and notifications group suspected spam at the end. Select a reply and press `Enter`, or click its eye, to read that reply as plain text. Your mute list stays the same.
+
+Feather runs nspam on cached replies on your device. It also checks for five or more copies of the same long reply from one author. Both checks skip your replies and people you follow.
 
 A gray trash icon means the author deleted a note. If you also see an eye, press `Enter` to read or hide the cached text. Feather won’t fetch a deleted note for this preview or load its media.
 

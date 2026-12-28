@@ -1,4 +1,4 @@
-# Wallet and zaps
+# Wallet, invoices and zaps
 
 ## Connect a wallet
 
@@ -10,6 +10,14 @@ Press `W` and paste a Nostr Wallet Connect link, or use one of the two buttons b
 Feather reads the code locally and fills the masked field. Press `Enter` or choose **Connect** to use the link. Treat the QR image like a password. Feather doesn’t save a copy or delete your original.
 
 Press `W` to see your connected wallet. Feather asks the wallet for its name, then for the balance if the connection allows it. Closing the sheet or switching windows stops the lookup. It starts again when you return, once any zaps in progress have finished. You can also press `Ctrl+R` to refresh.
+
+## Pay an invoice
+
+Feather recognizes Bitcoin mainnet BOLT11 invoices in notes, with or without a `lightning:` or `nostr:` prefix. The card shows the amount when specified and the expiry in your local time. You can open a valid invoice in your Lightning wallet. Expired invoices stay visible with payment disabled.
+
+For a fixed amount, choose **Pay** to review it with your connected wallet. Choose **Confirm** within 10 seconds to send the payment. Feather ignores a second press in the first half second. Choose **×** to cancel. Zap keys only send zaps.
+
+If the wallet disconnects after Feather sends the request, use **Check status**. It asks your wallet what happened without paying again. Feather keeps a local payment record separate from zap history so you can check again after a restart. If your wallet can’t answer, check its payment history before paying elsewhere.
 
 ## Send a zap
 
