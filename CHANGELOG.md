@@ -4,6 +4,14 @@ Feather Desktop follows [Semantic Versioning](https://semver.org/) and [Keep a C
 
 ## [Unreleased]
 
+## [0.172.0] - 2026-12-28
+
+### Added
+
+- Threads and notifications group suspected spam separately. Click the eye or press `Enter` to read one reply. Feather checks cached replies on your device and skips you and people you follow.
+- Lightning invoices in notes show the amount and local expiry time. Open an unexpired invoice in your wallet, even in a narrow column.
+- Pay a fixed amount through Nostr Wallet Connect with **Pay**, then **Confirm** within 10 seconds. If the result is unclear, **Check status** looks up the payment without sending it again.
+
 ## [0.171.6] - 2026-12-21
 
 ### Changed
@@ -2028,7 +2036,8 @@ The Windows build is unsigned. The macOS build has an ad hoc signature and hasnâ
 
 - Automated tests and their dependencies. GitHub Actions now builds the app on Arch Linux.
 
-[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.171.6...HEAD
+[Unreleased]: https://github.com/dergigi/feather-desktop/compare/v0.172.0...HEAD
+[0.172.0]: https://github.com/dergigi/feather-desktop/compare/v0.171.6...v0.172.0
 [0.171.6]: https://github.com/dergigi/feather-desktop/compare/v0.171.5...v0.171.6
 [0.171.5]: https://github.com/dergigi/feather-desktop/compare/v0.171.4...v0.171.5
 [0.171.4]: https://github.com/dergigi/feather-desktop/compare/v0.171.3...v0.171.4
