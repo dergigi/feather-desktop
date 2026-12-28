@@ -149,6 +149,9 @@ export async function providerKey(url, signal) {
   return info.nostrPubkey.toLowerCase()
 }
 
+// Only a direct invoice can omit the zap description commitment. No value
+// supplied in a zap request or JSON message can select this path.
+const direct = Symbol('direct invoice')
 function signedInvoice(pr, requestHash, check = {}) {
   check.reason = 'The provider returned an invalid Lightning invoice.'
   requireValid(typeof pr === 'string' && pr.length <= 8192)
@@ -187,14 +190,20 @@ function signedInvoice(pr, requestHash, check = {}) {
   const paymentHash = bytes(1, 32).toString('hex')
   check.reason = 'The invoice has a missing or invalid payment secret.'
   bytes(16, 32) // BOLT 11 payment secret
-  check.reason = 'The invoice has a missing or invalid description hash.'
-  requireValid(!fields.has(13) && fields.has(23))
-  const description = bytes(23, 32).toString('hex')
-  check.received = description.slice(0, 12)
-  check.reason = description === check.metadataHash
-    ? 'The invoice references LNURL metadata instead of this zap.'
-    : 'The invoice description hash does not match this zap.'
-  requireValid(description === requestHash)
+  if (requestHash === direct) {
+    requireValid(fields.has(13) !== fields.has(23))
+    if (fields.has(13)) new TextDecoder('utf-8', { fatal: true }).decode(bech32.fromWords(fields.get(13)))
+    else bytes(23, 32)
+  } else {
+    check.reason = 'The invoice has a missing or invalid description hash.'
+    requireValid(!fields.has(13) && fields.has(23))
+    const description = bytes(23, 32).toString('hex')
+    check.received = description.slice(0, 12)
+    check.reason = description === check.metadataHash
+      ? 'The invoice references LNURL metadata instead of this zap.'
+      : 'The invoice description hash does not match this zap.'
+    requireValid(description === requestHash)
+  }
   check.reason = 'The invoice has an invalid timestamp or expiry.'
   const expiry = fields.has(6) ? number(fields.get(6)) : 3600
   const expiresAt = timestamp + expiry
@@ -391,6 +400,38 @@ async function rpc(wallet, method, params, { expiresAt = Infinity, beforeSend, s
 
 function proof(result, paymentHash) {
   return hex32(result.preimage) && hash(Buffer.from(result.preimage, 'hex')) === paymentHash
+}
+
+export function fixedInvoice({ invoice, msats, paymentHash }) {
+  const bill = signedInvoice(invoice, direct)
+  requireValid(bill.paymentHash === paymentHash && bill.msats === msats)
+  return bill
+}
+
+export async function payFixed(wallet, request, beforeSend) {
+  const bill = fixedInvoice(request)
+  const result = await rpc(wallet, 'pay_invoice', { invoice: request.invoice }, {
+    expiresAt: bill.expiresAt,
+    beforeSend: () => {
+      requireValid(bill.expiresAt > now())
+      beforeSend()
+      requireValid(bill.expiresAt > now())
+    }
+  })
+  return proof(result, bill.paymentHash)
+}
+
+export async function lookupFixed(wallet, { paymentHash, msats }) {
+  const result = await rpc(wallet, 'lookup_invoice', { payment_hash: paymentHash })
+  if ((result.type != null && result.type !== 'outgoing') ||
+      (result.state && result.state !== 'settled')) return false
+  if (result.preimage) return proof(result, paymentHash)
+  // Older wallets may omit state and preimage. Only accept a correlated
+  // signed settlement for this exact payment and amount.
+  if (result.payment_hash?.toLowerCase() !== paymentHash || integer(result.amount) !== BigInt(msats)) return false
+  if (result.state === 'settled') return true
+  const settled = integer(result.settled_at)
+  return settled > 0n && settled <= BigInt(now() + 300)
 }
 
 export async function pay(_pool, wallet, { pr, paymentHash, requestHash, sats }, beforeSend) {
