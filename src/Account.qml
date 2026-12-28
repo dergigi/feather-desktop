@@ -470,7 +470,7 @@ Item {
         target: self.bridge
         ignoreUnknownSignals: true
         function onResult(data) {
-            if (data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.uploadServers || data.settings || data.report || data.issue || data.deletion) return
+            if (data.invoiceResult || data.splitPreview || data.walletInfo || data.actionResult || data.listEdit || data.uploadServers || data.settings || data.report || data.issue || data.deletion) return
             if (data.delivery) {
                 if (!self.busy || !self.writing || self.pubkey !== data.delivery.pubkey) return
                 self.awaitingDelivery = data.delivery.id

@@ -41,6 +41,8 @@
         <file>IdentityDetails.qml</file>
         <file>IdentityWatch.qml</file>
         <file>IssueBadge.qml</file>
+        <file>InvoiceCard.qml</file>
+        <file>InvoicePayments.qml</file>
         <file>IssueComposer.qml</file>
         <file>LinkBody.qml</file>
         <file>ListEdits.qml</file>

@@ -8,6 +8,8 @@ Rectangle {
     required property color accent
     required property Component heading
     required property Component articleHeading
+    property InvoicePayments invoicePayments
+    property ListView invoiceView
     property Component footer: null
     property string translated: ""
     required property var controller
@@ -128,6 +130,8 @@ Rectangle {
             active: !article.active && !quotedClaim.active && !catalogView.active && !!card.entry.parts?.length
             visible: active
             sourceComponent: LinkBody {
+                invoicePayments: card.invoicePayments
+                invoiceView: card.invoiceView
                 surround: card.color
                 onTextSelected: editor => card.textSelected(card.entry, editor)
                 onContextHandled: card.contextHandled()

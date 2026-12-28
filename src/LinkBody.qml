@@ -14,6 +14,8 @@ Column {
     property color surround: theme.light ? "#ffffff" : "#10171c"
     property var mentions: ({})
     property var quotes: []
+    property InvoicePayments invoicePayments
+    property ListView invoiceView
     property Component quoteBuilder
     property int previewLines: 0
     property bool biography: false
@@ -112,6 +114,24 @@ Column {
                 width: segment.width
                 color: theme.light ? "#cad5dc" : "#374650"
             }
+            Loader {
+                id: invoiceLoader
+                width: segment.width
+                active: !!body.invoicePayments && !!segment.part.invoice
+                visible: active
+                sourceComponent: InvoiceCard {
+                    invoice: segment.part.invoice || ({})
+                    payments: body.invoicePayments
+                    noteId: body.noteId
+                    inView: !!body.invoiceView?.visible && !body.invoiceView.moving
+                    Connections {
+                        target: body.invoiceView
+                        enabled: body.invoicePayments?.reviewer === invoiceLoader.item
+                        function onContentYChanged() { body.invoicePayments.cancel() }
+                        function onCurrentIndexChanged() { body.invoicePayments.cancel() }
+                    }
+                }
+            }
             TextEdit {
                 id: prose
                 width: segment.width
@@ -197,7 +217,7 @@ Column {
                         event.accepted = true
                     }
                 }
-                readonly property string original: segment.part.highlight
+                readonly property string original: invoiceLoader.active ? "" : segment.part.highlight
                     ? "<style>a {color:" + body.blue + ";} .gold {background-color:"
                         + (theme.light ? "#fcf2d1" : "#554f37") + ";} code {font-family:monospace;}</style>"
                         + (segment.part.highlight === "credit" ? body.credit(segment.part.source)

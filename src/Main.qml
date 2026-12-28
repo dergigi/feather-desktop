@@ -697,6 +697,14 @@ ApplicationWindow {
         id: verification
         onCopied: win.notify(qsTr("Copied"))
     }
+    InvoicePayments {
+        id: invoices
+        bridge: account.bridge
+        owner: account.pubkey
+        connected: account.wallet
+        available: win.reading && win.active && !account.busy && !account.paying
+        onWarning: message => win.notify(message, true)
+    }
     Account {
         id: account
         signingIssue: issueForm.stage === "signing"
@@ -834,6 +842,7 @@ ApplicationWindow {
         onWallet: account.showWallet()
         onLogout: {
             if (account.busy) return
+            if (invoices.paying) { win.notify(qsTr("Wait for the invoice payment to finish.")); return }
             if (account.paying) { win.notify(qsTr("Wait for pending zaps before signing out.")); return }
             listEdits.cancel()
             account.logout()
@@ -1703,6 +1712,8 @@ ApplicationWindow {
     }
 
     component ReaderQuote: QuoteCard {
+        invoicePayments: invoices
+        invoiceView: viewport
         accent: win.blue
         id: quote
         required property ListView viewport
@@ -4198,6 +4209,8 @@ ApplicationWindow {
                         }
                         LinkBody {
                             id: body
+                            invoicePayments: invoices
+                            invoiceView: list
                             quoteBuilder: quoteFactory
                             quotes: cell.note.quotes || []
                             previewLines: cell.focusNote ? 0 : 12
