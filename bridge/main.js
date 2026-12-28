@@ -15,6 +15,7 @@ import { approve, connect, defaults, hex, invite, note, now, postDeletion, resum
 import { checkPayment, history, reviewZap, sendZap } from './payments.js'
 import { previewSplit, recipients } from './splits.js'
 import { parseWallet, details } from './wallet.js'
+import { Invoices } from './invoices.js'
 
 // The Qt parent is the only client. Keep credentials off the command line and out of logs.
 const output = data => process.stdout.write(JSON.stringify(data) + '\n')
@@ -68,8 +69,10 @@ let plan, account, wallet, pool, pairing, upload, editing, working = false
 let actions = new Actions(), changingSession = false
 // Bind one-tap payments to the current wallet connection. A queued
 // shortcut from an earlier connection cannot spend from its replacement.
+const invoices = new Invoices()
 let quickGrant = null
 function walletState() {
+  invoices.reviews.clear()
   quickGrant = wallet && process.env.OMARCHY_LOOK_SCREENSHOT === undefined ? randomUUID() : null
   return { wallet: !!wallet, quickGrant, history: history(account, wallet) }
 }
@@ -153,6 +156,7 @@ async function changeEntry({ owner, ticket, value }) {
 }
 
 function reset() {
+  invoices.reviews.clear()
   stopWalletRead()
   cancelList()
   winners = {}
@@ -485,6 +489,13 @@ input.on('line', async line => {
     try { recipients = previewSplit(row) } catch { /* Invalid signed split. */ }
     return output({ splitPreview: { ticket, owner, id: row?.id, recipients } })
   }
+  if (['reviewInvoice', 'payInvoice', 'checkInvoice', 'invoiceStatus'].includes(request.action)) {
+    const { ticket, owner, paymentHash } = request
+    const connected = !changingSession && account?.pubkey === owner &&
+      process.env.OMARCHY_LOOK_SCREENSHOT === undefined && !request.background
+    const result = await invoices.handle(request, connected ? wallet : null)
+    return output({ invoiceResult: { ticket, owner, paymentHash, ...result } })
+  }
   if (request.action === 'walletInfo') return readWallet(request)
   if (request.action === 'stopWalletInfo') return stopWalletRead()
   if (request.action === 'validateWalletQr') {
@@ -565,6 +576,7 @@ input.on('line', async line => {
   }
   if (working) return
   const changing = ['logout', 'wallet', 'remove', 'login', 'resume', 'qr'].includes(request.action)
+  if (changing && invoices.busy) return output({ error: 'Wait for the invoice payment to finish.' })
   if (changing && actions.paying) return output({ error: waitForZaps })
   changingSession = changing
   working = true
