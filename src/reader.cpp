@@ -1,3 +1,4 @@
+#include "replyspam.h"
 #include "reader.h"
 #include "profilesweep.h"
 #include "blossom.h"
@@ -219,6 +220,10 @@ Reader::Reader(QString path, QList<QUrl> urls) : directory(path), relays(urls) {
     flush = new QTimer(this);
     flush->setSingleShot(true);
     connect(flush, &QTimer::timeout, this, &Reader::save);
+    replySpam = new ReplySpam(this);
+    connect(replySpam, &ReplySpam::changed, this, [this] {
+        if (!batch->isActive()) batch->start(40);
+    });
     batch = new QTimer(this);
     batch->setSingleShot(true);
     connect(batch, &QTimer::timeout, this, &Reader::update);
@@ -474,6 +479,7 @@ void Reader::stopReading() {
     bytesHeld = 0;
     profiles.clear();
     following.clear();
+    replySpam->reset();
     decrypted.clear();
     activeMuteList.clear();
     pendingMutes.clear();
@@ -1155,6 +1161,7 @@ void Reader::update() {
     RelayPool::Routes routes;
     QList<Projection> results;
     QHash<QString, QStringList> threadMembers;
+    replySpam->begin();
     // Plan the focused column first so it has first choice of relay slots.
     auto priority = visibleColumns;
     priority.move(priority.indexOf(focusedColumn), 0);
@@ -1162,6 +1169,7 @@ void Reader::update() {
         auto &pane = column(id);
         if (!pane.mode.isEmpty()) results.append(project(pane, routes, threadMembers));
     }
+    replySpam->submit();
     // Two columns can show different branches of the same conversation.
     // Merge once per refresh so the branches don't overwrite each other.
     for (auto it = threadMembers.cbegin(); it != threadMembers.cend(); ++it)
@@ -1725,6 +1733,19 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
             pane.visibleBoundary = visible.isEmpty() ? 0 : visible.last().time;
         }
     }
+    QSet<QString> spamAlerts;
+    if (mode == "notifications") {
+        for (const auto &event : std::as_const(visible)) {
+            if (following.contains(event.author) || hidden.contains(event.id)) continue;
+            replySpam->include(event);
+            if (replySpam->flagged().contains(event.id)) spamAlerts.insert(event.id);
+        }
+        // Keep pagination chronological. Move concealed replies only within this page.
+        if (!spamAlerts.isEmpty())
+            std::stable_partition(visible.begin(), visible.end(), [&](const auto &event) {
+                return !spamAlerts.contains(event.id);
+            });
+    }
     if (mode == "photos") {
         // Page by timestamp first. In the expanded grid, preserve surviving
         // albums and put each incoming batch after them until refresh.
@@ -1998,6 +2019,7 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
         items.resize(visible.size());
         for (int i = start; i < visible.size() && i < start + 2 * activityStep; ++i) {
             const auto &event = visible.at(i);
+            if (spamAlerts.contains(event.id)) continue;
             const auto actor = event.zap.isEmpty() ? event.author : event.zap.value("sender").toString();
             if (!actor.isEmpty() && !people.contains(actor)) people.append(actor);
         }
@@ -2005,6 +2027,15 @@ Reader::Projection Reader::project(Column &pane, RelayPool::Routes &routes, QHas
     for (int n = 0; n < visible.size(); ++n) {
         const int index = n + start < visible.size() ? n + start : n + start - visible.size();
         const auto &e = visible.at(index);
+        if (spamAlerts.contains(e.id)) {
+            QVariantMap gap{{"id", e.id}, {"gap", "spam"}, {"time", e.time}, {"historyTime", pane.visibleBoundary},
+                            {"spamStart", index == visible.size() - spamAlerts.size()},
+                            {"mutedAuthor", e.author}, {"mutedName", identity(e.author).value("name")},
+                            {"mutedText", e.raw["content"].toString()}};
+            if (e.expires) gap["expires"] = e.expires;
+            items[index] = gap;
+            continue;
+        }
         if (mode == "bookmarks" || mode == "people") {
             if (!remainingReferences) break;
             const auto group = Collections::presentation(e);

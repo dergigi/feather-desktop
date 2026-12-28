@@ -1,3 +1,4 @@
+#include "replyspam.h"
 #include "reader.h"
 #include "content.h"
 #include "issues.h"
@@ -81,10 +82,15 @@ QString Reader::projectThread(Column &pane, QStringList &members, QStringList &b
         if (muted.contains(event->author) || matchesWord(*event, words)) mutedRows.insert(id);
     }
     const auto &state = pane.threadVisit;
-    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following,
+    const auto projection = ThreadGraph::build(selected, view, parents, hidden, deleted, mutedRows, following, replySpam->flagged(),
                                                 state.depth, state.branches, pane.focus);
+    for (const auto &id : projection.candidates) {
+        const auto event = view.constFind(id);
+        if (event != view.cend() && !hidden.contains(id) && !following.contains(event->author))
+            replySpam->include(*event);
+    }
     QStringList missing;
-    bool firstMuted = true;
+    bool firstMuted = true, firstSpam = true;
     pane.gapActions.clear();
     for (const auto &row : projection.rows) {
         const auto &id = row.id;
@@ -113,8 +119,11 @@ QString Reader::projectThread(Column &pane, QStringList &members, QStringList &b
                 if (row.mutedSection && row.gap == "muted") {
                     data["mutedSection"] = true;
                     data["mutedStart"] = firstMuted;
+                    firstMuted = false;
+                } else if (row.mutedSection && row.gap == "spam") {
+                    data["spamStart"] = firstSpam;
+                    firstSpam = false;
                 }
-                if (row.mutedSection) firstMuted = false;
             }
             if (row.gap == "deleted" || concealed) {
                 const auto original = view.constFind(id);
@@ -124,7 +133,7 @@ QString Reader::projectThread(Column &pane, QStringList &members, QStringList &b
                 // only. A deleted copy still has to pass both filters.
                 if (original != view.cend() && Content::readable(original->kind) && !Content::collection(original->kind)
                     && (sensitive || !original->sensitive)
-                    && (!original->expires || original->expires > timestamp) && !original->text.trimmed().isEmpty()
+                    && (!original->expires || original->expires > timestamp) && (row.gap == "spam" || !original->text.trimmed().isEmpty())
                     && (row.gap == "muted" || (!muted.contains(original->author) && !matchesWord(*original, words)))) {
                     if (original->expires) data["expires"] = original->expires;
                     if (row.gap == "deleted") data["deletedText"] = original->text;

@@ -23,7 +23,7 @@ bool concealed(const QString &reason) {
 using Children = QHash<QString, QList<const Event *>>;
 QSet<QString> repeatedReplies(const Event &selected, const QHash<QString, Event> &cache,
                               const QHash<QString, QString> &parents, const Children &children,
-                              const QList<const Event *> &orphans, const QSet<QString> &trusted) {
+                              const QList<const Event *> &orphans, const QSet<QString> &trusted, QStringList &candidates) {
     QList<const Event *> pool;
     QSet<QString> seen;
     const auto include = [&](const Event *event) {
@@ -50,6 +50,7 @@ QSet<QString> repeatedReplies(const Event &selected, const QHash<QString, Event>
     for (const auto *event : std::as_const(pool)) {
         if (trusted.contains(event->author) || parents.value(event->id).isEmpty()
             || (event->kind != 1 && event->kind != 1111 && event->kind != 1244)) continue;
+        if (event->kind == 1) candidates.append(event->id);
         const auto text = event->raw["content"].toString();
         if (text.size() < 60) continue;
         if (text.size() < 180 && text.startsWith("nostr:") && !Nostr::incoming(text).key.isEmpty()) continue;
@@ -69,7 +70,7 @@ bool openGap(const QString &reason) {
 Projection build(const QString &selected, const QHash<QString, Event> &cache,
                  const QHash<QString, QString> &parents, const QSet<QString> &hidden,
                  const QSet<QString> &deleted, const QSet<QString> &mutedRows,
-                 const QSet<QString> &trusted, int ancestorLimit,
+                 const QSet<QString> &trusted, const QSet<QString> &flagged, int ancestorLimit,
                  const QStringList &expanded, int focus) {
     Projection out;
     auto &rows = out.rows;
@@ -101,7 +102,9 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         });
     }
     std::sort(orphans.begin(), orphans.end(), chronological);
-    const auto spam = note ? repeatedReplies(*note, cache, parents, children, orphans, trusted) : QSet<QString>{};
+    auto spam = note ? repeatedReplies(*note, cache, parents, children, orphans, trusted, out.candidates) : QSet<QString>{};
+    for (const auto &id : out.candidates)
+        if (flagged.contains(id)) spam.insert(id);
     const auto quiet = [&](const QString &id) {
         return mutedRows.contains(id) || (spam.contains(id) && !hidden.contains(id));
     };
@@ -229,12 +232,14 @@ Projection build(const QString &selected, const QHash<QString, Event> &cache,
         if (!used.contains(child->id) && !quiet(child->id)) branch(branch, child, false, 0);
     }
     // Keep concealed direct replies at the end. Descendants stay behind the dots until expanded.
-    for (auto child : direct) {
-        if (rows.size() >= MaxRows) break;
-        if (used.contains(child->id) || !quiet(child->id)) continue;
-        const int start = rows.size();
-        branch(branch, child, false, 0);
-        rows[start].mutedSection = true;
+    for (const auto reason : {"muted", "spam"}) {
+        for (auto child : direct) {
+            if (rows.size() >= MaxRows) break;
+            if (used.contains(child->id) || gap(child->id) != reason) continue;
+            const int start = rows.size();
+            branch(branch, child, false, 0);
+            rows[start].mutedSection = true;
+        }
     }
 
     QSet<QString> replies;

@@ -29,6 +29,7 @@ class ProfileSweep;
 class ReportDelivery;
 class Publisher;
 
+class ReplySpam;
 class Reader : public QObject {
     Q_OBJECT
 public:
@@ -205,6 +206,7 @@ private:
     QHash<QString, Ballots> ballots;
     QStringList pollOrder;
     ZapVerifier *verifier;
+    ReplySpam *replySpam;
     QString audioId;
     bool active = false;
     QHash<QString, Nostr::Event> cache;
