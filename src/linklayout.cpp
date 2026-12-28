@@ -1,5 +1,6 @@
 #include "linklayout.h"
 #include "content.h"
+#include "invoice.h"
 #include "nostr.h"
 #include "podcasts.h"
 #include <QJsonArray>
@@ -248,7 +249,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
     // Keep the entire note available for inline expansion.
     if (view == View::Quote) note["text"] = text;
     QVariantList parts;
-    auto appendText = [&](int start, int end) {
+    auto appendPlain = [&](int start, int end) {
         const auto trimmed = QStringView(text).sliced(start, end - start).trimmed();
         if (trimmed.isEmpty()) return;
         const int first = trimmed.data() - text.constData();
@@ -271,6 +272,34 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         if (!matches.isEmpty()) part.insert("emoji", matches);
         parts << part;
     };
+    // Split only prose. Invoice cards have their own budget so they don't
+    // displace adjacent previews. Skip literal code and complete web URLs.
+    static const QRegularExpression invoiceTokens(
+        R"((?:https?://|blossom:)[^\s<>"']+|```[\s\S]*?(?:```|\z)|`[^`\n]*`|)"
+        R"((?<![^\s(\[<"“‘])(?:(?:lightning|nostr):)?(lnbc(?:[1-9][0-9]{0,19}[munp]?)?1[02-9ac-hj-np-z]{117,4096})(?![\p{L}\p{N}_]))",
+        QRegularExpression::CaseInsensitiveOption);
+    int remaining = view == View::Translation ? 0 : budget;
+    auto appendText = [&](int start, int end) {
+        const auto prose = QStringView(text).sliced(start, end - start);
+        if (remaining && prose.contains(u"lnbc", Qt::CaseInsensitive)) {
+            const auto original = event.raw.value("content").toString();
+            int candidates = 0;
+            for (auto it = invoiceTokens.globalMatchView(prose); remaining && candidates < 4 && it.hasNext();) {
+                const auto match = it.next();
+                if (!match.hasCaptured(1)) continue;
+                ++candidates;
+                if (!original.contains(match.capturedView(1))) continue;
+                const auto invoice = Invoice::parse(match.captured(1));
+                if (invoice.isEmpty()) continue;
+                const auto offset = prose.data() - text.constData();
+                appendPlain(start, offset + match.capturedStart());
+                parts << QVariantMap{{"text", match.captured()}, {"invoice", invoice}};
+                start = offset + match.capturedEnd();
+                --remaining;
+            }
+        }
+        appendPlain(start, end);
+    };
     // A translated URL is never a source of metadata. Only display the
     // original cards, in their original order, around the translated prose.
     if (view == View::Translation) {
@@ -278,7 +307,7 @@ void LinkLayout::prepare(QVariantMap &note, const Nostr::Event &event, View view
         QVariantList trailing;
         for (const auto &part : note.value("parts").toList()) {
             const auto card = part.toMap();
-            if (!card.contains("reference")) continue;
+            if (!card.contains("reference") && !card.contains("invoice")) continue;
             const auto token = card.value("text").toString();
             const auto at = token.isEmpty() ? -1 : text.indexOf(token, start);
             if (at < 0) { trailing << part; continue; }
