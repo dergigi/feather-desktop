@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/">
+        <file>nspam/nspam.bin</file>
+        <file>nspam/NSPAM-LICENSE.txt</file>
+        <file>nspam/NOTICE</file>
+    </qresource>
+</RCC>

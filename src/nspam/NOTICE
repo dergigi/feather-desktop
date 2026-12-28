@@ -1,0 +1,8 @@
+nspam by Barry Deen, MIT license (NSPAM-LICENSE.txt).
+https://huggingface.co/barrydeen/nspam
+https://github.com/barrydeen/wisp/tree/09e26e0e72b4d666218c742928b9e418bc331ea2/app/src/main
+
+The feature extractor and inference code are ported from Feather for Android
+v1.24.1 (MIT, Gigi), adapted from Wisp. The compact model is unchanged from
+that release. See https://github.com/dergigi/feather/blob/v1.24.1/scripts/pack-nspam.py
+for packing instructions.

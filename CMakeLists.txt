@@ -53,7 +53,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Qt6_VERSION VERSION_GREATER_EQUAL 6.10
 endif()
 
 file(GLOB sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
-add_executable(feather-desktop WIN32 MACOSX_BUNDLE ${sources} src/resources.qrc)
+add_executable(feather-desktop WIN32 MACOSX_BUNDLE ${sources} src/resources.qrc src/nspam.qrc)
 if(APPLE)
   set_target_properties(feather-desktop PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/Info.plist.in")
