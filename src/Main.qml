@@ -3559,11 +3559,11 @@ ApplicationWindow {
                         id: mutedHeading
                         x: 24
                         width: parent.width - 2 * x
-                        visible: !!gap.note.mutedStart
+                        visible: !!gap.note.mutedStart || !!gap.note.spamStart
                         height: visible ? implicitHeight : 0
                         topPadding: 20
                         bottomPadding: 4
-                        text: qsTr("Muted replies")
+                        text: gap.spam ? qsTr("Suspected spam") : qsTr("Muted replies")
                         color: win.muted
                         font.pixelSize: win.unit * 0.84
                         elide: Text.ElideRight
@@ -3598,7 +3598,7 @@ ApplicationWindow {
                         hint: gap.note.loading ? qsTr("Loading earlier conversation")
                             : gap.note.ancestorLimit ? qsTr("Earlier conversation")
                             : gap.earlier ? qsTr("Load earlier conversation")
-                            : gap.spam ? qsTr("Suspected duplicate spam")
+                            : gap.spam ? qsTr("Suspected spam")
                             : gap.wordMatch ? qsTr("Contains a muted word")
                             : gap.mutedGap ? qsTr("Muted account")
                             : gap.note.gap === "deleted" ? qsTr("Note deleted by its author")
@@ -3620,7 +3620,10 @@ ApplicationWindow {
                         visible: gap.cached
                         glyph: "eye"
                         selected: gap.revealed
-                        hint: gap.mutedGap ? (selected ? qsTr("Hide this reply") : qsTr("Show this reply"))
+                        Accessible.checkable: true
+                        Accessible.checked: gap.revealed
+                        hint: gap.spam ? (selected ? qsTr("Hide suspected spam reply") : qsTr("Show suspected spam reply"))
+                            : gap.mutedGap ? (selected ? qsTr("Hide this reply") : qsTr("Show this reply"))
                             : selected ? qsTr("Hide cached version") : qsTr("Show cached version")
                         onClicked: gap.activate()
                     }
