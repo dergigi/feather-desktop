@@ -1,4 +1,5 @@
 #include "nostr.h"
+#include "bech32.h"
 #include "content.h"
 #include "issues.h"
 #include "relayplan.h"
@@ -251,28 +252,6 @@ Event verifyReport(const QJsonObject &o) {
     return verifyEvent(raw, true);
 }
 
-// NIP-19 uses the original Bech32 checksum, including for long TLV pointers.
-namespace {
-constexpr char alphabet[] = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
-quint32 step(quint32 sum, quint8 value) {
-    constexpr quint32 generators[] = {0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3};
-    auto next = ((sum & 0x1ffffff) << 5) ^ value;
-    for (int i = 0; i < 5; ++i)
-        if ((sum >> (25 + i)) & 1)
-            next ^= generators[i];
-    return next;
-}
-quint32 prefix(const QByteArray &hrp) {
-    quint32 sum = 1;
-    for (char c : hrp)
-        sum = step(sum, c >> 5);
-    sum = step(sum, 0);
-    for (char c : hrp)
-        sum = step(sum, c & 31);
-    return sum;
-}
-}
-
 QString encode(const QString &hex, bool profile) {
     if (!isId(hex))
         return {};
@@ -340,12 +319,12 @@ QString encodeAddress(const QString &address, bool allowUnsupported) {
 }
 
 QString encodeBech32(QByteArray result, const QByteArray &data) {
-    quint32 sum = prefix(result), acc = 0;
+    quint32 sum = Bech32::prefix(result), acc = 0;
     int bits = 0;
     result += '1';
     auto push = [&](int v) {
-        result += alphabet[v];
-        sum = step(sum, v);
+        result += Bech32::alphabet[v];
+        sum = Bech32::step(sum, v);
     };
     for (quint8 byte : data) {
         acc = (acc << 8) | byte;
@@ -358,10 +337,10 @@ QString encodeBech32(QByteArray result, const QByteArray &data) {
     if (bits)
         push((acc << (5 - bits)) & 31);
     for (int i = 0; i < 6; ++i)
-        sum = step(sum, 0);
+        sum = Bech32::step(sum, 0);
     sum ^= 1;
     for (int i = 5; i >= 0; --i)
-        result += alphabet[(sum >> (5 * i)) & 31];
+        result += Bech32::alphabet[(sum >> (5 * i)) & 31];
     return QString::fromLatin1(result);
 }
 
@@ -404,14 +383,14 @@ static Reference decodePointer(const QString &text, bool activation) {
     const bool address = hrp == "naddr";
     if (!profile && !address && hrp != "note" && hrp != "nevent")
         return {};
-    quint32 sum = prefix(hrp), acc = 0;
+    quint32 sum = Bech32::prefix(hrp), acc = 0;
     int bits = 0;
     QByteArray data;
     for (int i = hrp.size() + 1; i < raw.size(); ++i) {
-        const int v = QByteArrayView(alphabet).indexOf(raw[i]);
+        const int v = QByteArrayView(Bech32::alphabet).indexOf(raw[i]);
         if (v < 0 || v > 31)
             return {};
-        sum = step(sum, v);
+        sum = Bech32::step(sum, v);
         if (i >= raw.size() - 6)
             continue;
         acc = (acc << 5) | v;
